@@ -14,7 +14,9 @@ cd "$root/gateway"
 # gomobile and gobind are pinned as tools in go.mod.
 export GOBIN="$root/gateway/.bin"
 go install tool
-export PATH="$GOBIN:$PATH"
+# gomobile runs go from a temp folder, where a version manager's shim (mise,
+# asdf) finds no .tool-versions, so it gets the Go this folder resolves to.
+export PATH="$GOBIN:$(go env GOROOT)/bin:$PATH"
 
 # ts_omit_logtail leaves out tsnet's upload of logs to log.tailscale.com.
 common=(-tags=ts_omit_logtail -trimpath)
