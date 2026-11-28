@@ -3,7 +3,6 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import Block from "@expo/material-symbols/block.xml";
 import { useItemActions } from "@/components/actions/item-actions-context";
 import {
@@ -22,7 +21,6 @@ import {
   menuOptionSection,
   type MenuOption,
 } from "@/components/ui/MenuOptions";
-import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import {
   GRID_EDGE_PADDING,
   GridCell,
@@ -52,6 +50,7 @@ import type { Artist } from "@/lib/types/library";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
+import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 
 const byName = (a: Artist, b: Artist) =>
   stripArticle(a.artistName).localeCompare(stripArticle(b.artistName));
@@ -326,21 +325,8 @@ export default function LibraryArtistsScreen() {
   );
 }
 
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
-  const { reset } = useQueryErrorResetBoundary();
-  return (
-    <ScreenCenter>
-      <EmptyState
-        icon="cloud-offline-outline"
-        message="Failed to load library"
-        actionLabel="Try Again"
-        onAction={() => {
-          reset();
-          retry();
-        }}
-      />
-    </ScreenCenter>
-  );
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <RouteErrorBoundary {...props} message="Failed to load library" />;
 }
 
 const styles = StyleSheet.create({

@@ -24,6 +24,7 @@ import {
 import { OidcLogoutWebView } from "@/components/auth/OidcLogoutWebView";
 import { ReAuthModal } from "@/components/auth/ReAuthModal";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useReloadWhenBackOnTailnet } from "@/hooks/tailscale/use-reload-when-back-on-tailnet";
 import { Colors } from "@/constants/theme";
 import { queryClient } from "@/lib/query-client";
 
@@ -67,6 +68,7 @@ function RootLayoutNav() {
   const { serverUrl, token, isRestoring } = useAuth();
   const { isThemeLoaded } = useThemePreference();
   const colorScheme = useColorScheme();
+  useReloadWhenBackOnTailnet();
 
   const isAuthenticated = !!serverUrl && !!token;
   const statusBarStyle = colorScheme === "dark" ? "light" : "dark";
