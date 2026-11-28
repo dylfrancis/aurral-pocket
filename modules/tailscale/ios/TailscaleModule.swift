@@ -68,6 +68,10 @@ public final class TailscaleModule: Module {
       try Self.forget(controlURL: controlURL)
     }
 
+    AsyncFunction("signIn") {
+      try Self.signIn()
+    }
+
     Function("getStatus") { () -> String in
       Self.status()
     }
@@ -136,6 +140,11 @@ public final class TailscaleModule: Module {
     }
   }
 
+  private static func signIn() throws {
+    var error: NSError?
+    guard GatewaySignIn(&error) else { throw gatewayException(error) }
+  }
+
   private static func status() -> String {
     GatewayStatus()
   }
@@ -149,6 +158,8 @@ public final class TailscaleModule: Module {
   private static func stop() throws {}
 
   private static func forget(controlURL: String?) throws {}
+
+  private static func signIn() throws {}
 
   private static func status() -> String {
     #"{"state":"Off"}"#

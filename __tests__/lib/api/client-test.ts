@@ -329,6 +329,22 @@ describe("through the Tailscale gateway", () => {
       isNetworkError: false,
     });
   });
+
+  it("says to sign in again when the node needs it", async () => {
+    mockFetch.mockResolvedValueOnce(
+      mockResponse({
+        ok: false,
+        status: 502,
+        statusText: "Bad Gateway",
+        body: "",
+        headers: { "X-Pocket-Gateway": "needs-login" },
+      }),
+    );
+    await expect(api.get("/health/live")).rejects.toMatchObject({
+      isNetworkError: true,
+      message: "Tailscale needs you to sign in again. Go to Settings › Server.",
+    });
+  });
 });
 
 describe("query params", () => {

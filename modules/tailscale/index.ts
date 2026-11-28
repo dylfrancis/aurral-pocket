@@ -42,6 +42,7 @@ type TailscaleNativeModule = {
   start(options: TailscaleStartOptions): Promise<number>;
   stop(): Promise<void>;
   forget(controlURL: string | null): Promise<void>;
+  signIn(): Promise<void>;
   getStatus(): string;
   addListener(
     event: "onStatus",
@@ -84,6 +85,16 @@ export function stopTailscale(): Promise<void> {
 export function forgetTailscale(controlURL?: string): Promise<void> {
   return isTailscaleAvailable && Tailscale
     ? Tailscale.forget(controlURL ?? null)
+    : Promise.resolve();
+}
+
+/**
+ * Asks Tailscale for a sign-in page, which arrives as the status's loginURL.
+ * Does nothing unless the node needs signing in.
+ */
+export function signInTailscale(): Promise<void> {
+  return isTailscaleAvailable && Tailscale
+    ? Tailscale.signIn()
     : Promise.resolve();
 }
 

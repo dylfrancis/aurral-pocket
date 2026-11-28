@@ -5,12 +5,14 @@ const mockStart = jest.fn((_options: { port?: number }) =>
   Promise.resolve(47862),
 );
 const mockForget = jest.fn((_controlURL?: string) => Promise.resolve());
+const mockSignIn = jest.fn(() => Promise.resolve());
 
 jest.mock("@/modules/tailscale", () => ({
   isTailscaleAvailable: true,
   startTailscale: (options: { port?: number }) => mockStart(options),
   stopTailscale: () => Promise.resolve(),
   forgetTailscale: (controlURL?: string) => mockForget(controlURL),
+  signInTailscale: () => mockSignIn(),
   getTailscaleStatus: () => ({ state: "NoState" }),
   addTailscaleStatusListener: (listener: (status: TailscaleStatus) => void) => {
     mockPush = listener;
@@ -32,7 +34,9 @@ function load() {
   let browser!: { openBrowserAsync: jest.Mock; dismissBrowser: jest.Mock };
   // Read AppState off the module when it's used: its getter can hand back
   // another instance than the one the library registered with.
-  let reactNative!: { AppState: { addEventListener: jest.Mock } };
+  let reactNative!: {
+    AppState: { addEventListener: jest.Mock; currentState: unknown };
+  };
   jest.isolateModules(() => {
     tailscale = require("@/lib/tailscale");
     client = require("@/lib/api/client");
@@ -193,5 +197,135 @@ describe("the gateway", () => {
     await forgetting;
     await starting;
     expect(mockStart).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("signing in again", () => {
+  const LOGIN = "https://login.tailscale.com/a/1";
+
+  it("at launch, asks Tailscale for a page when the node has none, then opens it", async () => {
+    const { tailscale, browser } = load();
+    browser.openBrowserAsync.mockResolvedValue({ type: "cancel" });
+    await tailscale.startGateway(SERVER, {});
+
+    tailscale.signInWhenAsked();
+    // An expired key: Tailscale says so, without a page.
+    push({ state: "NeedsLogin" });
+    push({ state: "NeedsLogin" });
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    expect(browser.openBrowserAsync).not.toHaveBeenCalled();
+
+    push({ state: "NeedsLogin", loginURL: LOGIN });
+    expect(browser.openBrowserAsync).toHaveBeenCalledWith(LOGIN);
+  });
+
+  it("closes the page it opened once the node is back on the tailnet", async () => {
+    const { tailscale, browser } = load();
+    browser.openBrowserAsync.mockReturnValue(new Promise(() => {}));
+    await tailscale.startGateway(SERVER, {});
+    push({ state: "Running", port: 47862 });
+
+    tailscale.signInWhenAsked();
+    push({ state: "NeedsLogin", loginURL: LOGIN });
+    expect(browser.openBrowserAsync).toHaveBeenCalledWith(LOGIN);
+    expect(browser.dismissBrowser).not.toHaveBeenCalled();
+
+    push({ state: "Running", port: 47862 });
+    expect(browser.dismissBrowser).toHaveBeenCalled();
+  });
+
+  it("tells a screen that failed when the node is back on the tailnet", async () => {
+    const { tailscale } = load();
+    await tailscale.startGateway(SERVER, {});
+    push({ state: "NeedsLogin" });
+    const back = jest.fn();
+    const stop = tailscale.onBackOnTailnet(back);
+
+    push({ state: "NeedsLogin" });
+    expect(back).not.toHaveBeenCalled();
+    push({ state: "Running", port: 47862 });
+    push({ state: "Running", port: 47862 });
+
+    expect(back).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("leaves a node started after the launch one alone", async () => {
+    const { tailscale, browser } = load();
+    await tailscale.startGateway(SERVER, {});
+
+    tailscale.signInWhenAsked();
+    push({ state: "Off" });
+    // A new node joining with an auth key passes through NeedsLogin.
+    push({ state: "NeedsLogin" });
+    push({ state: "NeedsLogin", loginURL: LOGIN });
+
+    expect(mockSignIn).not.toHaveBeenCalled();
+    expect(browser.openBrowserAsync).not.toHaveBeenCalled();
+  });
+
+  it("waits for the app to come to the front before opening the page", async () => {
+    const { tailscale, browser, reactNative } = load();
+    browser.openBrowserAsync.mockResolvedValue({ type: "cancel" });
+    await tailscale.startGateway(SERVER, {});
+    reactNative.AppState.currentState = "background";
+
+    tailscale.signInWhenAsked();
+    push({ state: "NeedsLogin", loginURL: LOGIN });
+    expect(browser.openBrowserAsync).not.toHaveBeenCalled();
+
+    reactNative.AppState.currentState = "active";
+    const onChange =
+      reactNative.AppState.addEventListener.mock.calls.at(-1)?.[1];
+    onChange("active");
+    expect(browser.openBrowserAsync).toHaveBeenCalledWith(LOGIN);
+  });
+
+  it("from Settings, asks for a page when there's none and opens it once it comes", async () => {
+    const { tailscale, browser } = load();
+    browser.openBrowserAsync.mockResolvedValue({ type: "cancel" });
+    await tailscale.startGateway(SERVER, {});
+    push({ state: "NeedsLogin" });
+
+    const opening = tailscale.openTailscaleSignIn();
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    push({ state: "NeedsLogin", loginURL: LOGIN });
+
+    await opening;
+    expect(browser.openBrowserAsync).toHaveBeenCalledWith(LOGIN);
+  });
+
+  it("gives up when Tailscale sends no page", async () => {
+    jest.useFakeTimers();
+    const { tailscale, browser } = load();
+    await tailscale.startGateway(SERVER, {});
+    push({ state: "NeedsLogin" });
+
+    const opening = expect(tailscale.openTailscaleSignIn()).rejects.toThrow(
+      "Tailscale didn't send a sign-in page.",
+    );
+    await jest.advanceTimersByTimeAsync(15_000);
+
+    await opening;
+    expect(browser.openBrowserAsync).not.toHaveBeenCalled();
+  });
+
+  it("joins with a new auth key as a new node, after the old one goes", async () => {
+    const { tailscale, client } = load();
+    await tailscale.startGateway(SERVER, {});
+
+    const joined = tailscale.rejoinTailnet(SERVER, {}, "tskey-auth-2");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mockForget).toHaveBeenCalledTimes(1);
+    expect(mockStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ upstream: SERVER, authKey: "tskey-auth-2" }),
+    );
+    expect(mockForget.mock.invocationCallOrder[0]).toBeLessThan(
+      mockStart.mock.invocationCallOrder.at(-1)!,
+    );
+    push({ state: "Running", port: 47862 });
+
+    await expect(joined).resolves.toBeUndefined();
+    expect(client.getServerUrl()).toBe("http://127.0.0.1:47862");
   });
 });

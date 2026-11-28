@@ -52,6 +52,10 @@ internal object GatewayBridge {
     if (isAvailable) Gateway.forget(stateDirectory(context).path, controlURL ?: "")
   }
 
+  fun signIn() {
+    if (isAvailable) Gateway.signIn()
+  }
+
   fun status(): String = if (isAvailable) Gateway.status() else OFF_STATUS
 
   /**

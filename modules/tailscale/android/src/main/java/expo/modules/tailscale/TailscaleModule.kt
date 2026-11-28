@@ -57,6 +57,10 @@ class TailscaleModule : Module() {
         GatewayBridge.forget(context, controlURL)
       }
 
+      AsyncFunction("signIn") {
+        GatewayBridge.signIn()
+      }
+
       Function("getStatus") {
         GatewayBridge.status()
       }

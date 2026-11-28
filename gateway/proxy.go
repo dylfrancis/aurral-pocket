@@ -15,6 +15,9 @@ import (
 // "Tailscale can't reach the server" apart from an answer from Aurral.
 const GatewayHeader = "X-Pocket-Gateway"
 
+// errNeedsLogin ends a request while the node needs signing in again.
+var errNeedsLogin = errors.New("gateway: Tailscale needs signing in again")
+
 type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 
 type logFunc func(format string, args ...any)
@@ -24,9 +27,16 @@ type logFunc func(format string, args ...any)
 // down instead of hanging the player.
 const dialTimeout = 60 * time.Second
 
+// proxy keeps its transport at hand: the connections it pools to the server
+// die when the node loses its place on the tailnet.
+type proxy struct {
+	http.Handler
+	transport *http.Transport
+}
+
 // newProxy forwards every request to upstream, and only to upstream, so the
 // gateway never becomes a way into the rest of the tailnet.
-func newProxy(upstream *url.URL, dial dialFunc, logf logFunc) http.Handler {
+func newProxy(upstream *url.URL, dial dialFunc, logf logFunc) *proxy {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			ctx, cancel := context.WithTimeout(ctx, dialTimeout)
@@ -40,7 +50,7 @@ func newProxy(upstream *url.URL, dial dialFunc, logf logFunc) http.Handler {
 		TLSHandshakeTimeout:   15 * time.Second,
 		ExpectContinueTimeout: time.Second,
 	}
-	proxy := &httputil.ReverseProxy{
+	reverse := &httputil.ReverseProxy{
 		// SetURL also points the Host header at upstream, which a
 		// `tailscale serve` HTTPS front end needs.
 		Rewrite: func(pr *httputil.ProxyRequest) { pr.SetURL(upstream) },
@@ -53,16 +63,27 @@ func newProxy(upstream *url.URL, dial dialFunc, logf logFunc) http.Handler {
 		FlushInterval: -1,
 		Transport:     transport,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(context.Cause(r.Context()), errNeedsLogin) {
+				logf("%s %s: %v", r.Method, r.URL.Path, errNeedsLogin)
+				refuse(w, "needs-login")
+				return
+			}
 			if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
 				// The player gave up on this request, as it does when it seeks.
 				return
 			}
 			logf("%s %s: %v", r.Method, r.URL.Path, err)
-			w.Header().Set(GatewayHeader, "unreachable")
-			w.WriteHeader(http.StatusBadGateway)
+			refuse(w, "unreachable")
 		},
 	}
-	return logRequests(proxy, logf)
+	return &proxy{Handler: logRequests(reverse, logf), transport: transport}
+}
+
+// refuse answers for the gateway itself, marked so the app reads it as no
+// connection rather than as an answer from Aurral.
+func refuse(w http.ResponseWriter, reason string) {
+	w.Header().Set(GatewayHeader, reason)
+	w.WriteHeader(http.StatusBadGateway)
 }
 
 // keepRedirectsHere turns a redirect to the server's own address into one to

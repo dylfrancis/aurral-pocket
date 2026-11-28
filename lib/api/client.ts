@@ -372,10 +372,14 @@ async function request<T>(
   }
   clearTimeout(timeoutId);
 
-  if (response.status === 502 && response.headers.get(GATEWAY_HEADER)) {
+  const gateway =
+    response.status === 502 ? response.headers.get(GATEWAY_HEADER) : null;
+  if (gateway) {
     throw new ApiError(
       0,
-      "Unable to reach server over Tailscale. Check your connection.",
+      gateway === "needs-login"
+        ? "Tailscale needs you to sign in again. Go to Settings › Server."
+        : "Unable to reach server over Tailscale. Check your connection.",
     );
   }
 

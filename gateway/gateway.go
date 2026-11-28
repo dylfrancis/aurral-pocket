@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -68,15 +69,39 @@ var logger = log.New(os.Stderr, "[gateway] ", log.LstdFlags|log.Lmicroseconds)
 
 func logf(format string, args ...any) { logger.Printf(format, args...) }
 
+// startingWait is how long a request waits for a node that hasn't heard from
+// Tailscale yet, where tsnet would fail it at once. Short, so a launch with no
+// connection still turns to offline quickly.
+var startingWait = 10 * time.Second
+
 type gateway struct {
 	ts       *tsnet.Server
 	loopback *loopbackServer
+	proxy    *proxy
 	cancel   context.CancelFunc
 	stateDir string
 
 	mu       sync.Mutex
 	status   status
 	lastSent string
+	// changed closes when the state changes.
+	changed chan struct{}
+	// onTailnet is cancelled, with errNeedsLogin, when the node needs signing
+	// in again, which ends the requests that were on their way.
+	onTailnet context.Context
+	cutOff    context.CancelCauseFunc
+}
+
+func newGateway(ts *tsnet.Server, cancel context.CancelFunc, stateDir string) *gateway {
+	g := &gateway{
+		ts:       ts,
+		cancel:   cancel,
+		stateDir: stateDir,
+		status:   status{State: ipn.NoState.String()},
+		changed:  make(chan struct{}),
+	}
+	g.onTailnet, g.cutOff = context.WithCancelCause(context.Background())
+	return g
 }
 
 func SetStatusListener(l StatusListener) {
@@ -120,20 +145,16 @@ func Start(config *Config) (int, error) {
 	if err := ts.Start(); err != nil {
 		return 0, fmt.Errorf("gateway: starting tailscale: %w", err)
 	}
-	loopback, err := openLoopbackServer(config.Port, newProxy(target, ts.Dial, logf), logf)
+	ctx, cancel := context.WithCancel(context.Background())
+	g := newGateway(ts, cancel, config.StateDir)
+	g.proxy = newProxy(target, ts.Dial, logf)
+	loopback, err := openLoopbackServer(config.Port, g.gate(g.proxy), logf)
 	if err != nil {
+		cancel()
 		ts.Close()
 		return 0, fmt.Errorf("gateway: opening the loopback port: %w", err)
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	g := &gateway{
-		ts:       ts,
-		loopback: loopback,
-		cancel:   cancel,
-		stateDir: config.StateDir,
-		status:   status{State: "NoState"},
-	}
+	g.loopback = loopback
 	current, upstream = g, config.Upstream
 	go g.watch(ctx)
 	go g.watchdog(ctx)
@@ -205,6 +226,29 @@ func Status() string {
 	return string(b)
 }
 
+// SignIn asks Tailscale for a sign-in page, which arrives as the status's
+// loginURL. tsnet only asks for one when it starts, so a node key that expires
+// later leaves the node with none. It does nothing unless the node needs
+// signing in: a new login replaces the node's key.
+func SignIn() error {
+	mu.Lock()
+	g := current
+	mu.Unlock()
+	if g == nil {
+		return errors.New("gateway: not running")
+	}
+	if state, _ := g.state(); state != ipn.NeedsLogin.String() {
+		return nil
+	}
+	lc, err := g.ts.LocalClient()
+	if err != nil {
+		return fmt.Errorf("gateway: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return lc.StartLoginInteractive(ctx)
+}
+
 // CheckListener reopens the loopback port if iOS took it while the app was
 // suspended. The app calls it on the way back to the foreground.
 func CheckListener() {
@@ -228,6 +272,62 @@ func (g *gateway) close() error {
 	g.cancel()
 	g.loopback.close()
 	return g.ts.Close()
+}
+
+// gate stands in front of the proxy. tsnet holds a dial while the node needs
+// signing in, until it times out, so the gate refuses those requests at once.
+// It holds requests while the node hasn't heard from Tailscale yet, which tsnet
+// would fail at once.
+func (g *gateway) gate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := g.awaitNode(r.Context()); err != nil {
+			if errors.Is(err, errNeedsLogin) {
+				refuse(w, "needs-login")
+			}
+			return
+		}
+		// A request already on its way when the node needs signing in rides a
+		// connection that's now dead, and would hang until TCP gave up.
+		ctx, cancel := context.WithCancelCause(r.Context())
+		defer cancel(nil)
+		g.mu.Lock()
+		onTailnet := g.onTailnet
+		g.mu.Unlock()
+		stop := context.AfterFunc(onTailnet, func() { cancel(context.Cause(onTailnet)) })
+		defer stop()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// awaitNode returns errNeedsLogin while the node needs signing in, and waits
+// up to startingWait while it hasn't heard from Tailscale yet. Anything else
+// is tsnet's to answer.
+func (g *gateway) awaitNode(ctx context.Context) error {
+	wait := time.NewTimer(startingWait)
+	defer wait.Stop()
+	for {
+		state, changed := g.state()
+		switch state {
+		case ipn.NeedsLogin.String():
+			return errNeedsLogin
+		case ipn.NoState.String():
+		default:
+			return nil
+		}
+		select {
+		case <-changed:
+		case <-wait.C:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (g *gateway) state() (string, <-chan struct{}) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.status.State, g.changed
 }
 
 func (g *gateway) watch(ctx context.Context) {
@@ -318,12 +418,29 @@ func (g *gateway) checkLoopback(caller string) {
 // update changes the status and tells the listener when the JSON changed.
 func (g *gateway) update(change func(*status)) {
 	g.mu.Lock()
+	was := g.status.State
 	change(&g.status)
-	g.status.Port = g.loopback.currentPort()
+	if g.loopback != nil {
+		g.status.Port = g.loopback.currentPort()
+	}
+	lost := false
+	if g.status.State != was {
+		close(g.changed)
+		g.changed = make(chan struct{})
+		if g.status.State == ipn.NeedsLogin.String() {
+			g.cutOff(errNeedsLogin)
+			g.onTailnet, g.cutOff = context.WithCancelCause(context.Background())
+			lost = true
+		}
+	}
 	b, _ := json.Marshal(g.status)
 	changed := string(b) != g.lastSent
 	g.lastSent = string(b)
 	g.mu.Unlock()
+	if lost && g.proxy != nil {
+		// Pooled connections died with the node's place on the tailnet.
+		g.proxy.transport.CloseIdleConnections()
+	}
 	if changed {
 		send(string(b))
 	}

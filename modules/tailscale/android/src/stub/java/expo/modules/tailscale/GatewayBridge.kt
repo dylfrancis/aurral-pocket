@@ -16,5 +16,7 @@ internal object GatewayBridge {
 
   fun forget(context: Context, controlURL: String?) {}
 
+  fun signIn() {}
+
   fun status(): String = OFF_STATUS
 }

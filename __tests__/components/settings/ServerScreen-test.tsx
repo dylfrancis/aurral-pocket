@@ -22,10 +22,15 @@ jest.mock("@/contexts/auth-context", () => ({
 }));
 
 let mockTailscaleStatus: Record<string, unknown> = { state: "Off" };
-const mockOpenSignIn = jest.fn();
+const mockOpenSignIn = jest.fn(() => Promise.resolve());
 jest.mock("@/lib/tailscale", () => ({
   useTailscaleStatus: () => mockTailscaleStatus,
   openTailscaleSignIn: () => mockOpenSignIn(),
+}));
+
+const mockRejoin = jest.fn();
+jest.mock("@/hooks/auth/use-rejoin-tailnet", () => ({
+  useRejoinTailnet: () => ({ mutate: mockRejoin, isPending: false }),
 }));
 
 const mockSave = jest.fn();
@@ -109,6 +114,32 @@ describe("ServerScreen", () => {
       expect(utils.getByText("Needs Sign-In")).toBeTruthy();
       await fireEvent.press(utils.getByText("Sign In to Tailscale"));
       expect(mockOpenSignIn).toHaveBeenCalled();
+    });
+
+    // An expired key leaves the node with no page until it asks for one.
+    it("offers sign-in before Tailscale has sent a page", async () => {
+      mockTailscaleStatus = { state: "NeedsLogin" };
+      const utils = await render(<ServerScreen />);
+
+      await fireEvent.press(utils.getByText("Sign In to Tailscale"));
+      expect(mockOpenSignIn).toHaveBeenCalled();
+    });
+
+    it("joins the tailnet again with a new auth key", async () => {
+      mockTailscaleStatus = { state: "NeedsLogin" };
+      const utils = await render(<ServerScreen />);
+
+      await fireEvent.press(utils.getByText("Use a New Auth Key"));
+      await fireEvent.changeText(
+        utils.getByPlaceholderText("Auth key"),
+        " tskey-auth-2 ",
+      );
+      await fireEvent.press(utils.getByText("Join Tailnet"));
+
+      expect(mockRejoin).toHaveBeenCalledWith(
+        "tskey-auth-2",
+        expect.anything(),
+      );
     });
   });
 
