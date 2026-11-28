@@ -178,3 +178,44 @@ func TestDropsPooledConnectionsWhenTheNodeNeedsSignIn(t *testing.T) {
 		t.Fatalf("opened %d connections to the server, want 2: the pooled one was reused", n)
 	}
 }
+
+func TestDropsTheAuthKeyOnceTheNodeNeedsSignInAfterJoining(t *testing.T) {
+	g := newGateway(nil, func() {}, "")
+	g.withKey = true
+	dropped := make(chan struct{}, 4)
+	g.dropKey = func(context.Context) error {
+		dropped <- struct{}{}
+		return nil
+	}
+	wantDrops := func(n int) {
+		t.Helper()
+		deadline := time.After(time.Second)
+		for got := 0; ; {
+			select {
+			case <-dropped:
+				got++
+				if got > n {
+					t.Fatalf("dropped the key %d times, want %d", got, n)
+				}
+			case <-deadline:
+				if got != n {
+					t.Fatalf("dropped the key %d times, want %d", got, n)
+				}
+				return
+			}
+		}
+	}
+
+	// Joining: NeedsLogin while the key is still being read.
+	setState(g, "NeedsLogin")
+	setState(g, "Starting")
+	wantDrops(0)
+
+	setState(g, "Running")
+	setState(g, "NeedsLogin")
+	wantDrops(1)
+
+	setState(g, "Running")
+	setState(g, "NeedsLogin")
+	wantDrops(0)
+}

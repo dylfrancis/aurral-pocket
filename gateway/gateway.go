@@ -90,6 +90,16 @@ type gateway struct {
 	// in again, which ends the requests that were on their way.
 	onTailnet context.Context
 	cutOff    context.CancelCauseFunc
+	// joined is set once the node has been running.
+	joined bool
+
+	// tsnet's control client sends the auth key it started with on every
+	// login, and a one-off key is refused once used, so a node that needs
+	// signing in again would never get a sign-in page. Once the key has done
+	// its job, dropKey starts the control client again without it.
+	keyMu   sync.Mutex
+	withKey bool
+	dropKey func(context.Context) error
 }
 
 func newGateway(ts *tsnet.Server, cancel context.CancelFunc, stateDir string) *gateway {
@@ -147,6 +157,15 @@ func Start(config *Config) (int, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	g := newGateway(ts, cancel, config.StateDir)
+	g.withKey = config.AuthKey != ""
+	g.dropKey = func(ctx context.Context) error {
+		lc, err := ts.LocalClient()
+		if err != nil {
+			return err
+		}
+		// Empty options keep the saved prefs and leave the key out.
+		return lc.Start(ctx, ipn.Options{})
+	}
 	g.proxy = newProxy(target, ts.Dial, logf)
 	loopback, err := openLoopbackServer(config.Port, g.gate(g.proxy), logf)
 	if err != nil {
@@ -240,6 +259,9 @@ func SignIn() error {
 	if state, _ := g.state(); state != ipn.NeedsLogin.String() {
 		return nil
 	}
+	if err := g.forgetAuthKey(); err != nil {
+		return err
+	}
 	lc, err := g.ts.LocalClient()
 	if err != nil {
 		return fmt.Errorf("gateway: %w", err)
@@ -297,6 +319,25 @@ func (g *gateway) gate(next http.Handler) http.Handler {
 		defer stop()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// forgetAuthKey drops the auth key from tsnet's control client, once.
+func (g *gateway) forgetAuthKey() error {
+	g.keyMu.Lock()
+	defer g.keyMu.Unlock()
+	if !g.withKey {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := g.dropKey(ctx); err != nil {
+		return fmt.Errorf("gateway: dropping the auth key: %w", err)
+	}
+	g.withKey = false
+	logf("dropped the auth key the node joined with")
+	// The key's refusal is no longer the reason the node can't sign in.
+	g.update(func(s *status) { s.Error = "" })
+	return nil
 }
 
 // awaitNode returns errNeedsLogin while the node needs signing in, and waits
@@ -423,14 +464,19 @@ func (g *gateway) update(change func(*status)) {
 	if g.loopback != nil {
 		g.status.Port = g.loopback.currentPort()
 	}
-	lost := false
+	lost, rejoin := false, false
 	if g.status.State != was {
 		close(g.changed)
 		g.changed = make(chan struct{})
-		if g.status.State == ipn.NeedsLogin.String() {
+		switch g.status.State {
+		case ipn.Running.String():
+			g.joined = true
+		case ipn.NeedsLogin.String():
 			g.cutOff(errNeedsLogin)
 			g.onTailnet, g.cutOff = context.WithCancelCause(context.Background())
 			lost = true
+			// Before it has joined, NeedsLogin is the key still being read.
+			rejoin = g.joined
 		}
 	}
 	b, _ := json.Marshal(g.status)
@@ -440,6 +486,13 @@ func (g *gateway) update(change func(*status)) {
 	if lost && g.proxy != nil {
 		// Pooled connections died with the node's place on the tailnet.
 		g.proxy.transport.CloseIdleConnections()
+	}
+	if rejoin {
+		go func() {
+			if err := g.forgetAuthKey(); err != nil {
+				logf("%v", err)
+			}
+		}()
 	}
 	if changed {
 		send(string(b))
