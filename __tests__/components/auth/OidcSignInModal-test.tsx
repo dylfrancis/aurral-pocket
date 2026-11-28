@@ -18,27 +18,22 @@ jest.mock("expo-haptics", () => ({
 
 type WebViewProps = {
   source: { uri: string; headers?: Record<string, string> };
+  originWhitelist: string[];
   onShouldStartLoadWithRequest: (request: { url: string }) => boolean;
   onNavigationStateChange: (navigation: { url: string }) => void;
-  onLoadEnd: (event: { nativeEvent: { url: string } }) => void;
-  onMessage: (event: { nativeEvent: { url: string; data: string } }) => void;
   onError: (event: { nativeEvent: { url: string } }) => void;
 };
 
 let mockWebViewProps: WebViewProps | null = null;
-const mockInjectJavaScript = jest.fn();
 
 jest.mock("react-native-webview", () => {
   const React = require("react");
   const { View } = require("react-native");
 
-  const WebView = React.forwardRef(function WebView(props: any, ref: any) {
+  function WebView(props: any) {
     mockWebViewProps = props;
-    React.useImperativeHandle(ref, () => ({
-      injectJavaScript: mockInjectJavaScript,
-    }));
     return React.createElement(View, { testID: props.testID });
-  });
+  }
 
   return { __esModule: true, WebView, default: WebView };
 });
@@ -64,8 +59,7 @@ const mockFetch = fetch as jest.Mock;
 
 const SERVER = "https://aurral.example.com";
 const PROXY = { "CF-Access-Client-Secret": "s3cr3t" };
-const COMPLETE = `${SERVER}/sso/complete#code=code-123`;
-const EXCHANGE_PAGE_LOAD = { nativeEvent: { url: `${SERVER}/sso/complete` } };
+const APP_REDIRECT = "aurralpocket://sso#code=code-123";
 
 const SESSION = {
   token: "t0ken",
@@ -92,10 +86,33 @@ async function renderModal(
   return { ...utils, onSession, onClose, onAccountSuspended };
 }
 
+const base64url = (value: string) =>
+  createHash("sha256").update(value).digest("base64url");
+
+const serveExchange = (status: number, body: unknown) =>
+  mockFetch.mockResolvedValue({
+    ok: status < 400,
+    status,
+    statusText: "",
+    text: async () => JSON.stringify(body),
+    headers: { get: () => null },
+  });
+
+/** The exchange the app made: its URL, code, and whether the verifier fits. */
+function exchangeMade(challengeUrl: string | undefined) {
+  const [url, init] = mockFetch.mock.calls[0];
+  const body = JSON.parse(init.body);
+  const challenge = /[?&]code_challenge=([^&]+)/.exec(challengeUrl ?? "")?.[1];
+  return {
+    url,
+    code: body.code,
+    verifierFits: base64url(body.code_verifier) === challenge,
+  };
+}
+
 beforeEach(() => {
   mockGateway = null;
   mockWebViewProps = null;
-  mockInjectJavaScript.mockClear();
   mockOpenAuthSession.mockReset();
   mockFetch.mockReset();
   setBaseUrl(SERVER);
@@ -107,22 +124,10 @@ afterEach(() => {
 });
 
 describe("OidcSignInModal in the auth browser", () => {
-  const base64url = (value: string) =>
-    createHash("sha256").update(value).digest("base64url");
-
   const openedChallenge = (call: number) => {
     const [url] = mockOpenAuthSession.mock.calls[call];
     return /[?&]code_challenge=([^&]+)/.exec(url)?.[1];
   };
-
-  const serveExchange = (status: number, body: unknown) =>
-    mockFetch.mockResolvedValue({
-      ok: status < 400,
-      status,
-      statusText: "",
-      text: async () => JSON.stringify(body),
-      headers: { get: () => null },
-    });
 
   const lastAlertButtons = () =>
     (Alert.alert as jest.Mock).mock.calls.at(-1)?.[2] as AlertButton[];
@@ -227,10 +232,16 @@ describe("OidcSignInModal through the Tailscale gateway", () => {
   });
 
   it("signs in in the WebView, taking the provider's redirect through the gateway", async () => {
+    serveExchange(200, SESSION);
     const { onSession } = await renderModal({ serverUrl: TAILNET });
     // The auth browser can't send the provider's redirect through the gateway.
     expect(mockOpenAuthSession).not.toHaveBeenCalled();
-    expect(mockWebViewProps?.source.uri).toBe(`${GATEWAY}/api/auth/oidc/login`);
+    const login = mockWebViewProps?.source.uri;
+    expect(login).toMatch(
+      new RegExp(
+        `^${GATEWAY}/api/auth/oidc/login\\?app_redirect=aurralpocket%3A%2F%2Fsso&code_challenge=[\\w-]{43}$`,
+      ),
+    );
 
     let allowed: boolean | undefined;
     await act(async () => {
@@ -247,26 +258,21 @@ describe("OidcSignInModal through the Tailscale gateway", () => {
     );
 
     await act(async () => {
-      allowed = navigate(`${GATEWAY}/sso/complete#code=code-123`);
+      allowed = navigate(APP_REDIRECT);
     });
     expect(allowed).toBe(false);
-    expect(mockWebViewProps?.source.uri).toBe(`${GATEWAY}/sso/complete`);
-
-    await act(async () => {
-      mockWebViewProps?.onLoadEnd({
-        nativeEvent: { url: `${GATEWAY}/sso/complete` },
-      });
-    });
-    expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      mockWebViewProps?.onMessage({
-        nativeEvent: {
-          url: `${GATEWAY}/sso/complete`,
-          data: JSON.stringify({ type: "session", session: SESSION }),
-        },
-      });
+    expect(exchangeMade(login)).toEqual({
+      url: `${GATEWAY}/api/auth/oidc/exchange`,
+      code: "code-123",
+      verifierFits: true,
     });
     expect(onSession).toHaveBeenCalledWith(SESSION);
+  });
+
+  // Otherwise the WebView hands the redirect to the system instead.
+  it("lets the redirect to the app reach its own handler", async () => {
+    await renderModal({ serverUrl: TAILNET });
+    expect(mockWebViewProps?.originWhitelist).toContain("aurralpocket://*");
   });
 
   it("goes to the gateway when the redirect it wasn't offered fails to load", async () => {
@@ -285,16 +291,65 @@ describe("OidcSignInModal through the Tailscale gateway", () => {
       screen.queryByText("Unable to reach the sign-in page. Check the server."),
     ).toBeNull();
   });
+
+  // Android never offers a server-side redirect to the load handler.
+  it.each([
+    [
+      "the start of a navigation",
+      () => mockWebViewProps?.onNavigationStateChange({ url: APP_REDIRECT }),
+    ],
+    [
+      "a failed load",
+      () => mockWebViewProps?.onError({ nativeEvent: { url: APP_REDIRECT } }),
+    ],
+  ])("catches the redirect to the app as %s", async (_, report) => {
+    serveExchange(200, SESSION);
+    const { onSession, queryByText } = await renderModal({
+      serverUrl: TAILNET,
+    });
+
+    await act(async () => {
+      report();
+    });
+
+    expect(onSession).toHaveBeenCalledWith(SESSION);
+    expect(
+      queryByText("Unable to reach the sign-in page. Check the server."),
+    ).toBeNull();
+  });
+
+  it("trades the code once when the platform reports the redirect three times", async () => {
+    serveExchange(200, SESSION);
+    const { onSession } = await renderModal({ serverUrl: TAILNET });
+
+    await act(async () => {
+      navigate(APP_REDIRECT);
+      mockWebViewProps?.onNavigationStateChange({ url: APP_REDIRECT });
+      mockWebViewProps?.onError({ nativeEvent: { url: APP_REDIRECT } });
+    });
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(onSession).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("OidcSignInModal in the WebView, behind a proxy that wants custom headers", () => {
+  const navigate = (url: string) =>
+    mockWebViewProps?.onShouldStartLoadWithRequest({ url });
+
   beforeEach(() => {
     setCustomHeaders(PROXY);
   });
 
-  it("opens the server's OIDC login route", async () => {
+  it("opens the server's OIDC login route with them, asking for the app redirect", async () => {
     await renderModal();
-    expect(mockWebViewProps?.source.uri).toBe(`${SERVER}/api/auth/oidc/login`);
+    expect(mockOpenAuthSession).not.toHaveBeenCalled();
+    expect(mockWebViewProps?.source.uri).toMatch(
+      new RegExp(
+        `^${SERVER}/api/auth/oidc/login\\?app_redirect=aurralpocket%3A%2F%2Fsso&code_challenge=`,
+      ),
+    );
+    expect(mockWebViewProps?.source.headers).toEqual(PROXY);
   });
 
   it("renders nothing while closed, so no provider session is held open", async () => {
@@ -302,59 +357,27 @@ describe("OidcSignInModal in the WebView, behind a proxy that wants custom heade
     expect(mockWebViewProps).toBeNull();
   });
 
-  it("blocks the completion redirect and moves to the exchange", async () => {
-    await renderModal();
-
-    let allowed: boolean | undefined;
-    await act(async () => {
-      allowed = mockWebViewProps?.onShouldStartLoadWithRequest({
-        url: COMPLETE,
-      });
-    });
-
-    // Blocking the load is what stops the web frontend from spending the
-    // single-use code before pocket can.
-    expect(allowed).toBe(false);
-    expect(mockWebViewProps?.source.uri).toBe(`${SERVER}/sso/complete`);
-  });
-
-  it("runs the exchange in the page once the exchange page loads", async () => {
-    await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onShouldStartLoadWithRequest({ url: COMPLETE });
-    });
-    await act(async () => {
-      mockWebViewProps?.onLoadEnd(EXCHANGE_PAGE_LOAD);
-    });
-
-    expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
-    const script = mockInjectJavaScript.mock.calls[0][0] as string;
-    expect(script).toContain("/api/auth/oidc/exchange");
-    expect(script).toContain("code-123");
-  });
-
-  it("sends them to the server's sign-in page and with the exchange", async () => {
-    await renderModal();
-    expect(mockWebViewProps?.source).toEqual({
-      uri: `${SERVER}/api/auth/oidc/login`,
-      headers: PROXY,
-    });
+  it("trades the code with the verifier and reports the session", async () => {
+    serveExchange(200, SESSION);
+    const { onSession } = await renderModal();
+    const login = mockWebViewProps?.source.uri;
 
     await act(async () => {
-      mockWebViewProps?.onShouldStartLoadWithRequest({ url: COMPLETE });
-    });
-    await act(async () => {
-      mockWebViewProps?.onLoadEnd(EXCHANGE_PAGE_LOAD);
+      navigate(APP_REDIRECT);
     });
 
-    expect(mockInjectJavaScript.mock.calls[0][0]).toContain('"s3cr3t"');
+    expect(exchangeMade(login)).toEqual({
+      url: `${SERVER}/api/auth/oidc/exchange`,
+      code: "code-123",
+      verifierFits: true,
+    });
+    expect(mockFetch.mock.calls[0][1].headers).toMatchObject(PROXY);
+    expect(onSession).toHaveBeenCalledWith(SESSION);
   });
 
   it("carries them across the provider's redirect back to the server", async () => {
     await renderModal();
     const callback = `${SERVER}/sso/callback?code=abc&state=xyz`;
-    const navigate = (url: string) =>
-      mockWebViewProps?.onShouldStartLoadWithRequest({ url });
 
     let allowed: boolean | undefined;
     await act(async () => {
@@ -378,124 +401,42 @@ describe("OidcSignInModal in the WebView, behind a proxy that wants custom heade
     expect(allowed).toBe(true);
   });
 
-  it("keeps them out of a page that ended up on another host", async () => {
-    await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onShouldStartLoadWithRequest({ url: COMPLETE });
-    });
-    await act(async () => {
-      mockWebViewProps?.onLoadEnd({
-        nativeEvent: { url: "https://idp.example.com/login" },
-      });
-    });
-
-    expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
-    expect(mockInjectJavaScript.mock.calls[0][0]).not.toContain("s3cr3t");
-  });
-
-  it("does not run the exchange twice when the page reports two loads", async () => {
-    await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onShouldStartLoadWithRequest({ url: COMPLETE });
-    });
-    await act(async () => {
-      mockWebViewProps?.onLoadEnd(EXCHANGE_PAGE_LOAD);
-      mockWebViewProps?.onLoadEnd(EXCHANGE_PAGE_LOAD);
-    });
-    expect(mockInjectJavaScript).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not run the exchange while still authorizing", async () => {
-    await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onLoadEnd(EXCHANGE_PAGE_LOAD);
-    });
-    expect(mockInjectJavaScript).not.toHaveBeenCalled();
-  });
-
-  it("reports the session the page sends back", async () => {
-    const { onSession } = await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onMessage({
-        nativeEvent: {
-          url: `${SERVER}/sso/complete`,
-          data: JSON.stringify({ type: "session", session: SESSION }),
-        },
-      });
-    });
-    expect(onSession).toHaveBeenCalledWith(SESSION);
-  });
-
-  it("ignores a session offered by any other origin", async () => {
-    const { onSession } = await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onMessage({
-        nativeEvent: {
-          url: "https://idp.example.com/authorize",
-          data: JSON.stringify({ type: "session", session: SESSION }),
-        },
-      });
-    });
-    expect(onSession).not.toHaveBeenCalled();
-  });
-
-  it("ignores a message that does not carry a usable session", async () => {
-    const { onSession } = await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onMessage({
-        nativeEvent: {
-          url: `${SERVER}/sso/complete`,
-          data: JSON.stringify({ type: "session", session: { token: "" } }),
-        },
-      });
-    });
-    expect(onSession).not.toHaveBeenCalled();
-  });
-
   it("shows the error the server put in the redirect", async () => {
     const { getByText } = await renderModal();
     await act(async () => {
-      mockWebViewProps?.onShouldStartLoadWithRequest({
-        url: `${SERVER}/sso/complete#error=OIDC%20login%20session%20expired`,
-      });
+      navigate("aurralpocket://sso#error=OIDC%20login%20session%20expired");
     });
     expect(getByText("OIDC login session expired")).toBeTruthy();
     expect(getByText("Try Again")).toBeTruthy();
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("shows the error the page reported from the exchange", async () => {
-    const { getByText } = await renderModal();
+  it("shows the error from the exchange", async () => {
+    serveExchange(400, { error: "Exchange failed" });
+    const { getByText, onSession } = await renderModal();
     await act(async () => {
-      mockWebViewProps?.onMessage({
-        nativeEvent: {
-          url: `${SERVER}/sso/complete`,
-          data: JSON.stringify({ type: "error", message: "Exchange failed" }),
-        },
-      });
+      navigate(APP_REDIRECT);
     });
     expect(getByText("Exchange failed")).toBeTruthy();
+    expect(onSession).not.toHaveBeenCalled();
   });
 
   it.each([
     [
       "the redirect",
       () =>
-        mockWebViewProps?.onShouldStartLoadWithRequest({
-          url: `${SERVER}/sso/complete#error=This%20account%20has%20been%20suspended%20or%20disabled`,
-        }),
+        navigate(
+          "aurralpocket://sso#error=This%20account%20has%20been%20suspended%20or%20disabled",
+        ),
     ],
     [
       "the exchange",
-      () =>
-        mockWebViewProps?.onMessage({
-          nativeEvent: {
-            url: `${SERVER}/sso/complete`,
-            data: JSON.stringify({
-              type: "error",
-              message: "This account has been suspended or disabled",
-            }),
-          },
-        }),
+      () => {
+        serveExchange(403, {
+          error: "This account has been suspended or disabled",
+        });
+        navigate(APP_REDIRECT);
+      },
     ],
   ])("offers no retry to a suspended account, from %s", async (_, refuse) => {
     const { getByText, queryByText, onAccountSuspended, onClose } =
@@ -517,34 +458,25 @@ describe("OidcSignInModal in the WebView, behind a proxy that wants custom heade
 
   it("does not read any other sign-in failure as a suspension", async () => {
     const { onAccountSuspended } = await renderModal();
-
     await act(async () => {
-      mockWebViewProps?.onShouldStartLoadWithRequest({
-        url: `${SERVER}/sso/complete#error=OIDC%20login%20failed`,
-      });
+      navigate("aurralpocket://sso#error=OIDC%20login%20failed");
     });
-
     expect(onAccountSuspended).not.toHaveBeenCalled();
   });
 
-  it("starts a fresh transaction on retry", async () => {
+  it("starts a fresh transaction, with a new verifier, on retry", async () => {
     const { getByText } = await renderModal();
+    const first = mockWebViewProps?.source.uri;
     await act(async () => {
-      mockWebViewProps?.onShouldStartLoadWithRequest({
-        url: `${SERVER}/sso/complete#error=nope`,
-      });
+      navigate("aurralpocket://sso#error=nope");
     });
-    await act(async () => {
-      getByText("Try Again").props.onPress?.({});
-    });
-    expect(mockWebViewProps?.source.uri).toBe(`${SERVER}/api/auth/oidc/login`);
-  });
-
-  it("catches the completion from a redirect the platform did not offer to block", async () => {
-    await renderModal();
-    await act(async () => {
-      mockWebViewProps?.onNavigationStateChange({ url: COMPLETE });
-    });
-    expect(mockWebViewProps?.source.uri).toBe(`${SERVER}/sso/complete`);
+    mockWebViewProps = null;
+    await fireEvent.press(getByText("Try Again"));
+    // The new attempt opens once its PKCE pair is ready.
+    await act(async () => {});
+    // Set again by the new attempt's WebView, which TypeScript can't see.
+    const second = (mockWebViewProps as WebViewProps | null)?.source.uri;
+    expect(second).toMatch(/\/api\/auth\/oidc\/login\?app_redirect=/);
+    expect(second).not.toBe(first);
   });
 });

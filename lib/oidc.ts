@@ -15,23 +15,19 @@ import { originOf } from "@/lib/url";
  *   4. `POST /api/auth/oidc/exchange` trades the code for a session, and only
  *      accepts a request carrying the same cookie.
  *
- * Pocket runs it one of two ways:
+ * Pocket's step 1 carries `app_redirect` and a PKCE challenge, so step 3
+ * redirects to `aurralpocket://sso#code=...` instead, and the app's HTTP client
+ * makes the exchange with the verifier in place of the cookie. It runs in one
+ * of two places:
  *
- * - In the system auth browser, which can run a provider's passkeys. Step 1
- *   carries `app_redirect` and a PKCE challenge, so step 3 redirects to
- *   `aurralpocket://sso#code=...` instead, and the app's HTTP client makes the
- *   exchange with the verifier in place of the cookie.
- * - In a WebView, for a server behind a proxy that wants custom headers: the
- *   auth browser can't send them. The cookie then belongs to the WebView, so
- *   pocket reads the code out of the step-3 redirect, blocks that page from
- *   loading, and runs the exchange as a script inside the WebView. Blocking the
- *   page also stops the web frontend spending the single-use code first.
+ * - The system auth browser, which can run a provider's passkeys.
+ * - A WebView, for a server behind a proxy that wants custom headers, which the
+ *   auth browser can't send, or one reached through the app's Tailscale node,
+ *   whose redirects only the WebView can steer. The WebView stops at the
+ *   redirect to the app, so Aurral's web frontend never loads in it.
  */
 
 const LOGIN_PATH = "/api/auth/oidc/login";
-const EXCHANGE_PATH = "/api/auth/oidc/exchange";
-
-const COMPLETE_PATH = "/sso/complete";
 const CALLBACK_PATH = "/sso/callback";
 
 /** The one app redirect Aurral accepts for pocket. */
@@ -39,10 +35,6 @@ export const OIDC_APP_REDIRECT = "aurralpocket://sso";
 
 export type OidcCompletion =
   { kind: "code"; code: string } | { kind: "error"; message: string };
-
-export type OidcMessage =
-  | { type: "session"; session: OidcSession }
-  | { type: "error"; message: string };
 
 // React Native's `URL` does not parse, so every helper here works on strings.
 function pathOf(url: string): string {
@@ -89,25 +81,6 @@ export function isOidcAppRedirectUrl(url: string): boolean {
 }
 
 /**
- * A server-origin page to sit on while the exchange script runs. Its URL holds
- * no code, so the web frontend loaded there finds nothing to spend.
- */
-export function buildOidcExchangePageUrl(serverUrl: string): string {
-  return `${serverUrl.replace(/\/+$/, "")}${COMPLETE_PATH}`;
-}
-
-/**
- * True when the WebView is navigating to the end of the flow. Matches on origin
- * and path, not on the full server URL: the server's redirect is absolute-path,
- * so an Aurral hosted under a subpath lands on the host root.
- */
-export function isOidcCompleteUrl(serverUrl: string, url: string): boolean {
-  if (!serverUrl || !url) return false;
-  if (originOf(url) !== originOf(serverUrl)) return false;
-  return pathOf(url).replace(/\/+$/, "").endsWith(COMPLETE_PATH);
-}
-
-/**
  * The gateway's copy of the provider's redirect back to Aurral, or null for any
  * other URL. The sign-in cookie lives on the gateway's origin, whose root
  * serves the server's base path.
@@ -144,56 +117,6 @@ export function readOidcCompletion(url: string): OidcCompletion | null {
   return null;
 }
 
-/** Runs the exchange inside the WebView, where the transaction cookie lives. */
-export function buildOidcExchangeScript(
-  code: string,
-  headers: Record<string, string> = {},
-): string {
-  const requestHeaders = { ...headers, "Content-Type": "application/json" };
-  return `(function () {
-  var send = function (message) {
-    try {
-      window.ReactNativeWebView.postMessage(JSON.stringify(message));
-    } catch (bridgeError) {}
-  };
-  try {
-    fetch(${JSON.stringify(EXCHANGE_PATH)}, {
-      method: "POST",
-      credentials: "include",
-      headers: ${JSON.stringify(requestHeaders)},
-      body: JSON.stringify({ code: ${JSON.stringify(code)} })
-    })
-      .then(function (response) {
-        return response.text().then(function (text) {
-          var body = null;
-          try {
-            body = JSON.parse(text);
-          } catch (parseError) {}
-          return { ok: response.ok, body: body };
-        });
-      })
-      .then(function (result) {
-        if (result.ok && result.body) {
-          send({ type: "session", session: result.body });
-          return;
-        }
-        send({
-          type: "error",
-          message:
-            (result.body && result.body.error) ||
-            "Sign-in could not be completed."
-        });
-      })
-      .catch(function () {
-        send({ type: "error", message: "Unable to reach server." });
-      });
-  } catch (scriptError) {
-    send({ type: "error", message: "Sign-in could not be completed." });
-  }
-})();
-true;`;
-}
-
 function isUser(value: unknown): value is User {
   if (typeof value !== "object" || value === null) return false;
   const user = value as Record<string, unknown>;
@@ -202,36 +125,6 @@ function isUser(value: unknown): value is User {
     typeof user.username === "string" &&
     (user.role === "admin" || user.role === "user")
   );
-}
-
-/**
- * Any page in the WebView can reach the message bridge, so the payload is
- * untrusted: check its shape before it becomes a session. Callers check the
- * origin too.
- */
-export function parseOidcMessage(raw: string): OidcMessage | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (typeof parsed !== "object" || parsed === null) return null;
-  const message = parsed as Record<string, unknown>;
-
-  if (message.type === "error") {
-    return {
-      type: "error",
-      message:
-        typeof message.message === "string" && message.message
-          ? message.message
-          : "Sign-in could not be completed.",
-    };
-  }
-
-  if (message.type !== "session") return null;
-  const session = parseOidcSession(message.session);
-  return session ? { type: "session", session } : null;
 }
 
 /** Checks an exchange response's shape before it becomes a session. */
@@ -246,11 +139,6 @@ export function parseOidcSession(value: unknown): OidcSession | null {
     expiresAt: session.expiresAt,
     user: session.user,
   };
-}
-
-export function isServerOrigin(serverUrl: string, url: string): boolean {
-  if (!serverUrl || !url) return false;
-  return originOf(url) === originOf(serverUrl);
 }
 
 /** Guards a URL that came from server configuration before the WebView opens it. */
