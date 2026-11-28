@@ -1,16 +1,14 @@
 import { useEffect, useRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import type { ErrorBoundaryProps } from "expo-router";
-import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Text } from "@/components/ui/Text";
 import { Card } from "@/components/ui/Card";
-import { ScreenCenter } from "@/components/ui/ScreenCenter";
-import { EmptyState } from "@/components/library/EmptyState";
 import { MenuPicker } from "@/components/ui/MenuPicker";
 import { useUpdateWorkerSettings, useWorkerSettings } from "@/hooks/flow";
 import { Fonts } from "@/constants/theme";
 import { WorkerSettings } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
+import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 
 const CONCURRENCY_OPTIONS = [
   { value: "1", label: "1" },
@@ -64,20 +62,9 @@ export default function WorkerSettingsScreen() {
   );
 }
 
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
-  const { reset } = useQueryErrorResetBoundary();
+export function ErrorBoundary(props: ErrorBoundaryProps) {
   return (
-    <ScreenCenter>
-      <EmptyState
-        icon="cloud-offline-outline"
-        message="Failed to load worker settings"
-        actionLabel="Try Again"
-        onAction={() => {
-          reset();
-          retry();
-        }}
-      />
-    </ScreenCenter>
+    <RouteErrorBoundary {...props} message="Failed to load worker settings" />
   );
 }
 

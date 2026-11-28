@@ -7,13 +7,11 @@ import {
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import type { SearchBarCommands } from "react-native-screens";
 import { Text } from "@/components/ui/Text";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
-import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { EmptyState } from "@/components/library/EmptyState";
 import { SuggestionRow } from "@/components/blocklist/SuggestionRow";
 import { useArtistSearch } from "@/hooks/search/use-artist-search";
@@ -27,6 +25,7 @@ import { Fonts, Radius } from "@/constants/theme";
 import type { BlockedArtist } from "@/lib/types/discovery-feedback";
 import type { SearchArtist } from "@/lib/types/search";
 import { useColors } from "@/hooks/use-colors";
+import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 
 const MAX_SUGGESTIONS = 6;
 const MIN_QUERY_LENGTH = 2;
@@ -190,21 +189,8 @@ export default function BlocklistScreen() {
   );
 }
 
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
-  const { reset } = useQueryErrorResetBoundary();
-  return (
-    <ScreenCenter>
-      <EmptyState
-        icon="cloud-offline-outline"
-        message="Failed to load blocklist"
-        actionLabel="Try Again"
-        onAction={() => {
-          reset();
-          retry();
-        }}
-      />
-    </ScreenCenter>
-  );
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <RouteErrorBoundary {...props} message="Failed to load blocklist" />;
 }
 
 const styles = StyleSheet.create({

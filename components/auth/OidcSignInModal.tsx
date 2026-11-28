@@ -21,9 +21,7 @@ import { WebView } from "react-native-webview";
 import type {
   ShouldStartLoadRequest,
   WebViewErrorEvent,
-  WebViewMessageEvent,
   WebViewNavigation,
-  WebViewNavigationEvent,
 } from "react-native-webview/lib/WebViewTypes";
 
 import { Button } from "@/components/ui/Button";
@@ -37,20 +35,15 @@ import {
 import {
   OIDC_APP_REDIRECT,
   buildOidcAppLoginUrl,
-  buildOidcExchangePageUrl,
-  buildOidcExchangeScript,
-  buildOidcLoginUrl,
-  isOidcCompleteUrl,
-  isServerOrigin,
-  parseOidcMessage,
+  gatewayCallbackUrl,
+  isOidcAppRedirectUrl,
   parseOidcSession,
   readOidcCompletion,
 } from "@/lib/oidc";
-import { createPkcePair } from "@/lib/pkce";
+import { createPkcePair, type PkcePair } from "@/lib/pkce";
+import { useGatewayUrl } from "@/lib/tailscale";
 import type { OidcSession } from "@/lib/types/auth";
 import { useColors } from "@/hooks/use-colors";
-
-type Phase = "authorizing" | "exchanging";
 
 type Props = {
   visible: boolean;
@@ -64,9 +57,16 @@ type Props = {
 /**
  * Runs the Aurral OIDC flow and reports the session back: in the system auth
  * browser, where a provider's passkeys work, or in a WebView for a server
- * behind a proxy that wants custom headers. `lib/oidc.ts` has the flow.
+ * behind a proxy that wants custom headers or reached over the app's own
+ * Tailscale node. `lib/oidc.ts` has the flow.
  */
 export function OidcSignInModal(props: Props) {
+  // The app can't steer the auth browser's redirects: only the WebView can send
+  // the provider's redirect back to Aurral through the Tailscale gateway.
+  const gateway = useGatewayUrl(props.serverUrl);
+  if (gateway) {
+    return <OidcWebViewSignIn {...props} serverUrl={gateway} throughGateway />;
+  }
   // The auth browser sends a proxy's headers on no request, so the provider's
   // redirect back to the server would be refused.
   const needsHeaders =
@@ -187,21 +187,35 @@ function OidcBrowserSession({
 }
 
 /**
- * One WebView instance serves both phases: the exchange needs the transaction
- * cookie the login step set, and remounting would drop it.
+ * The WebView runs the auth browser's flow too: Aurral sends the code to
+ * `aurralpocket://sso`, a page no WebView can load, and the app trades it with
+ * the PKCE verifier. Aurral's own completion page never loads. Android can't
+ * block a server-side redirect, so that page would spend the code first and
+ * install the web app's service worker in the WebView.
  *
  * Its cookie store is deliberately persistent, so the provider can remember the
  * user. An OIDC user has no stored password for pocket to replay, so without a
  * provider session every expiry would mean typing provider credentials again.
  * `OidcLogoutWebView` ends that provider session at sign-out.
  */
+type WebViewProps = Props & {
+  /** serverUrl is the Tailscale gateway standing in for the server. */
+  throughGateway?: boolean;
+};
+
+// The app's own scheme is allowed through so the redirect reaches
+// `onShouldStartLoadWithRequest`; the WebView hands any other to the system.
+const ORIGIN_WHITELIST = ["http://*", "https://*", "aurralpocket://*"];
+
 function OidcWebViewSignIn({
   visible,
   serverUrl,
+  throughGateway = false,
   onClose,
   onSession,
   onAccountSuspended,
-}: Props) {
+}: WebViewProps) {
+  const [attempt, setAttempt] = useState(0);
   return (
     <Modal
       visible={visible}
@@ -210,13 +224,17 @@ function OidcWebViewSignIn({
       onRequestClose={onClose}
     >
       {/* Mounted only while open, so a cancelled sign-in leaves nothing
-          half-built. Provider cookies outlive the view by design. */}
+          half-built. Provider cookies outlive the view by design. Each
+          attempt is a fresh transaction, with a new verifier. */}
       {visible ? (
         <OidcSignInFlow
+          key={attempt}
           serverUrl={serverUrl}
+          throughGateway={throughGateway}
           onClose={onClose}
           onSession={onSession}
           onAccountSuspended={onAccountSuspended}
+          onRetry={() => setAttempt((value) => value + 1)}
         />
       ) : null}
     </Modal>
@@ -225,26 +243,41 @@ function OidcWebViewSignIn({
 
 function OidcSignInFlow({
   serverUrl,
+  throughGateway,
   onClose,
   onSession,
   onAccountSuspended,
-}: Omit<Props, "visible">) {
+  onRetry,
+}: Omit<WebViewProps, "visible"> & { onRetry: () => void }) {
   const colors = useColors();
-  // WebView 14 defaults its props generic to `undefined`, which turns every
-  // prop into `never` once a ref pins it. `object` leaves the props intact.
-  const webViewRef = useRef<WebView<object>>(null);
-  const [phase, setPhase] = useState<Phase>("authorizing");
+  const [pkce, setPkce] = useState<PkcePair | null>(null);
+  const [exchanging, setExchanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [reloadedUri, setReloadedUri] = useState<string | null>(null);
-  const exchangeCode = useRef<string | null>(null);
-  const exchangeInjected = useRef(false);
+  // The platform can report the redirect to the app more than once: as a load
+  // request, a navigation and a failed load.
+  const finished = useRef(false);
 
-  const uri =
-    phase === "authorizing"
-      ? (reloadedUri ?? buildOidcLoginUrl(serverUrl))
-      : buildOidcExchangePageUrl(serverUrl);
+  useEffect(() => {
+    let active = true;
+    createPkcePair().then(
+      (pair) => {
+        if (active) setPkce(pair);
+      },
+      () => {
+        if (active) setError("Unable to open the sign-in page.");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const uri = pkce
+    ? (reloadedUri ?? buildOidcAppLoginUrl(serverUrl, pkce.challenge))
+    : null;
   const source = useMemo(() => {
+    if (!uri) return null;
     const headers = customHeadersFor(uri);
     return Object.keys(headers).length > 0 ? { uri, headers } : { uri };
   }, [uri]);
@@ -257,21 +290,15 @@ function OidcSignInFlow({
     [onAccountSuspended],
   );
 
-  const startExchange = useCallback((code: string) => {
-    exchangeCode.current = code;
-    exchangeInjected.current = false;
-    setPhase("exchanging");
-  }, []);
-
   /**
-   * Takes the outcome out of the completion redirect. Returns true when the URL
-   * ended the flow, so the caller can block the navigation and keep the web
-   * frontend from spending the single-use code first.
+   * Takes the code out of Aurral's redirect to the app and trades it. Returns
+   * true for that redirect, so the caller can stop the WebView following it.
    */
-  const consumeCompletion = useCallback(
+  const finish = useCallback(
     (url: string): boolean => {
-      if (phase !== "authorizing") return false;
-      if (!isOidcCompleteUrl(serverUrl, url)) return false;
+      if (!isOidcAppRedirectUrl(url)) return false;
+      if (finished.current || !pkce) return true;
+      finished.current = true;
 
       const completion = readOidcCompletion(url);
       if (!completion) {
@@ -282,10 +309,23 @@ function OidcSignInFlow({
         fail(completion.message);
         return true;
       }
-      startExchange(completion.code);
+      setExchanging(true);
+      exchangeOidcCode(completion.code, pkce.verifier).then(
+        (value) => {
+          const session = parseOidcSession(value);
+          if (session) onSession(session);
+          else setError("Sign-in could not be completed.");
+        },
+        (exchangeError: unknown) =>
+          fail(
+            exchangeError instanceof ApiError
+              ? exchangeError.message
+              : "Sign-in could not be completed.",
+          ),
+      );
       return true;
     },
-    [phase, serverUrl, startExchange, fail],
+    [pkce, fail, onSession],
   );
 
   /**
@@ -296,70 +336,64 @@ function OidcSignInFlow({
    */
   const reloadWithHeaders = useCallback(
     (request: ShouldStartLoadRequest): boolean => {
-      if (phase !== "authorizing" || request.isTopFrame === false) return false;
+      if (request.isTopFrame === false) return false;
       if (request.url === uri) return false;
       if (Object.keys(customHeadersFor(request.url)).length === 0) return false;
       setReloadedUri(request.url);
       return true;
     },
-    [phase, uri],
+    [uri],
+  );
+
+  /**
+   * The provider sends the WebView to the callback Aurral is configured with,
+   * but the sign-in cookie lives on the gateway's origin, so it goes there.
+   */
+  const gatewayCopy = useCallback(
+    (url: string): string | null =>
+      throughGateway ? gatewayCallbackUrl(serverUrl, url) : null,
+    [throughGateway, serverUrl],
   );
 
   const handleShouldStartLoad = useCallback(
-    (request: ShouldStartLoadRequest) =>
-      !consumeCompletion(request.url) && !reloadWithHeaders(request),
-    [consumeCompletion, reloadWithHeaders],
+    (request: ShouldStartLoadRequest) => {
+      if (finish(request.url)) return false;
+      const rerouted =
+        request.isTopFrame === false ? null : gatewayCopy(request.url);
+      if (rerouted) {
+        setReloadedUri(rerouted);
+        return false;
+      }
+      return !reloadWithHeaders(request);
+    },
+    [finish, gatewayCopy, reloadWithHeaders],
   );
 
-  // Backstop for a platform that skips `onShouldStartLoadWithRequest` on a
-  // server-side redirect. The page has loaded by now, so the web frontend may
-  // have spent the code: the exchange then fails with a message, not a hang.
+  // Android doesn't offer a server-side redirect to
+  // `onShouldStartLoadWithRequest`, so the redirect to the app arrives here as
+  // the start of a load it can't make, or as that load's failure.
   const handleNavigationStateChange = useCallback(
     (navigation: WebViewNavigation) => {
-      consumeCompletion(navigation.url);
+      finish(navigation.url);
     },
-    [consumeCompletion],
+    [finish],
   );
 
-  const handleLoadEnd = useCallback(
-    (event: WebViewNavigationEvent | WebViewErrorEvent) => {
-      if (phase !== "exchanging") return;
-      const code = exchangeCode.current;
-      if (!code || exchangeInjected.current) return;
-      exchangeInjected.current = true;
-      // Checked against the page, so a page on another host never sees them.
-      const headers = customHeadersFor(event.nativeEvent.url);
-      webViewRef.current?.injectJavaScript(
-        buildOidcExchangeScript(code, headers),
-      );
-    },
-    [phase],
-  );
-
-  const handleMessage = useCallback(
-    (event: WebViewMessageEvent) => {
-      // Only the Aurral server's own origin may hand this app a session.
-      if (!isServerOrigin(serverUrl, event.nativeEvent.url)) return;
-
-      const message = parseOidcMessage(event.nativeEvent.data);
-      if (!message) return;
-      if (message.type === "error") {
-        fail(message.message);
+  // Also a backstop for a platform that skips `onShouldStartLoadWithRequest`
+  // on the provider's redirect: loading the registered address fails, so go
+  // to the gateway's copy instead of showing the error.
+  const handleError = useCallback(
+    (event: WebViewErrorEvent) => {
+      if (finish(event.nativeEvent.url)) return;
+      const rerouted = gatewayCopy(event.nativeEvent.url);
+      if (rerouted) {
+        setReloadedUri(rerouted);
         return;
       }
-      onSession(message.session);
+      setError("Unable to reach the sign-in page. Check the server.");
     },
-    [serverUrl, onSession, fail],
+    [finish, gatewayCopy],
   );
-
-  const handleRetry = useCallback(() => {
-    setPhase("authorizing");
-    setError(null);
-    exchangeCode.current = null;
-    exchangeInjected.current = false;
-    setReloadedUri(null);
-    setAttempt((value) => value + 1);
-  }, []);
 
   return (
     <SafeAreaView
@@ -394,48 +428,44 @@ function OidcSignInFlow({
             <Button title="Close" onPress={onClose} />
           ) : (
             <>
-              <Button title="Try Again" onPress={handleRetry} />
+              <Button title="Try Again" onPress={onRetry} />
               <Button title="Cancel" variant="inline" onPress={onClose} />
             </>
           )}
         </View>
       ) : (
         <View style={styles.webViewPane}>
-          <WebView
-            // `attempt` remounts only on an explicit retry, which is when a
-            // fresh transaction is wanted. Phase changes must not remount.
-            key={attempt}
-            ref={webViewRef}
-            source={source}
-            sharedCookiesEnabled={false}
-            thirdPartyCookiesEnabled
-            javaScriptEnabled
-            domStorageEnabled
-            originWhitelist={["http://*", "https://*"]}
-            onShouldStartLoadWithRequest={handleShouldStartLoad}
-            onNavigationStateChange={handleNavigationStateChange}
-            onLoadEnd={handleLoadEnd}
-            onMessage={handleMessage}
-            onError={() =>
-              setError("Unable to reach the sign-in page. Check the server.")
-            }
-            style={styles.webView}
-            testID="oidc-webview"
-          />
-          {phase === "exchanging" && (
+          {source ? (
+            <WebView
+              source={source}
+              sharedCookiesEnabled={false}
+              thirdPartyCookiesEnabled
+              javaScriptEnabled
+              domStorageEnabled
+              originWhitelist={ORIGIN_WHITELIST}
+              onShouldStartLoadWithRequest={handleShouldStartLoad}
+              onNavigationStateChange={handleNavigationStateChange}
+              onError={handleError}
+              style={styles.webView}
+              testID="oidc-webview"
+            />
+          ) : null}
+          {exchanging || !source ? (
             <View
               style={[styles.overlay, { backgroundColor: colors.background }]}
             >
               <ActivityIndicator
                 size="large"
                 color={colors.brand}
-                testID="oidc-exchanging"
+                testID={exchanging ? "oidc-exchanging" : undefined}
               />
-              <Text variant="subtitle" style={styles.overlayText}>
-                Completing sign-in
-              </Text>
+              {exchanging ? (
+                <Text variant="subtitle" style={styles.overlayText}>
+                  Completing sign-in
+                </Text>
+              ) : null}
             </View>
-          )}
+          ) : null}
         </View>
       )}
     </SafeAreaView>

@@ -16,6 +16,13 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryErrorResetBoundary: () => ({ reset: mockReset }),
 }));
 
+let mockBackOnTailnet: { callback: () => void; enabled: boolean } | null = null;
+jest.mock("@/lib/tailscale", () => ({
+  useWhenBackOnTailnet: (callback: () => void, enabled: boolean) => {
+    mockBackOnTailnet = { callback, enabled };
+  },
+}));
+
 import React from "react";
 import { render, fireEvent } from "@testing-library/react-native";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
@@ -85,5 +92,22 @@ describe("RouteErrorBoundary", () => {
     );
 
     expect(getByText("Failed to load artist")).toBeTruthy();
+  });
+
+  it("tries again once Tailscale is back, after failing to reach the server", async () => {
+    await renderBoundary(
+      new ApiError(0, "Tailscale needs you to sign in again."),
+    );
+
+    expect(mockBackOnTailnet?.enabled).toBe(true);
+    mockBackOnTailnet?.callback();
+    expect(mockReset).toHaveBeenCalled();
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it("doesn't wait on Tailscale for an answer from the server", async () => {
+    await renderBoundary(new ApiError(500, "Server error"));
+
+    expect(mockBackOnTailnet?.enabled).toBe(false);
   });
 });

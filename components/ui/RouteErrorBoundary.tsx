@@ -3,6 +3,7 @@ import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { EmptyState } from "@/components/library/EmptyState";
 import { ApiError } from "@/lib/api/client";
+import { useWhenBackOnTailnet } from "@/lib/tailscale";
 
 type RouteErrorBoundaryProps = ErrorBoundaryProps & {
   /** Shown for any failure that is not a 404. */
@@ -32,6 +33,15 @@ export function RouteErrorBoundary({
   notFoundMessage,
 }: RouteErrorBoundaryProps) {
   const { reset } = useQueryErrorResetBoundary();
+  const tryAgain = () => {
+    reset();
+    retry();
+  };
+  // A load that failed off the tailnet tries again once the phone is back.
+  useWhenBackOnTailnet(
+    tryAgain,
+    error instanceof ApiError && error.isNetworkError,
+  );
 
   if (notFoundMessage && error instanceof ApiError && error.status === 404) {
     return (
@@ -47,10 +57,7 @@ export function RouteErrorBoundary({
         icon="cloud-offline-outline"
         message={message}
         actionLabel="Try Again"
-        onAction={() => {
-          reset();
-          retry();
-        }}
+        onAction={tryAgain}
       />
     </ScreenCenter>
   );
