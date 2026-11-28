@@ -2,10 +2,12 @@ import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 
+import { IS_ANDROID } from "@/constants/platform";
 import { setBaseUrl } from "@/lib/api/client";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
 import {
   addTailscaleStatusListener,
+  closeBrowserTab,
   forgetTailscale,
   getTailscaleStatus,
   isTailscaleAvailable,
@@ -62,14 +64,36 @@ function loopbackUrl(port: number) {
   return `http://127.0.0.1:${port}`;
 }
 
-// A sign-in page the app opened is still up. iOS only: Android's Custom Tab
-// answers as soon as it opens, and only iOS can close it.
+// A sign-in page the app opened is still up. iOS answers when the page
+// closes; Android answers as soon as its Custom Tab opens, so there the tab
+// counts as up until the app is back in front.
 let signInPageOpen = false;
 
 function openSignInPage(url: string): Promise<WebBrowser.WebBrowserResult> {
   signInPageOpen = true;
-  return WebBrowser.openBrowserAsync(url).finally(() => {
+  return WebBrowser.openBrowserAsync(url).then(
+    (result) => {
+      if (result.type === "opened") untilBackInFront();
+      else signInPageOpen = false;
+      return result;
+    },
+    (error: unknown) => {
+      signInPageOpen = false;
+      throw error;
+    },
+  );
+}
+
+function untilBackInFront() {
+  let leftApp = false;
+  const subscription = AppState.addEventListener("change", (next) => {
+    if (next !== "active") {
+      leftApp = true;
+      return;
+    }
+    if (!leftApp) return;
     signInPageOpen = false;
+    subscription.remove();
   });
 }
 
@@ -434,10 +458,15 @@ export function waitForTailnet({
 }
 
 function dismissSignIn() {
+  signInPageOpen = false;
+  if (IS_ANDROID) {
+    void closeBrowserTab().catch(() => {});
+    return;
+  }
   try {
     void Promise.resolve(WebBrowser.dismissBrowser()).catch(() => {});
   } catch {
-    // No page open, or a platform without the call.
+    // No page open.
   }
 }
 

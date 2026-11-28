@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import {
   requireOptionalNativeModule,
   type EventSubscription,
@@ -43,6 +44,8 @@ type TailscaleNativeModule = {
   stop(): Promise<void>;
   forget(controlURL: string | null): Promise<void>;
   signIn(): Promise<void>;
+  /** Android only. */
+  closeBrowserTab?(): Promise<void>;
   getStatus(): string;
   addListener(
     event: "onStatus",
@@ -95,6 +98,17 @@ export function forgetTailscale(controlURL?: string): Promise<void> {
 export function signInTailscale(): Promise<void> {
   return isTailscaleAvailable && Tailscale
     ? Tailscale.signIn()
+    : Promise.resolve();
+}
+
+/**
+ * Closes a page `expo-web-browser` opened on Android by removing the task its
+ * Custom Tab runs in, since Android has no call to close the tab itself. Does
+ * nothing elsewhere.
+ */
+export function closeBrowserTab(): Promise<void> {
+  return Platform.OS === "android" && Tailscale?.closeBrowserTab
+    ? Tailscale.closeBrowserTab()
     : Promise.resolve();
 }
 

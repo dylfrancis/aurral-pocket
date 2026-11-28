@@ -6,6 +6,8 @@ const mockStart = jest.fn((_options: { port?: number }) =>
 );
 const mockForget = jest.fn((_controlURL?: string) => Promise.resolve());
 const mockSignIn = jest.fn(() => Promise.resolve());
+const mockCloseBrowserTab = jest.fn(() => Promise.resolve());
+let mockIsAndroid = false;
 
 jest.mock("@/modules/tailscale", () => ({
   isTailscaleAvailable: true,
@@ -13,10 +15,20 @@ jest.mock("@/modules/tailscale", () => ({
   stopTailscale: () => Promise.resolve(),
   forgetTailscale: (controlURL?: string) => mockForget(controlURL),
   signInTailscale: () => mockSignIn(),
+  closeBrowserTab: () => mockCloseBrowserTab(),
   getTailscaleStatus: () => ({ state: "NoState" }),
   addTailscaleStatusListener: (listener: (status: TailscaleStatus) => void) => {
     mockPush = listener;
     return { remove() {} };
+  },
+}));
+
+jest.mock("@/constants/platform", () => ({
+  get IS_ANDROID() {
+    return mockIsAndroid;
+  },
+  get IS_IOS() {
+    return !mockIsAndroid;
   },
 }));
 
@@ -53,6 +65,7 @@ function push(status: TailscaleStatus) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPush = null;
+  mockIsAndroid = false;
 });
 
 afterEach(() => {
@@ -248,6 +261,48 @@ describe("signing in again", () => {
 
     expect(back).toHaveBeenCalledTimes(1);
     stop();
+  });
+
+  describe("on Android, where only the app's task can close the tab", () => {
+    beforeEach(() => {
+      mockIsAndroid = true;
+    });
+
+    it("closes the sign-in tab once the node is back on the tailnet", async () => {
+      const { tailscale, browser } = load();
+      // Android's Custom Tab answers as soon as it opens.
+      browser.openBrowserAsync.mockResolvedValue({ type: "opened" });
+      await tailscale.startGateway(SERVER, {});
+      push({ state: "Running", port: 47862 });
+
+      tailscale.signInWhenAsked();
+      push({ state: "NeedsLogin", loginURL: LOGIN });
+      await new Promise((resolve) => setImmediate(resolve));
+      push({ state: "Running", port: 47862 });
+
+      expect(mockCloseBrowserTab).toHaveBeenCalledTimes(1);
+      expect(browser.dismissBrowser).not.toHaveBeenCalled();
+    });
+
+    it("leaves the tabs alone once the user is back in the app", async () => {
+      const { tailscale, browser, reactNative } = load();
+      browser.openBrowserAsync.mockResolvedValue({ type: "opened" });
+      await tailscale.startGateway(SERVER, {});
+      push({ state: "Running", port: 47862 });
+
+      tailscale.signInWhenAsked();
+      push({ state: "NeedsLogin", loginURL: LOGIN });
+      await new Promise((resolve) => setImmediate(resolve));
+      // The user closed the tab, or went back to the app, on their own.
+      for (const [, onChange] of reactNative.AppState.addEventListener.mock
+        .calls) {
+        onChange("background");
+        onChange("active");
+      }
+      push({ state: "Running", port: 47862 });
+
+      expect(mockCloseBrowserTab).not.toHaveBeenCalled();
+    });
   });
 
   it("leaves a node started after the launch one alone", async () => {

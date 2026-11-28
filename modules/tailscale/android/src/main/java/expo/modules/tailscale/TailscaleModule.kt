@@ -1,5 +1,6 @@
 package expo.modules.tailscale
 
+import android.app.ActivityManager
 import android.content.Context
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
@@ -64,5 +65,26 @@ class TailscaleModule : Module() {
       Function("getStatus") {
         GatewayBridge.status()
       }
+
+      AsyncFunction("closeBrowserTab") {
+        closeBrowserTasks(context)
+      }
     }
+}
+
+private const val BROWSER_PROXY_ACTIVITY = "expo.modules.webbrowser.BrowserProxyActivity"
+
+/**
+ * expo-web-browser opens a Custom Tab from a proxy activity in a task of its own, and Android has
+ * no call to close the tab. The task is the app's, so removing it takes the tab with it and brings
+ * back the app's own task, without starting an activity from the background.
+ */
+private fun closeBrowserTasks(context: Context) {
+  val manager = context.getSystemService(ActivityManager::class.java) ?: return
+  manager.appTasks.forEach { task ->
+    // A task can end while this runs, and then its info throws.
+    runCatching {
+      if (task.taskInfo?.baseActivity?.className == BROWSER_PROXY_ACTIVITY) task.finishAndRemoveTask()
+    }
+  }
 }
