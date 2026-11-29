@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -8,6 +8,8 @@ import {
   type ListRenderItemInfo,
 } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,12 +31,19 @@ import { RowMenu } from "@/components/ui/RowMenu";
 import { SaveToolbar } from "@/components/ui/SaveToolbar";
 import type { RowMenuAction } from "@/components/ui/row-menu";
 import { MovePositionSheet } from "@/components/flow/MovePositionSheet";
+import { PlaylistCoverEditor } from "@/components/flow/PlaylistCoverEditor";
 import { useAuth } from "@/contexts/auth-context";
 import { usePlaylistEditSnapshot, useSavePlaylistEdits } from "@/hooks/flow";
+import { getPlaylistCoverPick } from "@/lib/api/flow";
 import { canManagePlaylist } from "@/lib/playlists";
+import { flowKeys } from "@/lib/query-keys";
 import { Fonts } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
-import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
+import type {
+  FlowJob,
+  PlaylistCoverDraft,
+  SharedPlaylist,
+} from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
 type Song = {
@@ -49,6 +58,9 @@ type Song = {
  * 139pt with the home indicator, measured on an iPhone.
  */
 const TAB_BARS_OVER_LIST = 105;
+
+/** A generated cover redraws its title, so it waits for typing to pause. */
+const PREVIEW_DELAY_MS = 300;
 
 const toSong = (job: FlowJob): Song => ({
   jobId: job.id,
@@ -122,7 +134,20 @@ function PlaylistEditForm({
   const [nameError, setNameError] = useState<string | null>(null);
   const [songs, setSongs] = useState(original);
   const [moving, setMoving] = useState<Song | null>(null);
+  const [cover, setCover] = useState<PlaylistCoverDraft | null>(null);
+  const [previewTitle, setPreviewTitle] = useState(playlist.name);
   const save = useSavePlaylistEdits();
+  const { data: savedPick = null } = useQuery({
+    queryKey: flowKeys.coverPick(playlistId),
+    queryFn: () => getPlaylistCoverPick(playlistId),
+    staleTime: 0,
+    enabled: canRename,
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => setPreviewTitle(name), PREVIEW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [name]);
 
   const moveTo = useCallback((jobId: string, position: number) => {
     setSongs((prev) => {
@@ -160,8 +185,14 @@ function PlaylistEditForm({
       .filter((song) => !kept.has(song.jobId))
       .map((song) => song.jobId);
     const renamed = canRename && trimmed !== playlist.name;
+    // A generated cover shows the name, so a rename draws it again.
+    const nextCover =
+      cover ??
+      (renamed && savedPick
+        ? { kind: "generated" as const, pick: savedPick }
+        : null);
 
-    if (!renamed && !reordered && removed.length === 0) {
+    if (!renamed && !reordered && removed.length === 0 && !nextCover) {
       router.back();
       return;
     }
@@ -171,9 +202,18 @@ function PlaylistEditForm({
         name: renamed ? trimmed : undefined,
         order: reordered ? order : undefined,
         removed,
+        cover: nextCover ?? undefined,
       },
       {
-        onSuccess: () => router.back(),
+        onSuccess: ({ fallback }) => {
+          if (fallback) {
+            Burnt.toast({
+              title: "No artist photo available. Made a simple cover.",
+              preset: "none",
+            });
+          }
+          router.back();
+        },
         onError: (err) =>
           Alert.alert("Could not save", err?.message || "Try again."),
       },
@@ -231,6 +271,16 @@ function PlaylistEditForm({
         ]}
         ListHeaderComponent={
           <View style={styles.header}>
+            {canRename ? (
+              <PlaylistCoverEditor
+                playlist={playlist}
+                title={previewTitle}
+                draft={cover}
+                savedPick={savedPick}
+                onDraft={setCover}
+                disabled={save.isPending}
+              />
+            ) : null}
             {canRename ? (
               <Card bordered style={styles.section}>
                 <Text

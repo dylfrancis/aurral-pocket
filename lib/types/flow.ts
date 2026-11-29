@@ -76,6 +76,21 @@ export type SharedPlaylistTrack = {
   reason?: string | null;
 };
 
+export type PlaylistCoverStyle = "artist" | "simple";
+
+/** A generated cover: an artist's photo or a plain one, on a template. */
+export type PlaylistCoverPick = {
+  style: PlaylistCoverStyle;
+  artistKey: string | null;
+  template: string;
+};
+
+/** A cover change waiting for Save. */
+export type PlaylistCoverDraft =
+  | { kind: "generated"; pick: PlaylistCoverPick }
+  | { kind: "upload"; uri: string; mimeType: string }
+  | { kind: "removed" };
+
 /** Someone the owner added. They can add, remove and reorder songs. */
 export type PlaylistMember = {
   id: number;

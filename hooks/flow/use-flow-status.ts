@@ -13,6 +13,7 @@ import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { getFlowStatus, getPlaylistJobs } from "@/lib/api/flow";
 import { isLiveSocketConnected } from "@/lib/api/live-socket";
 import { flowKeys } from "@/lib/query-keys";
+import type { SharedPlaylist } from "@/lib/types/flow";
 
 const FALLBACK_POLL_MS = 3000;
 const LISTED_POLL_MS = 750;
@@ -29,12 +30,14 @@ export function flowStatusQueryOptions() {
 }
 
 /**
- * A new static playlist joins the status once the server's operation queue
- * has made it. Says whether that happened before the timeout.
+ * A static playlist's queued change, such as its creation or a rename, shows in
+ * the status once the server's operation queue has run it. Says whether the
+ * status listed the playlist, matching `matches`, before the timeout.
  */
 export async function waitForStaticPlaylist(
   queryClient: QueryClient,
   playlistId: string,
+  matches: (playlist: SharedPlaylist) => boolean = () => true,
 ): Promise<boolean> {
   const deadline = Date.now() + LISTED_TIMEOUT_MS;
   for (;;) {
@@ -42,9 +45,10 @@ export async function waitForStaticPlaylist(
       ...flowStatusQueryOptions(),
       staleTime: 0,
     });
-    if (status.staticPlaylists.some((entry) => entry.id === playlistId)) {
-      return true;
-    }
+    const playlist = status.staticPlaylists.find(
+      (entry) => entry.id === playlistId,
+    );
+    if (playlist && matches(playlist)) return true;
     if (Date.now() >= deadline) return false;
     await new Promise((resolve) => setTimeout(resolve, LISTED_POLL_MS));
   }

@@ -5,7 +5,12 @@ jest.mock("@/lib/api/client", () => ({
     get: jest.fn(),
     put: jest.fn(),
     post: jest.fn(),
+    delete: jest.fn(),
   },
+}));
+
+jest.mock("expo-image-picker", () => ({
+  launchImageLibraryAsync: jest.fn(),
 }));
 
 let mockUser: { id: number; role: "admin" | "user" };
@@ -103,6 +108,34 @@ jest.mock("@/components/ui/SaveToolbar", () => {
   };
 });
 
+// A native menu: each action renders as a button named by its label.
+jest.mock("@/components/flow/CoverMenu", () => {
+  const { Pressable, Text } = require("react-native");
+  return {
+    CoverMenu: ({
+      actions,
+      disabled,
+    }: {
+      disabled?: boolean;
+      actions: {
+        key: string;
+        label: string;
+        disabled?: boolean;
+        onPress: () => void;
+      }[];
+    }) =>
+      actions.map((action) => (
+        <Pressable
+          key={action.key}
+          accessibilityLabel={action.label}
+          onPress={disabled || action.disabled ? undefined : action.onPress}
+        >
+          <Text>{action.label}</Text>
+        </Pressable>
+      )),
+  };
+});
+
 // A native menu too: each action renders as a button named for its song.
 jest.mock("@/components/ui/RowMenu", () => {
   const { Pressable, Text } = require("react-native");
@@ -147,12 +180,18 @@ import {
 } from "@testing-library/react-native";
 import PlaylistEditScreen from "@/app/(app)/(tabs)/(library)/playlist-edit";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import { api } from "@/lib/api/client";
 import { flowKeys } from "@/lib/query-keys";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 
+const mockGet = api.get as jest.Mock;
 const mockPut = api.put as jest.Mock;
 const mockPost = api.post as jest.Mock;
+const mockDelete = api.delete as jest.Mock;
+
+const PICK = { style: "artist", artistKey: "kate-bush", template: "t1" };
+const SHUFFLED = { style: "artist", artistKey: "kate-bush", template: "t2" };
 
 const PLAYLIST: SharedPlaylist = {
   id: "pl-1",
@@ -213,8 +252,14 @@ async function save() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUser = { id: 7, role: "user" };
+  mockGet.mockResolvedValue({ data: { pick: null } });
   mockPut.mockResolvedValue({ data: { success: true, playlistId: "pl-1" } });
-  mockPost.mockResolvedValue({ data: { queued: true } });
+  mockPost.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path.endsWith("/shuffle") ? { pick: SHUFFLED } : { ok: true },
+    }),
+  );
+  mockDelete.mockResolvedValue({ data: { ok: true } });
 });
 
 describe("Edit Playlist", () => {
@@ -315,6 +360,149 @@ describe("Edit Playlist", () => {
     expect(
       screen.getByLabelText("Remove (More for Cloudbusting)"),
     ).toBeTruthy();
+  });
+
+  describe("cover", () => {
+    it("saves a shuffled cover", async () => {
+      await open();
+
+      await press("Shuffle Design");
+      await waitFor(() =>
+        expect(mockPost).toHaveBeenCalledWith(
+          "/playlists/artwork/pl-1/shuffle",
+          { style: "artist", previous: null },
+        ),
+      );
+      await save();
+
+      await waitFor(() =>
+        expect(mockPost).toHaveBeenCalledWith(
+          "/playlists/artwork/pl-1/generate",
+          { style: "artist", pick: SHUFFLED },
+        ),
+      );
+      expect(mockBack).toHaveBeenCalled();
+    });
+
+    it("draws a generated cover again for a new name, once the server has it", async () => {
+      // The rename waits in the server's queue: the first read still has the
+      // old name.
+      const names = ["Road Trip", "Tour"];
+      let statusReads = 0;
+      mockGet.mockImplementation((path: string) =>
+        Promise.resolve({
+          data:
+            path === "/playlists/status"
+              ? {
+                  flows: [],
+                  staticPlaylists: [
+                    { ...PLAYLIST, name: names[Math.min(statusReads++, 1)] },
+                  ],
+                }
+              : { pick: PICK },
+        }),
+      );
+      let readsBeforeCover = 0;
+      mockPost.mockImplementation((path: string) => {
+        if (path.endsWith("/generate")) readsBeforeCover = statusReads;
+        return Promise.resolve({ data: { ok: true } });
+      });
+      await open();
+      await waitFor(() =>
+        expect(mockGet).toHaveBeenCalledWith("/playlists/artwork/pl-1/pick"),
+      );
+
+      await fireEvent.changeText(screen.getByDisplayValue("Road Trip"), "Tour");
+      await save();
+
+      await waitFor(
+        () =>
+          expect(mockPost).toHaveBeenCalledWith(
+            "/playlists/artwork/pl-1/generate",
+            { style: "artist", pick: PICK },
+          ),
+        { timeout: 3000 },
+      );
+      expect(readsBeforeCover).toBe(2);
+    });
+
+    it("switches the generated design to plain without picking a new one", async () => {
+      mockGet.mockResolvedValue({ data: { pick: PICK } });
+      await open();
+      await waitFor(() =>
+        expect(mockGet).toHaveBeenCalledWith("/playlists/artwork/pl-1/pick"),
+      );
+
+      await press("Use Plain Design");
+      await save();
+
+      await waitFor(() =>
+        expect(mockPost).toHaveBeenCalledWith(
+          "/playlists/artwork/pl-1/generate",
+          { style: "simple", pick: { ...PICK, style: "simple" } },
+        ),
+      );
+      expect(mockPost).not.toHaveBeenCalledWith(
+        "/playlists/artwork/pl-1/shuffle",
+        expect.anything(),
+      );
+    });
+
+    it("uploads a picked photo's bytes as its type", async () => {
+      (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({
+        canceled: false,
+        assets: [
+          { uri: "file:///photo.png", mimeType: "image/png", fileSize: 1024 },
+        ],
+      });
+      await open();
+
+      await press("Choose Photo…");
+      await save();
+
+      await waitFor(() =>
+        expect(mockPut).toHaveBeenCalledWith(
+          "/playlists/artwork/pl-1",
+          expect.any(ArrayBuffer),
+          { contentType: "image/png" },
+        ),
+      );
+    });
+
+    it("refuses a photo over the server's 8 MB", async () => {
+      (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({
+        canceled: false,
+        assets: [
+          { uri: "file:///big.jpg", mimeType: "image/jpeg", fileSize: 9e6 },
+        ],
+      });
+      await open();
+
+      await press("Choose Photo…");
+      await save();
+
+      expect(mockPut).not.toHaveBeenCalled();
+      expect(mockBack).toHaveBeenCalled();
+    });
+
+    it("removes the cover", async () => {
+      await open();
+
+      await press("Remove Cover");
+      await save();
+
+      await waitFor(() =>
+        expect(mockDelete).toHaveBeenCalledWith("/playlists/artwork/pl-1"),
+      );
+    });
+
+    it("is the owner's to change", async () => {
+      mockUser = { id: 9, role: "user" };
+      await open();
+
+      expect(screen.queryByLabelText("Shuffle Design")).toBeNull();
+      expect(mockGet).not.toHaveBeenCalled();
+    });
   });
 
   it("leaves with Cancel, dropping the edits", async () => {

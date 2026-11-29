@@ -229,6 +229,8 @@ export const flowKeys = {
     ["flow", "containing", track] as const,
   workerSettings: () => ["flow", "worker", "settings"] as const,
   templates: () => ["flow", "templates"] as const,
+  coverPick: (playlistId: string) =>
+    ["flow", "cover-pick", playlistId] as const,
 };
 
 export const meKeys = {

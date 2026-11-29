@@ -65,6 +65,13 @@
       ],
       "expo-localization",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Aurral to use a photo you pick as a playlist's cover.",
+          "cameraPermission": false
+        }
+      ],
+      [
         "./modules/shazam/app.plugin.js",
         {
           "microphonePermission": "Allow Aurral to use the microphone to identify the song playing around you."

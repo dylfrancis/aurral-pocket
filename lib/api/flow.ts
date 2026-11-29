@@ -6,6 +6,8 @@ import type {
   FlowJobStatus,
   FlowStatusSnapshot,
   FlowTemplate,
+  PlaylistCoverPick,
+  PlaylistCoverStyle,
   PlaylistImportSource,
   SharedPlaylist,
   SharedPlaylistTrack,
@@ -291,6 +293,81 @@ export function getFlowArtworkSource(
   const version = artworkRevision != null ? `?v=${artworkRevision}` : "";
   return authedSource(
     `${base}${FLOW}/artwork/${encodeURIComponent(playlistId)}${version}`,
+    token,
+  );
+}
+
+/** What the playlist's generated cover uses now. Null for an uploaded one. */
+export async function getPlaylistCoverPick(
+  playlistId: string,
+): Promise<PlaylistCoverPick | null> {
+  const r = await api.get<{ pick: PlaylistCoverPick | null }>(
+    `${FLOW}/artwork/${encodeURIComponent(playlistId)}/pick`,
+  );
+  return r.data.pick;
+}
+
+/** Another generated cover to preview. Nothing is saved. */
+export async function shufflePlaylistCover(
+  playlistId: string,
+  style: PlaylistCoverStyle,
+  previous: PlaylistCoverPick | null,
+): Promise<PlaylistCoverPick | null> {
+  const r = await api.post<{ pick: PlaylistCoverPick | null }>(
+    `${FLOW}/artwork/${encodeURIComponent(playlistId)}/shuffle`,
+    { style, previous },
+  );
+  return r.data.pick;
+}
+
+/**
+ * Saves a generated cover. `fallback` says the artist style had no photo, so
+ * the server made a simple one.
+ */
+export async function generatePlaylistCover(
+  playlistId: string,
+  pick: PlaylistCoverPick,
+): Promise<{ fallback: boolean }> {
+  const r = await api.post<{ ok: boolean; fallback?: boolean }>(
+    `${FLOW}/artwork/${encodeURIComponent(playlistId)}/generate`,
+    { style: pick.style, pick },
+  );
+  return { fallback: !!r.data.fallback };
+}
+
+/** The image's bytes as the body. The server takes up to 8 MB. */
+export async function uploadPlaylistCover(
+  playlistId: string,
+  image: ArrayBuffer,
+  contentType: string,
+): Promise<void> {
+  await api.put(`${FLOW}/artwork/${encodeURIComponent(playlistId)}`, image, {
+    contentType,
+  });
+}
+
+export async function removePlaylistCover(playlistId: string): Promise<void> {
+  await api.delete(`${FLOW}/artwork/${encodeURIComponent(playlistId)}`);
+}
+
+/** A generated cover drawn with `title`, before it's saved. */
+export function getPlaylistCoverPreviewSource(
+  playlistId: string,
+  title: string,
+  pick: PlaylistCoverPick,
+  token: string | null,
+): FlowAuthedSource {
+  const base = api.defaults.baseURL;
+  const query = [
+    ["title", title],
+    ["style", pick.style],
+    ["artistKey", pick.artistKey ?? ""],
+    ["template", pick.template],
+  ]
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join("&");
+  return authedSource(
+    `${base}${FLOW}/artwork/${encodeURIComponent(playlistId)}/preview?${query}`,
     token,
   );
 }
