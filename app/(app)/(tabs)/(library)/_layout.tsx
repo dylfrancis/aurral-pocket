@@ -8,6 +8,7 @@ import {
   artistFavoritesScreenOptions,
   artistSongsScreenOptions,
   layoutSearchBar,
+  opaqueHeaderOptions,
   stackScreenOptions,
 } from "@/constants/navigation";
 import { Stack } from "expo-router";
@@ -106,9 +107,12 @@ export default function LibraryLayout() {
         <Stack.Screen
           name="playlist-edit"
           options={{
-            title: "Playlist",
+            title: "Edit Playlist",
             headerBackButtonDisplayMode: "minimal",
+            // The screen draws Cancel there.
+            headerBackVisible: false,
             presentation: "card",
+            ...opaqueHeaderOptions(colors),
           }}
         />
         <Stack.Screen

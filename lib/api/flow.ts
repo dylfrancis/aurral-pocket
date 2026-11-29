@@ -6,6 +6,7 @@ import type {
   FlowJobStatus,
   FlowStatusSnapshot,
   FlowTemplate,
+  PlaylistImportSource,
   SharedPlaylist,
   SharedPlaylistTrack,
   WorkerSettings,
@@ -151,9 +152,8 @@ export async function convertFlowToStaticPlaylist(
 }
 
 /**
- * Static-playlist creation and track appends run on the server's operation
- * queue. The response carries ids only; the new state arrives through the
- * status poll once the operation completes.
+ * Static-playlist changes run on the server's operation queue. The response
+ * carries ids only; the new state arrives in the status once it has run.
  */
 export type QueuedSharedPlaylistOperation = {
   playlistId: string;
@@ -187,15 +187,49 @@ export async function addSharedPlaylistTracks(
   return { playlistId: r.data.playlistId, operationId: r.data.operationId };
 }
 
+/**
+ * Owner only. Sending `tracks` here answers 409 once the playlist has
+ * collaborators, so songs change through the track routes below instead.
+ */
 export async function updateSharedPlaylist(
   playlistId: string,
-  payload: { name?: string; tracks?: SharedPlaylistTrack[] },
-): Promise<SharedPlaylist> {
-  const r = await api.put<{ success: boolean; playlist: SharedPlaylist }>(
-    `${FLOW}/static-playlists/${playlistId}`,
-    payload,
-  );
-  return r.data.playlist;
+  payload: {
+    name?: string;
+    importSource?: Partial<
+      Pick<PlaylistImportSource, "syncEnabled" | "syncIntervalHours">
+    > & { keepRemovedTracks?: boolean };
+  },
+): Promise<QueuedSharedPlaylistOperation> {
+  const r = await api.put<{
+    success: boolean;
+    playlistId: string;
+    queued: boolean;
+    operationId: string;
+  }>(`${FLOW}/static-playlists/${playlistId}`, payload);
+  return { playlistId: r.data.playlistId, operationId: r.data.operationId };
+}
+
+/**
+ * Puts the listed songs in this order, in the places they already hold. A song
+ * left out keeps its place. Synchronous, and open to collaborators.
+ */
+export async function reorderSharedPlaylistTracks(
+  playlistId: string,
+  jobIds: string[],
+): Promise<void> {
+  await api.put(`${FLOW}/static-playlists/${playlistId}/track-order`, {
+    jobIds,
+  });
+}
+
+/** Queued, and open to collaborators. */
+export async function removeSharedPlaylistTracks(
+  playlistId: string,
+  jobIds: string[],
+): Promise<void> {
+  await api.post(`${FLOW}/static-playlists/${playlistId}/track-removals`, {
+    jobIds,
+  });
 }
 
 export async function deleteSharedPlaylist(playlistId: string): Promise<void> {

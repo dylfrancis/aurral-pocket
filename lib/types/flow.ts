@@ -76,14 +76,39 @@ export type SharedPlaylistTrack = {
   reason?: string | null;
 };
 
+/** Someone the owner added. They can add, remove and reorder songs. */
+export type PlaylistMember = {
+  id: number;
+  username: string;
+  handle: string | null;
+};
+
+/** Where an imported playlist came from, and how it keeps syncing. */
+export type PlaylistImportSource = {
+  provider: string;
+  externalId: string | null;
+  artworkUrl?: string;
+  syncEnabled: boolean;
+  /** 0 while sync is off. */
+  syncIntervalHours: number;
+  keepRemovedTracks: boolean;
+  lastSyncError?: string;
+};
+
 export type SharedPlaylist = {
   id: string;
   name: string;
+  ownerUserId: number | null;
+  ownerUsername?: string | null;
+  /** Present only once the playlist has collaborators. */
+  members?: PlaylistMember[];
   sourceName: string | null;
   sourceFlowId: string | null;
   trackCount: number;
   tracks?: SharedPlaylistTrack[];
   recordHistory: boolean;
+  showTrackAvailability: boolean;
+  importSource: PlaylistImportSource | null;
   /**
    * Status snapshot only. Changes whenever the server writes new artwork, so
    * it versions the artwork URL. Unset until the playlist first has artwork.

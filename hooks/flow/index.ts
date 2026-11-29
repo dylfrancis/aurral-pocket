@@ -11,9 +11,9 @@ export {
   useDownloadSavedFlowTracks,
   useSetFlowAutoDownload,
   useSetFlowEnabled,
+  useSavePlaylistEdits,
   useStartFlow,
   useUpdateFlow,
-  useUpdateSharedPlaylist,
 } from "./use-flow-mutations";
 export { useTrackJobMenu } from "./use-track-job-controls";
 export {

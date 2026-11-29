@@ -1,62 +1,61 @@
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
+  type ListRenderItemInfo,
 } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Controller, useFieldArray, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import * as Haptics from "expo-haptics";
+import { scheduleOnRN } from "react-native-worklets";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ReorderableList, {
+  reorderItems,
+  useReorderableDrag,
+  type ReorderableListReorderEvent,
+} from "react-native-reorderable-list";
 import { Ionicons } from "@expo/vector-icons";
+import VerticalAlignTop from "@expo/material-symbols/vertical_align_top.xml";
+import VerticalAlignBottom from "@expo/material-symbols/vertical_align_bottom.xml";
+import FormatListNumbered from "@expo/material-symbols/format_list_numbered.xml";
+import DeleteIcon from "@expo/material-symbols/delete.xml";
+import CloseIcon from "@expo/material-symbols/close.xml";
 import { Text } from "@/components/ui/Text";
 import { Input } from "@/components/ui/Input";
-import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { usePlaylistEditSnapshot, useUpdateSharedPlaylist } from "@/hooks/flow";
+import { RowMenu } from "@/components/ui/RowMenu";
+import { SaveToolbar } from "@/components/ui/SaveToolbar";
+import type { RowMenuAction } from "@/components/ui/row-menu";
+import { MovePositionSheet } from "@/components/flow/MovePositionSheet";
+import { useAuth } from "@/contexts/auth-context";
+import { usePlaylistEditSnapshot, useSavePlaylistEdits } from "@/hooks/flow";
+import { canManagePlaylist } from "@/lib/playlists";
 import { Fonts } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
-import type {
-  FlowJob,
-  SharedPlaylist,
-  SharedPlaylistTrack,
-} from "@/lib/types/flow";
+import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
-const trackSchema = z.object({
-  artistName: z.string(),
-  trackName: z.string(),
-  albumName: z.string().nullable().optional(),
-  artistMbid: z.string().nullable().optional(),
-  reason: z.string().nullable().optional(),
+type Song = {
+  jobId: string;
+  trackName: string;
+  artistName: string;
+  albumName: string | null;
+};
+
+/**
+ * The tab bar and the mini player above it, over the list's end on iOS:
+ * 139pt with the home indicator, measured on an iPhone.
+ */
+const TAB_BARS_OVER_LIST = 105;
+
+const toSong = (job: FlowJob): Song => ({
+  jobId: job.id,
+  trackName: job.trackName,
+  artistName: job.artistName,
+  albumName: job.albumName,
 });
-
-const playlistEditSchema = z.object({
-  name: z.string().trim().min(1, "Name is required"),
-  tracks: z.array(trackSchema).min(1, "Add at least one track"),
-});
-
-type PlaylistEditFormValues = z.infer<typeof playlistEditSchema>;
-
-function toFormValues(
-  playlist: SharedPlaylist,
-  jobs: FlowJob[],
-): PlaylistEditFormValues {
-  const sourceTracks: SharedPlaylistTrack[] =
-    playlist.tracks && playlist.tracks.length > 0
-      ? playlist.tracks
-      : jobs.map((job) => ({
-          artistName: job.artistName,
-          trackName: job.trackName,
-          albumName: job.albumName ?? null,
-          artistMbid: job.artistMbid ?? null,
-          reason: job.reason ?? null,
-        }));
-  return { name: playlist.name, tracks: sourceTracks };
-}
 
 export default function PlaylistEditScreen() {
   const colors = useColors();
@@ -71,7 +70,7 @@ export default function PlaylistEditScreen() {
   if (isLoading) {
     return (
       <View style={[styles.empty, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ title: "Edit Playlist" }} />
+        <CancelToolbar />
         <ActivityIndicator />
       </View>
     );
@@ -80,7 +79,7 @@ export default function PlaylistEditScreen() {
   if (!playlistId || !snapshot) {
     return (
       <View style={[styles.empty, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ title: "Edit Playlist" }} />
+        <CancelToolbar />
         <Text variant="body">Playlist not found.</Text>
       </View>
     );
@@ -106,191 +105,346 @@ function PlaylistEditForm({
 }) {
   const colors = useColors();
   const router = useRouter();
+  const { user } = useAuth();
+  // Its end runs under the tab bar, so a drag there scrolls before the song
+  // reaches it.
+  const insets = useSafeAreaInsets();
+  const autoscrollOffset = {
+    start: 0,
+    end: IS_IOS ? insets.bottom + TAB_BARS_OVER_LIST : 0,
+  };
 
-  const update = useUpdateSharedPlaylist();
+  const canRename = canManagePlaylist(user, playlist);
+  // A sync puts the source's order back, so the web doesn't offer reordering.
+  const canReorder = !playlist.importSource?.syncEnabled;
+  const original = useMemo(() => jobs.map(toSong), [jobs]);
+  const [name, setName] = useState(playlist.name);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [songs, setSongs] = useState(original);
+  const [moving, setMoving] = useState<Song | null>(null);
+  const save = useSavePlaylistEdits();
 
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<PlaylistEditFormValues>({
-    resolver: zodResolver(playlistEditSchema),
-    defaultValues: toFormValues(playlist, jobs),
-  });
+  const moveTo = useCallback((jobId: string, position: number) => {
+    setSongs((prev) => {
+      const from = prev.findIndex((song) => song.jobId === jobId);
+      if (from < 0) return prev;
+      const to = Math.min(Math.max(position - 1, 0), prev.length - 1);
+      return reorderItems(prev, from, to);
+    });
+  }, []);
 
-  const { fields, move, remove } = useFieldArray({
-    control,
-    name: "tracks",
-  });
+  const remove = useCallback((jobId: string) => {
+    setSongs((prev) => prev.filter((song) => song.jobId !== jobId));
+  }, []);
 
-  const isPending = update.isPending;
+  const handleReorder = useCallback(
+    ({ from, to }: ReorderableListReorderEvent) => {
+      setSongs((prev) => reorderItems(prev, from, to));
+    },
+    [],
+  );
 
-  const onSubmit = (values: PlaylistEditFormValues) => {
-    update.mutate(
-      { playlistId, payload: values },
+  const handleSave = () => {
+    const trimmed = name.trim();
+    if (canRename && !trimmed) {
+      setNameError("Name is required");
+      return;
+    }
+    const kept = new Set(songs.map((song) => song.jobId));
+    const order = songs.map((song) => song.jobId);
+    const keptInOldOrder = original
+      .filter((song) => kept.has(song.jobId))
+      .map((song) => song.jobId);
+    const reordered = order.some((id, index) => id !== keptInOldOrder[index]);
+    const removed = original
+      .filter((song) => !kept.has(song.jobId))
+      .map((song) => song.jobId);
+    const renamed = canRename && trimmed !== playlist.name;
+
+    if (!renamed && !reordered && removed.length === 0) {
+      router.back();
+      return;
+    }
+    save.mutate(
+      {
+        playlistId,
+        name: renamed ? trimmed : undefined,
+        order: reordered ? order : undefined,
+        removed,
+      },
       {
         onSuccess: () => router.back(),
-        onError: (err: any) =>
-          Alert.alert("Could not save", err?.message ?? "Try again."),
+        onError: (err) =>
+          Alert.alert("Could not save", err?.message || "Try again."),
       },
     );
   };
 
+  const count = songs.length;
+  const renderItem = useCallback(
+    ({ item, index }: ListRenderItemInfo<Song>) => (
+      <SongRow
+        song={item}
+        isFirst={index === 0}
+        isLast={index === count - 1}
+        canReorder={canReorder}
+        onMoveTo={moveTo}
+        onAskPosition={setMoving}
+        onRemove={remove}
+        textColor={colors.text}
+        subtleColor={colors.subtle}
+        separatorColor={colors.separator}
+      />
+    ),
+    [
+      count,
+      canReorder,
+      moveTo,
+      remove,
+      colors.text,
+      colors.subtle,
+      colors.separator,
+    ],
+  );
+
   return (
-    <KeyboardAvoidingView
-      behavior={IS_IOS ? "padding" : undefined}
-      style={{ flex: 1 }}
-    >
-      <Stack.Screen options={{ title: "Edit Playlist" }} />
-      <ScrollView
+    <>
+      <CancelToolbar />
+      <SaveToolbar disabled={save.isPending} onPress={handleSave} />
+      <ReorderableList
+        data={songs}
+        onReorder={handleReorder}
+        onDragStart={onDragStart}
+        onIndexChange={onIndexChange}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        // Under the tab bar at the end. react-native-screens would turn
+        // "never" into this anyway, for the first scroll view under a tab.
         contentInsetAdjustmentBehavior="automatic"
+        autoscrollThresholdOffset={autoscrollOffset}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        style={{ backgroundColor: colors.background }}
         contentContainerStyle={[
           styles.content,
-          { backgroundColor: colors.background },
+          { paddingTop: 16, paddingBottom: 32 },
         ]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Card bordered style={styles.section}>
-          <Text
-            variant="subtitle"
-            style={[
-              styles.sectionTitle,
-              { color: colors.text, ...Fonts.semiBold },
-            ]}
-          >
-            Name
-          </Text>
-          <Controller
-            control={control}
-            name="name"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <Input
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Playlist name"
-                autoCapitalize="words"
-              />
-            )}
-          />
-          {errors.name?.message ? (
-            <Text variant="caption" style={{ color: colors.error }}>
-              {errors.name.message}
-            </Text>
-          ) : null}
-        </Card>
-
-        <Card bordered style={styles.section}>
-          <View style={styles.tracksHead}>
-            <Text
-              variant="subtitle"
-              style={[
-                styles.sectionTitle,
-                { color: colors.text, ...Fonts.semiBold },
-              ]}
-            >
-              Tracks
-            </Text>
-            <Text variant="caption">{fields.length} total</Text>
-          </View>
-          {fields.length === 0 ? (
-            <Text variant="caption">No tracks. Add some from the web app.</Text>
-          ) : (
-            <View style={styles.trackList}>
-              {fields.map((track, index) => (
-                <View
-                  key={track.id}
-                  style={[styles.trackRow, { borderColor: colors.separator }]}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            {canRename ? (
+              <Card bordered style={styles.section}>
+                <Text
+                  variant="subtitle"
+                  style={[
+                    styles.sectionTitle,
+                    { color: colors.text, ...Fonts.semiBold },
+                  ]}
                 >
-                  <View style={styles.trackBody}>
-                    <Text
-                      variant="body"
-                      numberOfLines={1}
-                      style={{ ...Fonts.medium }}
-                    >
-                      {track.trackName}
-                    </Text>
-                    <Text variant="caption" numberOfLines={1}>
-                      {track.albumName
-                        ? `${track.artistName} · ${track.albumName}`
-                        : track.artistName}
-                    </Text>
-                  </View>
-                  <View style={styles.trackActions}>
-                    <Pressable
-                      onPress={() => move(index, index - 1)}
-                      disabled={index === 0}
-                      style={({ pressed }) => [
-                        styles.trackButton,
-                        { opacity: pressed || index === 0 ? 0.4 : 1 },
-                      ]}
-                      accessibilityLabel="Move up"
-                    >
-                      <Ionicons
-                        name="chevron-up"
-                        size={18}
-                        color={colors.text}
-                      />
-                    </Pressable>
-                    <Pressable
-                      onPress={() => move(index, index + 1)}
-                      disabled={index === fields.length - 1}
-                      style={({ pressed }) => [
-                        styles.trackButton,
-                        {
-                          opacity:
-                            pressed || index === fields.length - 1 ? 0.4 : 1,
-                        },
-                      ]}
-                      accessibilityLabel="Move down"
-                    >
-                      <Ionicons
-                        name="chevron-down"
-                        size={18}
-                        color={colors.text}
-                      />
-                    </Pressable>
-                    <Pressable
-                      onPress={() => remove(index)}
-                      style={({ pressed }) => [
-                        styles.trackButton,
-                        { opacity: pressed ? 0.6 : 1 },
-                      ]}
-                      accessibilityLabel="Remove track"
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={18}
-                        color={colors.error}
-                      />
-                    </Pressable>
-                  </View>
-                </View>
-              ))}
+                  Name
+                </Text>
+                <Input
+                  value={name}
+                  onChangeText={(next) => {
+                    setName(next);
+                    setNameError(null);
+                  }}
+                  placeholder="Playlist name"
+                  autoCapitalize="words"
+                />
+                {nameError ? (
+                  <Text variant="caption" style={{ color: colors.error }}>
+                    {nameError}
+                  </Text>
+                ) : null}
+              </Card>
+            ) : null}
+            <View style={styles.songsHead}>
+              <Text
+                variant="subtitle"
+                style={[
+                  styles.sectionTitle,
+                  { color: colors.text, ...Fonts.semiBold },
+                ]}
+              >
+                Songs
+              </Text>
+              <Text variant="caption">{count}</Text>
             </View>
-          )}
-          {errors.tracks?.message ? (
-            <Text variant="caption" style={{ color: colors.error }}>
-              {errors.tracks.message}
+            <Text variant="caption" style={{ color: colors.subtle }}>
+              {canReorder
+                ? "Hold a song and drag it to move it."
+                : "This playlist syncs from its source, which sets the order."}
             </Text>
-          ) : null}
-        </Card>
-
-        <Button
-          title="Save Changes"
-          onPress={() => handleSubmit(onSubmit)()}
-          loading={isPending}
+          </View>
+        }
+        ListEmptyComponent={
+          <Text variant="caption" style={styles.noSongs}>
+            No songs yet. Add some with Add to Playlist.
+          </Text>
+        }
+      />
+      {moving ? (
+        <MovePositionSheet
+          songName={moving.trackName}
+          position={songs.findIndex((song) => song.jobId === moving.jobId) + 1}
+          count={count}
+          onMove={(position) => moveTo(moving.jobId, position)}
+          onDismiss={() => setMoving(null)}
         />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      ) : null}
+    </>
   );
 }
 
+/**
+ * Cancel in the back button's place, opposite Save: a word on iOS, and
+ * Material's close icon on Android.
+ */
+function CancelToolbar() {
+  const router = useRouter();
+  return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button
+        icon={IS_IOS ? undefined : CloseIcon}
+        accessibilityLabel="Cancel"
+        onPress={() => router.back()}
+      >
+        Cancel
+      </Stack.Toolbar.Button>
+    </Stack.Toolbar>
+  );
+}
+
+const keyExtractor = (song: Song) => song.jobId;
+
+const feelPickUp = () =>
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+const feelNewPlace = () => void Haptics.selectionAsync();
+
+function onDragStart() {
+  "worklet";
+  scheduleOnRN(feelPickUp);
+}
+
+/** Each time the held song moves into another song's place. */
+function onIndexChange() {
+  "worklet";
+  scheduleOnRN(feelNewPlace);
+}
+
+type SongRowProps = {
+  song: Song;
+  isFirst: boolean;
+  isLast: boolean;
+  canReorder: boolean;
+  onMoveTo: (jobId: string, position: number) => void;
+  onAskPosition: (song: Song) => void;
+  onRemove: (jobId: string) => void;
+  textColor: string;
+  subtleColor: string;
+  separatorColor: string;
+};
+
+const SongRow = memo(function SongRow({
+  song,
+  isFirst,
+  isLast,
+  canReorder,
+  onMoveTo,
+  onAskPosition,
+  onRemove,
+  textColor,
+  subtleColor,
+  separatorColor,
+}: SongRowProps) {
+  const drag = useReorderableDrag();
+  const subtitle = song.albumName
+    ? `${song.artistName} · ${song.albumName}`
+    : song.artistName;
+
+  const actions: RowMenuAction[] = [
+    ...(canReorder
+      ? [
+          {
+            key: "top",
+            label: "Move to Top",
+            systemImage: "arrow.up.to.line",
+            icon: VerticalAlignTop,
+            disabled: isFirst,
+            onPress: () => onMoveTo(song.jobId, 1),
+          },
+          {
+            key: "bottom",
+            label: "Move to Bottom",
+            systemImage: "arrow.down.to.line",
+            icon: VerticalAlignBottom,
+            disabled: isLast,
+            onPress: () => onMoveTo(song.jobId, Number.MAX_SAFE_INTEGER),
+          },
+          {
+            key: "position",
+            label: "Move to…",
+            systemImage: "list.number",
+            icon: FormatListNumbered,
+            disabled: isFirst && isLast,
+            onPress: () => onAskPosition(song),
+          },
+        ]
+      : []),
+    {
+      key: "remove",
+      label: "Remove",
+      systemImage: "trash",
+      icon: DeleteIcon,
+      destructive: true,
+      onPress: () => onRemove(song.jobId),
+    },
+  ];
+
+  return (
+    <Pressable
+      onLongPress={canReorder ? drag : undefined}
+      delayLongPress={200}
+      style={[styles.row, { borderColor: separatorColor }]}
+      accessibilityLabel={`${song.trackName}, ${subtitle}`}
+    >
+      <View style={styles.rowBody}>
+        <Text
+          variant="body"
+          numberOfLines={1}
+          style={{ color: textColor, ...Fonts.medium }}
+        >
+          {song.trackName}
+        </Text>
+        <Text variant="caption" numberOfLines={1}>
+          {subtitle}
+        </Text>
+      </View>
+      <RowMenu
+        accessibilityLabel={`More for ${song.trackName}`}
+        actions={actions}
+      />
+      {canReorder ? (
+        <Pressable
+          onPressIn={drag}
+          hitSlop={8}
+          style={styles.handle}
+          accessibilityLabel={`Drag ${song.trackName}`}
+        >
+          <Ionicons name="reorder-three" size={24} color={subtleColor} />
+        </Pressable>
+      ) : null}
+    </Pressable>
+  );
+});
+
 const styles = StyleSheet.create({
   content: {
-    padding: 16,
+    paddingHorizontal: 16,
+  },
+  header: {
     gap: 16,
-    paddingBottom: 48,
+    paddingBottom: 8,
   },
   section: {
     padding: 16,
@@ -300,35 +454,33 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 22,
   },
-  tracksHead: {
+  songsHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    marginBottom: -12,
   },
-  trackList: {
-    gap: 0,
-  },
-  trackRow: {
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
-    gap: 12,
+    paddingVertical: 8,
+    gap: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  trackBody: {
+  rowBody: {
     flex: 1,
     gap: 2,
+    paddingRight: 4,
   },
-  trackActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  trackButton: {
-    width: 32,
-    height: 32,
+  handle: {
+    width: 36,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
+  },
+  noSongs: {
+    textAlign: "center",
+    paddingVertical: 24,
   },
   empty: {
     flex: 1,

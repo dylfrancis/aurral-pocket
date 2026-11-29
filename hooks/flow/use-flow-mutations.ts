@@ -16,6 +16,8 @@ import {
   deleteSharedPlaylist,
   deleteSharedPlaylistTrack,
   downloadSavedFlowTracks,
+  removeSharedPlaylistTracks,
+  reorderSharedPlaylistTracks,
   setFlowEnabled,
   startFlow,
   updateFlow,
@@ -318,17 +320,32 @@ export function useAddSharedPlaylistTracks() {
   });
 }
 
-export function useUpdateSharedPlaylist() {
+export type PlaylistEdits = {
+  playlistId: string;
+  /** Unset when the name stays. */
+  name?: string;
+  /** The kept songs' job ids in their new order. Unset when it stays. */
+  order?: string[];
+  removed: string[];
+};
+
+/**
+ * Saves Edit Playlist through the routes collaborators can use too, since a
+ * whole track list is refused once a playlist is shared. The order goes first:
+ * it leaves the removed songs in their places until they go.
+ */
+export function useSavePlaylistEdits() {
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: ({
-      playlistId,
-      payload,
-    }: {
-      playlistId: string;
-      payload: { name?: string; tracks?: SharedPlaylistTrack[] };
-    }) => updateSharedPlaylist(playlistId, payload),
-    onSuccess: invalidate,
+    mutationFn: async ({ playlistId, name, order, removed }: PlaylistEdits) => {
+      if (name !== undefined) await updateSharedPlaylist(playlistId, { name });
+      if (order) await reorderSharedPlaylistTracks(playlistId, order);
+      if (removed.length > 0) {
+        await removeSharedPlaylistTracks(playlistId, removed);
+      }
+    },
+    // A failure partway still leaves the earlier edits saved.
+    onSettled: invalidate,
   });
 }
 
