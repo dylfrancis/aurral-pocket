@@ -176,6 +176,9 @@ function playlist(id: string, name: string): SharedPlaylist {
     sourceFlowId: null,
     trackCount: 1,
     recordHistory: true,
+    ownerUserId: 1,
+    showTrackAvailability: false,
+    importSource: null,
   };
 }
 

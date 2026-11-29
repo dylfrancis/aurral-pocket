@@ -134,6 +134,9 @@ it("lists what the account saved with its size, and opens an album the way it wa
       sourceFlowId: null,
       trackCount: 1,
       recordHistory: true,
+      ownerUserId: 1,
+      showTrackAvailability: false,
+      importSource: null,
     },
     jobs: [{ id: "job-1", status: "done" } as FlowJob],
   });

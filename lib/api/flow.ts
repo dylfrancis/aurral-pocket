@@ -6,6 +6,10 @@ import type {
   FlowJobStatus,
   FlowStatusSnapshot,
   FlowTemplate,
+  PlaylistCoverPick,
+  PlaylistCoverStyle,
+  PlaylistImportSource,
+  PlaylistMember,
   SharedPlaylist,
   SharedPlaylistTrack,
   WorkerSettings,
@@ -151,9 +155,8 @@ export async function convertFlowToStaticPlaylist(
 }
 
 /**
- * Static-playlist creation and track appends run on the server's operation
- * queue. The response carries ids only; the new state arrives through the
- * status poll once the operation completes.
+ * Static-playlist changes run on the server's operation queue. The response
+ * carries ids only; the new state arrives in the status once it has run.
  */
 export type QueuedSharedPlaylistOperation = {
   playlistId: string;
@@ -187,15 +190,49 @@ export async function addSharedPlaylistTracks(
   return { playlistId: r.data.playlistId, operationId: r.data.operationId };
 }
 
+/**
+ * Owner only. Sending `tracks` here answers 409 once the playlist has
+ * collaborators, so songs change through the track routes below instead.
+ */
 export async function updateSharedPlaylist(
   playlistId: string,
-  payload: { name?: string; tracks?: SharedPlaylistTrack[] },
-): Promise<SharedPlaylist> {
-  const r = await api.put<{ success: boolean; playlist: SharedPlaylist }>(
-    `${FLOW}/static-playlists/${playlistId}`,
-    payload,
-  );
-  return r.data.playlist;
+  payload: {
+    name?: string;
+    importSource?: Partial<
+      Pick<PlaylistImportSource, "syncEnabled" | "syncIntervalHours">
+    > & { keepRemovedTracks?: boolean };
+  },
+): Promise<QueuedSharedPlaylistOperation> {
+  const r = await api.put<{
+    success: boolean;
+    playlistId: string;
+    queued: boolean;
+    operationId: string;
+  }>(`${FLOW}/static-playlists/${playlistId}`, payload);
+  return { playlistId: r.data.playlistId, operationId: r.data.operationId };
+}
+
+/**
+ * Puts the listed songs in this order, in the places they already hold. A song
+ * left out keeps its place. Synchronous, and open to collaborators.
+ */
+export async function reorderSharedPlaylistTracks(
+  playlistId: string,
+  jobIds: string[],
+): Promise<void> {
+  await api.put(`${FLOW}/static-playlists/${playlistId}/track-order`, {
+    jobIds,
+  });
+}
+
+/** Queued, and open to collaborators. */
+export async function removeSharedPlaylistTracks(
+  playlistId: string,
+  jobIds: string[],
+): Promise<void> {
+  await api.post(`${FLOW}/static-playlists/${playlistId}/track-removals`, {
+    jobIds,
+  });
 }
 
 export async function deleteSharedPlaylist(playlistId: string): Promise<void> {
@@ -257,6 +294,167 @@ export function getFlowArtworkSource(
   const version = artworkRevision != null ? `?v=${artworkRevision}` : "";
   return authedSource(
     `${base}${FLOW}/artwork/${encodeURIComponent(playlistId)}${version}`,
+    token,
+  );
+}
+
+/** Owner only. */
+export async function setPlaylistRecordHistory(
+  playlistId: string,
+  enabled: boolean,
+): Promise<void> {
+  await api.put(`${FLOW}/static-playlists/${playlistId}/record-history`, {
+    enabled,
+  });
+}
+
+/** Owner only. Pocket shows no availability; the web's playlist page does. */
+export async function setPlaylistTrackAvailability(
+  playlistId: string,
+  enabled: boolean,
+): Promise<void> {
+  await api.put(`${FLOW}/static-playlists/${playlistId}/track-availability`, {
+    enabled,
+  });
+}
+
+/** Who the owner could add: people on this server not on the playlist yet. */
+export async function getPlaylistPeople(
+  playlistId: string,
+): Promise<PlaylistMember[]> {
+  const r = await api.get<{ people: PlaylistMember[] }>(
+    `${FLOW}/static-playlists/${playlistId}/people`,
+  );
+  return r.data.people;
+}
+
+export async function addPlaylistMember(
+  playlistId: string,
+  username: string,
+): Promise<PlaylistMember[]> {
+  const r = await api.post<{ members: PlaylistMember[] }>(
+    `${FLOW}/static-playlists/${playlistId}/members`,
+    { username },
+  );
+  return r.data.members;
+}
+
+/** The owner removes anyone; a collaborator removes only themselves, to leave. */
+export async function removePlaylistMember(
+  playlistId: string,
+  userId: number,
+): Promise<PlaylistMember[]> {
+  const r = await api.delete<{ members: PlaylistMember[] }>(
+    `${FLOW}/static-playlists/${playlistId}/members/${userId}`,
+  );
+  return r.data.members;
+}
+
+/**
+ * The signed-in user's public playlists on aurral.org. `available` says the
+ * server can publish at all, and `handle` is their linked aurral.org name.
+ */
+export type PublicPlaylistState = {
+  available: boolean;
+  handle: string | null;
+  playlistIds: string[];
+};
+
+export async function getPublicPlaylists(): Promise<PublicPlaylistState> {
+  const r = await api.get<PublicPlaylistState>("/hub-link/public-playlists");
+  return r.data;
+}
+
+/** A 422 means aurral.org wants a different name. */
+export async function makePlaylistPublic(
+  playlistId: string,
+): Promise<PublicPlaylistState> {
+  const r = await api.put<PublicPlaylistState>(
+    `/hub-link/public-playlists/${encodeURIComponent(playlistId)}`,
+  );
+  return r.data;
+}
+
+export async function makePlaylistPrivate(
+  playlistId: string,
+): Promise<PublicPlaylistState> {
+  const r = await api.delete<PublicPlaylistState>(
+    `/hub-link/public-playlists/${encodeURIComponent(playlistId)}`,
+  );
+  return r.data;
+}
+
+/** What the playlist's generated cover uses now. Null for an uploaded one. */
+export async function getPlaylistCoverPick(
+  playlistId: string,
+): Promise<PlaylistCoverPick | null> {
+  const r = await api.get<{ pick: PlaylistCoverPick | null }>(
+    `${FLOW}/artwork/${encodeURIComponent(playlistId)}/pick`,
+  );
+  return r.data.pick;
+}
+
+/** Another generated cover to preview. Nothing is saved. */
+export async function shufflePlaylistCover(
+  playlistId: string,
+  style: PlaylistCoverStyle,
+  previous: PlaylistCoverPick | null,
+): Promise<PlaylistCoverPick | null> {
+  const r = await api.post<{ pick: PlaylistCoverPick | null }>(
+    `${FLOW}/artwork/${encodeURIComponent(playlistId)}/shuffle`,
+    { style, previous },
+  );
+  return r.data.pick;
+}
+
+/**
+ * Saves a generated cover. `fallback` says the artist style had no photo, so
+ * the server made a simple one.
+ */
+export async function generatePlaylistCover(
+  playlistId: string,
+  pick: PlaylistCoverPick,
+): Promise<{ fallback: boolean }> {
+  const r = await api.post<{ ok: boolean; fallback?: boolean }>(
+    `${FLOW}/artwork/${encodeURIComponent(playlistId)}/generate`,
+    { style: pick.style, pick },
+  );
+  return { fallback: !!r.data.fallback };
+}
+
+/** The image's bytes as the body. The server takes up to 8 MB. */
+export async function uploadPlaylistCover(
+  playlistId: string,
+  image: ArrayBuffer,
+  contentType: string,
+): Promise<void> {
+  await api.put(`${FLOW}/artwork/${encodeURIComponent(playlistId)}`, image, {
+    contentType,
+  });
+}
+
+export async function removePlaylistCover(playlistId: string): Promise<void> {
+  await api.delete(`${FLOW}/artwork/${encodeURIComponent(playlistId)}`);
+}
+
+/** A generated cover drawn with `title`, before it's saved. */
+export function getPlaylistCoverPreviewSource(
+  playlistId: string,
+  title: string,
+  pick: PlaylistCoverPick,
+  token: string | null,
+): FlowAuthedSource {
+  const base = api.defaults.baseURL;
+  const query = [
+    ["title", title],
+    ["style", pick.style],
+    ["artistKey", pick.artistKey ?? ""],
+    ["template", pick.template],
+  ]
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join("&");
+  return authedSource(
+    `${base}${FLOW}/artwork/${encodeURIComponent(playlistId)}/preview?${query}`,
     token,
   );
 }

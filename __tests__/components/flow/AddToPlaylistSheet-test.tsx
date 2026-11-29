@@ -138,6 +138,24 @@ describe("AddToPlaylistSheet", () => {
     expect(getByTestId("artwork-pl-2")).toBeTruthy();
   });
 
+  it("finds playlists by name, and says when none match", async () => {
+    mockPlaylists = [
+      { id: "pl-1", name: "Keepers", trackCount: 1 },
+      { id: "pl-2", name: "Road Trip", trackCount: 12 },
+    ];
+    const { getByLabelText, getByText, queryByText } = await render(
+      <AddToPlaylistSheet selection={SELECTION} onClose={jest.fn()} />,
+    );
+    await fireEvent.changeText(getByLabelText("Find a playlist"), "road");
+    expect(getByText("Road Trip")).toBeTruthy();
+    expect(queryByText("Keepers")).toBeNull();
+
+    await fireEvent.changeText(getByLabelText("Find a playlist"), " zz ");
+    expect(queryByText("Road Trip")).toBeNull();
+    expect(getByText('No playlists match "zz".')).toBeTruthy();
+    expect(getByText("New Playlist")).toBeTruthy();
+  });
+
   describe("New Playlist", () => {
     async function openNaming(onClose = jest.fn()) {
       const utils = await render(
@@ -179,7 +197,9 @@ describe("AddToPlaylistSheet", () => {
     });
 
     it("closes both sheets and confirms once created", async () => {
-      mockCreateMutate.mockImplementation((_vars, opts) => opts.onSuccess());
+      mockCreateMutate.mockImplementation((_vars, opts) =>
+        opts.onSuccess({ playlistId: "pl-new", operationId: "op-1" }),
+      );
       const onClose = jest.fn();
       const {
         getByText,

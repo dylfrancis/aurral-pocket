@@ -10,22 +10,29 @@ import { Colors, Fonts } from "@/constants/theme";
 import type { SharedPlaylistTrack } from "@/lib/types/flow";
 
 type Props = {
-  tracks: SharedPlaylistTrack[];
-  subtitle: string;
+  /** Songs the new playlist starts with. Without them it starts empty. */
+  tracks?: SharedPlaylistTrack[];
+  subtitle?: string;
+  /**
+   * The caller opens the new playlist, so the sheet stays until the server
+   * lists it.
+   */
+  opensPlaylist?: boolean;
   /** Once this sheet has gone, so the one underneath can close after it. */
-  onCreated: (name: string) => void;
+  onCreated: (name: string, playlistId: string) => void;
   onFailed: (err: unknown) => void;
   onDismiss: () => void;
 };
 
 /**
- * Mounts only while open, so each visit starts blank. Render it inside the
- * sheet it opens over: iOS presents a sheet over another only from its
- * content.
+ * Mounts only while open, so each visit starts blank. Over another sheet,
+ * render it inside that sheet's content: iOS presents a sheet over another
+ * only from there.
  */
 export function NewPlaylistSheet({
   tracks,
   subtitle,
+  opensPlaylist = false,
   onCreated,
   onFailed,
   onDismiss,
@@ -40,9 +47,10 @@ export function NewPlaylistSheet({
     const trimmed = name.trim();
     if (!trimmed || createPlaylist.isPending) return;
     createPlaylist.mutate(
-      { name: trimmed, tracks },
+      { name: trimmed, tracks, ...(opensPlaylist && { untilListed: true }) },
       {
-        onSuccess: () => sheet.close(() => onCreated(trimmed)),
+        onSuccess: ({ playlistId }) =>
+          sheet.close(() => onCreated(trimmed, playlistId)),
         onError: onFailed,
       },
     );
@@ -54,13 +62,17 @@ export function NewPlaylistSheet({
         <Text variant="title" style={styles.title}>
           New Playlist
         </Text>
-        <Text
-          variant="caption"
-          numberOfLines={1}
-          style={[styles.subtitle, { color: colors.subtle }]}
-        >
-          {subtitle}
-        </Text>
+        {subtitle ? (
+          <Text
+            variant="caption"
+            numberOfLines={1}
+            style={[styles.subtitle, { color: colors.subtle }]}
+          >
+            {subtitle}
+          </Text>
+        ) : (
+          <View style={styles.subtitle} />
+        )}
         <TextInput
           style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
           placeholder="Playlist name"
@@ -74,7 +86,7 @@ export function NewPlaylistSheet({
           onSubmitEditing={handleCreate}
         />
         <Button
-          title="Create and Add"
+          title={tracks?.length ? "Create and Add" : "Create"}
           onPress={handleCreate}
           loading={createPlaylist.isPending}
           disabled={!name.trim() || createPlaylist.isPending}

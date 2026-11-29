@@ -20,6 +20,7 @@ import {
   useConvertFlowToStaticPlaylist,
   useCreateFlow,
   useCreateFlowFromTemplate,
+  useCreateSharedPlaylist,
   useSetFlowEnabled,
   useStartFlow,
   useUpdateFlow,
@@ -130,6 +131,73 @@ describe("useConvertFlowToStaticPlaylist", () => {
       message: reason,
       preset: "error",
     });
+  });
+});
+
+describe("useCreateSharedPlaylist until listed", () => {
+  const listing = (ids: string[]) => ({
+    data: {
+      flows: [],
+      staticPlaylists: ids.map((id) => ({ id, name: id, trackCount: 0 })),
+    },
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockPost.mockResolvedValue({
+      data: {
+        success: true,
+        playlistId: "pl-new",
+        queued: true,
+        operationId: "op-1",
+      },
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  async function create() {
+    const { result } = await renderHook(() => useCreateSharedPlaylist(), {
+      wrapper: makeWrapper(),
+    });
+    const outcome: { value?: unknown; error?: Error } = {};
+    await act(async () => {
+      result.current
+        .mutateAsync({ name: "Keepers", untilListed: true })
+        .then((value) => (outcome.value = value))
+        .catch((error: Error) => (outcome.error = error));
+    });
+    return outcome;
+  }
+
+  it("settles once the server lists the new playlist", async () => {
+    mockGet
+      .mockResolvedValueOnce(listing(["pl-old"]))
+      .mockResolvedValue(listing(["pl-old", "pl-new"]));
+
+    const outcome = await create();
+    expect(outcome).toEqual({});
+
+    await act(() => jest.advanceTimersByTimeAsync(750));
+    expect(outcome.value).toEqual({
+      playlistId: "pl-new",
+      operationId: "op-1",
+    });
+    expect(mockPost).toHaveBeenCalledWith("/playlists/static-playlists", {
+      name: "Keepers",
+    });
+  });
+
+  it("fails when the server never lists it, as with a taken name", async () => {
+    mockGet.mockResolvedValue(listing(["pl-old"]));
+
+    const outcome = await create();
+    await act(() => jest.advanceTimersByTimeAsync(16_000));
+    expect(outcome.error?.message).toBe(
+      `Aurral hasn't listed "Keepers" yet. Another playlist may already use that name.`,
+    );
   });
 });
 

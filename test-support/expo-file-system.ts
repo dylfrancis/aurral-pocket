@@ -50,6 +50,10 @@ export class File {
   create(): void {
     files.set(this.uri, 0);
   }
+  /** Only the size is kept, so the bytes are zeros. */
+  async arrayBuffer(): Promise<ArrayBuffer> {
+    return new ArrayBuffer(this.size);
+  }
   open() {
     return {
       close() {},

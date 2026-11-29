@@ -19,6 +19,7 @@ import { Text } from "@/components/ui/Text";
 import { CollectionArtwork } from "./CollectionArtwork";
 import { CollectionHero, CollectionPage, summaryLine } from "./CollectionPage";
 import { FlowAccessGate } from "./FlowAccessGate";
+import { usePlaylistSettingsMenu } from "./PlaylistSettingsMenu";
 import {
   useDeleteSharedPlaylist,
   useDeleteSharedPlaylistTrack,
@@ -147,6 +148,7 @@ function PlaylistPage({
   });
   const deletePlaylist = useDeleteSharedPlaylist();
   const deleteTrack = useDeleteSharedPlaylistTrack();
+  const settings = usePlaylistSettingsMenu(playlist);
 
   const deleteMutate = deletePlaylist.mutate;
   const handleDelete = useCallback(() => {
@@ -325,18 +327,21 @@ function PlaylistPage({
           icon={IS_IOS ? "ellipsis" : MoreVert}
           accessibilityLabel="More actions"
         >
+          {settings.items}
           {pluginMenuSection(pluginActions)}
-          <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "trash" : DeleteIcon}
-            destructive
-            onPress={handleDelete}
-          >
-            Delete Playlist
-          </Stack.Toolbar.MenuAction>
+          {settings.leave ?? (
+            <Stack.Toolbar.MenuAction
+              icon={IS_IOS ? "trash" : DeleteIcon}
+              destructive
+              onPress={handleDelete}
+            >
+              Delete Playlist
+            </Stack.Toolbar.MenuAction>
+          )}
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
     ),
-    [pluginActions, handleDelete, saveMenu],
+    [settings.items, settings.leave, pluginActions, handleDelete, saveMenu],
   );
 
   const summary = summaryLine(playlist.trackCount, stats);
@@ -409,6 +414,7 @@ function PlaylistPage({
         target={trackActions.target}
         onClose={trackActions.close}
       />
+      {settings.sheets}
     </>
   );
 }

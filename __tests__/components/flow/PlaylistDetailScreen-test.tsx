@@ -11,7 +11,11 @@ jest.mock("@/lib/offline/network", () => ({
   onMeteredChange: () => () => {},
 }));
 
-let mockUser: { role: string; permissions: { accessPlaylists: boolean } };
+let mockUser: {
+  id?: number;
+  role: string;
+  permissions: { accessPlaylists: boolean };
+};
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
     serverUrl: "http://server",
@@ -29,6 +33,18 @@ jest.mock("@/lib/api/flow", () => ({
   getPlaylistJobs: jest.fn(),
   researchFlowTrack: jest.fn(() => Promise.resolve()),
   researchSharedPlaylistTrack: jest.fn(() => Promise.resolve()),
+  setPlaylistRecordHistory: jest.fn(() => Promise.resolve()),
+  setPlaylistTrackAvailability: jest.fn(() => Promise.resolve()),
+  updateSharedPlaylist: jest.fn(() =>
+    Promise.resolve({ playlistId: "pl-1", operationId: "op-1" }),
+  ),
+  getPublicPlaylists: jest.fn(() =>
+    Promise.resolve({ available: false, handle: null, playlistIds: [] }),
+  ),
+  makePlaylistPublic: jest.fn(),
+  getPlaylistPeople: jest.fn(() => Promise.resolve([])),
+  addPlaylistMember: jest.fn(),
+  removePlaylistMember: jest.fn(() => Promise.resolve([])),
 }));
 
 jest.mock("@/lib/api/library", () => ({
@@ -176,13 +192,21 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { PlaylistDetailScreen } from "@/components/flow/PlaylistDetailScreen";
 import {
+  addPlaylistMember,
   cancelTrackJob,
   deleteSharedPlaylist,
   deleteSharedPlaylistTrack,
   getFlowStatus,
   getPlaylistJobs,
+  getPlaylistPeople,
+  getPublicPlaylists,
+  makePlaylistPublic,
+  removePlaylistMember,
   researchFlowTrack,
   researchSharedPlaylistTrack,
+  setPlaylistRecordHistory,
+  setPlaylistTrackAvailability,
+  updateSharedPlaylist,
 } from "@/lib/api/flow";
 import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { getAlbumCover } from "@/lib/api/library";
@@ -231,10 +255,11 @@ const PLAYLIST = {
 function serve({
   jobs = [job("a"), job("b", { status: "downloading" }), job("c")],
   stats = { done: 2, total: 3 },
-}: { jobs?: FlowJob[]; stats?: object } = {}) {
+  playlist = {},
+}: { jobs?: FlowJob[]; stats?: object; playlist?: object } = {}) {
   (getFlowStatus as jest.Mock).mockResolvedValue({
     flows: [],
-    staticPlaylists: [PLAYLIST],
+    staticPlaylists: [{ ...PLAYLIST, ...playlist }],
     staticPlaylistStats: { "pl-1": stats },
   } as unknown as FlowStatusSnapshot);
   (getPlaylistJobs as jest.Mock).mockResolvedValue(jobs);
@@ -758,6 +783,199 @@ describe("PlaylistDetailScreen", () => {
       expect(mockBack).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(deleteSharedPlaylist).toHaveBeenCalled());
       expect((deleteSharedPlaylist as jest.Mock).mock.calls[0][0]).toBe("pl-1");
+    });
+
+    describe("for the owner", () => {
+      beforeEach(() => {
+        mockUser = {
+          id: 7,
+          role: "user",
+          permissions: { accessPlaylists: true },
+        };
+      });
+
+      const OWNED = { ownerUserId: 7, ownerUsername: "dylan" };
+      const SPOTIFY = {
+        provider: "spotify-playlist",
+        externalId: "abc",
+        syncEnabled: true,
+        syncIntervalHours: 24,
+        keepRemovedTracks: true,
+      };
+      const item = (name: string) =>
+        screen.getByRole("menuitem", { name: new RegExp(`^${name}$`) });
+      const checked = (name: string) =>
+        item(name).props.accessibilityState.checked;
+
+      it("turns Scrobble Songs off and Show Track Availability on", async () => {
+        serve({ playlist: { ...OWNED, showTrackAvailability: false } });
+        await open();
+
+        expect(checked("Scrobble Songs")).toBe(true);
+        await fireEvent.press(item("Scrobble Songs"));
+        await fireEvent.press(item("Show Track Availability"));
+
+        await waitFor(() => expect(checked("Scrobble Songs")).toBe(false));
+        expect(setPlaylistRecordHistory).toHaveBeenCalledWith("pl-1", false);
+        expect(setPlaylistTrackAvailability).toHaveBeenCalledWith("pl-1", true);
+        await waitFor(() =>
+          expect(checked("Show Track Availability")).toBe(true),
+        );
+      });
+
+      it("sets how often an import syncs, and whether it keeps removed songs", async () => {
+        serve({ playlist: { ...OWNED, importSource: SPOTIFY } });
+        await open();
+
+        expect(checked("Every 24 Hours")).toBe(true);
+        await fireEvent.press(item("Every 6 Hours"));
+        await fireEvent.press(item("Keep Songs Spotify Removes"));
+
+        expect(updateSharedPlaylist).toHaveBeenCalledWith("pl-1", {
+          importSource: { syncIntervalHours: 6, syncEnabled: true },
+        });
+        expect(updateSharedPlaylist).toHaveBeenCalledWith("pl-1", {
+          importSource: { keepRemovedTracks: false },
+        });
+      });
+
+      it("offers no syncing once the playlist has collaborators", async () => {
+        serve({
+          playlist: {
+            ...OWNED,
+            importSource: SPOTIFY,
+            members: [{ id: 9, username: "sam", handle: null }],
+          },
+        });
+        await open();
+
+        expect(screen.queryByText("Every 24 Hours")).toBeNull();
+        expect(screen.getByText("Scrobble Songs")).toBeTruthy();
+      });
+
+      it("asks before making it public, then publishes", async () => {
+        (getPublicPlaylists as jest.Mock).mockResolvedValue({
+          available: true,
+          handle: "dyl",
+          playlistIds: [],
+        });
+        (makePlaylistPublic as jest.Mock).mockResolvedValue({
+          available: true,
+          handle: "dyl",
+          playlistIds: ["pl-1"],
+        });
+        serve({ playlist: OWNED });
+        await open();
+
+        await fireEvent.press(await screen.findByText("Public"));
+        expect((Alert.alert as jest.Mock).mock.calls.at(-1)?.[0]).toBe(
+          "Make Road Trip public?",
+        );
+        expect(makePlaylistPublic).not.toHaveBeenCalled();
+        await confirmAlert("Make Public");
+
+        await waitFor(() => expect(checked("Public")).toBe(true));
+        expect(makePlaylistPublic).toHaveBeenCalledWith("pl-1");
+      });
+
+      it("offers a rename when aurral.org refuses the name", async () => {
+        (getPublicPlaylists as jest.Mock).mockResolvedValue({
+          available: true,
+          handle: "dyl",
+          playlistIds: [],
+        });
+        (makePlaylistPublic as jest.Mock).mockRejectedValue(
+          new ApiError(422, "Pick a more specific name."),
+        );
+        serve({ playlist: OWNED });
+        await open();
+
+        await fireEvent.press(await screen.findByText("Public"));
+        await confirmAlert("Make Public");
+
+        await waitFor(() =>
+          expect((Alert.alert as jest.Mock).mock.calls.at(-1)?.[1]).toBe(
+            "Pick a more specific name.",
+          ),
+        );
+        await confirmAlert("Edit Playlist");
+        expect(mockPush).toHaveBeenCalledWith({
+          pathname: "/(app)/(tabs)/(library)/playlist-edit",
+          params: { id: "pl-1" },
+        });
+      });
+
+      it("hides Public while the server can't publish", async () => {
+        (getPublicPlaylists as jest.Mock).mockResolvedValue({
+          available: false,
+          handle: null,
+          playlistIds: [],
+        });
+        serve({ playlist: OWNED });
+        await open();
+
+        await waitFor(() => expect(getPublicPlaylists).toHaveBeenCalled());
+        expect(screen.queryByText("Public")).toBeNull();
+      });
+
+      it("adds someone found on this server as a collaborator", async () => {
+        (getPlaylistPeople as jest.Mock).mockResolvedValue([
+          { id: 5, username: "alex", handle: null },
+          { id: 6, username: "sam", handle: "sammy" },
+        ]);
+        const sam = { id: 6, username: "sam", handle: "sammy" };
+        // The server lists the new collaborator from then on.
+        (addPlaylistMember as jest.Mock).mockImplementation(async () => {
+          serve({ playlist: { ...OWNED, members: [sam] } });
+          return [sam];
+        });
+        serve({ playlist: OWNED });
+        await open();
+
+        await fireEvent.press(screen.getByText("Collaborators…"));
+        await screen.findByLabelText("Add alex");
+        await fireEvent.changeText(
+          screen.getByLabelText("Find people on this server"),
+          "@sam",
+        );
+        expect(screen.queryByLabelText("Add alex")).toBeNull();
+        await fireEvent.press(screen.getByLabelText("Add sam"));
+
+        await waitFor(() =>
+          expect(addPlaylistMember).toHaveBeenCalledWith("pl-1", "sam"),
+        );
+        expect(await screen.findByLabelText("Remove sam")).toBeTruthy();
+        expect(screen.getByText("Owner")).toBeTruthy();
+      });
+    });
+
+    it("gives a collaborator Leave Playlist instead of Delete, and leaves once confirmed", async () => {
+      mockUser = {
+        id: 9,
+        role: "user",
+        permissions: { accessPlaylists: true },
+      };
+      serve({
+        playlist: {
+          ownerUserId: 7,
+          ownerUsername: "dylan",
+          members: [{ id: 9, username: "sam", handle: null }],
+        },
+      });
+      await open();
+
+      expect(screen.queryByText("Delete Playlist")).toBeNull();
+      expect(screen.queryByText("Collaborators…")).toBeNull();
+      await fireEvent.press(screen.getByText("Leave Playlist"));
+      expect((Alert.alert as jest.Mock).mock.calls.at(-1)?.[1]).toBe(
+        "dylan can add you back.",
+      );
+      await confirmAlert("Leave");
+
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      await waitFor(() =>
+        expect(removePlaylistMember).toHaveBeenCalledWith("pl-1", 9),
+      );
     });
 
     it("says why when a delete fails", async () => {

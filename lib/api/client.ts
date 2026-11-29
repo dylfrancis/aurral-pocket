@@ -54,6 +54,8 @@ type RequestConfig = {
   signal?: AbortSignal;
   /** Per-request timeout in ms; defaults to `defaultTimeoutMs`. */
   timeout?: number;
+  /** Sends the body as it is, bytes such as an image, under this type. */
+  contentType?: string;
   _retried?: boolean;
 };
 
@@ -340,7 +342,7 @@ async function request<T>(
   const url = buildUrl(path, config.params);
   const headers: Record<string, string> = {
     ...customHeadersFor(url),
-    "Content-Type": "application/json",
+    "Content-Type": config.contentType ?? "application/json",
   };
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
@@ -363,7 +365,12 @@ async function request<T>(
     response = await fetch(url, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body:
+        body === undefined
+          ? undefined
+          : config.contentType
+            ? (body as BodyInit)
+            : JSON.stringify(body),
       signal: timeoutController.signal,
     });
   } catch {

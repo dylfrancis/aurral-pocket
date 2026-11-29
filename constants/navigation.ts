@@ -124,6 +124,20 @@ export function stackScreenOptions(
   };
 }
 
+/**
+ * An iOS header the content starts below. Under a tab, react-native-screens
+ * turns a list's `never` inset into `automatic`, which the reorder drag misreads.
+ */
+export function opaqueHeaderOptions(colors: ThemeColors) {
+  return IS_IOS
+    ? {
+        headerTransparent: false,
+        headerStyle: { backgroundColor: colors.background },
+        headerBlurEffect: "none" as const,
+      }
+    : {};
+}
+
 /** A detail page that draws its own title in its content. */
 export const DETAIL_SCREEN_OPTIONS = {
   headerTitle: "",

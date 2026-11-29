@@ -4,6 +4,7 @@ import {
   useQuery,
   useQueryClient,
   useSuspenseQuery,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useAuth } from "@/contexts/auth-context";
@@ -12,8 +13,11 @@ import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { getFlowStatus, getPlaylistJobs } from "@/lib/api/flow";
 import { isLiveSocketConnected } from "@/lib/api/live-socket";
 import { flowKeys } from "@/lib/query-keys";
+import type { SharedPlaylist } from "@/lib/types/flow";
 
 const FALLBACK_POLL_MS = 3000;
+const LISTED_POLL_MS = 750;
+const LISTED_TIMEOUT_MS = 15_000;
 
 export function flowStatusQueryOptions() {
   return queryOptions({
@@ -23,6 +27,31 @@ export function flowStatusQueryOptions() {
     refetchOnWindowFocus: "always",
     throwOnError: (_error, query) => query.state.data === undefined,
   });
+}
+
+/**
+ * A static playlist's queued change, such as its creation or a rename, shows in
+ * the status once the server's operation queue has run it. Says whether the
+ * status listed the playlist, matching `matches`, before the timeout.
+ */
+export async function waitForStaticPlaylist(
+  queryClient: QueryClient,
+  playlistId: string,
+  matches: (playlist: SharedPlaylist) => boolean = () => true,
+): Promise<boolean> {
+  const deadline = Date.now() + LISTED_TIMEOUT_MS;
+  for (;;) {
+    const status = await queryClient.fetchQuery({
+      ...flowStatusQueryOptions(),
+      staleTime: 0,
+    });
+    const playlist = status.staticPlaylists.find(
+      (entry) => entry.id === playlistId,
+    );
+    if (playlist && matches(playlist)) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, LISTED_POLL_MS));
+  }
 }
 
 /**

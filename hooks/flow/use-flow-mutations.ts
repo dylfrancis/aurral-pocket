@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import * as Burnt from "burnt";
+import { File } from "expo-file-system";
 import { ApiError } from "@/lib/api/client";
 import {
   addSharedPlaylistTracks,
@@ -16,17 +17,24 @@ import {
   deleteSharedPlaylist,
   deleteSharedPlaylistTrack,
   downloadSavedFlowTracks,
+  generatePlaylistCover,
+  removePlaylistCover,
+  removeSharedPlaylistTracks,
+  reorderSharedPlaylistTracks,
   setFlowEnabled,
   startFlow,
   updateFlow,
   updateSharedPlaylist,
+  uploadPlaylistCover,
 } from "@/lib/api/flow";
 import { activityKeys, flowKeys } from "@/lib/query-keys";
+import { waitForStaticPlaylist } from "./use-flow-status";
 import type {
   Flow,
   FlowFormValues,
   FlowJob,
   FlowStatusSnapshot,
+  PlaylistCoverDraft,
   SharedPlaylistTrack,
 } from "@/lib/types/flow";
 
@@ -271,11 +279,34 @@ export function useConvertFlowToStaticPlaylist() {
   });
 }
 
+/**
+ * With `untilListed`, it settles only once the status lists the new playlist,
+ * so its page can open straight away.
+ */
 export function useCreateSharedPlaylist() {
+  const queryClient = useQueryClient();
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: (payload: { name: string; tracks?: SharedPlaylistTrack[] }) =>
-      createSharedPlaylist(payload),
+    mutationFn: async ({
+      untilListed,
+      ...payload
+    }: {
+      name: string;
+      tracks?: SharedPlaylistTrack[];
+      untilListed?: boolean;
+    }) => {
+      const created = await createSharedPlaylist(payload);
+      if (
+        untilListed &&
+        !(await waitForStaticPlaylist(queryClient, created.playlistId))
+      ) {
+        // The server drops a taken name without saying so.
+        throw new Error(
+          `Aurral hasn't listed "${payload.name}" yet. Another playlist may already use that name.`,
+        );
+      }
+      return created;
+    },
     onSuccess: invalidate,
   });
 }
@@ -294,17 +325,70 @@ export function useAddSharedPlaylistTracks() {
   });
 }
 
-export function useUpdateSharedPlaylist() {
+export type PlaylistEdits = {
+  playlistId: string;
+  /** Unset when the name stays. */
+  name?: string;
+  /** The kept songs' job ids in their new order. Unset when it stays. */
+  order?: string[];
+  removed: string[];
+  cover?: PlaylistCoverDraft;
+};
+
+/** Says whether an artist cover had no photo, so the server made a simple one. */
+async function saveCover(
+  playlistId: string,
+  cover: PlaylistCoverDraft,
+): Promise<{ fallback: boolean }> {
+  switch (cover.kind) {
+    case "generated":
+      return generatePlaylistCover(playlistId, cover.pick);
+    case "upload": {
+      const image = await new File(cover.uri).arrayBuffer();
+      await uploadPlaylistCover(playlistId, image, cover.mimeType);
+      return { fallback: false };
+    }
+    case "removed":
+      await removePlaylistCover(playlistId);
+      return { fallback: false };
+  }
+}
+
+/**
+ * Saves Edit Playlist through the routes collaborators can use too, since a
+ * whole track list is refused once a playlist is shared. The order goes first:
+ * it leaves the removed songs in their places until they go.
+ */
+export function useSavePlaylistEdits() {
+  const queryClient = useQueryClient();
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       playlistId,
-      payload,
-    }: {
-      playlistId: string;
-      payload: { name?: string; tracks?: SharedPlaylistTrack[] };
-    }) => updateSharedPlaylist(playlistId, payload),
-    onSuccess: invalidate,
+      name,
+      order,
+      removed,
+      cover,
+    }: PlaylistEdits) => {
+      if (name !== undefined) await updateSharedPlaylist(playlistId, { name });
+      if (order) await reorderSharedPlaylistTracks(playlistId, order);
+      if (removed.length > 0) {
+        await removeSharedPlaylistTracks(playlistId, removed);
+      }
+      if (!cover) return { fallback: false };
+      // A generated cover draws the name the server has, and a rename waits
+      // in its queue. A rename it drops still gets a cover, with the old name.
+      if (name !== undefined && cover.kind === "generated") {
+        await waitForStaticPlaylist(
+          queryClient,
+          playlistId,
+          (playlist) => playlist.name === name,
+        );
+      }
+      return saveCover(playlistId, cover);
+    },
+    // A failure partway still leaves the earlier edits saved.
+    onSettled: invalidate,
   });
 }
 
