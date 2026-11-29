@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,6 +8,7 @@ import {
   AppSheetScrollView,
   useSheet,
 } from "@/components/ui/AppSheet";
+import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { NewPlaylistSheet } from "./NewPlaylistSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
@@ -15,6 +16,7 @@ import { useAddSharedPlaylistTracks } from "@/hooks/flow/use-flow-mutations";
 import { useSharedPlaylists } from "@/hooks/flow/use-flow-selectors";
 import { usePlaylistsContaining } from "@/hooks/flow/use-playlists-containing";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Fonts } from "@/constants/theme";
 import type { ApiError } from "@/lib/api/client";
 import type { SharedPlaylist, SharedPlaylistTrack } from "@/lib/types/flow";
@@ -83,11 +85,19 @@ function AddToPlaylistSheetContent({
   onClose: () => void;
 }) {
   const colors = useColors();
+  const colorScheme = useColorScheme();
   const sheet = useSheet({ presented: true, onClosed: onClose });
   const closeSheet = sheet.close;
   const [isNaming, setIsNaming] = useState(false);
+  const [query, setQuery] = useState("");
 
   const playlists = useSharedPlaylists();
+  const search = query.trim().toLocaleLowerCase();
+  const shown = search
+    ? playlists.filter((playlist) =>
+        playlist.name.toLocaleLowerCase().includes(search),
+      )
+    : playlists;
   const addTracks = useAddSharedPlaylistTracks();
   const isPending = addTracks.isPending;
 
@@ -132,10 +142,7 @@ function AddToPlaylistSheetContent({
 
   return (
     <AppSheet sheet={sheet} background="card">
-      <AppSheetScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+      <View style={styles.header}>
         <Text variant="title" style={[styles.title, { ...Fonts.semiBold }]}>
           Add to Playlist
         </Text>
@@ -146,7 +153,24 @@ function AddToPlaylistSheetContent({
         >
           {subtitle}
         </Text>
-
+        <TextInput
+          style={[inputBaseStyle, inputThemedStyle(colorScheme)]}
+          placeholder="Find a playlist"
+          placeholderTextColor={colors.placeholder}
+          value={query}
+          onChangeText={setQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          returnKeyType="search"
+          accessibilityLabel="Find a playlist"
+        />
+      </View>
+      <AppSheetScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         <View style={[styles.list, { borderColor: colors.separator }]}>
           <Pressable
             accessibilityRole="button"
@@ -166,7 +190,7 @@ function AddToPlaylistSheetContent({
               New Playlist
             </Text>
           </Pressable>
-          {playlists.map((playlist) => {
+          {shown.map((playlist) => {
             const alreadyAdded = !!containingIds?.includes(playlist.id);
             return (
               <Pressable
@@ -219,6 +243,11 @@ function AddToPlaylistSheetContent({
             );
           })}
         </View>
+        {search && shown.length === 0 ? (
+          <Text variant="caption" style={styles.noMatch}>
+            {`No playlists match "${query.trim()}".`}
+          </Text>
+        ) : null}
       </AppSheetScrollView>
       {isNaming ? (
         <NewPlaylistSheet
@@ -234,9 +263,13 @@ function AddToPlaylistSheetContent({
 }
 
 const styles = StyleSheet.create({
-  content: {
+  header: {
     paddingHorizontal: 24,
     paddingTop: 8,
+    paddingBottom: 12,
+  },
+  content: {
+    paddingHorizontal: 24,
     paddingBottom: 16,
   },
   title: {
@@ -244,7 +277,11 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   subtitle: {
-    marginBottom: 16,
+    marginBottom: 12,
+  },
+  noMatch: {
+    textAlign: "center",
+    paddingBottom: 16,
   },
   list: {
     borderTopWidth: StyleSheet.hairlineWidth,
