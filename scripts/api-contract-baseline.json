@@ -184,6 +184,11 @@
     "GET /health/live": {
       "status": "string"
     },
+    "GET /hub-link/public-playlists": {
+      "available": "boolean",
+      "handle": "null",
+      "playlistIds": []
+    },
     "GET /library": {
       "albums": [],
       "artists": [],

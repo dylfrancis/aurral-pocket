@@ -231,6 +231,8 @@ export const flowKeys = {
   templates: () => ["flow", "templates"] as const,
   coverPick: (playlistId: string) =>
     ["flow", "cover-pick", playlistId] as const,
+  people: (playlistId: string) => ["flow", "people", playlistId] as const,
+  publicPlaylists: () => ["flow", "public-playlists"] as const,
 };
 
 export const meKeys = {

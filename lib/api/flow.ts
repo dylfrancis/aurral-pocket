@@ -9,6 +9,7 @@ import type {
   PlaylistCoverPick,
   PlaylistCoverStyle,
   PlaylistImportSource,
+  PlaylistMember,
   SharedPlaylist,
   SharedPlaylistTrack,
   WorkerSettings,
@@ -295,6 +296,92 @@ export function getFlowArtworkSource(
     `${base}${FLOW}/artwork/${encodeURIComponent(playlistId)}${version}`,
     token,
   );
+}
+
+/** Owner only. */
+export async function setPlaylistRecordHistory(
+  playlistId: string,
+  enabled: boolean,
+): Promise<void> {
+  await api.put(`${FLOW}/static-playlists/${playlistId}/record-history`, {
+    enabled,
+  });
+}
+
+/** Owner only. Pocket shows no availability; the web's playlist page does. */
+export async function setPlaylistTrackAvailability(
+  playlistId: string,
+  enabled: boolean,
+): Promise<void> {
+  await api.put(`${FLOW}/static-playlists/${playlistId}/track-availability`, {
+    enabled,
+  });
+}
+
+/** Who the owner could add: people on this server not on the playlist yet. */
+export async function getPlaylistPeople(
+  playlistId: string,
+): Promise<PlaylistMember[]> {
+  const r = await api.get<{ people: PlaylistMember[] }>(
+    `${FLOW}/static-playlists/${playlistId}/people`,
+  );
+  return r.data.people;
+}
+
+export async function addPlaylistMember(
+  playlistId: string,
+  username: string,
+): Promise<PlaylistMember[]> {
+  const r = await api.post<{ members: PlaylistMember[] }>(
+    `${FLOW}/static-playlists/${playlistId}/members`,
+    { username },
+  );
+  return r.data.members;
+}
+
+/** The owner removes anyone; a collaborator removes only themselves, to leave. */
+export async function removePlaylistMember(
+  playlistId: string,
+  userId: number,
+): Promise<PlaylistMember[]> {
+  const r = await api.delete<{ members: PlaylistMember[] }>(
+    `${FLOW}/static-playlists/${playlistId}/members/${userId}`,
+  );
+  return r.data.members;
+}
+
+/**
+ * The signed-in user's public playlists on aurral.org. `available` says the
+ * server can publish at all, and `handle` is their linked aurral.org name.
+ */
+export type PublicPlaylistState = {
+  available: boolean;
+  handle: string | null;
+  playlistIds: string[];
+};
+
+export async function getPublicPlaylists(): Promise<PublicPlaylistState> {
+  const r = await api.get<PublicPlaylistState>("/hub-link/public-playlists");
+  return r.data;
+}
+
+/** A 422 means aurral.org wants a different name. */
+export async function makePlaylistPublic(
+  playlistId: string,
+): Promise<PublicPlaylistState> {
+  const r = await api.put<PublicPlaylistState>(
+    `/hub-link/public-playlists/${encodeURIComponent(playlistId)}`,
+  );
+  return r.data;
+}
+
+export async function makePlaylistPrivate(
+  playlistId: string,
+): Promise<PublicPlaylistState> {
+  const r = await api.delete<PublicPlaylistState>(
+    `/hub-link/public-playlists/${encodeURIComponent(playlistId)}`,
+  );
+  return r.data;
 }
 
 /** What the playlist's generated cover uses now. Null for an uploaded one. */
