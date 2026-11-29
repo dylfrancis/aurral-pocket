@@ -4,6 +4,7 @@ import {
   useQuery,
   useQueryClient,
   useSuspenseQuery,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useAuth } from "@/contexts/auth-context";
@@ -14,6 +15,8 @@ import { isLiveSocketConnected } from "@/lib/api/live-socket";
 import { flowKeys } from "@/lib/query-keys";
 
 const FALLBACK_POLL_MS = 3000;
+const LISTED_POLL_MS = 750;
+const LISTED_TIMEOUT_MS = 15_000;
 
 export function flowStatusQueryOptions() {
   return queryOptions({
@@ -23,6 +26,28 @@ export function flowStatusQueryOptions() {
     refetchOnWindowFocus: "always",
     throwOnError: (_error, query) => query.state.data === undefined,
   });
+}
+
+/**
+ * A new static playlist joins the status once the server's operation queue
+ * has made it. Says whether that happened before the timeout.
+ */
+export async function waitForStaticPlaylist(
+  queryClient: QueryClient,
+  playlistId: string,
+): Promise<boolean> {
+  const deadline = Date.now() + LISTED_TIMEOUT_MS;
+  for (;;) {
+    const status = await queryClient.fetchQuery({
+      ...flowStatusQueryOptions(),
+      staleTime: 0,
+    });
+    if (status.staticPlaylists.some((entry) => entry.id === playlistId)) {
+      return true;
+    }
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, LISTED_POLL_MS));
+  }
 }
 
 /**

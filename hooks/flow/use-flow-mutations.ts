@@ -22,6 +22,7 @@ import {
   updateSharedPlaylist,
 } from "@/lib/api/flow";
 import { activityKeys, flowKeys } from "@/lib/query-keys";
+import { waitForStaticPlaylist } from "./use-flow-status";
 import type {
   Flow,
   FlowFormValues,
@@ -271,11 +272,34 @@ export function useConvertFlowToStaticPlaylist() {
   });
 }
 
+/**
+ * With `untilListed`, it settles only once the status lists the new playlist,
+ * so its page can open straight away.
+ */
 export function useCreateSharedPlaylist() {
+  const queryClient = useQueryClient();
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: (payload: { name: string; tracks?: SharedPlaylistTrack[] }) =>
-      createSharedPlaylist(payload),
+    mutationFn: async ({
+      untilListed,
+      ...payload
+    }: {
+      name: string;
+      tracks?: SharedPlaylistTrack[];
+      untilListed?: boolean;
+    }) => {
+      const created = await createSharedPlaylist(payload);
+      if (
+        untilListed &&
+        !(await waitForStaticPlaylist(queryClient, created.playlistId))
+      ) {
+        // The server drops a taken name without saying so.
+        throw new Error(
+          `Aurral hasn't listed "${payload.name}" yet. Another playlist may already use that name.`,
+        );
+      }
+      return created;
+    },
     onSuccess: invalidate,
   });
 }

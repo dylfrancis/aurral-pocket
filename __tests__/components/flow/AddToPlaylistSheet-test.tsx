@@ -197,7 +197,9 @@ describe("AddToPlaylistSheet", () => {
     });
 
     it("closes both sheets and confirms once created", async () => {
-      mockCreateMutate.mockImplementation((_vars, opts) => opts.onSuccess());
+      mockCreateMutate.mockImplementation((_vars, opts) =>
+        opts.onSuccess({ playlistId: "pl-new", operationId: "op-1" }),
+      );
       const onClose = jest.fn();
       const {
         getByText,
