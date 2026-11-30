@@ -179,6 +179,8 @@ function playlist(id: string, name: string): SharedPlaylist {
     ownerUserId: 1,
     showTrackAvailability: false,
     importSource: null,
+    createdAt: 0,
+    updatedAt: 0,
   };
 }
 

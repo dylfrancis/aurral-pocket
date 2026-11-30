@@ -26,6 +26,11 @@ jest.mock("@/components/library/LibrarySearchResults", () => ({
   isLibrarySearchQuery: () => false,
 }));
 
+// The real hook keeps the picked sort in memory across tests.
+jest.mock("@/hooks/library/use-library-view", () =>
+  require("@/test-support/library-view"),
+);
+
 jest.mock("@shopify/flash-list", () => {
   const { FlatList } = require("react-native");
   return { FlashList: FlatList };
@@ -55,6 +60,10 @@ import PlaylistRoute, {
   ErrorBoundary as PlaylistErrorBoundary,
 } from "@/app/(app)/(tabs)/(library)/playlist/[id]";
 import { api } from "@/lib/api/client";
+import {
+  headerMenuItems,
+  pressHeaderMenuItem,
+} from "@/test-support/header-menu";
 
 const mockGet = api.get as jest.Mock;
 
@@ -66,6 +75,8 @@ const ROAD_TRIP = {
   trackCount: 2,
   tracks: [],
   recordHistory: true,
+  createdAt: 1,
+  updatedAt: 20,
 };
 
 const statusResponse = {
@@ -191,5 +202,54 @@ describe("Library > Playlists", () => {
       expect(screen.getByText("The playlist page")).toBeTruthy(),
     );
     expect(screen).toHavePathname("/playlist/pl-1");
+  });
+
+  describe("sorting", () => {
+    // Made in this order and edited in another, so each sort gives its own
+    // order. "chill" checks that names sort regardless of case.
+    const PLAYLISTS = [
+      ROAD_TRIP,
+      { ...ROAD_TRIP, id: "pl-2", name: "chill", createdAt: 2, updatedAt: 30 },
+      {
+        ...ROAD_TRIP,
+        id: "pl-3",
+        name: "Morning",
+        createdAt: 3,
+        updatedAt: 10,
+      },
+    ];
+
+    const listedNames = () =>
+      screen
+        .getAllByText(/^(Road Trip|chill|Morning)$/)
+        .map((row) => row.props.children);
+
+    beforeEach(() => {
+      serve({ ...statusResponse, staticPlaylists: PLAYLISTS });
+    });
+
+    it("lists the newest playlist first until a sort is picked", async () => {
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Morning")).toBeTruthy());
+
+      expect(listedNames()).toEqual(["Morning", "chill", "Road Trip"]);
+      expect(
+        headerMenuItems().find((item) => item.title === "Newest First")?.isOn,
+      ).toBe(true);
+    });
+
+    it.each([
+      ["Recently Edited", ["chill", "Road Trip", "Morning"]],
+      ["Oldest First", ["Road Trip", "chill", "Morning"]],
+      ["Name A-Z", ["chill", "Morning", "Road Trip"]],
+      ["Name Z-A", ["Road Trip", "Morning", "chill"]],
+    ])("orders the list by %s", async (sort, names) => {
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Morning")).toBeTruthy());
+
+      await pressHeaderMenuItem(sort);
+
+      expect(listedNames()).toEqual(names);
+    });
   });
 });

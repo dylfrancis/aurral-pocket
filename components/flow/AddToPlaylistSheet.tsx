@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
@@ -14,6 +14,7 @@ import { NewPlaylistSheet } from "./NewPlaylistSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
 import { useAddSharedPlaylistTracks } from "@/hooks/flow/use-flow-mutations";
 import { useSharedPlaylists } from "@/hooks/flow/use-flow-selectors";
+import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
 import { usePlaylistsContaining } from "@/hooks/flow/use-playlists-containing";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -91,7 +92,12 @@ function AddToPlaylistSheetContent({
   const [isNaming, setIsNaming] = useState(false);
   const [query, setQuery] = useState("");
 
-  const playlists = useSharedPlaylists();
+  const sharedPlaylists = useSharedPlaylists();
+  const [sort] = usePlaylistSort();
+  const playlists = useMemo(
+    () => sortPlaylists(sharedPlaylists, sort),
+    [sharedPlaylists, sort],
+  );
   const search = query.trim().toLocaleLowerCase();
   const shown = search
     ? playlists.filter((playlist) =>

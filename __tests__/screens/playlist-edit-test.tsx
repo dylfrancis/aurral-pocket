@@ -203,6 +203,8 @@ const PLAYLIST: SharedPlaylist = {
   recordHistory: true,
   showTrackAvailability: false,
   importSource: null,
+  createdAt: 0,
+  updatedAt: 0,
 };
 
 const job = (id: string, trackName: string): FlowJob => ({

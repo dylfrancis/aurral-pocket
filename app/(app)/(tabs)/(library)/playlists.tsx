@@ -5,6 +5,9 @@ import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
 import * as Burnt from "burnt";
 import Add from "@expo/material-symbols/add.xml";
 import { EmptyState } from "@/components/library/EmptyState";
+import { PLAYLIST_SORT_OPTIONS } from "@/components/library/AlbumSortPicker";
+import { sortMenu } from "@/components/library/LibraryListMenus";
+import { NO_SCROLL_ANCHOR } from "@/components/library/ReleaseGrid";
 import { FlowAccessGate } from "@/components/flow/FlowAccessGate";
 import { NewPlaylistSheet } from "@/components/flow/NewPlaylistSheet";
 import { PlaylistCard } from "@/components/flow/PlaylistCard";
@@ -15,6 +18,7 @@ import {
 } from "@/components/ui/MenuOptions";
 import { IS_IOS } from "@/constants/platform";
 import { useFlowStatusSuspense } from "@/hooks/flow";
+import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
 import { useIsOffline } from "@/lib/offline/network";
 import { useSavedIds } from "@/lib/offline/saved-library";
 import type { SharedPlaylist } from "@/lib/types/flow";
@@ -36,13 +40,18 @@ function LibraryPlaylistsContent() {
   const router = useRouter();
   const { data, refetch } = useFlowStatusSuspense();
   const [show, setShow] = useState<Show>("all");
+  const [sort, setSort] = usePlaylistSort();
   const [isNaming, setIsNaming] = useState(false);
   const isOffline = useIsOffline();
   const savedIds = useSavedIds("playlist");
   const showSaved = show === "saved";
+  const sorted = useMemo(
+    () => sortPlaylists(data.staticPlaylists, sort),
+    [data.staticPlaylists, sort],
+  );
   const playlists = showSaved
-    ? data.staticPlaylists.filter((playlist) => savedIds.has(playlist.id))
-    : data.staticPlaylists;
+    ? sorted.filter((playlist) => savedIds.has(playlist.id))
+    : sorted;
 
   const toolbar = useMemo(
     () => (
@@ -55,6 +64,7 @@ function LibraryPlaylistsContent() {
         >
           New Playlist
         </Stack.Toolbar.Button>
+        {sortMenu(PLAYLIST_SORT_OPTIONS, sort, setSort)}
         <Stack.Toolbar.Menu
           icon={FILTER_MENU_ICON}
           title="Filters"
@@ -72,7 +82,7 @@ function LibraryPlaylistsContent() {
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
     ),
-    [show, isOffline],
+    [show, sort, setSort, isOffline],
   );
 
   const { refreshing, onRefresh } = usePullToRefresh(
@@ -106,6 +116,8 @@ function LibraryPlaylistsContent() {
         data={playlists}
         renderItem={renderItem}
         keyExtractor={(playlist) => playlist.id}
+        // A new sort opens at the top; see NO_SCROLL_ANCHOR.
+        maintainVisibleContentPosition={NO_SCROLL_ANCHOR}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           ...styles.listContent,

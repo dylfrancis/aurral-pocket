@@ -4,6 +4,7 @@ import Artist from "@expo/material-symbols/artist.xml";
 import BarChart from "@expo/material-symbols/bar_chart.xml";
 import CalendarToday from "@expo/material-symbols/calendar_today.xml";
 import CloudDownload from "@expo/material-symbols/cloud_download.xml";
+import Edit from "@expo/material-symbols/edit.xml";
 import Event from "@expo/material-symbols/event.xml";
 import Favorite from "@expo/material-symbols/favorite.xml";
 import Group from "@expo/material-symbols/group.xml";
@@ -64,6 +65,10 @@ export type LibraryArtistSortMode =
 export type GenreSortMode =
   "name-asc" | "name-desc" | "most-tracks" | "most-albums" | "most-artists";
 
+/** Sorts for the playlists list, done on the phone. */
+export type PlaylistSortMode =
+  "edited" | "date-desc" | "date-asc" | "name-asc" | "name-desc";
+
 export type SortOption<Key extends string = AlbumSortMode> = {
   key: Key;
   label: string;
@@ -89,21 +94,25 @@ const NAME_DESC: SortOption<"name-desc"> = {
   androidIcon: SortByAlpha,
 };
 
+const NEWEST_FIRST: SortOption<"date-desc"> = {
+  key: "date-desc",
+  label: "Newest First",
+  icon: "calendar-outline",
+  iosIcon: "calendar.badge.clock",
+  androidIcon: Event,
+};
+
+const OLDEST_FIRST: SortOption<"date-asc"> = {
+  key: "date-asc",
+  label: "Oldest First",
+  icon: "calendar-outline",
+  iosIcon: "calendar",
+  androidIcon: CalendarToday,
+};
+
 export const ALBUM_SORT_OPTIONS: SortOption[] = [
-  {
-    key: "date-desc",
-    label: "Newest First",
-    icon: "calendar-outline",
-    iosIcon: "calendar.badge.clock",
-    androidIcon: Event,
-  },
-  {
-    key: "date-asc",
-    label: "Oldest First",
-    icon: "calendar-outline",
-    iosIcon: "calendar",
-    androidIcon: CalendarToday,
-  },
+  NEWEST_FIRST,
+  OLDEST_FIRST,
   NAME_ASC,
   NAME_DESC,
   {
@@ -276,4 +285,19 @@ export const GENRE_SORT_OPTIONS: SortOption<GenreSortMode>[] = [
     iosIcon: "person.2",
     androidIcon: Group,
   },
+];
+
+/** The playlists list's sorts. Newest and Oldest go by when each was made. */
+export const PLAYLIST_SORT_OPTIONS: SortOption<PlaylistSortMode>[] = [
+  {
+    key: "edited",
+    label: "Recently Edited",
+    icon: "create-outline",
+    iosIcon: "pencil",
+    androidIcon: Edit,
+  },
+  NEWEST_FIRST,
+  OLDEST_FIRST,
+  NAME_ASC,
+  NAME_DESC,
 ];
