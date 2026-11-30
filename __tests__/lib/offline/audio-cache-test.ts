@@ -258,6 +258,241 @@ describe("fetching ahead", () => {
   });
 });
 
+describe("a conversion", () => {
+  /**
+   * Aurral's converted stream, sent a chunk at a time. Like a real body, it
+   * fails once its request is cancelled.
+   */
+  function converting() {
+    let next: {
+      resolve: (result: { done: boolean; value?: Uint8Array }) => void;
+      reject: (error: Error) => void;
+    } | null = null;
+    jest
+      .mocked(require("@/lib/api/transcoding").fetchTranscodedAudio)
+      .mockImplementationOnce(
+        async (_path: string, _request: unknown, signal: AbortSignal) => {
+          signal.addEventListener("abort", () =>
+            next?.reject(new Error("AbortError")),
+          );
+          return {
+            getReader: () => ({
+              read: () =>
+                new Promise((resolve, reject) => {
+                  next = { resolve, reject };
+                }),
+              cancel: () => Promise.resolve(),
+            }),
+          };
+        },
+      );
+    return {
+      // The fake disk counts a chunk's bytes, so none are held.
+      send: (bytes: number) =>
+        next?.resolve({
+          done: false,
+          value: { byteLength: bytes } as Uint8Array,
+        }),
+      end: () => next?.resolve({ done: true }),
+    };
+  }
+
+  const request = { format: "aac", kbps: 64 } as const;
+
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("keeps a slow one going for as long as it sends", async () => {
+    start();
+    const body = converting();
+    const path = cache.cacheTranscodedTrack(
+      "1",
+      "/library/stream/12/1",
+      request,
+    );
+    await settle();
+    for (let chunk = 0; chunk < 4; chunk++) {
+      await jest.advanceTimersByTimeAsync(20_000);
+      body.send(100);
+      await settle();
+    }
+    body.end();
+
+    await expect(path).resolves.toBe(
+      "/caches/prefetch/1_transcoded_aac-64.aac",
+    );
+  });
+
+  it("gives up on one that sends nothing for 30 seconds", async () => {
+    start();
+    const body = converting();
+    const path = cache.cacheTranscodedTrack(
+      "1",
+      "/library/stream/12/1",
+      request,
+    );
+    await settle();
+    body.send(100);
+    await settle();
+    await jest.advanceTimersByTimeAsync(30_000);
+
+    await expect(path).resolves.toBeNull();
+    expect(cache.cachedFilePath("1", request)).toBeNull();
+  });
+
+  it("stops one for a track the player moved past or at a quality it no longer wants", async () => {
+    start();
+    const convert = (id: string) =>
+      cache.cacheTranscodedTrack(id, `/library/stream/12/${id}`, request);
+    converting();
+    const passed = convert("1");
+    const next = converting();
+    const upNext = convert("3");
+    converting();
+    const oldQuality = convert("4");
+    await settle();
+
+    cache.setPrefetchWindow(
+      [
+        { ...track("3"), transcode: request },
+        { ...track("4"), transcode: { format: "mp3", kbps: 128 } },
+      ],
+      "2",
+      false,
+    );
+    await expect(passed).resolves.toBeNull();
+    await expect(oldQuality).resolves.toBeNull();
+
+    next.send(100);
+    await settle();
+    next.end();
+    await expect(upNext).resolves.toBe(
+      "/caches/prefetch/3_transcoded_aac-64.aac",
+    );
+  });
+
+  it("asks once for a session check when the server refuses, and fetches the track again after it", async () => {
+    start();
+    const refused = jest.fn();
+    cache.onPrefetchRefused(refused);
+    const fetchTranscodedAudio = jest.mocked(
+      require("@/lib/api/transcoding").fetchTranscodedAudio,
+    );
+    fetchTranscodedAudio.mockRejectedValue(new Error("HTTP 401"));
+
+    cache.setPrefetchWindow([{ ...track("1"), transcode: request }], "0", true);
+    await settle();
+    await expect(
+      cache.cacheTranscodedTrack("2", "/library/stream/12/2", request),
+    ).resolves.toBeNull();
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(fetchTranscodedAudio).toHaveBeenCalledTimes(2);
+
+    const body = converting();
+    cache.resumePrefetch();
+    await settle();
+    body.send(100);
+    await settle();
+    body.end();
+    await settle();
+
+    expect(fetchTranscodedAudio).toHaveBeenCalledTimes(3);
+    expect(cache.cachedFilePath("1", request)).toBe(
+      "/caches/prefetch/1_transcoded_aac-64.aac",
+    );
+  });
+
+  it("doesn't fetch a conversion again that came out bigger than the cache", async () => {
+    start();
+    const fetchTranscodedAudio = jest.mocked(
+      require("@/lib/api/transcoding").fetchTranscodedAudio,
+    );
+    const body = converting();
+    const first = cache.cacheTranscodedTrack(
+      "1",
+      "/library/stream/12/1",
+      request,
+    );
+    await settle();
+    body.send(settings.getPlaybackSettings().cacheBytes + 1);
+
+    await expect(first).resolves.toBeNull();
+    await expect(
+      cache.cacheTranscodedTrack("1", "/library/stream/12/1", request),
+    ).resolves.toBeNull();
+    expect(fetchTranscodedAudio).toHaveBeenCalledTimes(1);
+
+    // Another setting leaves that be; a bigger cache tries again.
+    settings.setPlaybackSettings({ autoplay: false });
+    await settle();
+    await expect(
+      cache.cacheTranscodedTrack("1", "/library/stream/12/1", request),
+    ).resolves.toBeNull();
+    expect(fetchTranscodedAudio).toHaveBeenCalledTimes(1);
+    settings.setPlaybackSettings({ cacheBytes: 2_000_000_000 });
+    await settle();
+    converting();
+    void cache.cacheTranscodedTrack("1", "/library/stream/12/1", request);
+    await settle();
+    expect(fetchTranscodedAudio).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts refusals afresh once a fetch ahead gets through", async () => {
+    start();
+    const fetchTranscodedAudio = jest.mocked(
+      require("@/lib/api/transcoding").fetchTranscodedAudio,
+    );
+    fetchTranscodedAudio.mockRejectedValueOnce(new Error("HTTP 401"));
+    const body = converting();
+    cache.setPrefetchWindow([{ ...track("1"), transcode: request }], "0", true);
+    await settle();
+    cache.resumePrefetch();
+    await settle();
+    body.send(100);
+    await settle();
+    body.end();
+    await settle();
+    expect(cache.cachedFilePath("1", request)).not.toBeNull();
+
+    // Wanted at another quality, it's fetched again and refused every time.
+    fetchTranscodedAudio.mockRejectedValue(new Error("HTTP 401"));
+    cache.setPrefetchWindow(
+      [{ ...track("1"), transcode: { format: "aac", kbps: 128 } }],
+      "0",
+      true,
+    );
+    await settle();
+    for (let check = 0; check < 5; check++) {
+      cache.resumePrefetch();
+      await settle();
+    }
+
+    expect(fetchTranscodedAudio).toHaveBeenCalledTimes(2 + 3);
+  });
+
+  it("stops fetching ahead a track whose stream keeps refusing a session the check calls fine", async () => {
+    start();
+    const fetchTranscodedAudio = jest.mocked(
+      require("@/lib/api/transcoding").fetchTranscodedAudio,
+    );
+    fetchTranscodedAudio.mockRejectedValue(new Error("HTTP 401"));
+    cache.setPrefetchWindow([{ ...track("1"), transcode: request }], "0", true);
+    await settle();
+
+    for (let check = 0; check < 5; check++) {
+      cache.resumePrefetch();
+      await settle();
+    }
+
+    expect(fetchTranscodedAudio).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("the cache size", () => {
   it("evicts the least recently played first, and tells the player", async () => {
     start();

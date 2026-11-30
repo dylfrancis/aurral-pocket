@@ -120,3 +120,19 @@ it("releases audio with an unexpected content type", async () => {
   ).resolves.toBeNull();
   expect(body.cancel).toHaveBeenCalledTimes(1);
 });
+
+it("reports a refused session instead of a failed conversion", async () => {
+  queryClient.setQueryData(authKeys.health(serverUrl), supported);
+  requests.mockResolvedValueOnce({
+    ok: false,
+    status: 401,
+    headers: { get: () => "text/plain" },
+    body,
+  } as unknown as Awaited<ReturnType<typeof fetch>>);
+  const { signal } = new AbortController();
+
+  await expect(fetchTranscodedAudio(libraryPath, AAC, signal)).rejects.toThrow(
+    "HTTP 401",
+  );
+  expect(body.cancel).toHaveBeenCalledTimes(1);
+});

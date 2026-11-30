@@ -62,6 +62,11 @@ type Snapshot = { files: Record<string, CachedFile> };
 // 2 starts every cache over, to drop the ALAC files Android fetched before it
 // played Aurral's FLAC copy.
 const RECORD_VERSION = 2;
+/**
+ * A conversion comes as fast as Aurral makes it, so a long track on a slow
+ * connection can take minutes. Only this long without a byte ends it.
+ */
+const TRANSCODE_STALL_MS = 30_000;
 
 let snapshot: Snapshot = { files: {} };
 let loaded: Promise<void> | null = null;
@@ -84,9 +89,18 @@ let inFlight: {
 } | null = null;
 const transcodes = new Map<
   string,
-  { controller: AbortController; result: Promise<string | null> }
+  {
+    trackId: string;
+    controller: AbortController;
+    result: Promise<string | null>;
+  }
 >();
 const attempts = new Map<string, number>();
+/**
+ * Conversions, by track and quality, that came out bigger than the cache
+ * holds. They aren't fetched again until the cache size changes.
+ */
+const oversized = new Set<string>();
 /** The server refused or lost these files. They stream instead. */
 const failed = new Set<string>();
 /**
@@ -148,7 +162,13 @@ function load(): Promise<void> {
       // A fetch going on Wi-Fi doesn't carry on over cellular.
       if (hold === "wifi") cancelInFlight();
     });
+    let cap = getPlaybackSettings().cacheBytes;
     onPlaybackSettingsChange(() => {
+      const next = getPlaybackSettings().cacheBytes;
+      if (next !== cap) {
+        cap = next;
+        oversized.clear();
+      }
       fitInCap();
       void fetchWanted();
     });
@@ -231,14 +251,23 @@ export function cacheTranscodedTrack(
   const cached = cachedFilePath(id, quality);
   if (cached || isOffline()) return Promise.resolve(cached);
   const key = `${id}:${transcodeKey(quality)}`;
+  if (oversized.has(key)) return Promise.resolve(null);
   const pending = transcodes.get(key);
   if (pending) return pending.result;
 
   const controller = new AbortController();
   const result = writeTranscodedTrack(id, streamPath, quality, controller)
-    .catch(() => null)
+    .catch((error) => {
+      // The session may be gone, as when a fetch ahead is refused. One check
+      // answers every refusal until a new token or the check says go on.
+      if (httpStatusOf(error) === 401 && !refused) {
+        refused = true;
+        refusedListeners.forEach((listener) => listener());
+      }
+      return null;
+    })
     .finally(() => transcodes.delete(key));
-  transcodes.set(key, { controller, result });
+  transcodes.set(key, { trackId: id, controller, result });
   return result;
 }
 
@@ -249,7 +278,7 @@ async function writeTranscodedTrack(
   controller: AbortController,
 ): Promise<string | null> {
   const { signal } = controller;
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  let stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
   const name = fileName(
     `${id}_transcoded_${transcodeKey(quality)}`,
     TRANSCODE_OUTPUT[quality.format].extension,
@@ -276,8 +305,13 @@ async function writeTranscodedTrack(
             ended = true;
             break;
           }
+          clearTimeout(stall);
+          stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
           bytes += value.byteLength;
-          if (bytes > getPlaybackSettings().cacheBytes) return null;
+          if (bytes > getPlaybackSettings().cacheBytes) {
+            oversized.add(`${id}:${transcodeKey(quality)}`);
+            return null;
+          }
           await handle.writeBytes(value);
         }
       } finally {
@@ -291,7 +325,7 @@ async function writeTranscodedTrack(
       if (!complete) await reader.cancel().catch(() => {});
     }
   } finally {
-    clearTimeout(timeout);
+    clearTimeout(stall);
     if (!complete) deleteQuietly(destination);
   }
 }
@@ -347,6 +381,18 @@ export function setPrefetchWindow(
   ) {
     cancelInFlight();
   }
+  // Nothing waits on a conversion for a track the player has moved past, or
+  // at a quality it no longer wants.
+  const upcomingKeys = new Set(
+    upcoming.flatMap((track) =>
+      track.transcode ? [`${track.id}:${transcodeKey(track.transcode)}`] : [],
+    ),
+  );
+  for (const [key, job] of transcodes) {
+    if (job.trackId !== current && !upcomingKeys.has(key)) {
+      job.controller.abort();
+    }
+  }
   void fetchWanted();
 }
 
@@ -363,6 +409,22 @@ export function markPlayed(trackId: string): void {
 export function resumePrefetch(): void {
   refused = false;
   void fetchWanted();
+}
+
+/** The track's conversion at this quality came out bigger than the cache. */
+export function conversionTooBig(
+  trackId: string,
+  quality: TranscodeRequest,
+): boolean {
+  return oversized.has(`${trackId}:${transcodeKey(quality)}`);
+}
+
+/**
+ * The server refused the session, and neither a new token nor a session check
+ * has said to go on since.
+ */
+export function sessionRefused(): boolean {
+  return refused;
 }
 
 /** Hear about the server refusing the session mid-fetch. Returns unsubscribe. */
@@ -427,6 +489,7 @@ export function forgetAudioCache(): Promise<void> {
       failed.clear();
       gaveUp.clear();
       knownBytes.clear();
+      oversized.clear();
       const removed = Object.keys(snapshot.files);
       try {
         const directory = cacheDirectory();
@@ -547,7 +610,20 @@ async function fetchFile(track: PrefetchTrack): Promise<void> {
     };
     inFlight = download;
     try {
-      if (!(await result) && !download.cancelled) gaveUp.add(track.id);
+      const fetched = await result;
+      if (fetched) attempts.delete(track.id);
+      if (!fetched && !download.cancelled) {
+        // A refused session is no reason to pass the track over once it's
+        // back, unless the stream keeps refusing one the check calls fine.
+        const tries = refused
+          ? (attempts.get(track.id) ?? 0) + 1
+          : MAX_ATTEMPTS;
+        attempts.set(track.id, tries);
+        if (tries >= MAX_ATTEMPTS) {
+          attempts.delete(track.id);
+          gaveUp.add(track.id);
+        }
+      }
     } finally {
       if (inFlight === download) inFlight = null;
     }

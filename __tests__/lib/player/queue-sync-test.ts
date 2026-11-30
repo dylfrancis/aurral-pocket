@@ -51,6 +51,8 @@ jest.mock("@/lib/offline/saved-library", () => ({
   savedLibraryReady: () => Promise.resolve(),
 }));
 jest.mock("@/lib/offline/audio-cache", () => ({
+  sessionRefused: () => false,
+  conversionTooBig: () => false,
   cachedFilePath: () => null,
   cacheTranscodedTrack: () => Promise.resolve(null),
   cachedTranscode: () => undefined,

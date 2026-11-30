@@ -13,6 +13,7 @@ import { useLibraryUpdates } from "@/hooks/library/use-library-updates";
 import { useLiveSocketFollowsSession } from "@/hooks/live/use-live-socket-follows-session";
 import { useSavedLibraryFollowsSession } from "@/hooks/offline/use-saved-library-follows-session";
 import { usePluginActionResults } from "@/hooks/plugins/use-plugin-actions";
+import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure-toast";
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
 import { useQueueSync } from "@/hooks/player/use-queue-sync";
 import { useSiriVocabulary } from "@/hooks/siri/use-siri-vocabulary";
@@ -36,6 +37,7 @@ export default function AppLayout() {
   );
 
   useQueueFollowsSession();
+  useConversionFailureToast();
   useQueueSync();
   useSavedLibraryFollowsSession();
   useLiveSocketFollowsSession();

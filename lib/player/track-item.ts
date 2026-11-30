@@ -48,6 +48,11 @@ export type PlayerTrack = PlayerClip & {
   /** As the player names it, such as "FLAC". */
   audioFormat?: string | null;
   bitrateKbps?: number | null;
+  /**
+   * On the track shown while it waits for its conversion, whose format isn't
+   * known until the file arrives.
+   */
+  converting?: true;
   /** A saved playlist job may only have a short remote preview. */
   isPreview?: boolean;
   recordHistory?: boolean;

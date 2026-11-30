@@ -177,6 +177,33 @@ describe("useQueueFollowsSession", () => {
     expect(engineUrls()).toEqual(FRESH_URLS);
   });
 
+  it("lets fetching ahead go on when the session check itself fails", async () => {
+    const cache = require("@/lib/offline/audio-cache");
+    let refused: () => void = () => {};
+    jest.spyOn(cache, "onPrefetchRefused").mockImplementation((listener) => {
+      refused = listener as () => void;
+      return () => {};
+    });
+    const resume = jest.spyOn(cache, "resumePrefetch");
+    try {
+      mockFetch.mockImplementation(async (url) => {
+        if (String(url).endsWith("/auth/me")) {
+          throw new TypeError("Network request failed");
+        }
+        return jsonResponse(200, { user: { id: 1 }, expiresAt: null });
+      });
+      await renderListening();
+      resume.mockClear();
+
+      await act(async () => refused());
+
+      // Another refusal checks again, so a flag left set can't stop it for good.
+      await waitFor(() => expect(resume).toHaveBeenCalled());
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   it("doesn't ask the server anything when the engine stops for another reason", async () => {
     serveRestoredServer();
     await renderListening();
