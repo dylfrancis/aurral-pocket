@@ -531,7 +531,8 @@ describe("NowPlayingScreen", () => {
 
     await fireEvent.press(getByLabelText("Queue"));
 
-    // Up next lists what follows the current track, in order.
+    // Up next counts and lists what follows the current track, in order.
+    expect(getByText("Up Next (2)")).toBeTruthy();
     expect(getByText("Kid A")).toBeTruthy();
     expect(getByText("The National Anthem")).toBeTruthy();
 
@@ -1038,7 +1039,8 @@ describe("NowPlayingScreen autoplay", () => {
     await fireEvent.press(getByLabelText("Queue"));
 
     // The album is on its last track, so Up Next is empty and Autoplay's
-    // track sits under its own heading.
+    // track sits under its own heading, outside Up Next's count.
+    expect(getByText("Up Next")).toBeTruthy();
     expect(getByText("Nothing up next.")).toBeTruthy();
     expect(getByText("Autoplay")).toBeTruthy();
     expect(getByLabelText("Play Teardrop by Massive Attack")).toBeTruthy();

@@ -279,16 +279,20 @@ export function NowPlayingScreen() {
   // A missing match means the engine is on an item the facade did not
   // queue; an empty list beats presenting the whole queue as "up next".
   const currentIndex = items.findIndex((it) => it.id === currentId);
-  const queueRows = useMemo(() => {
+  const { queueRows, upNextCount } = useMemo(() => {
     const upNext = currentIndex < 0 ? [] : items.slice(currentIndex + 1);
     const queued = upNext.filter((item) => !item.autoplay);
     const autoplayed = upNext.filter((item) => item.autoplay);
     const row = (item: PlayerTrack): QueueRow => ({ kind: "track", item });
-    return [
-      ...(queued.length > 0 ? queued.map(row) : [{ kind: "empty" } as const]),
-      { kind: "autoplay" } as const,
-      ...autoplayed.map(row),
-    ];
+    return {
+      queueRows: [
+        ...(queued.length > 0 ? queued.map(row) : [{ kind: "empty" } as const]),
+        { kind: "autoplay" } as const,
+        ...autoplayed.map(row),
+      ],
+      // Autoplay's tracks sit under their own heading, so Up Next leaves them out.
+      upNextCount: queued.length,
+    };
   }, [items, currentIndex]);
   // A playlist's tracks each have their own artist, and its context has none.
   const artistMbid = track?.artistMbid ?? album?.artistMbid ?? null;
@@ -531,8 +535,14 @@ export function NowPlayingScreen() {
               <Text
                 variant="subtitle"
                 style={[styles.queueHeading, { color: colors.text }]}
+                accessibilityLabel={
+                  upNextCount > 0
+                    ? `Up Next, ${upNextCount} ${upNextCount === 1 ? "song" : "songs"}`
+                    : undefined
+                }
               >
-                Up Next
+                {/* An empty list says so in its own row. */}
+                {upNextCount > 0 ? `Up Next (${upNextCount})` : "Up Next"}
               </Text>
               {/* A core FlatList, not FlashList: FlashList v2 sizes itself
                   against a container still settling and leaves a gap above
