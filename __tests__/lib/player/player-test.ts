@@ -63,6 +63,7 @@ jest.mock("@/lib/offline/network", () => ({
 
 import { act, renderHook } from "@testing-library/react-native";
 import { fetch } from "expo/fetch";
+import { IS_ANDROID } from "@/constants/platform";
 import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
 import {
   addToQueue,
@@ -226,6 +227,31 @@ describe("playAlbumFromTrack", () => {
       setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS);
     }
   });
+  it("streams ALAC from Aurral's FLAC copy on Android, which can't decode ALAC", async () => {
+    const alac = { quality: "ALAC", streamFormat: "m4a" };
+    const albumTracks = [
+      track({ id: "71", streamPath: "/library/stream/12/71", ...alac }),
+      track({ id: "72", streamPath: "/library/stream/12/72", ...alac }),
+      track({
+        id: "73",
+        streamPath: "/library/stream/12/73",
+        quality: "MPEG 1 Layer 3",
+        streamFormat: "mp3",
+      }),
+    ];
+
+    await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+
+    const stream = (id: string, flacCopy: boolean) =>
+      `https://test.example/api/library/stream/12/${id}?` +
+      `${flacCopy ? "format=flac&" : ""}token=test-token-123`;
+    expect(queue.addTracksToPlaylist).toHaveBeenCalledWith("playlist-1", [
+      expect.objectContaining({ id: "71", url: stream("71", IS_ANDROID) }),
+      expect.objectContaining({ id: "72", url: stream("72", IS_ANDROID) }),
+      expect.objectContaining({ id: "73", url: stream("73", false) }),
+    ]);
+  });
+
   it("keeps tracks without a file out of the queue", async () => {
     const albumTracks = [
       track({ id: "71", trackNumber: 1, streamPath: "/stream/12/71" }),

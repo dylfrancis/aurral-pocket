@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { IS_ANDROID } from "@/constants/platform";
 
 export const TRANSCODE_FORMATS = ["mp3", "aac", "opus"] as const;
 export type TranscodeFormat = (typeof TRANSCODE_FORMATS)[number];
@@ -58,6 +59,14 @@ export function supportsTranscodeFormat(format: TranscodeFormat): boolean {
   // Aurral serves Opus in Ogg. The Android engine supports this container;
   // Pocket's iOS engine uses AVQueuePlayer rather than Safari's media engine.
   return format !== "opus" || Platform.OS === "android";
+}
+
+/**
+ * Android has no ALAC decoder, so an ALAC file plays from Aurral's FLAC copy,
+ * which stays lossless and is served with byte ranges like the original.
+ */
+export function needsFlacCopy(audioFormat: string | null | undefined): boolean {
+  return IS_ANDROID && audioFormat?.toLowerCase() === "alac";
 }
 
 export function transcodeForSource(

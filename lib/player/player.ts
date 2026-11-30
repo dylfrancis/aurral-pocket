@@ -63,10 +63,12 @@ import {
 import {
   DEFAULT_TRANSCODING,
   TRANSCODE_OUTPUT,
+  needsFlacCopy,
   transcodeForSource,
   transcodeKey,
   type TranscodingSettings,
 } from "@/lib/player/transcoding";
+import { flacCopyUrl } from "@/lib/api/transcoding";
 import { limitQueue } from "@/lib/player/queue-limit";
 import { getLibraryRadio } from "@/lib/api/radio";
 import {
@@ -555,8 +557,16 @@ function toEngineTrack(item: PlayerTrack): TrackItem {
   const local = localFilePath(item);
   return engineTrackWithUrl(
     item,
-    local ?? (transcodeFor(item) && !isOffline() ? "" : item.url),
+    local ?? (transcodeFor(item) && !isOffline() ? "" : streamUrlOf(item)),
   );
+}
+
+/** What the engine streams when no file on the phone has the track. */
+function streamUrlOf(item: PlayerTrack): string {
+  if (!item.streamPath || item.isPreview || !needsFlacCopy(item.audioFormat)) {
+    return item.url;
+  }
+  return flacCopyUrl(item.streamPath) ?? item.url;
 }
 
 function transcodeFor(item: PlayerTrack): PrefetchTrack["transcode"] {
@@ -574,7 +584,7 @@ async function resolveEngineTrack(item: PlayerTrack): Promise<TrackItem> {
     (await cacheTranscodedTrack(item.id, item.streamPath, transcode));
   return engineTrackWithUrl(
     item,
-    converted || localFilePath(item) || withCurrentToken(item).url,
+    converted || localFilePath(item) || streamUrlOf(withCurrentToken(item)),
   );
 }
 

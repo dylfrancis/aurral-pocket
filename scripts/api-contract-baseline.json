@@ -1,5 +1,5 @@
 {
-  "aurralVersion": "3.1.0",
+  "aurralVersion": "3.2.0",
   "shapes": {
     "GET /auth/me": {
       "expiresAt": "number",

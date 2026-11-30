@@ -3,6 +3,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
 import { getFlowStreamPath } from "@/lib/api/flow";
 import { getStreamLoudness } from "@/lib/api/loudness";
+import { flacCopyUrl } from "@/lib/api/transcoding";
 import { cachedFilePath, useIsTrackCached } from "@/lib/offline/audio-cache";
 import {
   MAX_ATTEMPTS,
@@ -16,8 +17,10 @@ import {
   onDownloadHoldChange,
 } from "@/lib/offline/download";
 import { isOffline, useIsOffline } from "@/lib/offline/network";
+import { audioFormatLabel } from "@/lib/player/audio-format";
 import { knownLoudness, onLoudnessMeasured } from "@/lib/player/loudness";
 import { getPlaybackSettings } from "@/lib/player/playback-settings";
+import { needsFlacCopy } from "@/lib/player/transcoding";
 import {
   toSavedTrack,
   upgradeStreamPath,
@@ -160,6 +163,8 @@ type SavedFile = {
   failed: boolean;
   /** Aurral's measurement in LUFS, for levelling the file offline. */
   loudness?: number;
+  /** Saved as Aurral's FLAC copy, for an original the phone can't decode. */
+  flacCopy?: true;
 };
 
 export type SaveState = "saving" | "waiting" | "saved" | "incomplete";
@@ -286,7 +291,12 @@ function load(): Promise<void> {
     // The account can be named before the record is read, and a restored
     // queue needs to know its saves the moment this settles.
     commit(
-      { items, files: reconcile(files), favorites, userId: requestedUserId },
+      {
+        items,
+        files: reconcile(withFlacCopies(items, files)),
+        favorites,
+        userId: requestedUserId,
+      },
       { persist: false },
     );
     write();
@@ -302,6 +312,40 @@ function load(): Promise<void> {
     });
   })();
   return loaded;
+}
+
+/**
+ * Android saved ALAC originals, which it can't play, before it saved Aurral's
+ * FLAC copy. Each is saved again as the copy, and reconcile deletes the
+ * original.
+ */
+function withFlacCopies(
+  items: SavedItem[],
+  files: Record<string, SavedFile>,
+): Record<string, SavedFile> {
+  let result = files;
+  for (const item of items) {
+    for (const [id, wanted] of Object.entries(filesOf(item))) {
+      const file = result[id];
+      if (!file || file.flacCopy || !wanted.flacCopy) continue;
+      if (result === files) result = { ...files };
+      result[id] = {
+        ...file,
+        name: wanted.name,
+        expectedBytes: 0,
+        bytes: null,
+        failed: false,
+        flacCopy: true,
+      };
+    }
+  }
+  return result;
+}
+
+function filesOf(item: SavedItem): Record<string, SavedFile> {
+  if (item.kind === "album") return albumFiles(item.tracks);
+  if (item.kind === "playlist") return jobFiles(item.jobs);
+  return { [item.track.id]: songFile(item.track) };
 }
 
 /**
@@ -420,13 +464,13 @@ function albumFiles(tracks: Track[]): Record<string, SavedFile> {
   const files: Record<string, SavedFile> = {};
   for (const track of tracks) {
     if (!track.streamPath) continue;
-    files[track.id] = {
-      streamPath: track.streamPath,
-      name: fileName(track.id, track.streamFormat, track.quality),
-      expectedBytes: track.size > 0 ? track.size : 0,
-      bytes: null,
-      failed: false,
-    };
+    files[track.id] = newFile(
+      track.id,
+      track.streamPath,
+      track.streamFormat,
+      track.quality,
+      track.size > 0 ? track.size : 0,
+    );
   }
   return files;
 }
@@ -434,24 +478,37 @@ function albumFiles(tracks: Track[]): Record<string, SavedFile> {
 function jobFiles(jobs: FlowJob[]): Record<string, SavedFile> {
   const files: Record<string, SavedFile> = {};
   for (const job of jobs) {
-    files[job.id] = {
-      streamPath: getFlowStreamPath(job.id),
-      name: fileName(job.id, job.streamFormat, job.qualityFormat),
-      expectedBytes: 0,
-      bytes: null,
-      failed: false,
-    };
+    files[job.id] = newFile(
+      job.id,
+      getFlowStreamPath(job.id),
+      job.streamFormat,
+      job.qualityFormat,
+    );
   }
   return files;
 }
 
 function songFile(track: SavedTrack): SavedFile {
+  return newFile(track.id, track.streamPath, null, track.audioFormat);
+}
+
+function newFile(
+  id: string,
+  streamPath: string,
+  extension: string | null | undefined,
+  format: string | null | undefined,
+  expectedBytes = 0,
+): SavedFile {
+  const file = { streamPath, bytes: null, failed: false };
+  if (!needsFlacCopy(audioFormatLabel(format, extension))) {
+    return { ...file, name: fileName(id, extension, format), expectedBytes };
+  }
+  // The original's size says nothing about the copy's.
   return {
-    streamPath: track.streamPath,
-    name: fileName(track.id, null, track.audioFormat),
+    ...file,
+    name: fileName(id, "flac", null),
     expectedBytes: 0,
-    bytes: null,
-    failed: false,
+    flacCopy: true,
   };
 }
 
@@ -955,7 +1012,9 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     commit({ blocked: "network" }, { persist: false });
     return;
   }
-  const url = buildAuthenticatedUrl(file.streamPath);
+  const url = file.flacCopy
+    ? flacCopyUrl(file.streamPath)
+    : buildAuthenticatedUrl(file.streamPath);
   if (!url) {
     commit({ blocked: "session" }, { persist: false });
     return;

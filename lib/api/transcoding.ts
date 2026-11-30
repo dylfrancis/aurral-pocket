@@ -16,6 +16,10 @@ import { authKeys } from "@/lib/query-keys";
 const STREAM_PATH =
   /^\/(?:library\/(?:file-)?stream\/[^/?#]+\/[^/?#]+|playlists\/stream\/[^/?#]+)$/;
 
+export function flacCopyUrl(streamPath: string): string | null {
+  return buildAuthenticatedUrl(streamPath, { format: "flac" });
+}
+
 export async function fetchTranscodedAudio(
   streamPath: string,
   { format, kbps }: TranscodeRequest,
