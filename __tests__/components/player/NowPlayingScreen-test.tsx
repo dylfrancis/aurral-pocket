@@ -55,6 +55,8 @@ jest.mock("react-native-reanimated", () => {
     useAnimatedReaction: () => {},
     useReducedMotion: () => false,
     withTiming: (target: number) => target,
+    // The transcoding placeholder's shimmer.
+    withRepeat: (animation: unknown) => animation,
     withSpring: (
       target: number,
       _config?: object,
@@ -547,6 +549,39 @@ describe("NowPlayingScreen", () => {
 
     expect(getByText("FLAC · 1042 kbps")).toBeTruthy();
     expect(getByLabelText("FLAC, 1042 kilobits per second")).toBeTruthy();
+  });
+
+  it("holds a placeholder where the format goes while the track converts", async () => {
+    const { getByLabelText, queryByText } = await renderPlaying();
+    try {
+      await act(async () =>
+        setPlaybackSettings({
+          transcoding: {
+            ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+            wifi: { format: "aac", kbps: 192, losslessOnly: false },
+          },
+        }),
+      );
+      // The engine moves on before the next track's converted file is in.
+      await act(async () =>
+        engine.trackChange(
+          {
+            id: "2",
+            title: "Kid A",
+            artist: "Radiohead",
+            album: "Kid A",
+            duration: 0,
+            url: "",
+          },
+          "skip",
+        ),
+      );
+
+      expect(getByLabelText("Transcoding")).toBeTruthy();
+      expect(queryByText(/FLAC/)).toBeNull();
+    } finally {
+      await act(async () => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+    }
   });
 
   it("closes from the grabber, for anyone who can't drag it", async () => {

@@ -69,6 +69,7 @@ import type {
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
 import { MarqueeText } from "@/components/ui/MarqueeText";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { Fonts } from "@/constants/theme";
@@ -589,14 +590,25 @@ export function NowPlayingScreen() {
                   <View style={[styles.actionSlot, styles.actionSlotStart]}>
                     {favorite}
                   </View>
-                  <Text
-                    variant="caption"
-                    numberOfLines={1}
-                    style={[styles.fileQuality, { color: colors.subtle }]}
-                    accessibilityLabel={fileQuality?.spoken}
-                  >
-                    {fileQuality?.shown}
-                  </Text>
+                  {track?.converting ? (
+                    // Its format isn't known until the converted file arrives.
+                    <View
+                      style={styles.fileQualityPending}
+                      accessible
+                      accessibilityLabel="Transcoding"
+                    >
+                      <Skeleton width={96} height={13} borderRadius={4} />
+                    </View>
+                  ) : (
+                    <Text
+                      variant="caption"
+                      numberOfLines={1}
+                      style={[styles.fileQuality, { color: colors.subtle }]}
+                      accessibilityLabel={fileQuality?.spoken}
+                    >
+                      {fileQuality?.shown}
+                    </Text>
+                  )}
                   <View style={[styles.actionSlot, styles.actionSlotEnd]}>
                     {menuActions.length +
                       pluginActions.length +
@@ -1246,6 +1258,10 @@ const styles = StyleSheet.create({
   fileQuality: {
     flex: 1,
     textAlign: "center",
+  },
+  fileQualityPending: {
+    flex: 1,
+    alignItems: "center",
   },
   thumbRow: {
     flexDirection: "row",
