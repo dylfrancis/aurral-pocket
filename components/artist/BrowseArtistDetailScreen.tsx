@@ -23,7 +23,7 @@ function matchedMbid(mbid: string | null | undefined) {
 function ArtistNotFound() {
   return (
     <ScreenCenter>
-      <EmptyState icon="alert-circle-outline" message="Artist not found" />
+      <EmptyState icon="warning" message="Artist not found" />
     </ScreenCenter>
   );
 }

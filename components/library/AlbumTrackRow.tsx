@@ -7,7 +7,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import {
   TRACK_MENU_BUTTON_WIDTH,
@@ -108,8 +108,8 @@ export function AlbumTrackRow({
             {title}
           </Text>
           {popular ? (
-            <Ionicons
-              name="flame-outline"
+            <AppIcon
+              name="popular"
               size={13}
               color={colors.subtle}
               accessibilityLabel={POPULAR_LABEL}

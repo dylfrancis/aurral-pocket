@@ -1,6 +1,5 @@
 import { FieldGroup, Host, Icon } from "@expo/ui";
 import * as Haptics from "expo-haptics";
-import Check from "@expo/material-symbols/check.xml";
 import {
   APPEARANCE_LABELS,
   APPEARANCE_OPTIONS,
@@ -11,8 +10,9 @@ import {
 } from "@/components/settings/SettingsRows";
 import { useThemePreference } from "@/contexts/theme-context";
 import { useColors } from "@/hooks/use-colors";
+import { nativeIcon } from "@/constants/icons";
 
-const CHECK = Icon.select({ ios: "checkmark", android: Check });
+const CHECK = nativeIcon("check");
 
 export function AppearanceScreen() {
   const colors = useColors();

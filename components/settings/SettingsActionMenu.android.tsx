@@ -1,4 +1,3 @@
-import ArrowDropDown from "@expo/material-symbols/arrow_drop_down.xml";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -14,6 +13,7 @@ import {
 import { useState } from "react";
 import type { SettingsActionMenuProps } from "@/components/settings/settings-controls";
 import { useColors } from "@/hooks/use-colors";
+import { drawable } from "@/constants/icons";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
 // edge-to-edge screen it detaches from its anchor.
@@ -48,7 +48,7 @@ export function SettingsActionMenu({
           ]}
         >
           <Text color={tint}>{triggerLabel}</Text>
-          <Icon source={ArrowDropDown} size={24} tint={tint} />
+          <Icon source={drawable("dropdown")} size={24} tint={tint} />
         </Row>
       </DropdownMenu.Trigger>
       <DropdownMenu.Items>

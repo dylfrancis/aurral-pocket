@@ -54,7 +54,7 @@ export default function LibrarySongsScreen() {
       searchPlaceholder={SEARCH_PLACEHOLDERS.songs}
       hasUnderlyingItems={list.hasUnderlyingItems}
       emptyMessage="No songs to show"
-      emptyIcon="musical-notes-outline"
+      emptyIcon="song"
       onEndReached={list.loadMore}
       isFetchingNextPage={list.isFetchingNextPage}
       filterSections={filterSections}

@@ -16,12 +16,7 @@ import ReorderableList, {
   useReorderableDrag,
   type ReorderableListReorderEvent,
 } from "react-native-reorderable-list";
-import { Ionicons } from "@expo/vector-icons";
-import VerticalAlignTop from "@expo/material-symbols/vertical_align_top.xml";
-import VerticalAlignBottom from "@expo/material-symbols/vertical_align_bottom.xml";
-import FormatListNumbered from "@expo/material-symbols/format_list_numbered.xml";
-import DeleteIcon from "@expo/material-symbols/delete.xml";
-import CloseIcon from "@expo/material-symbols/close.xml";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
@@ -47,6 +42,7 @@ import type {
   SharedPlaylist,
 } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
+import { drawable } from "@/constants/icons";
 
 type Song = {
   jobId: string;
@@ -357,7 +353,7 @@ function CancelToolbar() {
   return (
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.Button
-        icon={IS_IOS ? undefined : CloseIcon}
+        icon={IS_IOS ? undefined : drawable("close")}
         accessibilityLabel="Cancel"
         onPress={() => router.back()}
       >
@@ -401,38 +397,34 @@ const SongRow = memo(function SongRow({
 
   const actions: RowMenuAction[] = [
     ...(canReorder
-      ? [
+      ? ([
           {
             key: "top",
             label: "Move to Top",
-            systemImage: "arrow.up.to.line",
-            icon: VerticalAlignTop,
+            icon: "moveToTop",
             disabled: isFirst,
             onPress: () => onMoveTo(song.jobId, 1),
           },
           {
             key: "bottom",
             label: "Move to Bottom",
-            systemImage: "arrow.down.to.line",
-            icon: VerticalAlignBottom,
+            icon: "moveToBottom",
             disabled: isLast,
             onPress: () => onMoveTo(song.jobId, Number.MAX_SAFE_INTEGER),
           },
           {
             key: "position",
             label: "Move to…",
-            systemImage: "list.number",
-            icon: FormatListNumbered,
+            icon: "moveTo",
             disabled: isFirst && isLast,
             onPress: () => onAskPosition(song),
           },
-        ]
+        ] satisfies RowMenuAction[])
       : []),
     {
       key: "remove",
       label: "Remove",
-      systemImage: "trash",
-      icon: DeleteIcon,
+      icon: "removeFromList",
       destructive: true,
       onPress: () => onRemove(song.jobId),
     },
@@ -468,7 +460,7 @@ const SongRow = memo(function SongRow({
           style={styles.handle}
           accessibilityLabel={`Drag ${song.trackName}`}
         >
-          <Ionicons name="reorder-three" size={24} color={subtleColor} />
+          <AppIcon name="reorder" size={24} color={subtleColor} />
         </Pressable>
       ) : null}
     </Pressable>

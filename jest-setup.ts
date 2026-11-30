@@ -490,22 +490,16 @@ jest.mock("burnt", () => ({
   dismissAllAlerts: jest.fn(),
 }));
 
-jest.mock("@expo/vector-icons", () => {
+// On Android SymbolView draws its glyph as text, which would join a button's
+// accessible name. A plain view keeps names to the labels.
+jest.mock("expo-symbols", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react");
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require("react-native");
 
-  const createIconMock = () => {
-    const Icon = ({ name, testID, ...props }: any) =>
-      React.createElement(View, { ...props, testID: testID ?? `icon-${name}` });
-    Icon.displayName = "MockIcon";
-    return Icon;
-  };
-
-  return {
-    Ionicons: createIconMock(),
-    MaterialIcons: createIconMock(),
-    FontAwesome: createIconMock(),
-  };
+  const SymbolView = ({ name, ...props }: any) =>
+    React.createElement(View, props);
+  SymbolView.displayName = "MockSymbolView";
+  return { SymbolView };
 });

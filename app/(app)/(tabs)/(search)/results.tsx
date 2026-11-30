@@ -9,8 +9,6 @@ import {
   type ErrorBoundaryProps,
 } from "expo-router";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
-import Public from "@expo/material-symbols/public.xml";
-import Star from "@expo/material-symbols/star.xml";
 import {
   SEARCH_FILTERS,
   SearchResults,
@@ -39,12 +37,11 @@ import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
 
 const TAG_SCOPE_OPTIONS: MenuOption<TagSearchScope>[] = [
-  { key: "all", label: "All Artists", iosIcon: "globe", androidIcon: Public },
+  { key: "all", label: "All Artists", icon: "allArtists" },
   {
     key: "recommended",
     label: "Recommended",
-    iosIcon: "star",
-    androidIcon: Star,
+    icon: "star",
   },
 ];
 
@@ -189,7 +186,7 @@ function TagResults({ tag }: { tag: string }) {
     <SkeletonRows count={8} variant="artist" />
   ) : showNoResults ? (
     <EmptyState
-      icon="search-outline"
+      icon="search"
       message={`No results found for “#${tag}”`}
       actionLabel={canBroadenToAll ? "Try searching all" : undefined}
       onAction={canBroadenToAll ? () => setTagScope("all") : undefined}

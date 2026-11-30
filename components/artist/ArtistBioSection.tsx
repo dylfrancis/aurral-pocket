@@ -6,7 +6,7 @@ import {
   type TextLayoutEvent,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { useColors } from "@/hooks/use-colors";
@@ -65,7 +65,7 @@ export function ArtistBioSection({
             )
           }
         >
-          <Ionicons name="open-outline" size={18} color={colors.brand} />
+          <AppIcon name="openExternal" size={18} color={colors.brand} />
           <Text variant="caption" style={{ color: colors.text }}>
             Last.fm
           </Text>
@@ -79,7 +79,7 @@ export function ArtistBioSection({
             Linking.openURL(`https://musicbrainz.org/artist/${mbid}`)
           }
         >
-          <Ionicons name="open-outline" size={18} color={colors.brand} />
+          <AppIcon name="openExternal" size={18} color={colors.brand} />
           <Text variant="caption" style={{ color: colors.text }}>
             MusicBrainz
           </Text>

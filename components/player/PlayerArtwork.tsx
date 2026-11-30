@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Image } from "expo-image";
 import { StyleSheet, View } from "react-native";
 import { imageSource, serverImageSource } from "@/lib/api/client";
@@ -48,8 +48,8 @@ export function PlayerArtwork({
           { borderRadius, backgroundColor: colors.card },
         ]}
       >
-        <Ionicons
-          name="musical-notes-outline"
+        <AppIcon
+          name="song"
           size={size === "fill" ? 48 : size * 0.5}
           color={colors.brand}
         />

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { MonitoringRulesFields } from "@/components/artist/MonitoringRulesFields";
 import { AppSheetScrollView } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
@@ -24,7 +25,7 @@ type MonitoringFormProps = {
   initialRules?: MonitoringRules | null;
   offDescription: string;
   submitLabel: string;
-  submitIcon: keyof typeof Ionicons.glyphMap;
+  submitIcon: IconKey;
   submitting: boolean;
   submitted?: boolean;
   submittedLabel?: string;
@@ -127,8 +128,8 @@ export function MonitoringForm({
                 },
               ]}
             >
-              <Ionicons
-                name={isSelected ? "radio-button-on" : "radio-button-off"}
+              <AppIcon
+                name={isSelected ? "optionOn" : "optionOff"}
                 size={22}
                 color={isSelected ? colors.brand : colors.subtle}
               />
@@ -194,8 +195,8 @@ export function MonitoringForm({
           {submitting ? (
             <ActivityIndicator size={18} color={colors.buttonPrimaryText} />
           ) : (
-            <Ionicons
-              name={submitted ? "checkmark" : submitIcon}
+            <AppIcon
+              name={submitted ? "check" : submitIcon}
               size={18}
               color={colors.buttonPrimaryText}
             />

@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { Fonts } from "@/constants/theme";
@@ -39,7 +39,12 @@ export const SimilarArtistCard = React.memo(function SimilarArtistCard({
         <CoverArtImage type="artist" mbid={artist.id} size={IMAGE_SIZE} />
         {isInLibrary && (
           <View style={[styles.badge, { backgroundColor: colors.card }]}>
-            <Ionicons name="checkmark-circle" size={18} color={colors.brand} />
+            <AppIcon
+              name="done"
+              size={18}
+              color={colors.brand}
+              accessibilityLabel="In Library"
+            />
           </View>
         )}
       </View>

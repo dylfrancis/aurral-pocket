@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
 import { Fonts, Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -9,7 +10,7 @@ type ChipSize = "sm" | "md";
 
 type ChipProps = {
   label: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: IconKey;
   variant?: ChipVariant;
   size?: ChipSize;
   /** Tap handler. When set, the chip becomes Pressable. */
@@ -52,7 +53,7 @@ export function Chip({
       {loading ? (
         <ActivityIndicator size="small" color={fg} />
       ) : icon ? (
-        <Ionicons name={icon} size={iconSize} color={fg} />
+        <AppIcon name={icon} size={iconSize} color={fg} />
       ) : null}
       <Text
         variant="caption"
@@ -73,11 +74,7 @@ export function Chip({
           disabled={inactive}
           style={({ pressed }) => pressed && styles.removePressed}
         >
-          <Ionicons
-            name="close-circle"
-            size={iconSize + 3}
-            color={colors.subtle}
-          />
+          <AppIcon name="clear" size={iconSize + 3} color={colors.subtle} />
         </Pressable>
       ) : null}
     </>

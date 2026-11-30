@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Pressable, StyleSheet } from "react-native";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -23,7 +23,7 @@ export function ShowAllLink({
       <Text variant="body" style={[styles.label, { color: colors.brand }]}>
         Show All {count}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={colors.brand} />
+      <AppIcon name="chevronForward" size={16} color={colors.brand} />
     </Pressable>
   );
 }

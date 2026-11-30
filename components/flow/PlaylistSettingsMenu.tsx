@@ -2,16 +2,9 @@ import { useState, type ReactElement } from "react";
 import { Alert } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import * as Burnt from "burnt";
-import Group from "@expo/material-symbols/group.xml";
-import Public from "@expo/material-symbols/public.xml";
-import Sync from "@expo/material-symbols/sync.xml";
-import Inventory from "@expo/material-symbols/inventory_2.xml";
-import MusicNote from "@expo/material-symbols/music_note.xml";
-import Visibility from "@expo/material-symbols/visibility.xml";
-import Logout from "@expo/material-symbols/logout.xml";
 import { PlaylistCollaboratorsSheet } from "@/components/flow/PlaylistCollaboratorsSheet";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { useAuth } from "@/contexts/auth-context";
 import {
   useEditPlaylistMembers,
@@ -185,7 +178,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
     ? [
         <Stack.Toolbar.Menu key="people" inline>
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "person.2" : Group}
+            icon={nativeIcon("collaborators")}
             onPress={() => setShowMembers(true)}
           >
             Collaborators…
@@ -194,7 +187,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
           publicPlaylists &&
           (publicPlaylists.available || isPublic) ? (
             <Stack.Toolbar.MenuAction
-              {...checkableMenuItem(isPublic, IS_IOS ? "globe" : Public)}
+              {...checkableMenuItem(isPublic, nativeIcon("public"))}
               disabled={setPublic.isPending}
               onPress={togglePublic}
             >
@@ -206,7 +199,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
           {canSync ? (
             <Stack.Toolbar.Menu
               title="Auto-sync"
-              icon={IS_IOS ? "arrow.triangle.2.circlepath" : Sync}
+              icon={nativeIcon("keepUpdated")}
             >
               {SYNC_INTERVALS.map((option) => (
                 <Stack.Toolbar.MenuAction
@@ -229,10 +222,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
           ) : null}
           {canSync ? (
             <Stack.Toolbar.MenuAction
-              {...checkableMenuItem(
-                keepRemoved,
-                IS_IOS ? "tray.and.arrow.down" : Inventory,
-              )}
+              {...checkableMenuItem(keepRemoved, nativeIcon("keepRemoved"))}
               onPress={() =>
                 setSync.mutate({
                   playlistId: playlist.id,
@@ -246,7 +236,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
           <Stack.Toolbar.MenuAction
             {...checkableMenuItem(
               playlist.recordHistory !== false,
-              IS_IOS ? "music.note" : MusicNote,
+              nativeIcon("song"),
             )}
             onPress={() =>
               setOption.mutate({
@@ -261,7 +251,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
           <Stack.Toolbar.MenuAction
             {...checkableMenuItem(
               playlist.showTrackAvailability === true,
-              IS_IOS ? "eye" : Visibility,
+              nativeIcon("monitored"),
             )}
             onPress={() =>
               setOption.mutate({
@@ -280,7 +270,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
   const leave =
     !canManage && isMember ? (
       <Stack.Toolbar.MenuAction
-        icon={IS_IOS ? "rectangle.portrait.and.arrow.right" : Logout}
+        icon={nativeIcon("leave")}
         destructive
         onPress={confirmLeave}
       >

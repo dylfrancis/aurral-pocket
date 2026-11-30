@@ -154,19 +154,19 @@ function PlaylistActions({
         )}
       />
       <SheetAction
-        icon="play-forward-outline"
+        icon="playNext"
         label="Play Next"
         onPress={withSongs((list) => queue.playItemsNext(list, context))}
       />
       <SheetAction
-        icon="list-outline"
+        icon="addToQueue"
         label="Add to Queue"
         onPress={withSongs((list) => queue.addItemsToQueue(list, context))}
       />
       {hasPermission("accessPlaylists") ? (
         playlist.libraryPlaylistId ? (
           <SheetAction
-            icon="checkmark-circle-outline"
+            icon="openInLibrary"
             label="Open in Library"
             onPress={closeThen(
               () => void openInLibrary(playlist.libraryPlaylistId!),
@@ -174,7 +174,7 @@ function PlaylistActions({
           />
         ) : (
           <SheetAction
-            icon="add-circle-outline"
+            icon="addToLibrary"
             label="Add to Library"
             disabled={addPlaylist.isPending}
             onPress={closeThen(() => addPlaylist.mutate())}
@@ -183,7 +183,7 @@ function PlaylistActions({
       ) : null}
       {hasPermission("addAlbum") && downloads.missingCount > 0 ? (
         <SheetAction
-          icon="cloud-download-outline"
+          icon="download"
           label={`Download Missing Songs (${downloads.missingCount})`}
           disabled={downloads.isDownloadingMissing}
           onPress={closeThen(downloads.downloadMissing)}

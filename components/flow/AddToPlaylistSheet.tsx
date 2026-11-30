@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import {
   AppSheet,
   AppSheetScrollView,
@@ -190,7 +190,7 @@ function AddToPlaylistSheetContent({
             <View
               style={[styles.newIcon, { backgroundColor: colors.brandMuted }]}
             >
-              <Ionicons name="add" size={24} color={colors.brandStrong} />
+              <AppIcon name="add" size={24} color={colors.brandStrong} />
             </View>
             <Text variant="body" style={{ ...Fonts.medium }}>
               New Playlist
@@ -239,11 +239,7 @@ function AddToPlaylistSheetContent({
                   </Text>
                 </View>
                 {alreadyAdded ? (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={20}
-                    color={colors.brand}
-                  />
+                  <AppIcon name="done" size={20} color={colors.brand} />
                 ) : null}
               </Pressable>
             );

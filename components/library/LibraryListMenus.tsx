@@ -1,6 +1,5 @@
 import type { ReactElement } from "react";
 import { Stack } from "expo-router";
-import SwapVert from "@expo/material-symbols/swap_vert.xml";
 import {
   FILTER_MENU_ICON,
   menuOptionActions,
@@ -8,14 +7,13 @@ import {
   type MenuOption,
 } from "@/components/ui/MenuOptions";
 import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import type { LibraryStatus } from "@/lib/types/library";
 
-const SORT_MENU_ICON = IS_IOS ? "arrow.up.arrow.down" : SwapVert;
+const SORT_MENU_ICON = nativeIcon("sort");
 
 // Material Symbols ship outlined only, so Android marks a filter with a dot.
-const FILTER_ON_ICON = IS_IOS
-  ? "line.3.horizontal.decrease.circle.fill"
-  : FILTER_MENU_ICON;
+const FILTER_ON_ICON = nativeIcon("filterOn");
 
 type StatusKey = LibraryStatus | "any";
 

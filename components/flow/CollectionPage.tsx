@@ -169,7 +169,7 @@ export function CollectionPage({
             <ActivityIndicator style={styles.loader} color={colors.brand} />
           ) : trimmedQuery ? (
             <EmptyState
-              icon="search-outline"
+              icon="search"
               message={`No results matching “${trimmedQuery}”`}
             />
           ) : (

@@ -1,3 +1,4 @@
+import type { IconKey } from "@/constants/icons";
 import type { PluginMenuItem } from "@/hooks/plugins/use-plugin-actions";
 
 export type TrackMenuActionId =
@@ -13,6 +14,21 @@ export type TrackMenuActionId =
   | "remove-offline"
   | "saved-with"
   | "delete";
+
+export const TRACK_MENU_ICONS: Record<TrackMenuActionId, IconKey> = {
+  library: "addToLibrary",
+  playlist: "addToPlaylist",
+  album: "album",
+  artist: "artist",
+  download: "download",
+  retry: "refresh",
+  stop: "stopDownload",
+  remove: "removeFromList",
+  "save-offline": "saveOffline",
+  "remove-offline": "removeOffline",
+  "saved-with": "savedOffline",
+  delete: "delete",
+};
 
 export type TrackMenuAction = {
   id: TrackMenuActionId;

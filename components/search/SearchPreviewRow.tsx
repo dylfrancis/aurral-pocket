@@ -1,12 +1,13 @@
 import React from "react";
 import { Pressable, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 type SearchPreviewRowProps = {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   iconColor?: string;
   label: string;
   trailing?: React.ReactNode;
@@ -27,7 +28,7 @@ export const SearchPreviewRow = React.memo(function SearchPreviewRow({
       onPress={onPress}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <Ionicons name={icon} size={16} color={iconColor ?? colors.subtle} />
+      <AppIcon name={icon} size={16} color={iconColor ?? colors.subtle} />
       <Text
         variant="body"
         numberOfLines={1}
@@ -35,13 +36,7 @@ export const SearchPreviewRow = React.memo(function SearchPreviewRow({
       >
         {label}
       </Text>
-      {trailing ?? (
-        <Ionicons
-          name="arrow-forward-outline"
-          size={16}
-          color={colors.subtle}
-        />
-      )}
+      {trailing ?? <AppIcon name="forward" size={16} color={colors.subtle} />}
     </Pressable>
   );
 });

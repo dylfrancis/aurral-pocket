@@ -1,5 +1,3 @@
-import Check from "@expo/material-symbols/check.xml";
-import FilterList from "@expo/material-symbols/filter_list.xml";
 import { Host } from "@expo/ui";
 import {
   DropdownMenu,
@@ -16,6 +14,7 @@ import {
   artistSongsFilterLabel,
   type ArtistSongsFilterProps,
 } from "./artist-songs-filter-types";
+import { drawable } from "@/constants/icons";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
 // edge-to-edge screen it detaches from its button.
@@ -38,7 +37,7 @@ export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
             {/* Material Symbols ship outlined only, so the brand color marks
                 a filter that's on. */}
             <Icon
-              source={FilterList}
+              source={drawable("filter")}
               size={24}
               tint={value === "everything" ? colors.text : colors.brand}
               contentDescription={artistSongsFilterLabel(value)}
@@ -60,7 +59,11 @@ export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
               </DropdownMenuItem.Text>
               {option.value === value ? (
                 <DropdownMenuItem.TrailingIcon>
-                  <Icon source={Check} size={24} tint={colors.brand} />
+                  <Icon
+                    source={drawable("check")}
+                    size={24}
+                    tint={colors.brand}
+                  />
                 </DropdownMenuItem.TrailingIcon>
               ) : null}
             </DropdownMenuItem>

@@ -279,21 +279,18 @@ export function SearchResults({
       ) : section.pending ? (
         <SkeletonRows count={SKELETON_ROWS} variant={section.skeleton} />
       ) : (
-        <EmptyState icon="search-outline" message={section.emptyMessage} />
+        <EmptyState icon="search" message={section.emptyMessage} />
       );
   } else if (nothingFound && tags.length === 0) {
     content = catalogDown ? (
       <EmptyState
-        icon="cloud-offline-outline"
+        icon="offline"
         message={`The catalog didn’t answer, and nothing in your Library matches “${trimmedQuery}”`}
         actionLabel="Try Again"
         onAction={retryCatalog}
       />
     ) : (
-      <EmptyState
-        icon="search-outline"
-        message={`No results for “${trimmedQuery}”`}
-      />
+      <EmptyState icon="search" message={`No results for “${trimmedQuery}”`} />
     );
   } else {
     const limit = view === "full" ? ALL_ROWS : PREVIEW_ROWS;
@@ -305,7 +302,7 @@ export function SearchResults({
             {tags.slice(0, PREVIEW_ROWS).map((tag) => (
               <SearchPreviewRow
                 key={`tag-${tag}`}
-                icon="pricetag-outline"
+                icon="genre"
                 iconColor={colors.brandStrong}
                 label={`#${tag}`}
                 onPress={() => onTagPress(tag)}

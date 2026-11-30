@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Burnt from "burnt";
 import {
   AppSheet,
@@ -183,7 +183,7 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
         <Text variant="caption" style={{ color: colors.brand }}>
           How can I get my own Aurral server?
         </Text>
-        <Ionicons name="open-outline" size={13} color={colors.brand} />
+        <AppIcon name="openExternal" size={13} color={colors.brand} />
       </Pressable>
 
       <Controller
@@ -259,8 +259,8 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
         >
           Advanced
         </Text>
-        <Ionicons
-          name={advancedOpen ? "chevron-up" : "chevron-down"}
+        <AppIcon
+          name={advancedOpen ? "chevronUp" : "chevronDown"}
           size={18}
           color={colors.subtle}
         />

@@ -11,7 +11,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { PlayRowSkeleton } from "@/components/ui/PlayRowSkeleton";
@@ -139,7 +139,7 @@ export function ArtistHero({
                     favorited. */}
                 {favorite ? (
                   <CircleButton
-                    icon={favorite.active ? "heart" : "heart-outline"}
+                    icon={favorite.active ? "favorited" : "favorite"}
                     size={PLAY_ROW_HEIGHT}
                     accessibilityLabel={
                       favorite.active
@@ -163,7 +163,11 @@ export function ArtistHero({
                 { backgroundColor: colors.brand, opacity: pressed ? 0.8 : 1 },
               ]}
             >
-              <Ionicons name="add" size={18} color={colors.buttonPrimaryText} />
+              <AppIcon
+                name="addToLibrary"
+                size={18}
+                color={colors.buttonPrimaryText}
+              />
               <Text
                 variant="body"
                 style={[

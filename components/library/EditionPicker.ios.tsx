@@ -11,6 +11,7 @@ import { HAS_LIQUID_GLASS } from "@/constants/navigation";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { editionSubtitle, editionLabel } from "@/lib/editions";
 import type { EditionPickerProps } from "./edition-picker-types";
+import { sfSymbol } from "@/constants/icons";
 
 /** A capsule that opens the album's editions in a SwiftUI menu. */
 export function EditionPicker({
@@ -32,7 +33,7 @@ export function EditionPicker({
           <HStack spacing={4}>
             <Text>{label}</Text>
             <Image
-              systemName="chevron.up.chevron.down"
+              systemName={sfSymbol("dropdown")}
               size={11}
               color={triggerColor}
             />

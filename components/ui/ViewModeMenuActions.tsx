@@ -1,5 +1,3 @@
-import GridView from "@expo/material-symbols/grid_view.xml";
-import ViewList from "@expo/material-symbols/view_list.xml";
 import {
   menuOptionSection,
   type MenuOption,
@@ -7,12 +5,11 @@ import {
 import type { ViewMode } from "@/hooks/use-view-mode";
 
 const VIEW_OPTIONS: MenuOption<ViewMode>[] = [
-  { key: "list", label: "List", iosIcon: "list.bullet", androidIcon: ViewList },
+  { key: "list", label: "List", icon: "viewList" },
   {
     key: "grid",
     label: "Grid",
-    iosIcon: "square.grid.2x2",
-    androidIcon: GridView,
+    icon: "viewGrid",
   },
 ];
 

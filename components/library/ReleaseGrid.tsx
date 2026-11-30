@@ -6,7 +6,7 @@ import {
   View,
   type NativeSyntheticEvent,
 } from "react-native";
-import type { Ionicons } from "@expo/vector-icons";
+import type { IconKey } from "@/constants/icons";
 import { FlashList } from "@shopify/flash-list";
 import type { SearchBarTextEventData } from "react-native-screens";
 import { Stack } from "expo-router";
@@ -56,8 +56,8 @@ type ReleaseGridProps<T, SortKey extends string> = {
   searchPlaceholder: string;
   hasUnderlyingItems: boolean;
   emptyMessage: string;
-  emptyIcon?: keyof typeof Ionicons.glyphMap;
-  noMatchesIcon?: "search-outline";
+  emptyIcon?: IconKey;
+  noMatchesIcon?: "search";
   /** Omit for items with no artwork: rows only, with no grid or list choice. */
   renderItem?: (item: T) => React.ReactElement;
   renderListItem: (item: T) => React.ReactElement;
@@ -98,7 +98,7 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
   searchPlaceholder,
   hasUnderlyingItems,
   emptyMessage,
-  emptyIcon = "disc-outline",
+  emptyIcon = "album",
   renderItem,
   renderListItem,
   keyExtractor,
@@ -192,7 +192,7 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
 
   const emptyComponent = showNoMatches ? (
     <EmptyState
-      icon="search-outline"
+      icon="search"
       message={`No results matching “${trimmedQuery}”`}
     />
   ) : showNoUnderlying ? (

@@ -6,7 +6,8 @@ import {
   View,
 } from "react-native";
 import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -101,7 +102,7 @@ export function ActivityActionsSheet({
 
         {canStop && (
           <SheetAction
-            icon="close-circle-outline"
+            icon="stopDownload"
             label="Stop Download"
             color={colors.error}
             pending={cancelMutation.isPending}
@@ -121,7 +122,7 @@ export function ActivityActionsSheet({
 
         {trackJob?.canStop && (
           <SheetAction
-            icon="close-circle-outline"
+            icon="stopDownload"
             label="Stop Download"
             color={colors.error}
             pending={stopTrackMutation.isPending}
@@ -140,7 +141,7 @@ function SheetAction({
   pending,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   label: string;
   color: string;
   pending: boolean;
@@ -155,7 +156,7 @@ function SheetAction({
       {pending ? (
         <ActivityIndicator size={18} color={color} />
       ) : (
-        <Ionicons name={icon} size={18} color={color} />
+        <AppIcon name={icon} size={18} color={color} />
       )}
       <Text variant="body" style={{ color }}>
         {label}

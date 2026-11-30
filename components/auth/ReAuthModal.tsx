@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Modal, Pressable, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -51,8 +51,8 @@ function AccountSuspendedCard({ onDismiss }: { onDismiss: () => void }) {
   const colors = useColors();
   return (
     <Card style={styles.card}>
-      <Ionicons
-        name="ban-outline"
+      <AppIcon
+        name="block"
         size={36}
         color={colors.error}
         style={styles.icon}
@@ -232,8 +232,8 @@ export function ReAuthModal() {
       <KeyboardAvoidingView style={styles.overlay} behavior="padding">
         <Pressable style={styles.backdrop} onPress={() => {}} />
         <Card style={styles.card}>
-          <Ionicons
-            name="time-outline"
+          <AppIcon
+            name="time"
             size={36}
             color={colors.brand}
             style={styles.icon}

@@ -1,10 +1,7 @@
 import { useCallback } from "react";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
-import ArrowCircleDown from "@expo/material-symbols/arrow_circle_down.xml";
-import DownloadForOffline from "@expo/material-symbols/download_for_offline.xml";
-import Downloading from "@expo/material-symbols/downloading.xml";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import {
   removeSaved,
   retrySaved,
@@ -13,9 +10,9 @@ import {
 } from "@/lib/offline/saved-library";
 
 export const SAVE_OFFLINE_ICONS = {
-  save: IS_IOS ? "arrow.down.circle" : ArrowCircleDown,
-  saving: IS_IOS ? "arrow.down.circle.dotted" : Downloading,
-  saved: IS_IOS ? "arrow.down.circle.fill" : DownloadForOffline,
+  save: nativeIcon("saveOffline"),
+  saving: nativeIcon("savingOffline"),
+  saved: nativeIcon("savedOffline"),
 } as const;
 
 /**

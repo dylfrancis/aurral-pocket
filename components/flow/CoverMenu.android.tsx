@@ -16,6 +16,7 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { drawable } from "@/constants/icons";
 import type { CoverMenuProps } from "./cover-menu";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
@@ -76,7 +77,7 @@ export function CoverMenu({ size, label, actions, disabled }: CoverMenuProps) {
                     <Text>{action.label}</Text>
                   </DropdownMenuItem.Text>
                   <DropdownMenuItem.LeadingIcon>
-                    <Icon source={action.icon} size={24} />
+                    <Icon source={drawable(action.icon)} size={24} />
                   </DropdownMenuItem.LeadingIcon>
                 </DropdownMenuItem>
               </Fragment>

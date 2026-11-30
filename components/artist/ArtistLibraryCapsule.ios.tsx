@@ -25,6 +25,7 @@ import {
   libraryCapsuleLabel,
   type ArtistLibraryCapsuleProps,
 } from "./artist-library-capsule-types";
+import { sfSymbol } from "@/constants/icons";
 
 export function ArtistLibraryCapsule({
   choice,
@@ -43,13 +44,13 @@ export function ArtistLibraryCapsule({
         label={
           <HStack spacing={4}>
             <Image
-              systemName="checkmark.circle.fill"
+              systemName={sfSymbol("done")}
               size={12}
               color={triggerColor}
             />
             <Text>{libraryCapsuleLabel(choice)}</Text>
             <Image
-              systemName="chevron.up.chevron.down"
+              systemName={sfSymbol("dropdown")}
               size={11}
               color={triggerColor}
             />
@@ -102,7 +103,7 @@ export function ArtistLibraryCapsule({
         {onRemove ? (
           <Button
             role="destructive"
-            systemImage="trash"
+            systemImage={sfSymbol("delete")}
             label={REMOVE_FROM_LIBRARY}
             onPress={onRemove}
           />

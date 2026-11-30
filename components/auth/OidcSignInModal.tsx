@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as WebBrowser from "expo-web-browser";
 import { WebView } from "react-native-webview";
 import type {
@@ -408,17 +408,13 @@ function OidcSignInFlow({
           accessibilityLabel="Close sign-in"
           testID="oidc-close"
         >
-          <Ionicons name="close" size={24} color={colors.icon} />
+          <AppIcon name="close" size={24} color={colors.icon} />
         </Pressable>
       </View>
 
       {error ? (
         <View style={styles.errorPane}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={36}
-            color={colors.error}
-          />
+          <AppIcon name="warning" size={36} color={colors.error} />
           <Text variant="subtitle" style={styles.errorText}>
             {error}
           </Text>

@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import type { IconKey } from "@/constants/icons";
 import { Chip } from "@/components/ui/Chip";
 import type { AlbumStatus } from "@/lib/types/search";
 
@@ -6,19 +6,19 @@ const config: Record<
   AlbumStatus,
   {
     label: string;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: IconKey;
     variant: "brand" | "subtle" | "error";
   } | null
 > = {
-  available: { label: "Available", icon: "checkmark-circle", variant: "brand" },
-  inLibrary: { label: "In Library", icon: "eye", variant: "brand" },
-  searching: { label: "Searching", icon: "sync-outline", variant: "brand" },
+  available: { label: "Available", icon: "done", variant: "brand" },
+  inLibrary: { label: "In Library", icon: "monitored", variant: "brand" },
+  searching: { label: "Searching", icon: "inProgress", variant: "brand" },
   downloading: {
     label: "Downloading",
-    icon: "cloud-download-outline",
+    icon: "download",
     variant: "brand",
   },
-  processing: { label: "Processing", icon: "sync-outline", variant: "brand" },
+  processing: { label: "Processing", icon: "inProgress", variant: "brand" },
   missing: null,
 };
 

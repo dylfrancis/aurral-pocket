@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import AlbumIcon from "@expo/material-symbols/album.xml";
 import {
   LIBRARY_SONG_SORT_OPTIONS,
   type SortOption,
@@ -40,9 +39,7 @@ type Show = "all" | "favorites" | "saved";
 const ALBUM_ORDER: SortOption<"album"> = {
   key: "album",
   label: "Album Order",
-  icon: "albums-outline",
-  iosIcon: "square.stack",
-  androidIcon: AlbumIcon,
+  icon: "album",
 };
 
 // Every song here is the artist's, so sorting by artist changes nothing.
@@ -136,7 +133,7 @@ export function ArtistSongsScreen() {
       searchPlaceholder={SEARCH_PLACEHOLDERS.artistSongs}
       hasUnderlyingItems={(shown?.length ?? 0) > 0}
       emptyMessage={EMPTY_MESSAGES[show]}
-      emptyIcon="musical-notes-outline"
+      emptyIcon="song"
       filterSections={filterSections}
       filtered={show !== "all"}
       renderListItem={(song) => (

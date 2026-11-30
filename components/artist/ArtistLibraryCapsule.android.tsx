@@ -1,7 +1,3 @@
-import ArrowDropDown from "@expo/material-symbols/arrow_drop_down.xml";
-import Check from "@expo/material-symbols/check.xml";
-import CheckCircle from "@expo/material-symbols/check_circle.xml";
-import DeleteIcon from "@expo/material-symbols/delete.xml";
 import { Host } from "@expo/ui";
 import {
   AssistChip,
@@ -24,6 +20,7 @@ import {
   libraryCapsuleLabel,
   type ArtistLibraryCapsuleProps,
 } from "./artist-library-capsule-types";
+import { drawable } from "@/constants/icons";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
 // edge-to-edge screen it detaches from its chip.
@@ -85,7 +82,7 @@ export function ArtistLibraryCapsule({
           >
             <AssistChip.LeadingIcon>
               <Icon
-                source={CheckCircle}
+                source={drawable("done")}
                 size={18}
                 tint={triggerColor}
                 contentDescription={libraryCapsuleAccessibilityLabel(choice)}
@@ -96,7 +93,11 @@ export function ArtistLibraryCapsule({
             </AssistChip.Label>
             {hasMenu ? (
               <AssistChip.TrailingIcon>
-                <Icon source={ArrowDropDown} size={18} tint={triggerColor} />
+                <Icon
+                  source={drawable("dropdown")}
+                  size={18}
+                  tint={triggerColor}
+                />
               </AssistChip.TrailingIcon>
             ) : null}
           </AssistChip>
@@ -123,7 +124,11 @@ export function ArtistLibraryCapsule({
               </DropdownMenuItem.Text>
               {item.value === choice ? (
                 <DropdownMenuItem.TrailingIcon>
-                  <Icon source={Check} size={24} tint={colors.brand} />
+                  <Icon
+                    source={drawable("check")}
+                    size={24}
+                    tint={colors.brand}
+                  />
                 </DropdownMenuItem.TrailingIcon>
               ) : null}
             </DropdownMenuItem>
@@ -144,7 +149,7 @@ export function ArtistLibraryCapsule({
                 <Text>{REMOVE_FROM_LIBRARY}</Text>
               </DropdownMenuItem.Text>
               <DropdownMenuItem.LeadingIcon>
-                <Icon source={DeleteIcon} size={24} />
+                <Icon source={drawable("delete")} size={24} />
               </DropdownMenuItem.LeadingIcon>
             </DropdownMenuItem>
           ) : null}

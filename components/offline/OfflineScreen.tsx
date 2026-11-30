@@ -77,7 +77,7 @@ export function OfflineScreen() {
         contentContainerStyle={styles.empty}
       >
         <EmptyState
-          icon="arrow-down-circle-outline"
+          icon="saveOffline"
           message="Albums, playlists and songs you save show up here, and play without a connection."
         />
       </ScrollView>

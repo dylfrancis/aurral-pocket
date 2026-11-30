@@ -15,6 +15,7 @@ import {
   YOUR_LOCATION_LABEL,
   type NearbyLocationMenuProps,
 } from "./nearby-location-menu-types";
+import { sfSymbol } from "@/constants/icons";
 
 /** A capsule naming the city that opens the location choices in a SwiftUI menu. */
 export function NearbyLocationMenu({
@@ -35,7 +36,11 @@ export function NearbyLocationMenu({
         label={
           <HStack spacing={4}>
             <Text>{cityLabel}</Text>
-            <Image systemName="chevron.down" size={11} color={triggerColor} />
+            <Image
+              systemName={sfSymbol("chevronDown")}
+              size={11}
+              color={triggerColor}
+            />
           </HStack>
         }
         modifiers={[
@@ -49,7 +54,7 @@ export function NearbyLocationMenu({
         {/* Toggles give the menu its checkmark; JS holds `isOn`. */}
         <Toggle
           label={YOUR_LOCATION_LABEL}
-          systemImage="location"
+          systemImage={sfSymbol("location")}
           isOn={mode === "ip"}
           onIsOnChange={() => onSelectYourLocation()}
         />

@@ -1,5 +1,5 @@
 import React from "react";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { SavedTrackMark } from "@/components/offline/SavedMark";
@@ -51,8 +51,8 @@ export const TrackRow = React.memo(function TrackRow({
       trailing={
         <>
           {markSaved ? <SavedTrackMark trackId={String(track.id)} /> : null}
-          <Ionicons
-            name={track.hasFile ? "checkmark-circle" : "remove-circle-outline"}
+          <AppIcon
+            name={track.hasFile ? "done" : "missing"}
             size={16}
             color={track.hasFile ? colors.brand : colors.subtle}
           />

@@ -154,7 +154,7 @@ export function LibraryAlbumsScreen({
         showSaved ? savedAlbums.hasSaves : grid.hasUnderlyingItems
       }
       emptyMessage={showSaved ? "No albums saved offline" : "No albums to show"}
-      emptyIcon={showSaved ? "arrow-down-circle-outline" : undefined}
+      emptyIcon={showSaved ? "saveOffline" : undefined}
       viewModeKey="library-albums"
       onEndReached={showSaved ? undefined : grid.loadMore}
       isFetchingNextPage={showSaved ? false : grid.isFetchingNextPage}

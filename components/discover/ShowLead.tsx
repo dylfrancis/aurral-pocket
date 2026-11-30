@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -55,11 +55,7 @@ export function ShowLead({ show, onPress }: Props) {
             transition={150}
           />
         ) : (
-          <Ionicons
-            name="musical-notes-outline"
-            size={36}
-            color={colors.subtle}
-          />
+          <AppIcon name="song" size={36} color={colors.subtle} />
         )}
       </Pressable>
       <View style={styles.body}>

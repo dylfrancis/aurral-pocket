@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Card } from "@/components/ui/Card";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -20,7 +20,7 @@ export function ViewAllCard({ size, onPress }: ViewAllCardProps) {
       pressedOpacity={0.7}
       style={[styles.card, { width: size, height: size }]}
     >
-      <Ionicons name="grid-outline" size={24} color={colors.brand} />
+      <AppIcon name="viewGrid" size={24} color={colors.brand} />
       <Text variant="caption" style={[styles.label, { color: colors.brand }]}>
         View All
       </Text>

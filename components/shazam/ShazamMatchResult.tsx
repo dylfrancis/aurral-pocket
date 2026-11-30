@@ -30,7 +30,7 @@ import {
   type SearchArtist,
 } from "@/lib/types/search";
 import type { ShazamMatch } from "@/modules/shazam";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
@@ -165,7 +165,7 @@ export function ShazamMatchResult({
               { backgroundColor: colors.card },
             ]}
           >
-            <Ionicons name="musical-notes" size={28} color={colors.subtle} />
+            <AppIcon name="song" size={28} color={colors.subtle} />
           </View>
         )}
         <View style={styles.headerMeta}>
@@ -211,7 +211,7 @@ export function ShazamMatchResult({
         <>
           {artists.length === 0 ? (
             <EmptyState
-              icon="person-outline"
+              icon="artist"
               message={
                 !details.artistQuery
                   ? "Shazam named no artist for this song"
@@ -318,7 +318,7 @@ function SongActions({
             { backgroundColor: colors.brand, opacity: pressed ? 0.8 : 1 },
           ]}
         >
-          <Ionicons name="play" size={15} color={colors.buttonPrimaryText} />
+          <AppIcon name="play" size={15} color={colors.buttonPrimaryText} />
           <Text
             variant="caption"
             style={[styles.songButtonText, { color: colors.buttonPrimaryText }]}
@@ -340,8 +340,8 @@ function SongActions({
             { opacity: pressed ? 0.8 : 1 },
           ]}
         >
-          <Ionicons
-            name="add"
+          <AppIcon
+            name="addToPlaylist"
             size={16}
             color={onPlay ? colors.brandStrong : colors.buttonPrimaryText}
           />
@@ -400,7 +400,7 @@ function ArtistCandidateRow({
             { backgroundColor: colors.card },
           ]}
         >
-          <Ionicons name="person-outline" size={18} color={colors.subtle} />
+          <AppIcon name="artist" size={18} color={colors.subtle} />
         </View>
         <View style={styles.rowText}>
           <Text variant="body" numberOfLines={1} style={styles.rowTitle}>
@@ -435,7 +435,11 @@ function ArtistCandidateRow({
             <ActivityIndicator size={14} color={colors.buttonPrimaryText} />
           ) : (
             <>
-              <Ionicons name="add" size={16} color={colors.buttonPrimaryText} />
+              <AppIcon
+                name="addToLibrary"
+                size={16}
+                color={colors.buttonPrimaryText}
+              />
               <Text
                 variant="caption"
                 style={[
@@ -449,7 +453,7 @@ function ArtistCandidateRow({
           )}
         </Pressable>
       ) : (
-        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+        <AppIcon name="chevronForward" size={16} color={colors.subtle} />
       )}
     </View>
   );
@@ -495,13 +499,13 @@ function AlbumRow({
             { backgroundColor: colors.card },
           ]}
         >
-          <Ionicons name="disc-outline" size={18} color={colors.subtle} />
+          <AppIcon name="album" size={18} color={colors.subtle} />
         </View>
       )}
       <Text variant="body" numberOfLines={1} style={styles.rowName}>
         {label}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+      <AppIcon name="chevronForward" size={16} color={colors.subtle} />
     </Pressable>
   );
 }

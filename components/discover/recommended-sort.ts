@@ -1,43 +1,34 @@
-import CalendarToday from "@expo/material-symbols/calendar_today.xml";
-import Event from "@expo/material-symbols/event.xml";
-import SortByAlpha from "@expo/material-symbols/sort_by_alpha.xml";
-import ThumbUp from "@expo/material-symbols/thumb_up.xml";
+import type { IconKey } from "@/constants/icons";
 import type { RecommendedSort } from "@/lib/discover/recommended";
 
 export const RECOMMENDED_SORT_OPTIONS: {
   key: RecommendedSort;
   label: string;
-  iosIcon: string;
-  androidIcon: number;
+  icon: IconKey;
 }[] = [
   {
     key: "rank",
     label: "Best Match",
-    iosIcon: "hand.thumbsup",
-    androidIcon: ThumbUp,
+    icon: "recommended",
   },
   {
     key: "newest",
     label: "Newest First",
-    iosIcon: "calendar.badge.clock",
-    androidIcon: Event,
+    icon: "newest",
   },
   {
     key: "oldest",
     label: "Oldest First",
-    iosIcon: "calendar",
-    androidIcon: CalendarToday,
+    icon: "calendar",
   },
   {
     key: "name-asc",
     label: "Name A-Z",
-    iosIcon: "textformat.abc",
-    androidIcon: SortByAlpha,
+    icon: "alphabetical",
   },
   {
     key: "name-desc",
     label: "Name Z-A",
-    iosIcon: "textformat.abc",
-    androidIcon: SortByAlpha,
+    icon: "alphabetical",
   },
 ];

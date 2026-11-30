@@ -1,6 +1,5 @@
-import ExtensionIcon from "@expo/material-symbols/extension.xml";
 import { Stack } from "expo-router";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import type { PluginMenuItem } from "@/hooks/plugins/use-plugin-actions";
 
 /**
@@ -14,7 +13,7 @@ export function pluginMenuSection(items: PluginMenuItem[]) {
       {items.map((item) => (
         <Stack.Toolbar.MenuAction
           key={item.key}
-          icon={IS_IOS ? "puzzlepiece.extension" : ExtensionIcon}
+          icon={nativeIcon("plugin")}
           disabled={item.running}
           onPress={item.run}
         >

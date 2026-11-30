@@ -1,9 +1,9 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Icon, ListItem, Row, Text, type IconName } from "@expo/ui";
-import ChevronRight from "@expo/material-symbols/chevron_right.xml";
 import { useColors } from "@/hooks/use-colors";
+import { nativeIcon } from "@/constants/icons";
 
-const CHEVRON = Icon.select({ ios: "chevron.right", android: ChevronRight });
+const CHEVRON = nativeIcon("chevronForward");
 
 export type SettingsRowProps = {
   key?: string;

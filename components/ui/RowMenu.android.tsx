@@ -1,4 +1,3 @@
-import MoreVert from "@expo/material-symbols/more_vert.xml";
 import { Host } from "@expo/ui";
 import {
   DropdownMenu,
@@ -11,6 +10,7 @@ import {
 import { Fragment, useState } from "react";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { drawable } from "@/constants/icons";
 import type { RowMenuProps } from "./row-menu";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
@@ -37,7 +37,7 @@ export function RowMenu({
         <DropdownMenu.Trigger>
           <IconButton onClick={() => setExpanded(true)}>
             <Icon
-              source={MoreVert}
+              source={drawable("more")}
               tint={triggerColor ?? colors.subtle}
               size={24}
               contentDescription={accessibilityLabel}
@@ -62,7 +62,7 @@ export function RowMenu({
                     <Text>{action.label}</Text>
                   </DropdownMenuItem.Text>
                   <DropdownMenuItem.LeadingIcon>
-                    <Icon source={action.icon} size={24} />
+                    <Icon source={drawable(action.icon)} size={24} />
                   </DropdownMenuItem.LeadingIcon>
                 </DropdownMenuItem>
               </Fragment>

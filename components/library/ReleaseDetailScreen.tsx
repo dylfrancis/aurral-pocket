@@ -13,7 +13,8 @@ import Animated, {
 import { useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
@@ -282,7 +283,7 @@ export function ReleaseDetailScreen() {
             {action.busy ? (
               <ActivityIndicator size={18} color={actionForeground} />
             ) : (
-              <Ionicons name={action.icon} size={18} color={actionForeground} />
+              <AppIcon name={action.icon} size={18} color={actionForeground} />
             )}
             <Text
               variant="body"
@@ -358,7 +359,7 @@ export function ReleaseDetailScreen() {
               { opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Ionicons name="add-circle-outline" size={20} color={colors.text} />
+            <AppIcon name="addToPlaylist" size={20} color={colors.text} />
             <Text variant="body">Add to Playlist</Text>
           </Pressable>
         </View>
@@ -379,7 +380,7 @@ function trackKey(track: EditionTrack) {
 type ActionState = {
   kind: "add" | "none";
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   disabled: boolean;
   busy: boolean;
 };
@@ -403,7 +404,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "No Access",
-      icon: "lock-closed",
+      icon: "locked",
       disabled: true,
       busy: false,
     };
@@ -412,7 +413,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "Working…",
-      icon: "sync-outline",
+      icon: "inProgress",
       disabled: true,
       busy: true,
     };
@@ -423,7 +424,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "Added",
-      icon: "checkmark",
+      icon: "check",
       disabled: true,
       busy: false,
     };
@@ -432,7 +433,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "Searching…",
-      icon: "sync-outline",
+      icon: "inProgress",
       disabled: true,
       busy: true,
     };
@@ -441,7 +442,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "In Library",
-      icon: "checkmark",
+      icon: "check",
       disabled: true,
       busy: false,
     };
@@ -449,7 +450,7 @@ function resolveAction({
   return {
     kind: "add",
     label: "Add Album",
-    icon: "add",
+    icon: "addToLibrary",
     disabled: false,
     busy: false,
   };
@@ -495,7 +496,7 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
             {isLoading ? (
               <ActivityIndicator size="small" color={colors.text} />
             ) : (
-              <Ionicons
+              <AppIcon
                 name={isPlaying ? "pause" : "play"}
                 size={12}
                 color={isPlaying ? colors.buttonPrimaryText : colors.text}

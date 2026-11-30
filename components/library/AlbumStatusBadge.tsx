@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import type { IconKey } from "@/constants/icons";
 import { Chip } from "@/components/ui/Chip";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
 import { formatReleaseWait } from "@/lib/album-status";
@@ -48,41 +48,41 @@ const statusConfig: Record<
   AlbumStatus,
   {
     label: string;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: IconKey;
     variant: "brand" | "subtle" | "error";
   }
 > = {
-  complete: { label: "Complete", icon: "checkmark-circle", variant: "brand" },
-  adding: { label: "Adding...", icon: "sync-outline", variant: "brand" },
-  searching: { label: "Searching...", icon: "sync-outline", variant: "brand" },
+  complete: { label: "Complete", icon: "done", variant: "brand" },
+  adding: { label: "Adding...", icon: "inProgress", variant: "brand" },
+  searching: { label: "Searching...", icon: "inProgress", variant: "brand" },
   downloading: {
     label: "Downloading...",
-    icon: "cloud-download-outline",
+    icon: "download",
     variant: "brand",
   },
-  moving: { label: "Moving...", icon: "sync-outline", variant: "brand" },
+  moving: { label: "Moving...", icon: "inProgress", variant: "brand" },
   processing: {
     label: "Processing...",
-    icon: "sync-outline",
+    icon: "inProgress",
     variant: "brand",
   },
-  queued: { label: "Queued", icon: "time-outline", variant: "subtle" },
-  unreleased: { label: "", icon: "calendar-outline", variant: "subtle" },
+  queued: { label: "Queued", icon: "time", variant: "subtle" },
+  unreleased: { label: "", icon: "calendar", variant: "subtle" },
   blocked: {
     label: "Needs attention",
-    icon: "alert-circle-outline",
+    icon: "warning",
     variant: "error",
   },
   cancelled: {
     label: "Cancelled",
-    icon: "close-circle-outline",
+    icon: "cancel",
     variant: "subtle",
   },
-  failed: { label: "Failed", icon: "alert-circle", variant: "error" },
-  monitored: { label: "Monitored", icon: "eye", variant: "subtle" },
+  failed: { label: "Failed", icon: "failed", variant: "error" },
+  monitored: { label: "Monitored", icon: "monitored", variant: "subtle" },
   unmonitored: {
     label: "Unmonitored",
-    icon: "eye-off-outline",
+    icon: "unmonitored",
     variant: "subtle",
   },
 };

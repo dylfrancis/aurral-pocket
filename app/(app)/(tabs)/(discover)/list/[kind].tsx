@@ -178,7 +178,7 @@ export default function DiscoverListScreen() {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <Stack.Screen options={{ title: "Discover" }} />
-        <EmptyState icon="alert-circle-outline" message="Unknown list" />
+        <EmptyState icon="warning" message="Unknown list" />
       </View>
     );
   }
@@ -352,7 +352,7 @@ function KindList<T>({
         item === SPACER ? <SpacerCell /> : renderCell(item)
       }
       ListEmptyComponent={
-        <EmptyState icon="disc-outline" message="Nothing here yet" />
+        <EmptyState icon="album" message="Nothing here yet" />
       }
     />
   );

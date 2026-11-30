@@ -35,7 +35,7 @@ export function TrendingChartScreen() {
     return <GenreChart genreId={chart} name={name} />;
   return (
     <ScreenCenter>
-      <EmptyState icon="alert-circle-outline" message="Unknown chart" />
+      <EmptyState icon="warning" message="Unknown chart" />
     </ScreenCenter>
   );
 }
@@ -204,7 +204,7 @@ function ChartLoading({
     <ScreenCenter>
       <Stack.Screen options={{ title }} />
       <EmptyState
-        icon="time-outline"
+        icon="time"
         message="This chart is still loading. Check back soon."
         actionLabel="Check Again"
         onAction={onCheckAgain}
@@ -224,7 +224,7 @@ function ChartError({
     <ScreenCenter>
       {title ? <Stack.Screen options={{ title }} /> : null}
       <EmptyState
-        icon="cloud-offline-outline"
+        icon="offline"
         message="Couldn't load this chart"
         actionLabel="Try Again"
         onAction={onRetry}

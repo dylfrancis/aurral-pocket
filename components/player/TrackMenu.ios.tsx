@@ -1,5 +1,4 @@
 import { Host } from "@expo/ui";
-import type { ComponentProps } from "react";
 import { Button, Divider, Image, Menu } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel as accessibilityLabelModifier,
@@ -8,28 +7,13 @@ import {
   frame,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
-import type {
-  TrackMenuAction,
-  TrackMenuActionId,
-  TrackMenuProps,
+import {
+  TRACK_MENU_ICONS,
+  type TrackMenuAction,
+  type TrackMenuActionId,
+  type TrackMenuProps,
 } from "@/components/player/track-menu-types";
-
-type SFSymbol = NonNullable<ComponentProps<typeof Button>["systemImage"]>;
-
-const SYMBOLS: Record<TrackMenuActionId, SFSymbol> = {
-  library: "plus",
-  playlist: "text.badge.plus",
-  album: "square.stack",
-  artist: "music.microphone",
-  download: "arrow.down.circle",
-  retry: "arrow.clockwise",
-  stop: "stop.circle",
-  remove: "trash",
-  "save-offline": "arrow.down.circle",
-  "remove-offline": "xmark.circle",
-  "saved-with": "arrow.down.circle.fill",
-  delete: "trash",
-};
+import { sfSymbol } from "@/constants/icons";
 
 export function TrackMenu({
   actions,
@@ -47,7 +31,7 @@ export function TrackMenu({
       <Menu
         label={
           <Image
-            systemName="ellipsis"
+            systemName={sfSymbol("more")}
             size={compact ? 17 : 22}
             color={triggerColor}
             modifiers={[
@@ -65,7 +49,7 @@ export function TrackMenu({
           <Button
             key={action.key}
             label={action.label}
-            systemImage="puzzlepiece.extension"
+            systemImage={sfSymbol("plugin")}
             modifiers={action.running ? [disabled(true)] : undefined}
             onPress={action.run}
           />
@@ -85,7 +69,7 @@ function actionButton(
     <Button
       key={action.id}
       label={action.title}
-      systemImage={SYMBOLS[action.id]}
+      systemImage={sfSymbol(TRACK_MENU_ICONS[action.id])}
       role={action.destructive ? "destructive" : undefined}
       modifiers={action.disabled ? [disabled(true)] : undefined}
       onPress={() => onAction(action.id)}
