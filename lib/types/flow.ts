@@ -124,6 +124,13 @@ export type SharedPlaylist = {
   recordHistory: boolean;
   showTrackAvailability: boolean;
   importSource: PlaylistImportSource | null;
+  /** Epoch milliseconds. */
+  createdAt: number;
+  /**
+   * Epoch milliseconds of the last change to its name, description or songs,
+   * moves included. `createdAt` until then.
+   */
+  updatedAt: number;
   /**
    * Status snapshot only. Changes whenever the server writes new artwork, so
    * it versions the artwork URL. Unset until the playlist first has artwork.

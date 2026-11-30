@@ -2,11 +2,24 @@ const mockAddMutate = jest.fn();
 const mockCreateMutate = jest.fn();
 const mockAddMutation = { mutate: mockAddMutate, isPending: false };
 const mockCreateMutation = { mutate: mockCreateMutate, isPending: false };
-let mockPlaylists: { id: string; name: string; trackCount: number }[] = [];
+let mockPlaylists: {
+  id: string;
+  name: string;
+  trackCount: number;
+  createdAt?: number;
+  updatedAt?: number;
+}[] = [];
 let mockContainingIds: string[] | undefined;
+let mockPlaylistSort = "date-desc";
 
 jest.mock("@/hooks/flow/use-flow-selectors", () => ({
   useSharedPlaylists: jest.fn(() => mockPlaylists),
+}));
+
+// The sort Library › Playlists remembers.
+jest.mock("@/hooks/flow/use-playlist-sort", () => ({
+  ...jest.requireActual("@/hooks/flow/use-playlist-sort"),
+  usePlaylistSort: () => [mockPlaylistSort, jest.fn()],
 }));
 
 // Like the hook, nothing is read for no track.
@@ -57,6 +70,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockPlaylists = [];
   mockContainingIds = undefined;
+  mockPlaylistSort = "date-desc";
   mockAddMutation.isPending = false;
   mockCreateMutation.isPending = false;
 });
@@ -82,6 +96,35 @@ describe("AddToPlaylistSheet", () => {
     expect(getByText("1 track")).toBeTruthy();
     expect(getByText("Road Trip")).toBeTruthy();
     expect(getByText("12 tracks")).toBeTruthy();
+  });
+
+  it("lists the playlists in the order Library › Playlists is sorted by", async () => {
+    mockPlaylists = [
+      {
+        id: "pl-1",
+        name: "Keepers",
+        trackCount: 1,
+        createdAt: 1,
+        updatedAt: 3,
+      },
+      {
+        id: "pl-2",
+        name: "Road Trip",
+        trackCount: 12,
+        createdAt: 2,
+        updatedAt: 1,
+      },
+      { id: "pl-3", name: "Gym", trackCount: 4, createdAt: 3, updatedAt: 2 },
+    ];
+    mockPlaylistSort = "edited";
+    const { getAllByText } = await render(
+      <AddToPlaylistSheet selection={SELECTION} onClose={jest.fn()} />,
+    );
+    expect(
+      getAllByText(/^(Keepers|Road Trip|Gym)$/).map(
+        (row) => row.props.children,
+      ),
+    ).toEqual(["Keepers", "Gym", "Road Trip"]);
   });
 
   it("appends the track when a playlist row is pressed", async () => {
