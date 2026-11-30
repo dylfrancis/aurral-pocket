@@ -74,14 +74,22 @@ function jsonResponse(status: number, body: unknown): any {
 
 /**
  * Aurral as a suspended account finds it: every session is gone, and the login
- * route answers with whatever the test says.
+ * route answers with whatever the test says. Bootstrap answers without a user.
  */
 function serveLostSession(login: () => any) {
-  mockFetch.mockImplementation(async (url) =>
-    String(url).endsWith("/auth/login")
-      ? login()
-      : jsonResponse(401, { error: "Unauthorized", code: "SESSION_INVALID" }),
-  );
+  mockFetch.mockImplementation(async (url) => {
+    if (String(url).endsWith("/auth/login")) return login();
+    if (String(url).endsWith("/health/bootstrap")) {
+      return jsonResponse(200, {
+        authRequired: true,
+        onboardingRequired: false,
+      });
+    }
+    return jsonResponse(401, {
+      error: "Unauthorized",
+      code: "SESSION_INVALID",
+    });
+  });
 }
 
 function Session() {

@@ -64,9 +64,18 @@ const album = {
   artistMbid: null,
 };
 
-/** A server just restored from a backup: no sessions, and accounts intact. */
+/**
+ * A server just restored from a backup: no sessions, and accounts intact.
+ * Bootstrap answers without a user.
+ */
 function serveRestoredServer() {
   mockFetch.mockImplementation(async (url, init) => {
+    if (String(url).endsWith("/health/bootstrap")) {
+      return jsonResponse(200, {
+        authRequired: true,
+        onboardingRequired: false,
+      });
+    }
     if (String(url).endsWith("/auth/login")) {
       return jsonResponse(200, {
         token: "fresh-token",
@@ -115,6 +124,14 @@ async function renderListening() {
     { wrapper },
   );
   await waitFor(() => expect(result.current.token).toBe("dead-token"));
+  // These count what the session asks while listening, not at launch.
+  await waitFor(() =>
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining("/health/bootstrap"),
+      expect.anything(),
+    ),
+  );
+  mockFetch.mockClear();
 
   await playQueueFrom([queued("a"), queued("b")], "a", album);
   queue.addTracksToPlaylist.mockClear();

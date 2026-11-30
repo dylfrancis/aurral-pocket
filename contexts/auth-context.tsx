@@ -1,5 +1,6 @@
 import { getMe } from "@/lib/api/auth";
 import {
+  getAuthToken,
   notifyReAuthResult,
   setAuthToken,
   setBaseUrl,
@@ -8,7 +9,9 @@ import {
   setOnAuthRefreshed,
   setOnSessionExpired,
 } from "@/lib/api/client";
+import { getServerHealth } from "@/lib/api/health";
 import { forgetDateTimeFormat, restoreDateTimeFormat } from "@/lib/date-time";
+import { onForeground } from "@/lib/foreground";
 import { sessionChanged } from "@/lib/headless-session";
 import { forgetPlayHistory } from "@/lib/player/play-history";
 import { forgetQueue } from "@/lib/player/player";
@@ -271,34 +274,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  // A valid token paired with no cached user makes every permission check fail
-  // closed — `useHasPermission` returns false when `user` is null — which
-  // silently hides permission-gated UI (the Flow tab) from people who do have
-  // access. `SecureStorage.getUser()` can come back absent, and the parse above
-  // swallows corrupt JSON, so recover the user from the server rather than
-  // trusting the cache. Deliberately outside the restore block: it must not
-  // delay `isRestoring` and keep the splash screen up on every launch.
-  // A user cached before API version 2 is refreshed too: it holds the old
-  // `accessFlow` key, so its playlist checks would fail closed the same way.
-  const rehydratedUser = useRef(false);
+  // The user saved at sign-in keeps the permissions it had then, and an admin
+  // can change them at any time. So the server's copy replaces it at launch
+  // and on each return from the background, from bootstrap as the web reads
+  // it: /auth/me leaves out the permissions the server grants by default.
+  // This also recovers a saved user that's missing or unreadable, which would
+  // fail every permission check closed. Outside the restore block, so the
+  // splash screen doesn't wait for it.
+  const savedUser = useRef(user);
   useEffect(() => {
-    if (isRestoring || rehydratedUser.current) return;
+    savedUser.current = user;
+  }, [user]);
+  const latestRefresh = useRef(0);
+
+  const refreshUser = useCallback(async () => {
+    const asked = getAuthToken();
+    if (!asked) return;
+    const refresh = ++latestRefresh.current;
+    try {
+      const { user: fresh } = await getServerHealth();
+      // A newer refresh, a sign-out or another sign-in came after this one.
+      if (refresh !== latestRefresh.current || getAuthToken() !== asked) return;
+      // No user means the session has gone, which the next request handles.
+      if (!fresh?.permissions) return;
+      const json = JSON.stringify(fresh);
+      if (json === JSON.stringify(savedUser.current)) return;
+      setUser(fresh);
+      await SecureStorage.setUser(json);
+    } catch {
+      // Not fatal: the saved user stays.
+    }
+  }, []);
+
+  const refreshedAtLaunch = useRef(false);
+  useEffect(() => {
+    if (isRestoring || refreshedAtLaunch.current) return;
+    refreshedAtLaunch.current = true;
     if (!token) return;
-    if (user?.permissions && "accessPlaylists" in user.permissions) return;
-    rehydratedUser.current = true;
-    (async () => {
-      try {
-        const me = await getMe();
-        setUser(me.user);
-        await SecureStorage.setUser(JSON.stringify(me.user));
-      } catch {
-        // Not fatal. A rejected token is already handled by the 401 interceptor,
-        // and any other failure just leaves permissions conservative.
-      } finally {
-        setUserRecoveryAttempted(true);
-      }
+    void (async () => {
+      await refreshUser();
+      setUserRecoveryAttempted(true);
     })();
-  }, [isRestoring, token, user]);
+  }, [isRestoring, token, refreshUser]);
+
+  useEffect(() => {
+    if (!token) return;
+    return onForeground(() => void refreshUser());
+  }, [token, refreshUser]);
 
   // Wire up interceptor callbacks
   useEffect(() => {

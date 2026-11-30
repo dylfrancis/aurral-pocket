@@ -186,6 +186,10 @@ export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
 /**
  * Build an absolute URL that authenticates itself. The audio engine plays a
  * URL and cannot attach an Authorization header, so the session token travels
