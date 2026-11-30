@@ -1,0 +1,20 @@
+diff --git a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
+index 8c3c6f8..ec4959d 100644
+--- a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
++++ b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
+@@ -118,7 +118,14 @@ final class NetworkTaskSessionDispatcher: NSObject, URLSessionDataDelegate, URLS
+     totalBytesWritten: Int64,
+     totalBytesExpectedToWrite: Int64
+   ) {
+-    delegate(for: session, task: downloadTask)?.urlSession(
++    guard let delegate = delegate(for: session, task: downloadTask) else {
++      // The background session outlives the process. A download an earlier,
++      // killed process started has no task left to take its file, which the
++      // system then throws away, so it would only use data.
++      downloadTask.cancel()
++      return
++    }
++    delegate.urlSession(
+       session,
+       downloadTask: downloadTask,
+       didWriteData: bytesWritten,
