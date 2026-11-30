@@ -892,8 +892,7 @@ describe("NowPlayingScreen", () => {
     expect(player.playSong).toHaveBeenCalledWith("1#2", "playlist-1");
   });
 
-  /** Up Next's songs as listed, top to bottom. */
-  function upNextTitles(getAllByLabelText: (label: RegExp) => unknown[]) {
+  function upNextLabels(getAllByLabelText: (label: RegExp) => unknown[]) {
     return getAllByLabelText(/^Play .* by Radiohead$/).map(
       (row) =>
         (row as { props: { accessibilityLabel: string } }).props
@@ -913,7 +912,7 @@ describe("NowPlayingScreen", () => {
       fireEvent.press(getByLabelText(`${action} (More for ${song})`));
     });
 
-    expect(upNextTitles(getAllByLabelText)).toEqual([
+    expect(upNextLabels(getAllByLabelText)).toEqual([
       "Play The National Anthem by Radiohead",
       "Play Kid A by Radiohead",
     ]);
