@@ -1,8 +1,9 @@
 /**
  * What one play loads under Settings' queue length: the tapped track and the
  * ones after it, up to the limit. Under shuffle the tapped track comes first
- * and the rest are drawn at random from the whole source, so a shuffled play
- * of a long playlist doesn't keep hearing the same stretch.
+ * and the rest are drawn at random from the whole source, tracks before the
+ * tapped one included. A shuffled play of a long playlist doesn't keep
+ * hearing the same stretch, and one with no limit holds every track.
  *
  * `queue` is the play order. `original` is the same tracks in the source's
  * order, which turning shuffle off restores.
@@ -14,18 +15,18 @@ export function limitQueue<T extends { id: string }>(
   shuffle: boolean,
 ): { queue: T[]; original: T[] } {
   const start = items.findIndex((item) => item.id === startId);
-  if (limit <= 0 || items.length <= limit || start < 0) {
-    return { queue: items, original: items };
-  }
+  if (start < 0) return { queue: items, original: items };
+  const capped = limit > 0 && items.length > limit;
   if (!shuffle) {
-    const kept = items.slice(start, start + limit);
+    const kept = capped ? items.slice(start, start + limit) : items;
     return { queue: kept, original: kept };
   }
 
   const others = items.filter((_, index) => index !== start);
-  const drawn = new Set(sample(others, limit - 1));
+  const drawn = sample(others, capped ? limit - 1 : others.length);
+  const kept = new Set(drawn);
   const original = items.filter(
-    (item, index) => index === start || drawn.has(item),
+    (item, index) => index === start || kept.has(item),
   );
   return { queue: [items[start], ...drawn], original };
 }

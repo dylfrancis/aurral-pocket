@@ -578,16 +578,21 @@ describe("shuffle", () => {
     expect(playlistIds).toEqual(albumIds);
   });
 
-  it("turns shuffle on for a play that asks", async () => {
+  it("turns shuffle on for a play that asks, with every track after the started one", async () => {
     await setShuffle(false);
 
-    await playAlbumFromTrack(albumTracks, albumTracks[0], album, {
+    await playAlbumFromTrack(albumTracks, albumTracks[7], album, {
       shuffle: true,
     });
 
-    expect(playlistIds[0]).toBe("1");
+    // The tracks before "8" in the album come after it too, not behind it as
+    // if already heard.
+    expect(playlistIds[0]).toBe("8");
+    expect(queue.loadPlaylist).toHaveBeenLastCalledWith("playlist-1", 0);
     expect([...playlistIds].sort()).toEqual([...albumIds].sort());
-    expect(playlistIds.slice(1)).not.toEqual(albumIds.slice(1));
+    expect(playlistIds.slice(1)).not.toEqual(
+      albumIds.filter((id) => id !== "8"),
+    );
   });
 
   it("leaves shuffle alone when the play can't start", async () => {
@@ -644,7 +649,9 @@ describe("queue edits", () => {
     });
 
     // Track "72" is current: replaceAndPlay shows the started track itself.
-    await playAlbumFromTrack(albumTracks, albumTracks[1], album);
+    await playAlbumFromTrack(albumTracks, albumTracks[1], album, {
+      shuffle: false,
+    });
     player.getState.mockResolvedValue(
       playerState({ currentTrack: { ...clip, id: "72" }, currentIndex: 1 }),
     );

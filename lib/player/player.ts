@@ -498,6 +498,8 @@ async function replaceAndPlay(
     playbackSettingsReady(),
     networkKnown(),
   ]);
+  // Under shuffle the queue comes out shuffled with the started track first,
+  // so none of it sits behind the track as if already heard.
   const { queue: items, original } = limitQueue(
     tracks,
     startId,
@@ -537,11 +539,6 @@ async function replaceAndPlay(
   // started track in place, so a playSong after it would start the track over.
   await PlayerQueue.loadPlaylist(playlistId, startIndex);
   await TrackPlayer.play();
-  // A queue rebuilt while shuffle is on must come out shuffled. The started
-  // id is known here, so no engine-state round trip is needed.
-  if (shuffleOn) {
-    await shuffleUpcomingAfter(startId, playlistId);
-  }
   return items.length;
 }
 
