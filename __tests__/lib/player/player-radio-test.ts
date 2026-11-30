@@ -17,9 +17,15 @@ jest.mock("@/lib/offline/saved-library", () => ({
   canPlayNow: () => !mockOffline,
   savedLibraryReady: () => Promise.resolve(),
 }));
+const mockCacheTranscode = jest.fn((..._: unknown[]) =>
+  Promise.resolve<string | null>(null),
+);
 jest.mock("@/lib/offline/audio-cache", () => ({
+  sessionRefused: () => false,
+  conversionTooBig: () => false,
+  conversionCancelled: () => false,
   cachedFilePath: () => null,
-  cacheTranscodedTrack: () => Promise.resolve(null),
+  cacheTranscodedTrack: (...args: unknown[]) => mockCacheTranscode(...args),
   cachedTranscode: () => undefined,
   cancelTranscodes: () => {},
   audioCacheReady: () => Promise.resolve(),
@@ -149,7 +155,13 @@ function moveTo(id: string): void {
   });
 }
 
+/** The engine asking for a track's source, as the facade registered it. */
+let engineNeedsUrls: Parameters<typeof player.onTracksNeedUpdate>[0];
+
 beforeAll(() => {
+  player.onTracksNeedUpdate.mockImplementation((callback) => {
+    engineNeedsUrls = callback;
+  });
   onTrackStarted(() => {})();
   engine = {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
@@ -219,6 +231,44 @@ describe("starting radio", () => {
     ).resolves.toBe("empty");
 
     expect(playlistIds).toEqual(["77"]);
+  });
+
+  it("keeps the playing track's conversion going when a station starts with nothing", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    setPlaybackSettings({
+      transcoding: {
+        ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+        wifi: { format: "aac", kbps: 192, losslessOnly: false },
+      },
+    });
+    const converted = (id: string) => `/caches/${id}_transcoded_aac-192.aac`;
+    mockCacheTranscode
+      .mockResolvedValueOnce(converted("71"))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(converted("72"));
+    try {
+      await playAlbumFromTrack(okComputer, okComputer[0], album);
+      moveTo("72");
+      engineNeedsUrls(
+        [{ id: "72", title: "", artist: "", album: "", duration: 0, url: "" }],
+        0,
+      );
+      await settle();
+
+      // Aurral has no station for the seed, so the queue stays as it was.
+      await expect(
+        startRadio({ seed: { albumIds: ["30"] }, label: "Dummy" }),
+      ).resolves.toBe("empty");
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect(player.updateTracks).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: "72", url: converted("72") }),
+      ]);
+    } finally {
+      mockCacheTranscode.mockReset();
+      mockCacheTranscode.mockResolvedValue(null);
+      jest.useRealTimers();
+    }
   });
 
   it("replaces the queue with an album's station once Aurral answers", async () => {

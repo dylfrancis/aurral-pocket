@@ -48,6 +48,12 @@ export async function fetchTranscodedAudio(
     redirect: "error",
     signal,
   });
+  if (isCurrent() && audio.status === 401) {
+    await audio.body?.cancel().catch(() => {});
+    // A refused session rather than a failed conversion, for the caller to
+    // check the session.
+    throw new Error("HTTP 401");
+  }
   const contentType = audio.headers
     .get("content-type")
     ?.split(";")[0]

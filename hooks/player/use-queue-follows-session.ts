@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { getMe } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
 import { onPrefetchRefused, resumePrefetch } from "@/lib/offline/audio-cache";
 import { onPlaybackFailed, refreshQueueUrls } from "@/lib/player/player";
 
@@ -18,13 +19,18 @@ export function useQueueFollowsSession() {
   }, [token]);
 
   // A refused fetch means the session may be gone. Asking the server starts
-  // the usual re-auth when it is; when it isn't, fetching goes on.
+  // the usual re-auth when it is; when it isn't, or the check itself fails,
+  // fetching goes on, and another refusal asks again.
   useEffect(
     () =>
       onPrefetchRefused(() => {
         getMe()
           .then(() => resumePrefetch())
-          .catch(() => {});
+          .catch((error: unknown) => {
+            if (!(error instanceof ApiError && error.status === 401)) {
+              resumePrefetch();
+            }
+          });
       }),
     [],
   );

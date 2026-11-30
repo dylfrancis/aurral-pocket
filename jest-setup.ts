@@ -397,6 +397,7 @@ jest.mock("react-native-nitro-player", () => ({
     play: jest.fn(() => Promise.resolve()),
     pause: jest.fn(() => Promise.resolve()),
     skipToNext: jest.fn(() => Promise.resolve()),
+    skipToIndex: jest.fn(() => Promise.resolve(true)),
     skipToPrevious: jest.fn(() => Promise.resolve()),
     seek: jest.fn(() => Promise.resolve()),
     setRepeatMode: jest.fn(() => Promise.resolve()),
