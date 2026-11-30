@@ -11,6 +11,8 @@ import {
   endIndexBeforeAutoplay,
   insertedAt,
   insertIndexAfter,
+  movedAcrossAutoplay,
+  movedBefore,
   withoutQueuedIds,
 } from "@/lib/player/queue-edits";
 import {
@@ -143,6 +145,11 @@ let shuffleOn = false;
 let repeatMode: RepeatMode = "off";
 /** The station the queue plays. Null for any other queue. */
 let queueStation: RadioStation | null = null;
+/**
+ * Songs the listener took out of this queue. Its station and Autoplay leave
+ * them out of what they queue next.
+ */
+let removedFromQueue: PlayerTrack[] = [];
 /**
  * Counts every replacement of the queue as soon as it's known: a tap counts
  * when it's made, not when it runs. A station's first batch that lands after
@@ -554,6 +561,7 @@ async function replaceAndPlay(
   originalOrder = original;
   queueAlbumContext = album;
   queueStation = station;
+  removedFromQueue = [];
   lastTopUpKey = null;
   // Show the started track now, not on the engine's track-change event, so
   // the mini player appears with the tap. The engine's event re-delivers
@@ -971,7 +979,10 @@ function topUpQueue(): void {
     .reverse();
   const seed = station?.seed ?? radioSeedFor(played);
   if (!hasRadioSeed(seed)) return;
-  getLibraryRadio(seed, radioExclude(queueOrder)).then(
+  getLibraryRadio(
+    seed,
+    radioExclude([...queueOrder, ...removedFromQueue]),
+  ).then(
     (tracks) => void appendRadioTracks(tracks, playlistId, autoplay),
     () => {
       if (lastTopUpKey === key) lastTopUpKey = null;
@@ -992,9 +1003,10 @@ function appendRadioTracks(
   const run = lastPlay.then(async () => {
     if (playlistId !== currentPlaylistId) return;
     if (autoplay && (queueStation || !getPlaybackSettings().autoplay)) return;
-    const items = withoutQueuedIds(radioTracks(tracks), queueOrder).map(
-      (item) => (autoplay ? { ...item, autoplay: true } : item),
-    );
+    const items = withoutQueuedIds(radioTracks(tracks), [
+      ...queueOrder,
+      ...removedFromQueue,
+    ]).map((item) => (autoplay ? { ...item, autoplay: true } : item));
     if (items.length === 0) return;
 
     const ranOut = endedAtQueueEnd;
@@ -1403,54 +1415,133 @@ export function removeLibraryTrackFromQueue(
         .map(queueEntryId),
     );
     if (gone.size === 0) return;
-    const kept = queueOrder.filter((item) => !gone.has(queueEntryId(item)));
-    if (kept.length === 0) {
-      // As in forgetQueue: a station's first batch, or a transcode of the
-      // deleted file, must not land on the cleared queue.
-      queueClaims++;
-      cancelTranscodes();
-      clearQueueState();
-      try {
-        await TrackPlayer.pause();
-      } catch {}
-      await PlayerQueue.deletePlaylist(playlistId).catch(() => {});
-      currentPlaylistId = null;
-      lastSave = lastSave.then(clearSavedQueue).catch(() => {});
-      return;
-    }
-
-    const current = displayedTrack;
-    const currentId = entryIdOf(current);
-    const currentGone = currentId !== null && gone.has(currentId);
-    const after = currentGone ? keptNeighbor(currentId, gone, 1) : null;
-    const target = currentGone
-      ? (after ?? keptNeighbor(currentId, gone, -1))
-      : null;
-    const play = after !== null && isPlaybackActive();
-    // Out of the queue before the engine hears of it, so an engine call that
-    // fails can't leave the song queued, or saved to come back next launch.
-    queueOrder = kept;
-    originalOrder = originalOrder.filter(
-      (item) => !gone.has(queueEntryId(item)),
-    );
-    if (currentGone) {
-      endedAtQueueEnd = false;
-      pendingRestoreSeek = null;
-      resetProgress();
-      setDisplayedTrack(target && shownTrack(target));
-    } else {
-      refreshQueueSnapshot();
-    }
-    if (target) {
-      // Paused first, so the track before doesn't sound as it loads.
-      if (!play) await TrackPlayer.pause();
-      await TrackPlayer.playSong(queueEntryId(target), playlistId);
-      if (play) await TrackPlayer.play();
-    }
-    await PlayerQueue.removeTracksFromPlaylist(playlistId, [...gone]);
+    await dropEntries(playlistId, gone);
   });
   lastPlay = run.catch(() => {});
   return run;
+}
+
+/**
+ * Take songs out of the queue by their queue ids. One that started playing
+ * since gives way as a deleted song does. The station and Autoplay leave them
+ * out of what they queue next, for as long as this queue lasts.
+ */
+export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
+  const run = lastPlay.then(async () => {
+    const playlistId = currentPlaylistId;
+    if (!playlistId) return;
+    const picked = new Set(entryIds);
+    const removed = queueOrder.filter((item) => picked.has(queueEntryId(item)));
+    if (removed.length === 0) return;
+    removedFromQueue = [...removedFromQueue, ...removed];
+    await dropEntries(playlistId, new Set(removed.map(queueEntryId)));
+    // Shorter, the queue may be low enough to ask for more, even at a length
+    // it already asked at.
+    lastTopUpKey = null;
+    topUpQueue();
+  });
+  lastPlay = run.catch(() => {});
+  return run;
+}
+
+/**
+ * Move a song after the current one to just before another, or to the end of
+ * the queue for null, as the listener's own or as one of Autoplay's. A song
+ * that started playing since, or a place before it, leaves the queue as it is.
+ *
+ * Under shuffle, unshuffle still restores the original order, so the move
+ * lasts only as long as shuffle does.
+ */
+export function moveInQueue(
+  entryId: string,
+  beforeId: string | null,
+  autoplay: boolean,
+): Promise<void> {
+  const run = lastPlay.then(async () => {
+    const playlistId = currentPlaylistId;
+    if (!playlistId) return;
+    const currentId = entryIdOf(displayedTrack);
+    const currentIndex = entryIndex(currentId);
+    const from = entryIndex(entryId);
+    if (from <= currentIndex) return;
+    if (beforeId !== null && entryIndex(beforeId) <= currentIndex) return;
+    const moved = movedBefore(queueOrder, entryId, beforeId, autoplay);
+    const to = moved.findIndex((item) => queueEntryId(item) === entryId);
+    // Same place, same section: inSection hands back the entry itself.
+    if (to === from && moved[to] === queueOrder[from]) return;
+
+    if (to !== from) {
+      await PlayerQueue.reorderTrackInPlaylist(playlistId, entryId, to);
+    }
+    const changedSides = Boolean(queueOrder[from].autoplay) !== autoplay;
+    queueOrder = moved;
+    originalOrder = shuffleOn
+      ? movedAcrossAutoplay(originalOrder, entryId, autoplay, currentId)
+      : movedBefore(originalOrder, entryId, beforeId, autoplay);
+    refreshQueueSnapshot();
+    // With the listener's last song gone to Autoplay's side, Autoplay may be
+    // due its next batch.
+    if (changedSides) {
+      lastTopUpKey = null;
+      topUpQueue();
+    }
+  });
+  lastPlay = run.catch(() => {});
+  return run;
+}
+
+/**
+ * Take the entries in `gone` out of the queue. Playing, one gives way to the
+ * next track, or at the end to the one before, paused; all of them gone, the
+ * queue clears.
+ */
+async function dropEntries(
+  playlistId: string,
+  gone: ReadonlySet<string>,
+): Promise<void> {
+  const kept = queueOrder.filter((item) => !gone.has(queueEntryId(item)));
+  if (kept.length === 0) {
+    // As in forgetQueue: a station's first batch, or a transcode of a
+    // removed file, must not land on the cleared queue.
+    queueClaims++;
+    cancelTranscodes();
+    clearQueueState();
+    try {
+      await TrackPlayer.pause();
+    } catch {}
+    await PlayerQueue.deletePlaylist(playlistId).catch(() => {});
+    currentPlaylistId = null;
+    lastSave = lastSave.then(clearSavedQueue).catch(() => {});
+    return;
+  }
+
+  const current = displayedTrack;
+  const currentId = entryIdOf(current);
+  const currentGone = currentId !== null && gone.has(currentId);
+  const after = currentGone ? keptNeighbor(currentId, gone, 1) : null;
+  const target = currentGone
+    ? (after ?? keptNeighbor(currentId, gone, -1))
+    : null;
+  const play = after !== null && isPlaybackActive();
+  // Out of the queue before the engine hears of it, so an engine call that
+  // fails can't leave the song queued, or saved to come back next launch.
+  queueOrder = kept;
+  originalOrder = originalOrder.filter((item) => !gone.has(queueEntryId(item)));
+  if (currentGone) {
+    endedAtQueueEnd = false;
+    pendingRestoreSeek = null;
+    resetProgress();
+    setDisplayedTrack(target && shownTrack(target));
+  } else {
+    refreshQueueSnapshot();
+  }
+  if (target) {
+    // Paused first, so the track before doesn't sound as it loads.
+    if (!play) await TrackPlayer.pause();
+    await TrackPlayer.playSong(queueEntryId(target), playlistId);
+    if (play) await TrackPlayer.play();
+  }
+  await PlayerQueue.removeTracksFromPlaylist(playlistId, [...gone]);
 }
 
 /**
@@ -1902,6 +1993,7 @@ async function loadQueueAt(queue: QueueToLoad): Promise<void> {
     originalOrder = queue.original;
     queueAlbumContext = queue.album;
     queueStation = queue.station;
+    removedFromQueue = [];
     lastTopUpKey = null;
     shuffleOn = queue.shuffle;
     repeatMode = queue.repeat;
@@ -2113,6 +2205,7 @@ function clearQueueState(): void {
   originalOrder = [];
   queueAlbumContext = null;
   queueStation = null;
+  removedFromQueue = [];
   pendingRestoreSeek = null;
   endedAtQueueEnd = false;
   resetProgress();
