@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { Directory, File, Paths } from "expo-file-system";
 import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
-import { fetchTranscodedAudio } from "@/lib/api/transcoding";
+import { fetchTranscodedAudio, flacCopyUrl } from "@/lib/api/transcoding";
 import {
   MAX_ATTEMPTS,
   RETRY_DELAY_MS,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/player/playback-settings";
 import { AppStorage } from "@/lib/storage";
 import {
+  needsFlacCopy,
   transcodeKey,
   TRANSCODE_OUTPUT,
   type TranscodeRequest,
@@ -58,7 +59,9 @@ type CachedFile = {
 
 type Snapshot = { files: Record<string, CachedFile> };
 
-const RECORD_VERSION = 1;
+// 2 starts every cache over, to drop the ALAC files Android fetched before it
+// played Aurral's FLAC copy.
+const RECORD_VERSION = 2;
 
 let snapshot: Snapshot = { files: {} };
 let loaded: Promise<void> | null = null;
@@ -550,13 +553,16 @@ async function fetchFile(track: PrefetchTrack): Promise<void> {
     }
     return;
   }
-  const url = buildAuthenticatedUrl(track.streamPath);
+  const flacCopy = needsFlacCopy(track.audioFormat);
+  const url = flacCopy
+    ? flacCopyUrl(track.streamPath)
+    : buildAuthenticatedUrl(track.streamPath);
   if (!url) {
     refused = true;
     return;
   }
 
-  const name = fileName(track.id, null, track.audioFormat);
+  const name = fileName(track.id, null, flacCopy ? "FLAC" : track.audioFormat);
   const destination = fileFor(name);
   try {
     // Gone after a forget, or if the system cleared the cache.

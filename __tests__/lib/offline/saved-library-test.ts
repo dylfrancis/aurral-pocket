@@ -1,4 +1,5 @@
 import type * as Testing from "@testing-library/react-native/pure";
+import { IS_ANDROID } from "@/constants/platform";
 import type * as SavedLibrary from "@/lib/offline/saved-library";
 import type * as FakeFileSystem from "@/test-support/expo-file-system";
 import type { PlayerTrack } from "@/lib/player/track-item";
@@ -155,6 +156,29 @@ describe("saving an album", () => {
     expect(lib.savedFilePath("72")).toBe("/documents/saved-offline/72.mp3");
     // A track with no file on the server is never asked for.
     expect(fs.downloads).toHaveLength(2);
+  });
+
+  it("saves an ALAC track as Aurral's FLAC copy on Android, which can't decode ALAC", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({
+      ref: "12",
+      route,
+      tracks: [track("71", { quality: "ALAC", streamFormat: "m4a" })],
+    });
+    await settle();
+
+    expect(fs.downloads[0]).toMatchObject(
+      IS_ANDROID
+        ? {
+            url: `${SERVER}/api/library/stream/12/71?format=flac&token=token-1`,
+            destination: `${DIRECTORY}/71.flac`,
+          }
+        : {
+            url: `${SERVER}/api/library/stream/12/71?token=token-1`,
+            destination: `${DIRECTORY}/71.m4a`,
+          },
+    );
   });
 
   // The system's background session runs outside the app, where the Tailscale
@@ -432,6 +456,48 @@ describe("at launch", () => {
       `${DIRECTORY}/71.flac`,
     ]);
     expect(fs.fakeFileExists(`${DIRECTORY}/99.flac`)).toBe(false);
+  });
+
+  it("on Android, saves an ALAC original again as Aurral's FLAC copy and deletes it", async () => {
+    start({
+      record: {
+        version: 1,
+        items: [
+          {
+            kind: "album",
+            id: "12",
+            userId: 1,
+            savedAt: 1,
+            route,
+            tracks: [track("71", { quality: "ALAC", streamFormat: "m4a" })],
+          },
+        ],
+        files: {
+          "71": {
+            streamPath: "/library/stream/12/71",
+            name: "71.m4a",
+            expectedBytes: 1_000,
+            bytes: 1_000,
+            failed: false,
+          },
+        },
+      },
+      files: { "71.m4a": 1_000 },
+    });
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    if (IS_ANDROID) {
+      expect(lib.savedFilePath("71")).toBeNull();
+      expect(fs.fakeFileExists(`${DIRECTORY}/71.m4a`)).toBe(false);
+      expect(fs.downloads[0]).toMatchObject({
+        url: `${SERVER}/api/library/stream/12/71?format=flac&token=token-1`,
+        destination: `${DIRECTORY}/71.flac`,
+      });
+    } else {
+      expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.m4a");
+      expect(fs.downloads).toHaveLength(0);
+    }
   });
 });
 

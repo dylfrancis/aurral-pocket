@@ -1,8 +1,12 @@
+import { IS_ANDROID } from "@/constants/platform";
 import type * as AudioCache from "@/lib/offline/audio-cache";
 import type * as Settings from "@/lib/player/playback-settings";
 import type * as FakeFileSystem from "@/test-support/expo-file-system";
 
-jest.mock("@/lib/api/transcoding", () => ({ fetchTranscodedAudio: jest.fn() }));
+jest.mock("@/lib/api/transcoding", () => ({
+  ...jest.requireActual("@/lib/api/transcoding"),
+  fetchTranscodedAudio: jest.fn(),
+}));
 
 // The cache, the settings, the storage mock and the fake disk all keep module
 // state. Each test loads fresh copies, as a cold start would, after seeding
@@ -184,6 +188,28 @@ describe("fetching ahead", () => {
     ]);
   });
 
+  it("fetches an ALAC track as Aurral's FLAC copy on Android, which can't decode ALAC", async () => {
+    start();
+    cache.setPrefetchWindow(
+      [{ ...track("1"), audioFormat: "ALAC" }],
+      null,
+      true,
+    );
+    await settle();
+
+    expect(fs.downloads[0]).toMatchObject(
+      IS_ANDROID
+        ? {
+            url: `${SERVER}/api/library/canonical-stream/12/1?format=flac&token=token-1`,
+            destination: `${DIRECTORY}/1.flac`,
+          }
+        : {
+            url: `${SERVER}/api/library/canonical-stream/12/1?token=token-1`,
+            destination: `${DIRECTORY}/1.m4a`,
+          },
+    );
+  });
+
   it("starts no fetch while the player is paused, and lets one under way finish", async () => {
     start();
     await want(["1", "2"], { paused: true });
@@ -340,7 +366,7 @@ describe("at launch", () => {
   it("plays files still on the phone, forgets ones that are gone, and deletes strays", async () => {
     const file = (id: string) => ({ name: `${id}.flac`, bytes: MB, usedAt: 1 });
     start({
-      record: { version: 1, files: { "1": file("1"), "2": file("2") } },
+      record: { version: 2, files: { "1": file("1"), "2": file("2") } },
       files: { "1.flac": MB, "stray.flac": MB },
     });
 
