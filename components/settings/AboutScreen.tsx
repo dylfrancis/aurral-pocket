@@ -1,23 +1,19 @@
-import { FieldGroup, Host, Icon } from "@expo/ui";
+import { FieldGroup, Host } from "@expo/ui";
 import Constants from "expo-constants";
 import { Linking } from "react-native";
-import BugReport from "@expo/material-symbols/bug_report.xml";
-import Code from "@expo/material-symbols/code.xml";
 import {
   SettingsNote,
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { useServerHealth } from "@/hooks/auth/use-server-health";
+import { nativeIcon } from "@/constants/icons";
 
 const REPO_URL = "https://github.com/dylfrancis/aurral-pocket";
 const NEW_ISSUE_URL = "https://github.com/dylfrancis/aurral-pocket/issues/new";
 
 const ICONS = {
-  github: Icon.select({
-    ios: "chevron.left.forwardslash.chevron.right",
-    android: Code,
-  }),
-  bug: Icon.select({ ios: "ladybug", android: BugReport }),
+  github: nativeIcon("sourceCode"),
+  bug: nativeIcon("bug"),
 };
 
 function openUrl(url: string) {

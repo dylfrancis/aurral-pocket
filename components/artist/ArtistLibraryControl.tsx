@@ -93,7 +93,7 @@ export function ArtistLibraryControl({
             initialRules={customRules}
             offDescription="Nothing new downloads"
             submitLabel="Save"
-            submitIcon="checkmark"
+            submitIcon="check"
             submitting={change.isPending}
             onSubmit={(monitoring) =>
               change.mutate(monitoring, {

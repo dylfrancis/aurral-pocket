@@ -13,6 +13,7 @@ import {
   scrollClipDisabled,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import { sfSymbol } from "@/constants/icons";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -76,7 +77,7 @@ export function PillRow<Id extends string>({
               <Button
                 key={item.id}
                 label={item.label}
-                systemImage={item.systemImage}
+                systemImage={item.icon && sfSymbol(item.icon)}
                 onPress={handlePress}
                 modifiers={modifiers}
               />

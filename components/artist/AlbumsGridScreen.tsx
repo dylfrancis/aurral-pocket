@@ -96,7 +96,7 @@ export function AlbumsGridScreen() {
           : grid.hasUnderlyingItems
       }
       emptyMessage={showSaved ? "No albums saved offline" : "No albums to show"}
-      emptyIcon={showSaved ? "arrow-down-circle-outline" : undefined}
+      emptyIcon={showSaved ? "saveOffline" : undefined}
       showSection={showSection}
       renderItem={(item) => (
         <AlbumCard

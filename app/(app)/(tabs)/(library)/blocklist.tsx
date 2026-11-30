@@ -167,7 +167,7 @@ export default function BlocklistScreen() {
           </Text>
           {blocked.length === 0 ? (
             <EmptyState
-              icon="person-remove-outline"
+              icon="block"
               message="You have not blocked any artists"
             />
           ) : (
@@ -176,7 +176,7 @@ export default function BlocklistScreen() {
                 <Chip
                   key={entry.id}
                   label={entry.name}
-                  icon="close-circle"
+                  icon="clear"
                   variant="subtle"
                   onPress={() => handleUnblock(entry)}
                 />

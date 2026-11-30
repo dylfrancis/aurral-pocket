@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -13,7 +13,7 @@ export function CatalogNotice({ onRetry }: { onRetry: () => void }) {
 
   return (
     <View style={styles.row}>
-      <Ionicons name="cloud-offline-outline" size={18} color={colors.subtle} />
+      <AppIcon name="offline" size={18} color={colors.subtle} />
       <Text
         variant="caption"
         style={[styles.message, { color: colors.subtle }]}

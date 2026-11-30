@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
@@ -153,8 +153,8 @@ function DownloadButton({
       onPress={onPress}
       style={({ pressed }) => [styles.download, { opacity: pressed ? 0.5 : 1 }]}
     >
-      <Ionicons
-        name={queued ? "time-outline" : "arrow-down-circle-outline"}
+      <AppIcon
+        name={queued ? "time" : "download"}
         size={22}
         color={queued ? colors.subtle : colors.brand}
       />

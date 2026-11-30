@@ -20,7 +20,7 @@ import { AddArtistSheet } from "@/components/search/AddArtistSheet";
 import { useSheet } from "@/components/ui/AppSheet";
 import { Fonts } from "@/constants/theme";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
 import { useAlbumsWithTypes } from "@/hooks/library/use-albums-with-types";
 import { useArtistDetails } from "@/hooks/library/use-artist-details";
@@ -83,13 +83,6 @@ import { Stack, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
-import MoreVert from "@expo/material-symbols/more_vert.xml";
-import SearchIcon from "@expo/material-symbols/search.xml";
-import BlockIcon from "@expo/material-symbols/block.xml";
-import CheckCircle from "@expo/material-symbols/check_circle.xml";
-import Sensors from "@expo/material-symbols/sensors.xml";
-import LinkIcon from "@expo/material-symbols/link.xml";
-import RefreshIcon from "@expo/material-symbols/refresh.xml";
 import {
   Fragment,
   useCallback,
@@ -607,12 +600,12 @@ export function ArtistDetailLayout({
       <ScrollHeaderTitle name={artistName} scrollY={scrollY} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu
-          icon={IS_IOS ? "ellipsis" : MoreVert}
+          icon={nativeIcon("more")}
           accessibilityLabel="More actions"
         >
           {inLibrary && (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "dot.radiowaves.left.and.right" : Sensors}
+              icon={nativeIcon("startRadio")}
               onPress={handleStartRadio}
             >
               Start Radio
@@ -620,7 +613,7 @@ export function ArtistDetailLayout({
           )}
           {inLibrary && canResearchMissing && mbid ? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "magnifyingglass" : SearchIcon}
+              icon={nativeIcon("search")}
               hidden={missingCount === 0}
               disabled={isResearching}
               onPress={() => researchMissing()}
@@ -630,7 +623,7 @@ export function ArtistDetailLayout({
           ) : null}
           {canMatch ? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "link" : LinkIcon}
+              icon={nativeIcon("matchArtist")}
               onPress={() => setMatching(true)}
             >
               Match Artist
@@ -638,7 +631,7 @@ export function ArtistDetailLayout({
           ) : null}
           {canRescan ? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "arrow.clockwise" : RefreshIcon}
+              icon={nativeIcon("refresh")}
               disabled={libraryScan.isScanning}
               onPress={handleRescan}
             >
@@ -649,15 +642,7 @@ export function ArtistDetailLayout({
           {/* The blocklist names artists by MBID. */}
           {mbid ? (
             <Stack.Toolbar.MenuAction
-              icon={
-                IS_IOS
-                  ? isBlocked
-                    ? "checkmark.circle"
-                    : "nosign"
-                  : isBlocked
-                    ? CheckCircle
-                    : BlockIcon
-              }
+              icon={nativeIcon(isBlocked ? "unblock" : "block")}
               // Native menus only offer the platform destructive style, so red
               // here is the system red rather than the theme's error token.
               destructive={!isBlocked}

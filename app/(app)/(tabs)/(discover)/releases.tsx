@@ -152,7 +152,7 @@ export default function ReleasesScreen() {
   } else if (error) {
     emptyContent = (
       <EmptyState
-        icon="alert-circle-outline"
+        icon="warning"
         message="Couldn’t load releases"
         actionLabel={isRefetching ? undefined : "Try Again"}
         onAction={() => void refetch()}
@@ -161,7 +161,7 @@ export default function ReleasesScreen() {
   } else {
     emptyContent = (
       <EmptyState
-        icon="disc-outline"
+        icon="album"
         message={
           when === "upcoming" ? "No upcoming releases" : "No recent releases"
         }

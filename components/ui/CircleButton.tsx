@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { useColors } from "@/hooks/use-colors";
 
 const MIN_TAP_SIZE = 44;
 const ICON_SIZE_RATIO = 0.48;
 
 type CircleButtonProps = {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   size: number;
   accessibilityLabel: string;
   onPress: () => void;
@@ -41,7 +42,7 @@ export function CircleButton({
         },
       ]}
     >
-      <Ionicons
+      <AppIcon
         name={icon}
         size={Math.round(size * ICON_SIZE_RATIO)}
         color={colors.text}

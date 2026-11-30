@@ -69,7 +69,7 @@ export default function LibraryGenresScreen() {
       searchPlaceholder={SEARCH_PLACEHOLDERS.genres}
       hasUnderlyingItems={genres.length > 0}
       emptyMessage="No genres to show"
-      emptyIcon="pricetags-outline"
+      emptyIcon="genre"
       renderListItem={(genre) => (
         <MediaRow
           title={genre.name}

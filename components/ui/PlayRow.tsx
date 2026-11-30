@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -46,7 +46,7 @@ export function PlayRow({
           },
         ]}
       >
-        <Ionicons name="play" size={18} color={colors.buttonPrimaryText} />
+        <AppIcon name="play" size={18} color={colors.buttonPrimaryText} />
         <Text
           variant="body"
           style={[styles.playLabel, { color: colors.buttonPrimaryText }]}

@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Fonts, Radius } from "@/constants/theme";
@@ -14,14 +15,14 @@ import type {
 const CARD_WIDTH = 168;
 const BORDER_WIDTH = 2;
 
-const CAUSE_ICONS: Record<ActivityCauseKind, keyof typeof Ionicons.glyphMap> = {
-  request: "download-outline",
-  monitoring: "notifications-outline",
-  missing: "search-outline",
-  upgrade: "trending-up-outline",
-  flow: "pulse-outline",
-  playlist: "list-outline",
-  share: "share-outline",
+const CAUSE_ICONS: Record<ActivityCauseKind, IconKey> = {
+  request: "download",
+  monitoring: "monitoring",
+  missing: "search",
+  upgrade: "trending",
+  flow: "flow",
+  playlist: "playlist",
+  share: "share",
 };
 
 type ActivityCauseCardsProps = {
@@ -105,9 +106,9 @@ function CauseCard({
       ]}
     >
       <View style={styles.top}>
-        <Ionicons name={CAUSE_ICONS[group.kind]} size={18} color={accent} />
+        <AppIcon name={CAUSE_ICONS[group.kind]} size={18} color={accent} />
         {isSelected ? (
-          <Ionicons name="checkmark-circle" size={18} color={colors.brand} />
+          <AppIcon name="done" size={18} color={colors.brand} />
         ) : null}
       </View>
       <Text

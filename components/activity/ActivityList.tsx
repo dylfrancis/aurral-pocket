@@ -8,12 +8,8 @@ import {
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
-import CancelIcon from "@expo/material-symbols/cancel.xml";
-import MoreVert from "@expo/material-symbols/more_vert.xml";
-import PauseIcon from "@expo/material-symbols/pause.xml";
-import PlayArrow from "@expo/material-symbols/play_arrow.xml";
 import { ActivityRow } from "@/components/activity/ActivityRow";
 import { ActivityActionsSheet } from "@/components/activity/ActivityActionsSheet";
 import { ActivityCauseCards } from "@/components/activity/ActivityCauseCards";
@@ -55,7 +51,7 @@ import {
   FILTER_MENU_ICON,
   menuOptionSection,
 } from "@/components/ui/MenuOptions";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { Radius } from "@/constants/theme";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
@@ -256,20 +252,12 @@ export function ActivityList({ view }: ActivityListProps) {
         </Stack.Toolbar.Menu>
         {isQueue && (isAdmin || cancelable > 0) ? (
           <Stack.Toolbar.Menu
-            icon={IS_IOS ? "ellipsis" : MoreVert}
+            icon={nativeIcon("more")}
             accessibilityLabel="Queue actions"
           >
             {isAdmin ? (
               <Stack.Toolbar.MenuAction
-                icon={
-                  IS_IOS
-                    ? paused
-                      ? "play.circle"
-                      : "pause.circle"
-                    : paused
-                      ? PlayArrow
-                      : PauseIcon
-                }
+                icon={nativeIcon(paused ? "start" : "pauseQueue")}
                 disabled={pauseQueue.isPending}
                 onPress={() => pauseQueue.mutate(!paused)}
               >
@@ -278,7 +266,7 @@ export function ActivityList({ view }: ActivityListProps) {
             ) : null}
             {cancelable > 0 ? (
               <Stack.Toolbar.MenuAction
-                icon={IS_IOS ? "xmark.circle" : CancelIcon}
+                icon={nativeIcon("cancel")}
                 destructive
                 // Until the chosen cause's page arrives, the count and scope
                 // are the previous page's.
@@ -302,14 +290,14 @@ export function ActivityList({ view }: ActivityListProps) {
             <ActivityIndicator color={colors.brand} style={styles.loading} />
           ) : activity.isError ? (
             <EmptyState
-              icon="cloud-offline-outline"
+              icon="offline"
               message="Failed to load activity"
               actionLabel="Try Again"
               onAction={() => void activity.refetch()}
             />
           ) : (
             <EmptyState
-              icon="musical-notes-outline"
+              icon="song"
               message={
                 statusFilter || appliedCause
                   ? "No matches"
@@ -365,7 +353,7 @@ function PausedBanner() {
       style={[styles.paused, { backgroundColor: colors.surfaceMid }]}
       accessibilityRole="summary"
     >
-      <Ionicons name="pause-circle" size={20} color={colors.warning} />
+      <AppIcon name="pauseQueue" size={20} color={colors.warning} />
       <Text
         variant="caption"
         style={[styles.pausedText, { color: colors.text }]}

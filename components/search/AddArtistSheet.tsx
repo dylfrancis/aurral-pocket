@@ -75,7 +75,7 @@ function AddArtistForm({
       initialChoice="default"
       offDescription="Artist only, nothing downloads"
       submitLabel="Add to Library"
-      submitIcon="add"
+      submitIcon="addToLibrary"
       submitting={addArtist.isPending}
       submitted={addArtist.isSuccess}
       submittedLabel="Added"

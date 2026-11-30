@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
@@ -54,14 +54,8 @@ export const EditionClipRow = React.memo(function EditionClipRow({
         isLoading ? (
           <ActivityIndicator size="small" color={colors.subtle} />
         ) : (
-          <Ionicons
-            name={
-              !hasClip
-                ? "remove-circle-outline"
-                : isPlaying
-                  ? "pause-circle"
-                  : "play-circle-outline"
-            }
+          <AppIcon
+            name={!hasClip ? "missing" : isPlaying ? "pauseClip" : "playClip"}
             size={16}
             color={tint}
           />

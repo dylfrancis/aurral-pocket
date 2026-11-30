@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -56,7 +56,7 @@ export function PlayShuffleButtons({
           { backgroundColor: colors.brand, opacity: pressed ? 0.8 : 1 },
         ]}
       >
-        <Ionicons name="play" size={18} color={colors.buttonPrimaryText} />
+        <AppIcon name="play" size={18} color={colors.buttonPrimaryText} />
         <Text
           variant="body"
           style={[styles.buttonLabel, { color: colors.buttonPrimaryText }]}
@@ -73,7 +73,7 @@ export function PlayShuffleButtons({
           { backgroundColor: colors.separator, opacity: pressed ? 0.6 : 1 },
         ]}
       >
-        <Ionicons name="shuffle" size={18} color={colors.text} />
+        <AppIcon name="shuffle" size={18} color={colors.text} />
         <Text variant="body" style={styles.buttonLabel}>
           Shuffle
         </Text>

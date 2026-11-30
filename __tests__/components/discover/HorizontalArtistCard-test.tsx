@@ -47,7 +47,7 @@ describe("HorizontalArtistCard", () => {
         onPress={jest.fn()}
       />,
     );
-    expect(queryByTestId("icon-checkmark-circle")).toBeTruthy();
+    expect(queryByTestId("icon-done")).toBeTruthy();
   });
 
   it("omits the library badge when isInLibrary is false", async () => {
@@ -58,7 +58,7 @@ describe("HorizontalArtistCard", () => {
         onPress={jest.fn()}
       />,
     );
-    expect(queryByTestId("icon-checkmark-circle")).toBeNull();
+    expect(queryByTestId("icon-done")).toBeNull();
   });
 
   it("fires onPress when the card is pressed", async () => {

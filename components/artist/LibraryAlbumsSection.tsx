@@ -42,7 +42,7 @@ export function LibraryAlbumsSection({
         </>
       ) : error ? (
         <EmptyState
-          icon="cloud-offline-outline"
+          icon="offline"
           message="Failed to load albums"
           actionLabel="Try Again"
           onAction={onRetry}
@@ -79,7 +79,7 @@ export function LibraryAlbumsSection({
           })}
         </>
       ) : (
-        <EmptyState icon="disc-outline" message="No albums in library" />
+        <EmptyState icon="album" message="No albums in library" />
       )}
     </View>
   );

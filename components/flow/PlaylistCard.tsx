@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Card } from "@/components/ui/Card";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
 import { CollectionArtwork } from "./CollectionArtwork";
@@ -50,15 +50,11 @@ export function PlaylistCard({ playlist, stats, onPress }: Props) {
           {playlist.sourceName ? ` · from ${playlist.sourceName}` : ""}
         </Text>
         <View style={styles.chipRow}>
-          <Chip label="Playlist" icon="albums-outline" variant="brand" />
+          <Chip label="Playlist" icon="playlist" variant="brand" />
           <SavedMark kind="playlist" id={playlist.id} size={16} />
           {progress ? (
             <View style={styles.progress}>
-              <Ionicons
-                name="cloud-download-outline"
-                size={14}
-                color={colors.subtle}
-              />
+              <AppIcon name="download" size={14} color={colors.subtle} />
               <Text variant="caption">{progress}</Text>
             </View>
           ) : null}

@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -110,7 +110,7 @@ export function MiniPlayer({ compact = false }: MiniPlayerProps) {
           accessibilityLabel={isPlaying ? "Pause" : "Play"}
           style={styles.control}
         >
-          <Ionicons
+          <AppIcon
             name={isPlaying ? "pause" : "play"}
             size={26}
             color={colors.text}
@@ -124,7 +124,7 @@ export function MiniPlayer({ compact = false }: MiniPlayerProps) {
             accessibilityLabel="Next track"
             style={styles.control}
           >
-            <Ionicons name="play-forward" size={22} color={colors.text} />
+            <AppIcon name="next" size={22} color={colors.text} />
           </Pressable>
         )}
       </Pressable>

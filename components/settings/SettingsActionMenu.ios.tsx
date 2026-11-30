@@ -6,6 +6,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { SettingsActionMenuProps } from "@/components/settings/settings-controls";
 import { useColors } from "@/hooks/use-colors";
+import { sfSymbol } from "@/constants/icons";
 
 /** A SwiftUI menu off the text at the row's end, as iOS Settings draws one. */
 export function SettingsActionMenu({
@@ -22,7 +23,7 @@ export function SettingsActionMenu({
       label={
         <HStack spacing={4}>
           <Text>{triggerLabel}</Text>
-          <Image systemName="chevron.up.chevron.down" size={11} color={tint} />
+          <Image systemName={sfSymbol("dropdown")} size={11} color={tint} />
         </HStack>
       }
       modifiers={[

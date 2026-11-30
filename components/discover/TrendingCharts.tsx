@@ -110,7 +110,7 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
     return (
       <View style={styles.error}>
         <EmptyState
-          icon="cloud-offline-outline"
+          icon="offline"
           message="Charts didn't load"
           actionLabel="Try Again"
           onAction={() => void refetch()}

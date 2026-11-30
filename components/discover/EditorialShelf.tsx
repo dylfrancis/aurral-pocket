@@ -66,7 +66,7 @@ export function EditorialShelf() {
         <MadeForYouSection />
         <View style={styles.message}>
           <EmptyState
-            icon="cloud-offline-outline"
+            icon="offline"
             message="Playlists didn't load"
             actionLabel="Try Again"
             onAction={() => void refetch()}
@@ -81,7 +81,7 @@ export function EditorialShelf() {
   if (shelves.length === 0 && noMadeForYou) {
     return (
       <View style={styles.message}>
-        <EmptyState icon="list-outline" message="No playlists right now" />
+        <EmptyState icon="playlist" message="No playlists right now" />
       </View>
     );
   }

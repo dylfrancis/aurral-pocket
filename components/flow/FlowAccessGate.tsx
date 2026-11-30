@@ -21,7 +21,7 @@ export function FlowAccessGate({
   if (!hasPermission("accessPlaylists")) {
     return (
       <ScreenCenter>
-        <EmptyState icon="lock-closed-outline" message={message} />
+        <EmptyState icon="locked" message={message} />
       </ScreenCenter>
     );
   }

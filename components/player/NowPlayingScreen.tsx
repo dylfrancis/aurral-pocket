@@ -1,13 +1,10 @@
-import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { usePreventRemove, useRouter, type Href } from "expo-router";
-import { SymbolView } from "expo-symbols";
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
-  type ComponentProps,
 } from "react";
 import {
   Pressable,
@@ -41,6 +38,8 @@ import {
   useAddToPlaylist,
 } from "@/components/flow/AddToPlaylistSheet";
 import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { DevicesButton } from "@/components/player/DevicesButton";
 import { LyricsView } from "@/components/player/LyricsView";
 import {
@@ -132,6 +131,7 @@ const SWAP_FADE = FadeIn.duration(200);
 const TINT_FADE_STOPS = [0.3, 0.72] as const;
 const PLAY_SIZE = 56;
 const SKIP_SIZE = 40;
+const MODE_ICON_SIZE = IS_IOS ? 24 : 28;
 const PRESS_FEEDBACK_TRANSITION = {
   transitionProperty: ["opacity", "transform"],
   transitionDuration: 120,
@@ -579,10 +579,11 @@ export function NowPlayingScreen() {
                     accessibilityLabel="Shuffle"
                     style={styles.modeButton}
                   >
-                    <Ionicons
+                    <AppIcon
                       name="shuffle"
-                      size={28}
+                      size={MODE_ICON_SIZE}
                       color={modes.shuffle ? colors.brand : colors.subtle}
+                      style={styles.modeSymbol}
                     />
                     {modes.shuffle && (
                       <View
@@ -594,7 +595,7 @@ export function NowPlayingScreen() {
                     )}
                   </Pressable>
                   <TransportButton
-                    icon="play-back"
+                    icon="previous"
                     size={SKIP_SIZE}
                     label="Previous track"
                     onPress={() => previous()}
@@ -606,7 +607,7 @@ export function NowPlayingScreen() {
                     onPress={() => togglePlayback()}
                   />
                   <TransportButton
-                    icon="play-forward"
+                    icon="next"
                     size={SKIP_SIZE}
                     label="Next track"
                     onPress={() => next()}
@@ -620,30 +621,14 @@ export function NowPlayingScreen() {
                     accessibilityState={{ selected: modes.repeat !== "off" }}
                     accessibilityLabel={`Repeat: ${modes.repeat}`}
                   >
-                    {IS_IOS ? (
-                      <SymbolView
-                        name={modes.repeat === "one" ? "repeat.1" : "repeat"}
-                        size={24}
-                        tintColor={
-                          modes.repeat === "off" ? colors.subtle : colors.brand
-                        }
-                        style={styles.repeatSymbol}
-                      />
-                    ) : modes.repeat === "one" ? (
-                      <MaterialIcons
-                        name="repeat-one"
-                        size={28}
-                        color={colors.brand}
-                      />
-                    ) : (
-                      <Ionicons
-                        name="repeat"
-                        size={28}
-                        color={
-                          modes.repeat === "all" ? colors.brand : colors.subtle
-                        }
-                      />
-                    )}
+                    <AppIcon
+                      name={modes.repeat === "one" ? "repeatOne" : "repeat"}
+                      size={MODE_ICON_SIZE}
+                      color={
+                        modes.repeat === "off" ? colors.subtle : colors.brand
+                      }
+                      style={styles.modeSymbol}
+                    />
                   </Pressable>
                 </View>
                 <View style={styles.toolbar}>
@@ -674,7 +659,7 @@ export function NowPlayingScreen() {
                       showLyrics && { backgroundColor: colors.selectedFill },
                     ]}
                   >
-                    <MaterialIcons
+                    <AppIcon
                       name="lyrics"
                       size={24}
                       color={
@@ -700,8 +685,8 @@ export function NowPlayingScreen() {
                       showQueue && { backgroundColor: colors.selectedFill },
                     ]}
                   >
-                    <Ionicons
-                      name="list"
+                    <AppIcon
+                      name="queue"
                       size={24}
                       color={showQueue ? tint : colors.text}
                     />
@@ -863,7 +848,7 @@ function TransportButton({
   label,
   onPress,
 }: {
-  icon: ComponentProps<typeof Ionicons>["name"];
+  icon: IconKey;
   size: number;
   label: string;
   onPress: () => void;
@@ -899,7 +884,7 @@ function TransportButton({
           { transform: [{ scale: pressed && !reduceMotion ? 0.9 : 1 }] },
         ]}
       >
-        <Ionicons name={icon} size={size} color={colors.text} />
+        <AppIcon name={icon} size={size} color={colors.text} />
       </Animated.View>
     </Pressable>
   );
@@ -1022,8 +1007,8 @@ function FavoriteButton({
           : `Add ${trackTitle} to favorites`
       }
     >
-      <Ionicons
-        name={isFavorite ? "heart" : "heart-outline"}
+      <AppIcon
+        name={isFavorite ? "favorited" : "favorite"}
         size={26}
         color={colors.text}
       />
@@ -1151,9 +1136,9 @@ const styles = StyleSheet.create({
   modeButton: {
     alignItems: "center",
   },
-  repeatSymbol: {
-    margin: 2,
-  },
+  // An SF Symbol carries its own padding, so iOS draws it smaller in the
+  // same 28 pt box.
+  modeSymbol: IS_IOS ? { margin: 2 } : {},
   // Out of the flow, so the row doesn't shift when it appears.
   modeDot: {
     position: "absolute",

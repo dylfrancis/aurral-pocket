@@ -8,7 +8,8 @@ import {
   View,
 } from "react-native";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { Text } from "@/components/ui/Text";
@@ -124,7 +125,7 @@ export default function NearbyShowsScreen() {
   if (!configured) {
     body = (
       <StatePanel
-        icon="location-outline"
+        icon="location"
         title="Ticketmaster not configured"
         message={ticketmasterSetupMessage(canManageServer)}
       />
@@ -134,7 +135,7 @@ export default function NearbyShowsScreen() {
   } else if (errorMessage) {
     body = (
       <StatePanel
-        icon="alert-circle-outline"
+        icon="warning"
         title="Couldn’t load nearby shows"
         message={errorMessage}
       />
@@ -142,7 +143,7 @@ export default function NearbyShowsScreen() {
   } else if (mode === "zip" && !appliedZip.trim()) {
     body = (
       <StatePanel
-        icon="location-outline"
+        icon="location"
         title="Enter a ZIP or postal code"
         message="Pick a place to see the shows near it."
         actionLabel="Enter a Location"
@@ -179,7 +180,7 @@ export default function NearbyShowsScreen() {
   } else {
     body = (
       <StatePanel
-        icon="musical-notes-outline"
+        icon="song"
         title={
           allShows.length > 0
             ? "No matches in this filter"
@@ -290,7 +291,7 @@ function StatePanel({
   actionLabel,
   onAction,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   title: string;
   message: string;
   actionLabel?: string;
@@ -299,7 +300,7 @@ function StatePanel({
   const colors = useColors();
   return (
     <View style={styles.statePanel}>
-      <Ionicons name={icon} size={40} color={colors.subtle} />
+      <AppIcon name={icon} size={40} color={colors.subtle} />
       <Text
         variant="body"
         style={[styles.stateTitle, { color: colors.text }]}

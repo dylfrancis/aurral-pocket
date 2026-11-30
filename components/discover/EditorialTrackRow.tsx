@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { Text } from "@/components/ui/Text";
 import type { EditorialTrack, TrendingMovement } from "@/lib/types/search";
@@ -65,7 +65,7 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
             {isLoading ? (
               <ActivityIndicator size="small" color={colors.text} />
             ) : (
-              <Ionicons
+              <AppIcon
                 name={isPlaying ? "pause" : "play"}
                 size={14}
                 color={isPlaying ? colors.buttonPrimaryText : colors.text}

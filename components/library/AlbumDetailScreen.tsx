@@ -24,14 +24,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import * as Burnt from "burnt";
-import MoreVert from "@expo/material-symbols/more_vert.xml";
-import PlaylistPlay from "@expo/material-symbols/playlist_play.xml";
-import QueueMusic from "@expo/material-symbols/queue_music.xml";
-import Sensors from "@expo/material-symbols/sensors.xml";
-import SearchIcon from "@expo/material-symbols/search.xml";
-import OpenInNew from "@expo/material-symbols/open_in_new.xml";
-import DeleteIcon from "@expo/material-symbols/delete.xml";
-import AlbumIcon from "@expo/material-symbols/album.xml";
 
 import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
 import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
@@ -98,6 +90,7 @@ import { libraryKeys } from "@/lib/query-keys";
 import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import { Colors, Fonts } from "@/constants/theme";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import type { DownloadStatusValue, Track } from "@/lib/types/library";
 import { releaseYear } from "@/lib/date-time";
@@ -544,27 +537,23 @@ export function AlbumDetailScreen() {
           {saveOffline.label}
         </Stack.Toolbar.Button>
         <Stack.Toolbar.Menu
-          icon={IS_IOS ? "ellipsis" : MoreVert}
+          icon={nativeIcon("more")}
           accessibilityLabel="More actions"
         >
           <Stack.Toolbar.MenuAction
-            icon={
-              IS_IOS
-                ? "text.line.first.and.arrowtriangle.forward"
-                : PlaylistPlay
-            }
+            icon={nativeIcon("playNext")}
             onPress={() => void playNext(albumTracks, playContext)}
           >
             Play Next
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "text.badge.plus" : QueueMusic}
+            icon={nativeIcon("addToQueue")}
             onPress={() => void addToQueue(albumTracks, playContext)}
           >
             Add to Queue
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "dot.radiowaves.left.and.right" : Sensors}
+            icon={nativeIcon("startRadio")}
             // Seeded by the Library album, so it waits for the record.
             hidden={!album}
             onPress={() => {
@@ -577,10 +566,7 @@ export function AlbumDetailScreen() {
           {editions.visible && editions.viewing ? (
             // Picking only previews an edition. The note under the hero
             // carries Use This Edition, which is what switches it.
-            <Stack.Toolbar.Menu
-              icon={IS_IOS ? "square.stack" : AlbumIcon}
-              title="Edition"
-            >
+            <Stack.Toolbar.Menu icon={nativeIcon("album")} title="Edition">
               {editions.editions.map((edition) => {
                 const detail = editionSubtitle(edition, editions.library);
                 return (
@@ -602,7 +588,7 @@ export function AlbumDetailScreen() {
             </Stack.Toolbar.Menu>
           ) : null}
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "magnifyingglass" : SearchIcon}
+            icon={nativeIcon("search")}
             hidden={!research.visible}
             disabled={research.isPending}
             onPress={research.research}
@@ -610,7 +596,7 @@ export function AlbumDetailScreen() {
             {research.isPending ? "Searching…" : research.label}
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "arrow.up.right.square" : OpenInNew}
+            icon={nativeIcon("openExternal")}
             hidden={!artistName || !title}
             onPress={handleLastFm}
           >
@@ -618,7 +604,7 @@ export function AlbumDetailScreen() {
           </Stack.Toolbar.MenuAction>
           {pluginMenuSection(pluginActions)}
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "trash" : DeleteIcon}
+            icon={nativeIcon("delete")}
             // Native menus only offer the platform destructive style, so this
             // red is the system red rather than the theme's error token.
             destructive
@@ -753,7 +739,7 @@ export function AlbumDetailScreen() {
                 spacer keeps Play centered when the album can't be favorited. */}
             {albumLoading || album?.identityKey ? (
               <CircleButton
-                icon={isFavorite ? "heart" : "heart-outline"}
+                icon={isFavorite ? "favorited" : "favorite"}
                 size={PLAY_ROW_HEIGHT}
                 accessibilityLabel={
                   isFavorite

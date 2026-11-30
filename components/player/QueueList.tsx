@@ -1,7 +1,4 @@
-import PlaylistPlay from "@expo/material-symbols/playlist_play.xml";
-import PlaylistRemove from "@expo/material-symbols/playlist_remove.xml";
-import VerticalAlignBottom from "@expo/material-symbols/vertical_align_bottom.xml";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Host } from "@expo/ui";
 import {
   memo,
@@ -363,8 +360,7 @@ const QueueTrackRow = memo(function QueueTrackRow({
     {
       key: "next",
       label: "Play Next",
-      systemImage: "text.line.first.and.arrowtriangle.forward",
-      icon: PlaylistPlay,
+      icon: "playNext",
       // Already next. An Autoplay song still moves up into Up Next.
       disabled: firstOfSide && !underAutoplay,
       onPress: () => onPlayNext(item),
@@ -372,16 +368,14 @@ const QueueTrackRow = memo(function QueueTrackRow({
     {
       key: "end",
       label: "Move to End",
-      systemImage: "text.line.last.and.arrowtriangle.forward",
-      icon: VerticalAlignBottom,
+      icon: "moveToBottom",
       disabled: lastOfSide,
       onPress: () => onMoveToEnd(item),
     },
     {
       key: "remove",
       label: "Remove from Queue",
-      systemImage: "minus.circle",
-      icon: PlaylistRemove,
+      icon: "removeFromList",
       destructive: true,
       separatorBefore: true,
       onPress: swipe.removeInPlace,
@@ -460,7 +454,7 @@ const QueueTrackRow = memo(function QueueTrackRow({
             style={styles.handle}
             accessibilityLabel={`Drag ${item.title}`}
           >
-            <Ionicons name="reorder-three" size={24} color={colors.subtle} />
+            <AppIcon name="reorder" size={24} color={colors.subtle} />
           </Pressable>
         </Animated.View>
       </Animated.View>

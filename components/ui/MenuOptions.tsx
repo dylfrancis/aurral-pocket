@@ -1,6 +1,5 @@
 import { Stack } from "expo-router";
-import Check from "@expo/material-symbols/check.xml";
-import FilterList from "@expo/material-symbols/filter_list.xml";
+import { nativeIcon, type IconKey } from "@/constants/icons";
 import { IS_IOS } from "@/constants/platform";
 
 /**
@@ -9,23 +8,18 @@ import { IS_IOS } from "@/constants/platform";
  * takes the icon's place while it's on.
  */
 export function checkableMenuItem<Icon>(isOn: boolean, icon?: Icon) {
-  return IS_IOS ? { isOn, icon } : { icon: isOn ? Check : icon };
+  return IS_IOS ? { isOn, icon } : { icon: isOn ? nativeIcon("check") : icon };
 }
 
 export type MenuOption<K extends string> = {
   key: K;
   label: string;
   disabled?: boolean;
-  /** An SF Symbol name. */
-  iosIcon?: string;
-  /** A Material Symbol from @expo/material-symbols. */
-  androidIcon?: number;
+  icon?: IconKey;
 };
 
 /** The icon on a screen's filter menu. */
-export const FILTER_MENU_ICON = IS_IOS
-  ? "line.3.horizontal.decrease"
-  : FilterList;
+export const FILTER_MENU_ICON = nativeIcon("filter");
 
 /**
  * One checkable action per option, with the selected one on. Plain functions,
@@ -41,7 +35,7 @@ export function menuOptionActions<K extends string>(
       key={option.key}
       {...checkableMenuItem(
         selected === option.key,
-        IS_IOS ? (option.iosIcon as any) : option.androidIcon,
+        option.icon && nativeIcon(option.icon),
       )}
       disabled={option.disabled}
       onPress={() => onSelect(option.key)}

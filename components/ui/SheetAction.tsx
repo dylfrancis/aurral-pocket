@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
 import { useColors } from "@/hooks/use-colors";
 
@@ -12,7 +13,7 @@ export function SheetAction({
   destructive = false,
   checked = false,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   label: string;
   onPress: () => void;
   disabled?: boolean;
@@ -35,13 +36,11 @@ export function SheetAction({
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <Ionicons name={icon} size={20} color={color} />
+      <AppIcon name={icon} size={20} color={color} />
       <Text variant="body" style={[styles.label, { color }]}>
         {label}
       </Text>
-      {checked ? (
-        <Ionicons name="checkmark" size={20} color={colors.brand} />
-      ) : null}
+      {checked ? <AppIcon name="check" size={20} color={colors.brand} /> : null}
     </Pressable>
   );
 }

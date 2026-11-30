@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { libraryTracksRef } from "@/lib/library-read";
 import {
   useIsSaved,
@@ -37,8 +37,8 @@ export function SavedTrackMark({ trackId }: { trackId: string }) {
 function SavedIcon({ size }: { size: number }) {
   const colors = useColors();
   return (
-    <Ionicons
-      name="arrow-down-circle"
+    <AppIcon
+      name="savedOffline"
       size={size}
       color={colors.brand}
       accessibilityLabel="Saved offline"

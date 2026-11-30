@@ -3,7 +3,6 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import Block from "@expo/material-symbols/block.xml";
 import { useItemActions } from "@/components/actions/item-actions-context";
 import {
   LIBRARY_ARTIST_SORT_OPTIONS,
@@ -37,7 +36,7 @@ import {
 } from "@/hooks/library/use-library-view";
 import { useGridListView } from "@/hooks/use-grid-list-view";
 import { SEARCH_PLACEHOLDERS, headerSearchBar } from "@/constants/navigation";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { buildLetterIndex, type LetterIndexEntry } from "@/lib/alphabet-index";
 import { artistRouteId } from "@/lib/library-read";
 import {
@@ -264,7 +263,7 @@ export default function LibraryArtistsScreen() {
       />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
-          icon={IS_IOS ? "nosign" : Block}
+          icon={nativeIcon("block")}
           accessibilityLabel="Blocklist"
           onPress={() => router.push("/blocklist")}
         >

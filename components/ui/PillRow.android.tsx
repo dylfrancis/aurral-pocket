@@ -7,6 +7,7 @@ import {
   horizontalScroll,
   padding,
 } from "@expo/ui/jetpack-compose/modifiers";
+import { drawable } from "@/constants/icons";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { isPillSelected, type PillRowProps } from "./pill-row";
@@ -57,9 +58,13 @@ export function PillRow<Id extends string>({
               // Material's chip is 32dp tall with a labelLarge label.
               modifiers={size === "small" ? SMALL_CHIP : undefined}
             >
-              {item.androidIcon !== undefined ? (
+              {item.icon !== undefined ? (
                 <FilterChip.LeadingIcon>
-                  <Icon source={item.androidIcon} size={18} tint={foreground} />
+                  <Icon
+                    source={drawable(item.icon)}
+                    size={18}
+                    tint={foreground}
+                  />
                 </FilterChip.LeadingIcon>
               ) : null}
               <FilterChip.Label>

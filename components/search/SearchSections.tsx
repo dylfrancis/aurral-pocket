@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -21,11 +21,11 @@ export function SearchSectionLabel({ text }: { text: string }) {
 /** The forward chevron opens a screen; the down chevron expands in place. */
 export function SeeAllRow({
   label,
-  icon = "chevron-forward",
+  icon = "chevronForward",
   onPress,
 }: {
   label: string;
-  icon?: "chevron-forward" | "chevron-down";
+  icon?: "chevronForward" | "chevronDown";
   onPress: () => void;
 }) {
   const colors = useColors();
@@ -41,7 +41,7 @@ export function SeeAllRow({
       <Text variant="body" style={[styles.seeAllText, { color: colors.brand }]}>
         {label}
       </Text>
-      <Ionicons name={icon} size={16} color={colors.brand} />
+      <AppIcon name={icon} size={16} color={colors.brand} />
     </Pressable>
   );
 }

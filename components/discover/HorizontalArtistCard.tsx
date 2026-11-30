@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -51,7 +51,12 @@ function HorizontalArtistCardComponent({
         />
         {isInLibrary && (
           <View style={[styles.badge, { backgroundColor: colors.card }]}>
-            <Ionicons name="checkmark-circle" size={18} color={colors.brand} />
+            <AppIcon
+              name="done"
+              size={18}
+              color={colors.brand}
+              accessibilityLabel="In Library"
+            />
           </View>
         )}
       </View>

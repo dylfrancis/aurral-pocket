@@ -354,7 +354,7 @@ function FavoritesList({
   ) =>
     canUnfavorite ? (
       <CircleButton
-        icon="heart"
+        icon="favorited"
         size={ROW_HEART_SIZE}
         accessibilityLabel={`Remove ${name} from favorites`}
         onPress={() => {
@@ -486,11 +486,11 @@ function FavoritesList({
         ListEmptyComponent={
           trimmedQuery ? (
             <EmptyState
-              icon="search-outline"
+              icon="search"
               message={`No results matching “${trimmedQuery}”`}
             />
           ) : (
-            <EmptyState icon="heart-outline" message={emptyMessage} />
+            <EmptyState icon="favorite" message={emptyMessage} />
           )
         }
         contentInsetAdjustmentBehavior="automatic"

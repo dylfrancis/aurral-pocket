@@ -7,12 +7,11 @@ import {
   frame,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
-import { Fragment, type ComponentProps } from "react";
+import { Fragment } from "react";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { sfSymbol } from "@/constants/icons";
 import type { RowMenuProps } from "./row-menu";
-
-type SFSymbol = NonNullable<ComponentProps<typeof Button>["systemImage"]>;
 
 /** A ⋯ button at the end of a row that opens SwiftUI's menu. */
 export function RowMenu({
@@ -27,7 +26,7 @@ export function RowMenu({
       <Menu
         label={
           <Image
-            systemName="ellipsis"
+            systemName={sfSymbol("more")}
             size={18}
             color={triggerColor ?? colors.subtle}
             modifiers={[
@@ -43,7 +42,7 @@ export function RowMenu({
             {action.separatorBefore ? <Divider /> : null}
             <Button
               label={action.label}
-              systemImage={action.systemImage as SFSymbol}
+              systemImage={sfSymbol(action.icon)}
               role={action.destructive ? "destructive" : undefined}
               modifiers={action.disabled ? [disabled(true)] : undefined}
               onPress={action.onPress}

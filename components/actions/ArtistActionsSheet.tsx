@@ -217,7 +217,7 @@ function LibraryArtistActions({
         onShuffle={play(true)}
       />
       <SheetAction
-        icon="radio-outline"
+        icon="startRadio"
         label="Start Radio"
         onPress={closeThen(
           () =>
@@ -236,7 +236,7 @@ function LibraryArtistActions({
       />
       {artist?.identityKey ? (
         <SheetAction
-          icon={isFavorite ? "heart" : "heart-outline"}
+          icon={isFavorite ? "favorited" : "favorite"}
           label={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
           onPress={closeThen(() =>
             toggleFavorite.mutate({
@@ -249,7 +249,7 @@ function LibraryArtistActions({
       ) : null}
       {canMatch ? (
         <SheetAction
-          icon="link-outline"
+          icon="matchArtist"
           label="Match Artist"
           onPress={closeThen(() =>
             handoffs.onMatch({ libraryArtistId: artist.id, name, mbid }),
@@ -258,7 +258,7 @@ function LibraryArtistActions({
       ) : null}
       {canRescan && artist ? (
         <SheetAction
-          icon="refresh-outline"
+          icon="refresh"
           label="Rescan Files"
           onPress={closeThen(() =>
             handoffs.onRescan({
@@ -270,7 +270,7 @@ function LibraryArtistActions({
       ) : null}
       {hasPermission("addAlbum") && mbid && missingCount > 0 ? (
         <SheetAction
-          icon="search-outline"
+          icon="search"
           label={`Re-search Missing (${missingCount})`}
           disabled={isResearching}
           onPress={closeThen(() => researchMissing())}
@@ -279,7 +279,7 @@ function LibraryArtistActions({
       {pluginActions.map((action) => (
         <SheetAction
           key={action.key}
-          icon="extension-puzzle-outline"
+          icon="plugin"
           label={action.label}
           disabled={action.running}
           onPress={closeThen(action.run)}
@@ -315,7 +315,7 @@ function NewArtistActions({
     <>
       {hasPermission("addArtist") ? (
         <SheetAction
-          icon="add-circle-outline"
+          icon="addToLibrary"
           label="Add to Library"
           onPress={closeThen(() => handoffs.onAddToLibrary({ mbid, name }))}
         />
@@ -349,14 +349,14 @@ function FeedbackActions({
       {showRatings ? (
         <>
           <SheetAction
-            icon="thumbs-up-outline"
+            icon="moreLikeThis"
             label="More Like This"
             checked={feedback.isSet("more_like_this")}
             disabled={feedback.isPending}
             onPress={closeThen(() => feedback.toggle("more_like_this"))}
           />
           <SheetAction
-            icon="thumbs-down-outline"
+            icon="lessLikeThis"
             label="Less Like This"
             checked={feedback.isSet("less_like_this")}
             disabled={feedback.isPending}
@@ -365,7 +365,7 @@ function FeedbackActions({
         </>
       ) : null}
       <SheetAction
-        icon={isBlocked ? "checkmark-circle-outline" : "ban-outline"}
+        icon={isBlocked ? "unblock" : "block"}
         label={isBlocked ? "Unblock Artist" : "Block Artist"}
         destructive={!isBlocked}
         disabled={feedback.isPending}

@@ -1,6 +1,5 @@
 import { Stack } from "expo-router";
-import AccountCircle from "@expo/material-symbols/account_circle.xml";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { useOpenSettings } from "@/hooks/use-open-settings";
 
 /**
@@ -13,7 +12,7 @@ export function SettingsToolbar() {
   return (
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.Button
-        icon={IS_IOS ? "person.crop.circle" : AccountCircle}
+        icon={nativeIcon("account")}
         accessibilityLabel="Settings"
         onPress={openSettings}
       >

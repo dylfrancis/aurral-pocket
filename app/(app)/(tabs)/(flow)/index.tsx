@@ -2,9 +2,6 @@ import { useCallback } from "react";
 import { Alert, RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
-import Add from "@expo/material-symbols/add.xml";
-import Tune from "@expo/material-symbols/tune.xml";
-import GraphicEq from "@expo/material-symbols/graphic_eq.xml";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { EmptyState } from "@/components/library/EmptyState";
 import { FlowCard } from "@/components/flow/FlowCard";
@@ -15,7 +12,7 @@ import {
   useFlowTemplates,
   useSetFlowEnabled,
 } from "@/hooks/flow";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
 import type { Flow } from "@/lib/types/flow";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
@@ -84,12 +81,12 @@ function FlowScreenContent() {
       <SettingsToolbar />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu
-          icon={IS_IOS ? "plus" : Add}
+          icon={nativeIcon("add")}
           accessibilityLabel="Create flow"
           disabled={createFromTemplate.isPending}
         >
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "slider.horizontal.3" : Tune}
+            icon={nativeIcon("customFlow")}
             onPress={openCreateFlow}
           >
             Custom Flow
@@ -99,7 +96,7 @@ function FlowScreenContent() {
               {templates.map((template) => (
                 <Stack.Toolbar.MenuAction
                   key={template.id}
-                  icon={IS_IOS ? "waveform" : GraphicEq}
+                  icon={nativeIcon("flow")}
                   disabled={!template.available}
                   onPress={() => pickTemplate(template.id)}
                 >
@@ -122,7 +119,7 @@ function FlowScreenContent() {
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <EmptyState
-              icon="albums-outline"
+              icon="flow"
               message="No flows yet"
               actionLabel="Create Flow"
               onAction={openCreateFlow}

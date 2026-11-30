@@ -3,7 +3,6 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
 import * as Burnt from "burnt";
-import Add from "@expo/material-symbols/add.xml";
 import { EmptyState } from "@/components/library/EmptyState";
 import { PLAYLIST_SORT_OPTIONS } from "@/components/library/AlbumSortPicker";
 import { sortMenu } from "@/components/library/LibraryListMenus";
@@ -16,7 +15,7 @@ import {
   FILTER_MENU_ICON,
   menuOptionSection,
 } from "@/components/ui/MenuOptions";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { useFlowStatusSuspense } from "@/hooks/flow";
 import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
 import { useIsOffline } from "@/lib/offline/network";
@@ -57,7 +56,7 @@ function LibraryPlaylistsContent() {
     () => (
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
-          icon={IS_IOS ? "plus" : Add}
+          icon={nativeIcon("add")}
           accessibilityLabel="New Playlist"
           disabled={isOffline}
           onPress={() => setIsNaming(true)}
@@ -127,12 +126,12 @@ function LibraryPlaylistsContent() {
           <View style={styles.emptyWrap}>
             {showSaved ? (
               <EmptyState
-                icon="arrow-down-circle-outline"
+                icon="saveOffline"
                 message="No playlists saved offline"
               />
             ) : (
               <EmptyState
-                icon="list-outline"
+                icon="playlist"
                 message="No playlists yet. Tap + to make one, or add a track from an album or flow."
               />
             )}

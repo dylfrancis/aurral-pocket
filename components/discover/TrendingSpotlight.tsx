@@ -7,7 +7,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { Card } from "@/components/ui/Card";
 import { Text } from "@/components/ui/Text";
@@ -105,7 +105,7 @@ export function TrendingSpotlightCard({
                     color={colors.buttonPrimaryText}
                   />
                 ) : (
-                  <Ionicons
+                  <AppIcon
                     name={isPlaying ? "pause" : "play"}
                     size={14}
                     color={colors.buttonPrimaryText}

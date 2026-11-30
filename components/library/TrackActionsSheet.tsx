@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import {
   AddToPlaylistSheet,
@@ -31,9 +30,10 @@ import {
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
-import type {
-  TrackMenuAction,
-  TrackMenuActionId,
+import {
+  TRACK_MENU_ICONS,
+  type TrackMenuAction,
+  type TrackMenuActionId,
 } from "@/components/player/track-menu-types";
 import type { SharedPlaylistTrack } from "@/lib/types/flow";
 import type { Track } from "@/lib/types/library";
@@ -259,18 +259,18 @@ function TrackActionsContent({
         {canQueue ? (
           <>
             <SheetAction
-              icon="play-forward-outline"
+              icon="playNext"
               label="Play Next"
               onPress={closeThen(() => void playNext())}
             />
             <SheetAction
-              icon="list-outline"
+              icon="addToQueue"
               label="Add to Queue"
               onPress={closeThen(() => void addToQueue())}
             />
             {startTrackRadio && (
               <SheetAction
-                icon="radio-outline"
+                icon="startRadio"
                 label="Start Radio"
                 onPress={closeThen(() => void startTrackRadio())}
               />
@@ -279,7 +279,7 @@ function TrackActionsContent({
         ) : null}
         {canAddToPlaylist && playlistTrack && (
           <SheetAction
-            icon="add-circle-outline"
+            icon="addToPlaylist"
             label="Add to Playlist"
             onPress={closeThen(() => onAddToPlaylist(playlistTrack))}
           />
@@ -299,7 +299,7 @@ function TrackActionsContent({
         ) : null}
         {saveAction && playerTrack ? (
           <SheetAction
-            icon={SAVE_ICONS[saveAction.id] ?? "arrow-down-circle-outline"}
+            icon={TRACK_MENU_ICONS[saveAction.id]}
             label={saveAction.title}
             disabled={saveAction.disabled}
             onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
@@ -308,7 +308,7 @@ function TrackActionsContent({
         {pluginActions.map((action) => (
           <SheetAction
             key={action.key}
-            icon="extension-puzzle-outline"
+            icon="plugin"
             label={action.label}
             disabled={action.running}
             onPress={closeThen(action.run)}
@@ -317,7 +317,7 @@ function TrackActionsContent({
         {options.extras?.actions.map((action) => (
           <SheetAction
             key={action.id}
-            icon={EXTRA_ICONS[action.id] ?? "ellipsis-horizontal"}
+            icon={TRACK_MENU_ICONS[action.id]}
             label={action.title}
             destructive={action.destructive}
             disabled={action.disabled}
@@ -326,7 +326,7 @@ function TrackActionsContent({
         ))}
         {deletableId ? (
           <SheetAction
-            icon="trash-outline"
+            icon="delete"
             label="Delete from Library"
             destructive
             disabled={deleteTrack.isDeleting(deletableId)}
@@ -352,7 +352,7 @@ function FavoriteAction({
   const toggleFavorite = useToggleFavorite();
   return (
     <SheetAction
-      icon={isFavorite ? "heart" : "heart-outline"}
+      icon={isFavorite ? "favorited" : "favorite"}
       label={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
       onPress={closeThen(() =>
         toggleFavorite.mutate({ ...favorite, starred: !isFavorite }),
@@ -387,23 +387,6 @@ function QueuedFavoriteAction({
     />
   );
 }
-
-const EXTRA_ICONS: Partial<
-  Record<TrackMenuActionId, keyof typeof Ionicons.glyphMap>
-> = {
-  download: "cloud-download-outline",
-  retry: "refresh-outline",
-  stop: "stop-circle-outline",
-  remove: "trash-outline",
-};
-
-const SAVE_ICONS: Partial<
-  Record<TrackMenuActionId, keyof typeof Ionicons.glyphMap>
-> = {
-  "save-offline": "arrow-down-circle-outline",
-  "remove-offline": "close-circle-outline",
-  "saved-with": "arrow-down-circle",
-};
 
 const styles = StyleSheet.create({
   sheet: {

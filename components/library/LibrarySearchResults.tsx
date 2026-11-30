@@ -80,7 +80,7 @@ export function LibrarySearchResults({ query }: { query: string }) {
         {!open && items.length > PREVIEW_LIMIT ? (
           <SeeAllRow
             label={`See all ${title.toLowerCase()}`}
-            icon="chevron-down"
+            icon="chevronDown"
             onPress={() => expand(key)}
           />
         ) : null}
@@ -136,7 +136,7 @@ export function LibrarySearchResults({ query }: { query: string }) {
   } else if (isOffline) {
     content = (
       <EmptyState
-        icon="cloud-offline-outline"
+        icon="offline"
         message="Searching your Library needs a connection"
         actionLabel="Open Offline"
         onAction={() => router.push("/offline")}
@@ -145,7 +145,7 @@ export function LibrarySearchResults({ query }: { query: string }) {
   } else if (!data) {
     content = isError ? (
       <EmptyState
-        icon="alert-circle-outline"
+        icon="warning"
         message="Couldn't search your Library"
         actionLabel="Try Again"
         onAction={() => void refetch()}
@@ -175,7 +175,7 @@ export function LibrarySearchResults({ query }: { query: string }) {
       >
         {isEmpty ? (
           <EmptyState
-            icon="search-outline"
+            icon="search"
             message={`Nothing in your Library matches “${data.query}”`}
           />
         ) : (
