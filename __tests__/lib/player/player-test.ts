@@ -18,6 +18,8 @@ let mockOffline = false;
 let mockSessionRefused = false;
 /** Tracks whose conversion came out bigger than the cache. */
 const mockTooBig = new Set<string>();
+/** Tracks whose last conversion the app stopped itself. */
+const mockCancelled = new Set<string>();
 jest.mock("@/lib/offline/saved-library", () => ({
   savedFilePath: (id: string) => mockSavedFiles.get(id) ?? null,
   savedLoudness: (id: string) => mockSavedLoudness.get(id),
@@ -38,6 +40,7 @@ const mockCacheListeners: ((trackIds: string[]) => void)[] = [];
 jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => mockSessionRefused,
   conversionTooBig: (id: string) => mockTooBig.has(id),
+  conversionCancelled: (id: string) => mockCancelled.has(id),
   cachedFilePath: (id: string) => mockCachedFiles.get(id) ?? null,
   cacheTranscodedTrack: (id: string, streamPath: string, request: unknown) =>
     mockCacheTranscode(id, streamPath, request),
@@ -1680,9 +1683,10 @@ describe("playback events", () => {
       expect(mockCacheTranscode).toHaveBeenCalledTimes(1 + 6);
       // The engine's own skip, which keeps a paused player paused.
       expect(player.skipToNext).toHaveBeenCalledTimes(1);
-      expect(failed).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "79" }),
-      );
+      expect(failed).toHaveBeenCalledWith({
+        track: expect.objectContaining({ id: "79" }),
+        paused: false,
+      });
       expect(player.updateTracks).not.toHaveBeenCalledWith([
         expect.objectContaining({ url: original("79") }),
       ]);
@@ -1904,26 +1908,83 @@ describe("playback events", () => {
       );
       const failed = jest.fn();
       const stop = onConversionFailed(failed);
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
       try {
-        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
-        engineMovesTo("80");
-        await jest.advanceTimersByTimeAsync(31_000);
+        await act(() => playAlbumFromTrack(albumTracks, albumTracks[0], album));
+        await act(async () => {
+          engineMovesTo("80");
+          await jest.advanceTimersByTimeAsync(31_000);
+        });
+
+        expect(failed).toHaveBeenCalledWith({
+          track: expect.objectContaining({ id: "80" }),
+          paused: true,
+        });
+        expect(player.pause).toHaveBeenCalled();
+        expect(player.skipToNext).not.toHaveBeenCalled();
+        expect(player.playSong).not.toHaveBeenCalled();
+        // It says so, rather than look as if it were still converting.
+        expect(result.current).toEqual(
+          expect.objectContaining({ id: "80", conversionFailed: true }),
+        );
+        expect(result.current?.converting).toBeUndefined();
+
+        // A tap on play tries it again, as the engine won't ask by itself.
+        let finish80: (path: string | null) => void = () => {};
+        mockCacheTranscode.mockReturnValue(
+          new Promise((resolve) => {
+            finish80 = resolve;
+          }),
+        );
+        await act(async () => {
+          await resume();
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(result.current).toEqual(
+          expect.objectContaining({ id: "80", converting: true }),
+        );
+        await act(async () => {
+          finish80(converted("80"));
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(player.updateTracks).toHaveBeenLastCalledWith([
+          expect.objectContaining({ id: "80", url: converted("80") }),
+        ]);
+      } finally {
+        stop();
+        await unmount();
+      }
+    });
+
+    it("pauses after three songs in a row can't be converted", async () => {
+      const fiveTracks = ["78", "79", "80", "81", "82"].map((id, index) =>
+        track({
+          id,
+          trackNumber: index + 1,
+          identityKey: `recording:${id}`,
+          streamPath: `/library/stream/12/${id}`,
+          bitrateKbps: 900,
+        }),
+      );
+      mockCacheTranscode.mockResolvedValue(null);
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      try {
+        await playAlbumFromTrack(fiveTracks, fiveTracks[0], album);
+        for (const id of ["78", "79", "80"]) {
+          engineMovesTo(id);
+          await jest.advanceTimersByTimeAsync(31_000);
+        }
       } finally {
         stop();
       }
 
-      expect(failed).toHaveBeenCalledTimes(1);
+      expect(player.skipToNext).toHaveBeenCalledTimes(2);
+      expect(failed).toHaveBeenLastCalledWith({
+        track: expect.objectContaining({ id: "80" }),
+        paused: true,
+      });
       expect(player.pause).toHaveBeenCalled();
-      expect(player.skipToNext).not.toHaveBeenCalled();
-      expect(player.playSong).not.toHaveBeenCalled();
-
-      // A tap on play tries it again, as the engine won't ask by itself.
-      mockCacheTranscode.mockImplementation(async (id) => converted(id));
-      await resume();
-      await jest.advanceTimersByTimeAsync(0);
-      expect(player.updateTracks).toHaveBeenLastCalledWith([
-        expect.objectContaining({ id: "80", url: converted("80") }),
-      ]);
     });
 
     it.each([
@@ -1937,6 +1998,13 @@ describe("playback events", () => {
         "a refused session",
         (cut: boolean) => {
           mockSessionRefused = cut;
+        },
+      ],
+      [
+        "the app stopping it, as Clear Cache does,",
+        (cut: boolean) => {
+          if (cut) mockCancelled.add("79");
+          else mockCancelled.delete("79");
         },
       ],
     ])(

@@ -53,6 +53,11 @@ export type PlayerTrack = PlayerClip & {
    * known until the file arrives.
    */
   converting?: true;
+  /**
+   * On the track shown once its conversion gave up and the player paused
+   * there. A tap on play tries it again.
+   */
+  conversionFailed?: true;
   /** A saved playlist job may only have a short remote preview. */
   isPreview?: boolean;
   recordHistory?: boolean;

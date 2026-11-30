@@ -34,6 +34,7 @@ import {
   cachedTranscode,
   markPlayed,
   onCachedFilesChange,
+  conversionCancelled,
   conversionTooBig,
   sessionRefused,
   setPrefetchWindow,
@@ -174,6 +175,8 @@ const CONVERSION_RETRY_MS = 1_000;
  * so a session check that never answers doesn't leave it silent for good.
  */
 const SESSION_WAIT_POLLS = 60;
+/** Tracks in a row whose conversion gave up before the player pauses. */
+const CONVERSION_FAILURES_IN_A_ROW = 3;
 /** How long a new queue waits on its first track's conversion. */
 const START_CONVERSION_WAIT_MS = 30_000;
 /**
@@ -704,9 +707,12 @@ async function playingEngineTrack(
       const quality = transcodeFor(item);
       // Too big for the cache, it would only come out too big again.
       if (quality && conversionTooBig(item.id, quality)) return null;
-      if (heldForTap) heldFailures++;
-      else if (++failures >= CONVERSION_TRIES) return null;
-      delay = CONVERSION_RETRY_MS * 2 ** Math.min(backoffs++, 5);
+      // Stopped by the app itself, as by Clear Cache, it's tried again soon.
+      if (!quality || !conversionCancelled(item.id, quality)) {
+        if (heldForTap) heldFailures++;
+        else if (++failures >= CONVERSION_TRIES) return null;
+        delay = CONVERSION_RETRY_MS * 2 ** Math.min(backoffs++, 5);
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, delay));
     if (!wanted()) return toEngineTrack(item);
@@ -715,8 +721,9 @@ async function playingEngineTrack(
 
 /**
  * Past a track whose conversion never came: on to the next one, around the
- * queue when it repeats, with a word on why. At the end, or once a whole pass
- * of the queue has failed, a pause. Both skips keep a paused player paused.
+ * queue when it repeats, with a word on why. At the end, after a run of such
+ * tracks, or once a whole pass of the queue has failed, a pause on it instead.
+ * Both skips keep a paused player paused.
  */
 function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
   const run = lastPlay.then(async () => {
@@ -727,14 +734,18 @@ function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
     // before its event got here.
     const onEngine = (await TrackPlayer.getState()).currentTrack;
     if (onEngine && onEngine.id !== entry) return;
-    conversionFailedListeners.forEach((listener) => listener(item));
     skippedForConversion.add(`${playlistId}:${entry}`);
     const target = nearestPlayable(entry, 1);
-    if (
+    const paused =
       !target ||
-      skippedForConversion.has(`${playlistId}:${queueEntryId(target)}`)
-    ) {
+      skippedForConversion.size >= CONVERSION_FAILURES_IN_A_ROW ||
+      skippedForConversion.has(`${playlistId}:${queueEntryId(target)}`);
+    conversionFailedListeners.forEach((listener) =>
+      listener({ track: item, paused }),
+    );
+    if (paused || !target) {
       await TrackPlayer.pause();
+      showSourceOf(toEngineTrack(item));
       return;
     }
     const at = entryIndex(queueEntryId(target));
@@ -769,6 +780,8 @@ async function resolveEngineTracks(tracks: TrackItem[]): Promise<void> {
     const key = `${playlist}:${track.id}`;
     if (resolvingEntries.has(key)) continue;
     resolvingEntries.add(key);
+    // Asked for again, it's converting again, not given up on.
+    if (skippedForConversion.delete(key)) showSourceOf(track);
     const wanted = () =>
       playlist === currentPlaylistId &&
       (lastTrackChange.count === moves || lastTrackChange.entryId === track.id);
@@ -1479,7 +1492,9 @@ const trackStartedListeners = new Set<Listener<PlayerTrack>>();
 const progressListeners = new Set<Listener<PlaybackProgress>>();
 const playbackStateChangeListeners = new Set<Listener<PlaybackState>>();
 const playbackFailedListeners = new Set<() => void>();
-const conversionFailedListeners = new Set<Listener<PlayerTrack>>();
+/** A track moved past, or paused on, because its conversion never came. */
+export type ConversionFailure = { track: PlayerTrack; paused: boolean };
+const conversionFailedListeners = new Set<Listener<ConversionFailure>>();
 
 // Wake-up calls for the player hooks. They carry no payload — each hook
 // re-reads its snapshot below, and useSyncExternalStore drops the render
@@ -2381,9 +2396,12 @@ function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
       bitrateKbps: converted.kbps,
     };
   }
-  return !url && transcodeFor(queued)
-    ? { ...queued, converting: true }
-    : queued;
+  if (url || !transcodeFor(queued)) return queued;
+  return skippedForConversion.has(
+    `${currentPlaylistId}:${queueEntryId(queued)}`,
+  )
+    ? { ...queued, conversionFailed: true }
+    : { ...queued, converting: true };
 }
 
 /** The track shown takes on the source the engine now has for it. */
@@ -2398,7 +2416,8 @@ function showSourceOf(engineTrack: TrackItem): void {
   if (
     shown.audioFormat !== displayedTrack.audioFormat ||
     shown.bitrateKbps !== displayedTrack.bitrateKbps ||
-    shown.converting !== displayedTrack.converting
+    shown.converting !== displayedTrack.converting ||
+    shown.conversionFailed !== displayedTrack.conversionFailed
   ) {
     setDisplayedTrack(shown);
   }
@@ -2475,7 +2494,7 @@ export function onPlaybackFailed(listener: () => void): () => void {
  * profile's format. Returns unsubscribe.
  */
 export function onConversionFailed(
-  listener: Listener<PlayerTrack>,
+  listener: Listener<ConversionFailure>,
 ): () => void {
   conversionFailedListeners.add(listener);
   return function unsubscribe(): void {

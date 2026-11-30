@@ -343,6 +343,28 @@ describe("a conversion", () => {
 
     await expect(path).resolves.toBeNull();
     expect(cache.cachedFilePath("1", request)).toBeNull();
+    // A stall is the server's doing, not the app's.
+    expect(cache.conversionCancelled("1", request)).toBe(false);
+  });
+
+  it("marks a conversion it stopped itself, until the next one starts", async () => {
+    start();
+    converting();
+    const stopped = cache.cacheTranscodedTrack(
+      "1",
+      "/library/stream/12/1",
+      request,
+    );
+    await settle();
+    cache.cancelTranscodes();
+
+    await expect(stopped).resolves.toBeNull();
+    expect(cache.conversionCancelled("1", request)).toBe(true);
+
+    converting();
+    void cache.cacheTranscodedTrack("1", "/library/stream/12/1", request);
+    await settle();
+    expect(cache.conversionCancelled("1", request)).toBe(false);
   });
 
   it("stops one for a track the player moved past or at a quality it no longer wants", async () => {

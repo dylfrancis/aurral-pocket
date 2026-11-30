@@ -23,6 +23,7 @@ const mockCacheTranscode = jest.fn((..._: unknown[]) =>
 jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => false,
   conversionTooBig: () => false,
+  conversionCancelled: () => false,
   cachedFilePath: () => null,
   cacheTranscodedTrack: (...args: unknown[]) => mockCacheTranscode(...args),
   cachedTranscode: () => undefined,

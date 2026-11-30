@@ -230,8 +230,29 @@ export function cachedTranscode(
     : undefined;
 }
 
+/**
+ * Conversions the app stopped itself, by track and quality, as Clear Cache
+ * and moving on do. Their empty result says nothing about Aurral.
+ */
+const cancelledJobs = new Set<string>();
+
+function cancelJob(key: string): void {
+  const job = transcodes.get(key);
+  if (!job) return;
+  cancelledJobs.add(key);
+  job.controller.abort();
+}
+
 export function cancelTranscodes(): void {
-  transcodes.forEach(({ controller }) => controller.abort());
+  [...transcodes.keys()].forEach(cancelJob);
+}
+
+/** The app stopped the track's last conversion at this quality itself. */
+export function conversionCancelled(
+  trackId: string,
+  quality: TranscodeRequest,
+): boolean {
+  return cancelledJobs.has(`${trackId}:${transcodeKey(quality)}`);
 }
 
 function matchesQuality(file: CachedFile, quality?: TranscodeRequest): boolean {
@@ -255,6 +276,7 @@ export function cacheTranscodedTrack(
   const pending = transcodes.get(key);
   if (pending) return pending.result;
 
+  cancelledJobs.delete(key);
   const controller = new AbortController();
   const result = writeTranscodedTrack(id, streamPath, quality, controller)
     .catch((error) => {
@@ -389,9 +411,7 @@ export function setPrefetchWindow(
     ),
   );
   for (const [key, job] of transcodes) {
-    if (job.trackId !== current && !upcomingKeys.has(key)) {
-      job.controller.abort();
-    }
+    if (job.trackId !== current && !upcomingKeys.has(key)) cancelJob(key);
   }
   void fetchWanted();
 }
@@ -490,6 +510,7 @@ export function forgetAudioCache(): Promise<void> {
       gaveUp.clear();
       knownBytes.clear();
       oversized.clear();
+      cancelledJobs.clear();
       const removed = Object.keys(snapshot.files);
       try {
         const directory = cacheDirectory();
@@ -710,6 +731,9 @@ async function afterFailure(
 
 function cancelInFlight(): void {
   if (!inFlight) return;
+  if (inFlight.quality) {
+    cancelledJobs.add(`${inFlight.trackId}:${inFlight.quality}`);
+  }
   inFlight.cancelled = true;
   inFlight.cancel();
 }

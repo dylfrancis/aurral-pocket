@@ -590,7 +590,15 @@ export function NowPlayingScreen() {
                   <View style={[styles.actionSlot, styles.actionSlotStart]}>
                     {favorite}
                   </View>
-                  {track?.converting ? (
+                  {track?.conversionFailed ? (
+                    <Text
+                      variant="caption"
+                      numberOfLines={1}
+                      style={[styles.fileQuality, { color: colors.subtle }]}
+                    >
+                      Couldn’t transcode
+                    </Text>
+                  ) : track?.converting ? (
                     // Its format isn't known until the converted file arrives.
                     <View
                       style={styles.fileQualityPending}
