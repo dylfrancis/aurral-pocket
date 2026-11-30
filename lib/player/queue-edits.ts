@@ -82,7 +82,7 @@ export function endIndexBeforeAutoplay(
   return autoplayAt < 0 ? order.length : autoplayAt;
 }
 
-/** The entry as one of Autoplay's tracks, or as one of the listener's own. */
+/** The entry on Autoplay's side or the listener's; itself if already there. */
 export function inSection(item: PlayerTrack, autoplay: boolean): PlayerTrack {
   if (Boolean(item.autoplay) === autoplay) return item;
   if (autoplay) return { ...item, autoplay: true };
@@ -113,10 +113,9 @@ export function movedBefore(
 }
 
 /**
- * The order unshuffle restores, after a move made under shuffle. It keeps the
- * entry where it was, as unshuffle undoes the shuffled order. Moved between
- * the listener's tracks and Autoplay's, it goes to the line between them after
- * `currentId`, so unshuffle still plays the listener's first.
+ * After a move under shuffle, the entry keeps its place in the order unshuffle
+ * restores, unless it changed sides: then it goes to the line between them
+ * after `currentId`, so the listener's still play first.
  */
 export function movedAcrossAutoplay(
   order: PlayerTrack[],

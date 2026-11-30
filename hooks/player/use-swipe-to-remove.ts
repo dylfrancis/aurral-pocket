@@ -28,7 +28,6 @@ const SETTLE = { duration: 300, dampingRatio: 1, overshootClamping: true };
  * creeps the last fraction of a point before it reports the end.
  */
 const SLIDE_OFF_MS = 200;
-/** A flick carries the row off faster, but never in a blink. */
 const FASTEST_SLIDE_OFF_MS = 80;
 const SLIDE_OFF_EASING = Easing.bezier(0.33, 1, 0.68, 1);
 const COLLAPSE = { duration: 220, easing: Easing.bezier(0.65, 0, 0.35, 1) };
@@ -41,18 +40,13 @@ const feelDisarmed = () =>
 type SwipeOptions = {
   /** How far the row rests open, uncovering its action. */
   actionWidth: number;
-  /** Off, a swipe doesn't start, as while the row is held for a drag. */
   enabled?: boolean;
 };
 
 /**
- * Swipe a row left to uncover its action, as in iOS's own lists. Short of
- * halfway it rests open on the action; past it, with a heavy tap, or on a
- * flick that would carry it there, letting go slides the row off, collapses
- * it, and then calls `onRemove`. `remove` does the same from the action, and
- * `removeInPlace` collapses the row where it is, for a remove from elsewhere.
- * `panConfig` and `rowStyle` go on the row, `contentStyle` on what slides,
- * `fillStyle` on the action behind it, which fills what the row has uncovered.
+ * Swipe a row left to uncover its action. Past halfway, or on a flick that
+ * would carry it there, it slides off and collapses, then calls `onRemove`.
+ * `remove` does the same from the action; `removeInPlace` skips the slide.
  */
 export function useSwipeToRemove(
   onRemove: () => void,
@@ -66,7 +60,6 @@ export function useSwipeToRemove(
   // How much of its height the row still takes up, 1 until it collapses.
   const shownHeight = useSharedValue(1);
   const armed = useSharedValue(false);
-  // Once it's going, the row takes no more swipes.
   const leaving = useSharedValue(false);
   // Open, a tap on the row closes it rather than playing the song.
   const [open, setOpen] = useState(false);
@@ -99,7 +92,6 @@ export function useSwipeToRemove(
     );
   }, [leaving, onRemove, reduceMotion, shownHeight]);
 
-  // All the way off, then the row collapses.
   const slideOff = useCallback(
     (velocity: number) => {
       "worklet";
@@ -183,7 +175,8 @@ export function useSwipeToRemove(
 
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {
-      // Collapsing, the row reports its shrinking height; it keeps its own.
+      // While collapsing, the row reports its shrinking height; the full one
+      // is kept.
       if (leaving.get()) return;
       rowWidth.set(event.nativeEvent.layout.width);
       rowHeight.set(event.nativeEvent.layout.height);

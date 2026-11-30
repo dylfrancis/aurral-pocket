@@ -64,7 +64,6 @@ const LIFTED_SHADOW = "0px 4px 12px rgba(0, 0, 0, 0.25)";
 
 type UpNext = { queued: PlayerTrack[]; autoplayed: PlayerTrack[] };
 
-/** The queue panel's list: the listener's tracks, then Autoplay's. */
 type QueueRow =
   | {
       kind: "track";
@@ -76,11 +75,7 @@ type QueueRow =
   | { kind: "empty" }
   | { kind: "autoplay" };
 
-/**
- * Up Next under its heading, with Autoplay's tracks under theirs. A song can
- * be dragged, moved from its ⋯ menu, or swiped away; one dragged across the
- * Autoplay heading joins the side it lands on.
- */
+/** Up Next under its heading, with Autoplay's tracks under theirs. */
 export function QueueList() {
   const colors = usePlayerColors();
   const { items, currentId } = useQueue();
@@ -94,7 +89,7 @@ export function QueueList() {
     edit: number;
   } | null>(null);
   const editCount = useRef(0);
-  // Songs on their way out, by queue id: hidden until the player drops them.
+  // Queue ids hidden until the player has dropped them.
   const [removing, setRemoving] = useState<ReadonlySet<string>>(NONE_REMOVING);
   const shown = useMemo(() => {
     const pending = draft?.base === upNext ? draft.upNext : upNext;
@@ -474,9 +469,8 @@ const QueueTrackRow = memo(function QueueTrackRow({
 });
 
 /**
- * The red Remove a left swipe uncovers. It fills only what the row has moved
- * off, so none of it shows over the tint behind the list, and its label rides
- * the row's edge. The ⋯ menu's Remove from Queue is the one screen readers get.
+ * Fills only what the row has slid off, so none of it shows over the tint.
+ * Screen readers get the ⋯ menu's Remove from Queue instead.
  */
 function RemoveAction({
   fillStyle,

@@ -145,10 +145,7 @@ let shuffleOn = false;
 let repeatMode: RepeatMode = "off";
 /** The station the queue plays. Null for any other queue. */
 let queueStation: RadioStation | null = null;
-/**
- * Songs the listener took out of this queue. Its station and Autoplay leave
- * them out of what they queue next.
- */
+/** Removed by the listener; this queue's station and Autoplay leave them out. */
 let removedFromQueue: PlayerTrack[] = [];
 /**
  * Counts every replacement of the queue as soon as it's known: a tap counts
@@ -1422,9 +1419,8 @@ export function removeLibraryTrackFromQueue(
 }
 
 /**
- * Take songs out of the queue by their queue ids. One that started playing
- * since gives way as a deleted song does. The station and Autoplay leave them
- * out of what they queue next, for as long as this queue lasts.
+ * Take songs out by queue id; one playing by then gives way as a deleted song
+ * does. This queue's station and Autoplay won't queue them again.
  */
 export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
   const run = lastPlay.then(async () => {
@@ -1445,12 +1441,9 @@ export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
 }
 
 /**
- * Move a song after the current one to just before another, or to the end of
- * the queue for null, as the listener's own or as one of Autoplay's. A song
- * that started playing since, or a place before it, leaves the queue as it is.
- *
- * Under shuffle, unshuffle still restores the original order, so the move
- * lasts only as long as shuffle does.
+ * Move an upcoming song to just before `beforeId`, or to the end for null, as
+ * the listener's or Autoplay's; a song or place no longer upcoming is left
+ * alone. Under shuffle, the move lasts until unshuffle.
  */
 export function moveInQueue(
   entryId: string,
@@ -1491,9 +1484,8 @@ export function moveInQueue(
 }
 
 /**
- * Take the entries in `gone` out of the queue. Playing, one gives way to the
- * next track, or at the end to the one before, paused; all of them gone, the
- * queue clears.
+ * The playing entry gives way to the next track, or at the end to the one
+ * before, paused; with none left, the queue clears.
  */
 async function dropEntries(
   playlistId: string,

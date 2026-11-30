@@ -69,7 +69,7 @@ async function renderSwipe() {
       handlers().onDeactivate({ translationX, velocityX });
     });
   };
-  // Where the row sits, as the style it renders with places it.
+  // Read from a fresh render: setting a shared value doesn't re-render.
   const offset = async () => {
     await utils.rerender(undefined);
     const style = utils.result.current.contentStyle as unknown as {
