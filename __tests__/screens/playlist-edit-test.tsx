@@ -136,35 +136,6 @@ jest.mock("@/components/flow/CoverMenu", () => {
   };
 });
 
-// A native menu too: each action renders as a button named for its song.
-jest.mock("@/components/ui/RowMenu", () => {
-  const { Pressable, Text } = require("react-native");
-  return {
-    RowMenu: ({
-      accessibilityLabel,
-      actions,
-    }: {
-      accessibilityLabel: string;
-      actions: {
-        key: string;
-        label: string;
-        disabled?: boolean;
-        onPress: () => void;
-      }[];
-    }) =>
-      actions.map((action) => (
-        <Pressable
-          key={action.key}
-          accessibilityLabel={`${action.label} (${accessibilityLabel})`}
-          accessibilityState={{ disabled: !!action.disabled }}
-          onPress={action.disabled ? undefined : action.onPress}
-        >
-          <Text>{action.label}</Text>
-        </Pressable>
-      )),
-  };
-});
-
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "dark"),
 }));

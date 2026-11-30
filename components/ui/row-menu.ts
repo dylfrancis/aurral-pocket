@@ -16,4 +16,6 @@ export type RowMenuProps = {
   /** What VoiceOver and TalkBack read for the ⋯ button. */
   accessibilityLabel: string;
   actions: readonly RowMenuAction[];
+  /** The ⋯ button's color, for a row on a surface of its own. The theme's subtle gray by default. */
+  triggerColor?: string;
 };

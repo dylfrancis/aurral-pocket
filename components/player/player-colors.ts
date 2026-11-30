@@ -15,6 +15,10 @@ export const PlayerColors = {
     pressedFill: "rgba(255, 255, 255, 0.15)",
     selectedFill: "rgba(255, 255, 255, 0.9)",
     brand: Colors.dark.brand,
+    // The light theme's red: white on it holds 4.5:1, and the dark theme's
+    // lighter red doesn't.
+    destructive: Colors.light.error,
+    destructiveText: "#ffffff",
   },
   light: {
     background: Colors.light.background,
@@ -28,6 +32,8 @@ export const PlayerColors = {
     pressedFill: "rgba(0, 0, 0, 0.08)",
     selectedFill: "rgba(0, 0, 0, 0.85)",
     brand: Colors.light.brand,
+    destructive: Colors.light.error,
+    destructiveText: "#ffffff",
   },
 };
 

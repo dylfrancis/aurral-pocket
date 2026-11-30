@@ -18,7 +18,11 @@ import type { RowMenuProps } from "./row-menu";
 const POPUP_PROPERTIES = { clippingEnabled: false };
 
 /** A ⋮ button at the end of a row that opens Compose's dropdown menu. */
-export function RowMenu({ accessibilityLabel, actions }: RowMenuProps) {
+export function RowMenu({
+  accessibilityLabel,
+  actions,
+  triggerColor,
+}: RowMenuProps) {
   const scheme = useColorScheme();
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
@@ -34,7 +38,7 @@ export function RowMenu({ accessibilityLabel, actions }: RowMenuProps) {
           <IconButton onClick={() => setExpanded(true)}>
             <Icon
               source={MoreVert}
-              tint={colors.subtle}
+              tint={triggerColor ?? colors.subtle}
               size={24}
               contentDescription={accessibilityLabel}
             />

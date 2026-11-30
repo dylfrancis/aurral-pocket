@@ -10,8 +10,6 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
-import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ReorderableList, {
   reorderItems,
@@ -27,6 +25,10 @@ import CloseIcon from "@expo/material-symbols/close.xml";
 import { Text } from "@/components/ui/Text";
 import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
+import {
+  feelDragIndexChange,
+  feelDragStart,
+} from "@/components/ui/drag-haptics";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { SaveToolbar } from "@/components/ui/SaveToolbar";
 import type { RowMenuAction } from "@/components/ui/row-menu";
@@ -254,8 +256,8 @@ function PlaylistEditForm({
       <ReorderableList
         data={songs}
         onReorder={handleReorder}
-        onDragStart={onDragStart}
-        onIndexChange={onIndexChange}
+        onDragStart={feelDragStart}
+        onIndexChange={feelDragIndexChange}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         // Under the tab bar at the end. react-native-screens would turn
@@ -366,21 +368,6 @@ function CancelToolbar() {
 }
 
 const keyExtractor = (song: Song) => song.jobId;
-
-const feelPickUp = () =>
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-const feelNewPlace = () => void Haptics.selectionAsync();
-
-function onDragStart() {
-  "worklet";
-  scheduleOnRN(feelPickUp);
-}
-
-/** Each time the held song moves into another song's place. */
-function onIndexChange() {
-  "worklet";
-  scheduleOnRN(feelNewPlace);
-}
 
 type SongRowProps = {
   song: Song;
