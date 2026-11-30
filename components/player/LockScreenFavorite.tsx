@@ -12,6 +12,7 @@ import {
   useCurrentTrack,
   type FavoriteStar,
 } from "@/lib/player/player";
+import { queueEntryId } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
 
 /**
@@ -33,7 +34,8 @@ export function LockScreenFavorite() {
     (toggle) => toggle.kind === favorite?.kind && toggle.key === favorite.key,
   );
   const isFavorite = pendingToggle ? pendingToggle.starred : isFavoriteOnServer;
-  const trackId = track && favorite ? track.id : null;
+  // The engine draws the star per queue entry, so each copy of a song gets it.
+  const trackId = track && favorite ? queueEntryId(track) : null;
 
   useEffect(() => {
     // A radio track's favorite comes from its album. Until that's read, the

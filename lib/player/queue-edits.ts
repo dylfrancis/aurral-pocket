@@ -1,4 +1,4 @@
-import type { PlayerTrack } from "@/lib/player/track-item";
+import { queueEntryId, type PlayerTrack } from "@/lib/player/track-item";
 
 /*
  * The queue-edit arithmetic, kept apart from the facade so it can be tested
@@ -7,10 +7,9 @@ import type { PlayerTrack } from "@/lib/player/track-item";
  */
 
 /**
- * Drop tracks the queue already holds, and repeats within `items` itself.
- * The engine addresses tracks by id — playSong, reorder, remove — so one id
- * must not appear twice in a playlist, whichever side the repeat came from.
- * A track list that names the same track twice keeps its first position.
+ * Drop songs the queue already holds, and repeats within `items` itself, for
+ * a station or Autoplay batch that should only bring new songs. A track list
+ * that names the same song twice keeps its first position.
  */
 export function withoutQueuedIds(
   items: PlayerTrack[],
@@ -25,7 +24,30 @@ export function withoutQueuedIds(
 }
 
 /**
- * The index right after the track with `currentId`. An id the order does not
+ * `items` ready to join `queue`. The engine addresses a track by its id —
+ * playSong, reorder, remove — so one id must not appear twice in a playlist.
+ * A song the queue already holds, or one `items` names twice, goes in as a
+ * copy with a queue id of its own: "72", then "72#2", "72#3".
+ */
+export function asQueueEntries(
+  items: PlayerTrack[],
+  queue: PlayerTrack[],
+): PlayerTrack[] {
+  const taken = new Set(queue.map(queueEntryId));
+  return items.map((item) => {
+    let entry = item.id;
+    for (let copy = 2; taken.has(entry); copy++) entry = `${item.id}#${copy}`;
+    taken.add(entry);
+    if (entry !== item.id) return { ...item, queueId: entry };
+    if (item.queueId === undefined) return item;
+    // A copy taken from another queue is the song itself here.
+    const { queueId: _queueId, ...song } = item;
+    return song;
+  });
+}
+
+/**
+ * The index right after the entry with `currentId`. An id the order does not
  * hold — including null — resolves to the front: the queue is about to play
  * from its head, so "next" means first.
  */
@@ -33,7 +55,7 @@ export function insertIndexAfter(
   order: PlayerTrack[],
   currentId: string | null,
 ): number {
-  return order.findIndex((item) => item.id === currentId) + 1;
+  return order.findIndex((item) => queueEntryId(item) === currentId) + 1;
 }
 
 /** A copy of `order` with `items` inserted before position `index`. */

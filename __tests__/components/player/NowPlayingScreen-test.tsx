@@ -218,6 +218,7 @@ import {
 import { getLyrics } from "@/lib/api/lyrics";
 import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
 import {
+  addToQueue,
   onTrackStarted,
   playAlbumFromTrack,
   playQueueFrom,
@@ -531,7 +532,8 @@ describe("NowPlayingScreen", () => {
 
     await fireEvent.press(getByLabelText("Queue"));
 
-    // Up next lists what follows the current track, in order.
+    // Up next counts and lists what follows the current track, in order.
+    expect(getByText("Up Next (2)")).toBeTruthy();
     expect(getByText("Kid A")).toBeTruthy();
     expect(getByText("The National Anthem")).toBeTruthy();
 
@@ -811,6 +813,20 @@ describe("NowPlayingScreen", () => {
     expect(queue.createPlaylist).not.toHaveBeenCalled();
   });
 
+  it("lists a copy of the playing song in up next, and plays that copy", async () => {
+    const { getByText, getByLabelText } = await renderPlaying();
+    await act(() => addToQueue([albumTracks[0]], album));
+    await fireEvent.press(getByLabelText("Queue"));
+    player.playSong.mockClear();
+
+    expect(getByText("Up Next (3)")).toBeTruthy();
+    await fireEvent.press(
+      getByLabelText("Play Everything In Its Right Place by Radiohead"),
+    );
+
+    expect(player.playSong).toHaveBeenCalledWith("1#2", "playlist-1");
+  });
+
   it("saves the playing track from its menu", async () => {
     setSavedLibraryUser(1);
     try {
@@ -1038,7 +1054,8 @@ describe("NowPlayingScreen autoplay", () => {
     await fireEvent.press(getByLabelText("Queue"));
 
     // The album is on its last track, so Up Next is empty and Autoplay's
-    // track sits under its own heading.
+    // track sits under its own heading, outside Up Next's count.
+    expect(getByText("Up Next")).toBeTruthy();
     expect(getByText("Nothing up next.")).toBeTruthy();
     expect(getByText("Autoplay")).toBeTruthy();
     expect(getByLabelText("Play Teardrop by Massive Attack")).toBeTruthy();

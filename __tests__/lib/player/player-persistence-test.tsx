@@ -828,6 +828,29 @@ describe("restoring the queue", () => {
     expect(mockQueue.createPlaylist).not.toHaveBeenCalled();
   });
 
+  it("brings a copy of a song back as itself, at its own place", async () => {
+    await facade.playAlbumFromTrack(albumTracks, albumTracks[0], album, {
+      shuffle: false,
+    });
+    await facade.playNextInQueue([albumTracks[0]], album);
+    engine.trackChange(engineTrack("71#2"), "skip");
+    await flush();
+    const saved = lastSavedQueue();
+    expect(saved).toMatchObject({
+      currentId: "71#2",
+      originalIds: ["71", "71#2", "72", "73"],
+    });
+    mockStorage.getItem.mockResolvedValue(JSON.stringify(saved));
+    mockQueue.addTracksToPlaylist.mockClear();
+    mockQueue.loadPlaylist.mockClear();
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+
+    expect(queuedIds()).toEqual(["71", "71#2", "72", "73"]);
+    expect(mockQueue.loadPlaylist).toHaveBeenLastCalledWith("playlist-1", 1);
+  });
+
   it("restores the shuffled order and the repeat mode", async () => {
     mockStorage.getItem.mockResolvedValue(
       savedRecord({

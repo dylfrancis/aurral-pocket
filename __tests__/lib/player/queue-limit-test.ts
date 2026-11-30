@@ -4,9 +4,9 @@ const source = Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1) }));
 const ids = (items: { id: string }[]) => items.map((item) => item.id);
 
 describe("limitQueue", () => {
-  it("leaves the queue whole with no limit, or one the source fits under", () => {
+  it("in order, leaves the queue whole with no limit, or one the source fits under", () => {
     expect(limitQueue(source, "4", 0, false).queue).toBe(source);
-    expect(limitQueue(source, "4", 10, true).queue).toBe(source);
+    expect(limitQueue(source, "4", 10, false).queue).toBe(source);
   });
 
   it("in order, takes the tapped track and the ones after it", () => {

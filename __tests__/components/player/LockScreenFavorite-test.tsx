@@ -133,6 +133,20 @@ it("fills the star for a favorite song and hides it for a clip", async () => {
   expect(mockSetStar).toHaveBeenLastCalledWith(null);
 });
 
+it("sets the star again when the player moves onto a copy of the song", async () => {
+  mockFavorites.mockResolvedValue(favorites(["karma-police"]));
+  const { rerender } = await renderStar();
+
+  // The engine draws the star per queue entry, and the copy is a new one.
+  mockTrack = { ...SONG, queueId: "77#2" };
+  await rerender();
+
+  expect(mockSetStar).toHaveBeenLastCalledWith({
+    trackId: "77#2",
+    isFavorite: true,
+  });
+});
+
 it("keeps the star up while a radio track's favorite is read from its album", async () => {
   let answerAlbum: (tracks: unknown[]) => void = () => {};
   mockAlbumTracks.mockReturnValue(

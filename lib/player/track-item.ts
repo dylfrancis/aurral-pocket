@@ -53,7 +53,20 @@ export type PlayerTrack = PlayerClip & {
   recordHistory?: boolean;
   /** Queued by Autoplay after the listener's own tracks, not by the listener. */
   autoplay?: boolean;
+  /**
+   * A second or later copy of a song in the queue: the id the engine knows
+   * this copy by, such as "72#2". Absent elsewhere, where `id` serves.
+   */
+  queueId?: string;
 };
+
+/**
+ * The id the engine and the queue know an item by, unique within the queue.
+ * `id` stays the song's own, for its saved file, cache and play events.
+ */
+export function queueEntryId(item: { id: string; queueId?: string }): string {
+  return item.queueId ?? item.id;
+}
 
 const LIBRARY_STREAM_PATH = /^\/library\/stream\/([^/?#]+)\/([^/?#]+)/;
 

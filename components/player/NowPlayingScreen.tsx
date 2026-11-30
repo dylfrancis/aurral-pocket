@@ -114,7 +114,11 @@ import {
   setPlaybackSettings,
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
-import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
+import {
+  libraryIdsOf,
+  queueEntryId,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 
 /** Each repeat tap steps to the next mode: queue, then track, then off. */
 const NEXT_REPEAT_MODE: Record<RepeatMode, RepeatMode> = {
@@ -278,17 +282,21 @@ export function NowPlayingScreen() {
   useLyricsKeepAwake(!!track && showLyrics, isPlaying);
   // A missing match means the engine is on an item the facade did not
   // queue; an empty list beats presenting the whole queue as "up next".
-  const currentIndex = items.findIndex((it) => it.id === currentId);
-  const queueRows = useMemo(() => {
+  const currentIndex = items.findIndex((it) => queueEntryId(it) === currentId);
+  const { queueRows, upNextCount } = useMemo(() => {
     const upNext = currentIndex < 0 ? [] : items.slice(currentIndex + 1);
     const queued = upNext.filter((item) => !item.autoplay);
     const autoplayed = upNext.filter((item) => item.autoplay);
     const row = (item: PlayerTrack): QueueRow => ({ kind: "track", item });
-    return [
-      ...(queued.length > 0 ? queued.map(row) : [{ kind: "empty" } as const]),
-      { kind: "autoplay" } as const,
-      ...autoplayed.map(row),
-    ];
+    return {
+      queueRows: [
+        ...(queued.length > 0 ? queued.map(row) : [{ kind: "empty" } as const]),
+        { kind: "autoplay" } as const,
+        ...autoplayed.map(row),
+      ],
+      // Autoplay's tracks sit under their own heading, so Up Next leaves them out.
+      upNextCount: queued.length,
+    };
   }, [items, currentIndex]);
   // A playlist's tracks each have their own artist, and its context has none.
   const artistMbid = track?.artistMbid ?? album?.artistMbid ?? null;
@@ -531,8 +539,14 @@ export function NowPlayingScreen() {
               <Text
                 variant="subtitle"
                 style={[styles.queueHeading, { color: colors.text }]}
+                accessibilityLabel={
+                  upNextCount > 0
+                    ? `Up Next, ${upNextCount} ${upNextCount === 1 ? "song" : "songs"}`
+                    : undefined
+                }
               >
-                Up Next
+                {/* An empty list says so in its own row. */}
+                {upNextCount > 0 ? `Up Next (${upNextCount})` : "Up Next"}
               </Text>
               {/* A core FlatList, not FlashList: FlashList v2 sizes itself
                   against a container still settling and leaves a gap above
@@ -553,8 +567,9 @@ export function NowPlayingScreen() {
               style={[styles.lyrics, sideMargins]}
             >
               <LyricsView
-                // Each track measures and scrolls its own lines.
-                key={track.id}
+                // Each track, each copy of a song included, measures and
+                // scrolls its own lines.
+                key={queueEntryId(track)}
                 trackId={track.id}
                 lyrics={lyrics.lyrics}
               />
@@ -1060,7 +1075,7 @@ function FavoriteButton({
 }
 
 function queueRowKey(row: QueueRow): string {
-  return row.kind === "track" ? row.item.id : row.kind;
+  return row.kind === "track" ? queueEntryId(row.item) : row.kind;
 }
 
 function QueueEmptyRow() {
@@ -1106,7 +1121,7 @@ function UpNextRow({ item }: { item: PlayerTrack }) {
   return (
     <Pressable
       onPress={() =>
-        unavailable ? toastNotSaved() : void playQueueItem(item.id)
+        unavailable ? toastNotSaved() : void playQueueItem(queueEntryId(item))
       }
       accessibilityRole="button"
       accessibilityLabel={`Play ${item.title} by ${item.artist}`}
