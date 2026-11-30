@@ -2,6 +2,7 @@ import type * as Testing from "@testing-library/react-native/pure";
 import { IS_ANDROID } from "@/constants/platform";
 import type * as SavedLibrary from "@/lib/offline/saved-library";
 import type * as FakeFileSystem from "@/test-support/expo-file-system";
+import type { FakeSystemDownloads } from "@/test-support/system-downloads";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 import type { Track } from "@/lib/types/library";
@@ -9,6 +10,12 @@ import type { Track } from "@/lib/types/library";
 let mockGatewayRunning = false;
 jest.mock("@/lib/tailscale", () => ({
   isGatewayRunning: () => mockGatewayRunning,
+}));
+// Android saves through the system's DownloadManager; iOS never asks for it.
+jest.mock("@/modules/system-downloads", () => ({
+  __esModule: true,
+  default:
+    require("@/test-support/system-downloads").createFakeSystemDownloads(),
 }));
 
 // The saved library and the fake disk both keep module state. Each test loads
@@ -20,10 +27,13 @@ let act: typeof Testing.act;
 let cleanup: typeof Testing.cleanup | null = null;
 
 afterEach(async () => {
+  jest.useRealTimers();
   await cleanup?.();
   mockGatewayRunning = false;
+  require("@/test-support/system-downloads").resetFakeSystemDownloads();
 });
 let fs: typeof FakeFileSystem;
+let systemDownloads: FakeSystemDownloads;
 let storage: {
   getItem: (key: string) => Promise<string | null>;
   setItem: (key: string, value: string) => Promise<void>;
@@ -53,6 +63,7 @@ function start({
   storage = require("@react-native-async-storage/async-storage");
   network = require("expo-network");
   fs = require("@/test-support/expo-file-system");
+  systemDownloads = require("@/modules/system-downloads").default;
   const client = require("@/lib/api/client");
   // The pure entry registers no hooks of its own, so it can load mid-test.
   ({
@@ -114,7 +125,7 @@ const route = {
 async function saveAndFinish(ref: string, tracks: Track[]) {
   lib.saveAlbum({ ref, route, tracks });
   await settle();
-  // One file at a time: each finish starts the next.
+  // The system's downloaders take a batch; each finish can start more.
   while (fs.downloads.some((download) => !download.cancelled)) {
     const pending = fs.downloads.splice(0);
     pending.forEach((download) => download.finish(1_000));
@@ -123,7 +134,7 @@ async function saveAndFinish(ref: string, tracks: Track[]) {
 }
 
 describe("saving an album", () => {
-  it("downloads its tracks one at a time with the session's URL and the proxy headers, then plays them from the phone", async () => {
+  it("downloads its tracks with the session's URL and the proxy headers, then plays them from the phone", async () => {
     start();
     lib.setSavedLibraryUser(1);
     lib.saveAlbum({
@@ -137,7 +148,6 @@ describe("saving an album", () => {
     });
     await settle();
 
-    expect(fs.downloads).toHaveLength(1);
     expect(fs.downloads[0]).toMatchObject({
       url: `${SERVER}/api/library/stream/12/71?token=token-1`,
       destination: `${DIRECTORY}/71.flac`,
@@ -181,21 +191,26 @@ describe("saving an album", () => {
     );
   });
 
-  // The system's background session runs outside the app, where the Tailscale
-  // gateway's loopback port can't be reached.
+  // The gateway's loopback port answers only while Pocket runs. The system's
+  // downloaders carry on after it stops, with nothing in the app to ask for
+  // the next file, so they're handed a batch.
   it.each([
-    [false, "background"],
-    [true, "foreground"],
+    [false, "background", 2],
+    [true, "foreground", 1],
   ])(
-    "with the Tailscale gateway running %s, downloads in a %s session",
-    async (running, session) => {
+    "with the Tailscale gateway running %s, downloads in a %s session, %d at a time",
+    async (running, session, atOnce) => {
       mockGatewayRunning = running;
       start();
       lib.setSavedLibraryUser(1);
-      lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+      lib.saveAlbum({ ref: "12", route, tracks: [track("71"), track("72")] });
       await settle();
 
-      expect(fs.downloads[0].sessionType).toBe(session);
+      expect(fs.downloads).toHaveLength(atOnce);
+      expect(fs.downloads[0]).toMatchObject({
+        destination: `${DIRECTORY}/71.flac`,
+        sessionType: session,
+      });
     },
   );
 
@@ -262,8 +277,8 @@ describe("removing a save", () => {
     await lib.removeSaved("album", "12");
     await settle();
 
-    expect(fs.downloads).toHaveLength(1);
-    expect(fs.downloads[0].cancelled).toBe(true);
+    expect(fs.downloads).not.toHaveLength(0);
+    expect(fs.downloads.filter((download) => !download.cancelled)).toEqual([]);
   });
 });
 
@@ -311,7 +326,7 @@ describe("a song saved on its own", () => {
 });
 
 describe("a refused session", () => {
-  it("waits for a new token, then asks for the same file with it", async () => {
+  it("waits for a new token, then asks for the same files with it", async () => {
     const client = start();
     lib.setSavedLibraryUser(1);
     const refused = jest.fn();
@@ -322,15 +337,25 @@ describe("a refused session", () => {
     fs.downloads[0].fail("server returned HTTP 401");
     await settle();
     expect(refused).toHaveBeenCalledTimes(1);
-    expect(fs.downloads).toHaveLength(1);
+    // The server may have refused only that file, so the rest carry on.
+    expect(fs.downloads.some((download) => download.cancelled)).toBe(false);
+
+    // Refused too, they wait for the same new token.
+    fs.downloads
+      .slice(1)
+      .forEach((download) => download.fail("server returned HTTP 401"));
+    await settle();
+    expect(refused).toHaveBeenCalledTimes(1);
+    const asked = fs.downloads.length;
 
     client.setAuthToken("token-2");
     lib.resumeSaving();
     await settle();
 
-    expect(fs.downloads).toHaveLength(2);
-    expect(fs.downloads[1].url).toBe(
-      `${SERVER}/api/library/stream/12/71?token=token-2`,
+    expect(fs.downloads.slice(asked).map((download) => download.url)).toEqual(
+      ["71", "72"].map(
+        (id) => `${SERVER}/api/library/stream/12/${id}?token=token-2`,
+      ),
     );
   });
 });
@@ -377,8 +402,35 @@ describe("a busy server", () => {
     await new Promise((resolve) => setTimeout(resolve, 2_100));
     await settle();
 
-    expect(fs.downloads[1].destination).toBe(`${DIRECTORY}/71.flac`);
+    expect(fs.downloads.at(-1)?.destination).toBe(`${DIRECTORY}/71.flac`);
   }, 10_000);
+
+  it("spends one file's try per wait, not every file's, when all of them fail", async () => {
+    jest.useFakeTimers();
+    // settle() waits on setImmediate, which the fake timers hold.
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+    };
+    start();
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71"), track("72")] });
+    await flush();
+
+    let seen = 0;
+    for (let round = 0; round < 3; round++) {
+      const going = fs.downloads.slice(seen);
+      seen = fs.downloads.length;
+      going.forEach((download) => download.fail("HTTP 503"));
+      await flush();
+      await jest.advanceTimersByTimeAsync(2_100);
+      await flush();
+    }
+
+    // 71 has used its tries; 72, which only waited with it, goes again.
+    expect(
+      fs.downloads.slice(seen).map((download) => download.destination),
+    ).toEqual([`${DIRECTORY}/72.flac`]);
+  });
 });
 
 describe("with no connection", () => {
@@ -398,27 +450,74 @@ describe("with no connection", () => {
 });
 
 describe("with Wi-Fi Only on", () => {
-  it("waits out cellular, and stops a save when the phone moves onto it", async () => {
+  it("waits out cellular, and stops the saves going when the phone moves onto it", async () => {
     start({ metered: true });
     require("@/lib/player/playback-settings").setPlaybackSettings({
       wifiOnly: true,
     });
     lib.setSavedLibraryUser(1);
-    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71"), track("72")] });
     await settle();
     expect(fs.downloads).toHaveLength(0);
 
     const [[onChange]] = network.addNetworkStateListener.mock.calls;
     onChange({ isConnected: true, isMetered: false });
     await settle();
-    expect(fs.downloads).toHaveLength(1);
+    const asked = fs.downloads.length;
+    expect(asked).toBeGreaterThan(0);
 
     onChange({ isConnected: true, isMetered: true });
     await settle();
-    expect(fs.downloads[0].cancelled).toBe(true);
-    expect(fs.downloads).toHaveLength(1);
+    // DownloadManager, told to keep off cellular, holds its own and keeps
+    // what each has so far.
+    expect(fs.downloads.every((download) => download.cancelled)).toBe(
+      !IS_ANDROID,
+    );
+    expect(fs.downloads).toHaveLength(asked);
     expect(lib.savedFilePath("71")).toBeNull();
   });
+
+  // As when a batch finished with the phone locked and the app wakes on
+  // cellular: the stop comes before the app has heard the file is whole.
+  it("keeps a file that was whole before the stop was heard", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    await settle();
+
+    const [[onChange]] = network.addNetworkStateListener.mock.calls;
+    fs.downloads[0].finish(1_000);
+    require("@/lib/player/playback-settings").setPlaybackSettings({
+      wifiOnly: true,
+    });
+    onChange({ isConnected: true, isMetered: true });
+    await settle();
+
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+  });
+
+  // Android holds the download itself, which still holds with Pocket stopped.
+  (IS_ANDROID ? it : it.skip)(
+    "asks DownloadManager again to keep off cellular once Wi-Fi Only is on",
+    async () => {
+      start();
+      lib.setSavedLibraryUser(1);
+      lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+      await settle();
+      expect(fs.downloads[0].allowMetered).toBe(true);
+
+      require("@/lib/player/playback-settings").setPlaybackSettings({
+        wifiOnly: true,
+      });
+      await settle();
+
+      expect(fs.downloads[0].cancelled).toBe(true);
+      expect(fs.downloads[1]).toMatchObject({
+        destination: `${DIRECTORY}/71.flac`,
+        allowMetered: false,
+      });
+    },
+  );
 });
 
 describe("at launch", () => {
@@ -499,6 +598,109 @@ describe("at launch", () => {
       expect(fs.downloads).toHaveLength(0);
     }
   });
+
+  // Android's DownloadManager carries on after Pocket is swiped away or stopped.
+  (IS_ANDROID ? it : it.skip)(
+    "on Android, takes back what DownloadManager carried on with while Pocket was stopped",
+    async () => {
+      start();
+      lib.setSavedLibraryUser(1);
+      lib.saveAlbum({ ref: "12", route, tracks: [track("71"), track("72")] });
+      await settle();
+      const [first, second] = fs.downloads;
+      const record = JSON.parse((await storage.getItem("saved_offline"))!);
+
+      start({ record });
+      first.finish(1_000);
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      expect(fs.downloads).toHaveLength(0);
+      expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+      second.finish(1_000);
+      await settle();
+      expect(lib.savedFilePath("72")).toBe("/documents/saved-offline/72.flac");
+    },
+  );
+
+  const waitingAlbum = (ids: string[]) => ({
+    version: 1,
+    items: [
+      {
+        kind: "album",
+        id: "12",
+        userId: 1,
+        savedAt: 1,
+        route,
+        tracks: ids.map((id) => track(id)),
+      },
+    ],
+    files: Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          streamPath: `/library/stream/12/${id}`,
+          name: `${id}.flac`,
+          expectedBytes: 1_000,
+          bytes: null,
+          failed: false,
+        },
+      ]),
+    ),
+  });
+
+  (IS_ANDROID ? it : it.skip)(
+    "on Android, keeps a whole file from the last run, asks again for one asked with an old token or that failed, and drops one no save wants",
+    async () => {
+      start({ record: waitingAlbum(["71", "72", "73"]) });
+      const earlier = { key: "an old token" };
+      systemDownloads.leftover(`${DIRECTORY}/71.flac`, "successful", {
+        ...earlier,
+        bytes: 1_000,
+      });
+      systemDownloads.leftover(`${DIRECTORY}/72.flac`, "running", earlier);
+      systemDownloads.leftover(`${DIRECTORY}/73.flac`, "failed", earlier);
+      systemDownloads.leftover(`${DIRECTORY}/99.flac`, "running", earlier);
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+      expect(fs.downloads.map((download) => download.destination)).toEqual([
+        `${DIRECTORY}/72.flac`,
+        `${DIRECTORY}/73.flac`,
+      ]);
+      const left = await systemDownloads.listAsync();
+      expect(left.map((download) => download.key)).not.toContain(earlier.key);
+    },
+  );
+
+  (IS_ANDROID ? it : it.skip)(
+    "on Android, removing a save stops what the last run left with DownloadManager for it",
+    async () => {
+      // Offline, so nothing takes the download back first.
+      start({ record: waitingAlbum(["71"]), offline: true });
+      systemDownloads.leftover(`${DIRECTORY}/71.flac`, "paused");
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      await lib.removeSaved("album", "12");
+      await settle();
+
+      expect(await systemDownloads.listAsync()).toEqual([]);
+    },
+  );
+
+  (IS_ANDROID ? it : it.skip)(
+    "on Android, signing out stops what the last run left with DownloadManager",
+    async () => {
+      start({ record: waitingAlbum(["71"]) });
+      systemDownloads.leftover(`${DIRECTORY}/71.flac`, "running");
+      lib.setSavedLibraryUser(null);
+      await settle();
+
+      expect(await systemDownloads.listAsync()).toEqual([]);
+    },
+  );
 });
 
 describe("a save from before Aurral 3.0", () => {

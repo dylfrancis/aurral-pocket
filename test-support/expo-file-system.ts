@@ -12,6 +12,8 @@ type Download = {
   headers: Record<string, string>;
   /** iOS's default is a background session. */
   sessionType: "background" | "foreground";
+  /** Android's DownloadManager only: whether it may use cellular data. */
+  allowMetered?: boolean;
   finish: (bytes: number) => void;
   fail: (message: string) => void;
   cancelled: boolean;
