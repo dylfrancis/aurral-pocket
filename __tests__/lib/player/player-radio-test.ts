@@ -50,8 +50,10 @@ import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
   addToQueue,
   forgetQueue,
+  moveInQueue,
   onTrackStarted,
   playAlbumFromTrack,
+  removeFromQueue,
   setRepeatMode,
   setShuffle,
   startRadio,
@@ -189,6 +191,11 @@ beforeEach(() => {
   });
   queue.removeTracksFromPlaylist.mockImplementation((_, ids) => {
     playlistIds = playlistIds.filter((id) => !ids.includes(id));
+    return Promise.resolve();
+  });
+  queue.reorderTrackInPlaylist.mockImplementation((_, trackId, newIndex) => {
+    playlistIds.splice(playlistIds.indexOf(trackId), 1);
+    playlistIds.splice(newIndex, 0, trackId);
     return Promise.resolve();
   });
   mockGetLibraryRadio.mockResolvedValue([]);
@@ -352,6 +359,27 @@ describe("a station", () => {
     ]);
     expect(playlistIds).toEqual(["81", "82", "83", "84", "85"]);
   });
+
+  it("leaves out a song taken out of the queue, and asks for more once that leaves it low", async () => {
+    const station = { seed: { artists: [{ id: "5" }] }, label: "Portishead" };
+    mockGetLibraryRadio.mockResolvedValueOnce(
+      ["81", "82", "83", "84"].map(stationTrack),
+    );
+    await startRadio(station);
+    engine.stateChange("playing", undefined);
+    mockGetLibraryRadio.mockResolvedValueOnce(["84", "85"].map(stationTrack));
+
+    await removeFromQueue(["84"]);
+    await settle();
+
+    expect(mockGetLibraryRadio).toHaveBeenLastCalledWith(station.seed, [
+      "81",
+      "82",
+      "83",
+      "84",
+    ]);
+    expect(playlistIds).toEqual(["81", "82", "83", "85"]);
+  });
 });
 
 describe("Autoplay", () => {
@@ -423,6 +451,45 @@ describe("Autoplay", () => {
     await settle();
 
     expect(playlistIds).toEqual(["71", "72", "73", "91", "92"]);
+  });
+
+  it("asks for more once the listener's last song is moved down among its own", async () => {
+    await playAlbumFromTrack(okComputer, okComputer[0], album);
+    engine.stateChange("playing", undefined);
+    mockGetLibraryRadio.mockResolvedValue([stationTrack("91")]);
+    moveTo("73");
+    await settle();
+    await addToQueue(otherAlbum.slice(0, 1), album);
+    mockGetLibraryRadio.mockClear();
+
+    await moveInQueue("61", null, true);
+    await settle();
+
+    expect(mockGetLibraryRadio).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a track moved up into the listener's when turned off", async () => {
+    await autoplayAfterOkComputer();
+
+    await moveInQueue("92", "91", false);
+    setPlaybackSettings({ autoplay: false });
+    await settle();
+
+    expect(playlistIds).toEqual(["71", "72", "73", "92"]);
+  });
+
+  it("plays a track moved up into the listener's under shuffle before its own after unshuffle", async () => {
+    await autoplayAfterOkComputer();
+    await addToQueue(otherAlbum, album);
+    await setShuffle(true);
+
+    try {
+      await moveInQueue("92", "91", false);
+    } finally {
+      await setShuffle(false);
+    }
+
+    expect(playlistIds).toEqual(["71", "72", "73", "61", "62", "92", "91"]);
   });
 
   it("keeps its tracks after the listener's own when shuffled", async () => {

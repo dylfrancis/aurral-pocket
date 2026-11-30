@@ -79,6 +79,7 @@ import {
   addToQueue,
   forgetQueue,
   holdPlayback,
+  moveInQueue,
   next,
   onConversionFailed,
   onPlaybackStateChange,
@@ -91,6 +92,7 @@ import {
   playAlbumFromTrack,
   refreshQueueHeaders,
   refreshQueueUrls,
+  removeFromQueue,
   removeLibraryTrackFromQueue,
   playItem,
   playQueueFrom,
@@ -742,6 +744,50 @@ describe("queue edits", () => {
     // The original order holds the insertion right after the track that was
     // current when it happened.
     expect(playlistIds).toEqual(["71", "72", "81", "82", "73"]);
+  });
+
+  it("moveInQueue moves an upcoming song before another, or to the end", async () => {
+    await addToQueue(otherTracks, otherAlbum);
+
+    await moveInQueue("82", "73", false);
+    expect(playlistIds).toEqual(["71", "72", "82", "73", "81"]);
+
+    await moveInQueue("82", null, false);
+    expect(playlistIds).toEqual(["71", "72", "73", "81", "82"]);
+  });
+
+  it("moveInQueue leaves the playing song and the ones before it in place", async () => {
+    queue.reorderTrackInPlaylist.mockClear();
+
+    await moveInQueue("72", null, false);
+    await moveInQueue("73", "71", false);
+
+    expect(queue.reorderTrackInPlaylist).not.toHaveBeenCalled();
+    expect(playlistIds).toEqual(["71", "72", "73"]);
+  });
+
+  it("keeps a move made without shuffle through shuffle and unshuffle", async () => {
+    await addToQueue(otherTracks, otherAlbum);
+    await moveInQueue("82", "73", false);
+
+    await setShuffle(true);
+    await setShuffle(false);
+
+    expect(playlistIds).toEqual(["71", "72", "82", "73", "81"]);
+  });
+
+  it("removeFromQueue takes out one copy of a song and leaves playback alone", async () => {
+    await addToQueue([albumTracks[0]], album);
+    queue.removeTracksFromPlaylist.mockImplementation((_, ids) => {
+      playlistIds = playlistIds.filter((id) => !ids.includes(id));
+      return Promise.resolve();
+    });
+    player.playSong.mockClear();
+
+    await removeFromQueue(["71#2"]);
+
+    expect(playlistIds).toEqual(["71", "72", "73"]);
+    expect(player.playSong).not.toHaveBeenCalled();
   });
 });
 

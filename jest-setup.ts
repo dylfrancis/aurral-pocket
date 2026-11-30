@@ -90,6 +90,30 @@ jest.mock("@/components/player/TrackMenu", () => {
   };
 });
 
+// A row's ⋯ menu is native too. Each action stands in as a plain button named
+// for the action and the menu, as in "Remove (More for Roads)".
+jest.mock("@/components/ui/RowMenu", () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const React = require("react");
+  const { Pressable, Text } = require("react-native");
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return {
+    RowMenu: ({ accessibilityLabel, actions }: any) =>
+      actions.map((action: any) =>
+        React.createElement(
+          Pressable,
+          {
+            key: action.key,
+            accessibilityLabel: `${action.label} (${accessibilityLabel})`,
+            accessibilityState: { disabled: !!action.disabled },
+            onPress: action.disabled ? undefined : action.onPress,
+          },
+          React.createElement(Text, null, action.label),
+        ),
+      ),
+  };
+});
+
 // The devices menu is native too. It stands in the same way: a group labelled
 // like its trigger, holding a plain button for the device to pick up from.
 jest.mock("@/components/player/DevicesMenu", () => {

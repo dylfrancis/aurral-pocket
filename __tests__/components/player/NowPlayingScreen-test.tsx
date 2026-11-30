@@ -54,7 +54,14 @@ jest.mock("react-native-reanimated", () => {
     useAnimatedStyle: (fn: () => object) => fn(),
     useAnimatedReaction: () => {},
     useReducedMotion: () => false,
-    withTiming: (target: number) => target,
+    withTiming: (
+      target: number,
+      _config?: object,
+      done?: (finished: boolean) => void,
+    ) => {
+      done?.(true);
+      return target;
+    },
     // The transcoding placeholder's shimmer.
     withRepeat: (animation: unknown) => animation,
     withSpring: (
@@ -71,12 +78,35 @@ jest.mock("react-native-worklets", () => ({
   scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) =>
     fn(...args),
 }));
-// The drag to close needs a real gesture system, so it is checked on a device.
-jest.mock("react-native-gesture-handler", () => ({
-  GestureHandlerRootView: ({ children }: any) => children,
-  GestureDetector: ({ children }: any) => children,
-  usePanGesture: () => ({}),
-}));
+// The drag to close needs a real gesture system, so it is checked on a device,
+// as is a swipe on a queue row; its Remove is reached from the row's menu.
+jest.mock("react-native-gesture-handler", () => {
+  const pan = { activeOffsetY: () => pan };
+  return {
+    GestureHandlerRootView: ({ children }: any) => children,
+    GestureDetector: ({ children }: any) => children,
+    usePanGesture: () => ({}),
+    Gesture: { Pan: () => pan },
+  };
+});
+// The queue's drag runs on Reanimated as well. The stand-in lists the rows and
+// hands out the reorder a drag would report.
+let mockReorder: (event: { from: number; to: number }) => void;
+jest.mock("react-native-reorderable-list", () => {
+  const { FlatList } = require("react-native");
+  return {
+    __esModule: true,
+    default: ({ onReorder, onDragStart, onIndexChange, ...props }: any) => {
+      mockReorder = onReorder;
+      return <FlatList {...props} />;
+    },
+    reorderItems: jest.requireActual(
+      "react-native-reorderable-list/lib/commonjs/utils",
+    ).reorderItems,
+    useIsActive: () => false,
+    useReorderableDrag: () => jest.fn(),
+  };
+});
 const mockOpenAddToPlaylist = jest.fn();
 jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
   useAddToPlaylist: () => ({
@@ -862,6 +892,46 @@ describe("NowPlayingScreen", () => {
     expect(player.playSong).toHaveBeenCalledWith("1#2", "playlist-1");
   });
 
+  function upNextLabels(getAllByLabelText: (label: RegExp) => unknown[]) {
+    return getAllByLabelText(/^Play .* by Radiohead$/).map(
+      (row) =>
+        (row as { props: { accessibilityLabel: string } }).props
+          .accessibilityLabel,
+    );
+  }
+
+  it.each([
+    { action: "Play Next", song: "The National Anthem" },
+    { action: "Move to End", song: "Kid A" },
+  ])("moves a song with $action from its menu", async ({ action, song }) => {
+    await act(() => setShuffle(false));
+    const { getByLabelText, getAllByLabelText } = await renderPlaying();
+    await fireEvent.press(getByLabelText("Queue"));
+
+    await act(async () => {
+      fireEvent.press(getByLabelText(`${action} (More for ${song})`));
+    });
+
+    expect(upNextLabels(getAllByLabelText)).toEqual([
+      "Play The National Anthem by Radiohead",
+      "Play Kid A by Radiohead",
+    ]);
+  });
+
+  it("removes a song from its menu", async () => {
+    await act(() => setShuffle(false));
+    const { getByLabelText, getByText, queryByLabelText } =
+      await renderPlaying();
+    await fireEvent.press(getByLabelText("Queue"));
+
+    await act(async () => {
+      fireEvent.press(getByLabelText("Remove from Queue (More for Kid A)"));
+    });
+
+    expect(queryByLabelText("Play Kid A by Radiohead")).toBeNull();
+    expect(getByText("Up Next (1)")).toBeTruthy();
+  });
+
   it("saves the playing track from its menu", async () => {
     setSavedLibraryUser(1);
     try {
@@ -1101,6 +1171,56 @@ describe("NowPlayingScreen autoplay", () => {
 
     expect(queryByLabelText("Play Teardrop by Massive Attack")).toBeNull();
     expect(getByRole("switch", { name: "Autoplay" })).not.toBeChecked();
+  });
+
+  it("keeps a song dragged below an empty Autoplay heading the listener's", async () => {
+    await act(() => setShuffle(false));
+    const { getByText, getByLabelText, getByRole } = await renderPlaying();
+    await fireEvent.press(getByLabelText("Queue"));
+
+    // Rows: Kid A, The National Anthem, then the Autoplay heading.
+    await act(async () => mockReorder({ from: 0, to: 2 }));
+    await act(async () => {
+      fireEvent.press(getByRole("switch", { name: "Autoplay" }));
+    });
+
+    expect(getByText("Up Next (2)")).toBeTruthy();
+    expect(getByLabelText("Play Kid A by Radiohead")).toBeTruthy();
+  });
+
+  it("makes an Autoplay track the listener's when dragged above its heading", async () => {
+    mockGetLibraryRadio.mockResolvedValue([teardrop]);
+    await act(async () => {
+      await setShuffle(false);
+      await setRepeatMode("off");
+    });
+    const { getByText, getByLabelText, getByRole } = await renderPlaying();
+    await act(async () => {
+      engine.stateChange("playing", undefined);
+      engine.trackChange(
+        {
+          id: "3",
+          title: "The National Anthem",
+          artist: "Radiohead",
+          album: "Kid A",
+          duration: 0,
+          url: "",
+          artwork: null,
+        },
+        "user_action",
+      );
+    });
+    await fireEvent.press(getByLabelText("Queue"));
+
+    // Rows: "Nothing up next.", the Autoplay heading, then Teardrop.
+    await act(async () => mockReorder({ from: 2, to: 0 }));
+
+    expect(getByText("Up Next (1)")).toBeTruthy();
+    // Turning Autoplay off takes back only Autoplay's own tracks.
+    await act(async () => {
+      fireEvent.press(getByRole("switch", { name: "Autoplay" }));
+    });
+    expect(getByLabelText("Play Teardrop by Massive Attack")).toBeTruthy();
   });
 });
 

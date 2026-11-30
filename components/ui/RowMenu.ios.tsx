@@ -15,7 +15,11 @@ import type { RowMenuProps } from "./row-menu";
 type SFSymbol = NonNullable<ComponentProps<typeof Button>["systemImage"]>;
 
 /** A ⋯ button at the end of a row that opens SwiftUI's menu. */
-export function RowMenu({ accessibilityLabel, actions }: RowMenuProps) {
+export function RowMenu({
+  accessibilityLabel,
+  actions,
+  triggerColor,
+}: RowMenuProps) {
   const scheme = useColorScheme();
   const colors = useColors();
   return (
@@ -25,7 +29,7 @@ export function RowMenu({ accessibilityLabel, actions }: RowMenuProps) {
           <Image
             systemName="ellipsis"
             size={18}
-            color={colors.subtle}
+            color={triggerColor ?? colors.subtle}
             modifiers={[
               frame({ width: 40, height: 44 }),
               contentShape(shapes.rectangle()),
