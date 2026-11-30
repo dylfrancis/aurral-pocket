@@ -218,6 +218,7 @@ import {
 import { getLyrics } from "@/lib/api/lyrics";
 import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
 import {
+  addToQueue,
   onTrackStarted,
   playAlbumFromTrack,
   playQueueFrom,
@@ -810,6 +811,20 @@ describe("NowPlayingScreen", () => {
 
     expect(player.playSong).toHaveBeenCalledWith("3", "playlist-1");
     expect(queue.createPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("lists a copy of the playing song in up next, and plays that copy", async () => {
+    const { getByText, getByLabelText } = await renderPlaying();
+    await act(() => addToQueue([albumTracks[0]], album));
+    await fireEvent.press(getByLabelText("Queue"));
+    player.playSong.mockClear();
+
+    expect(getByText("Up Next (3)")).toBeTruthy();
+    await fireEvent.press(
+      getByLabelText("Play Everything In Its Right Place by Radiohead"),
+    );
+
+    expect(player.playSong).toHaveBeenCalledWith("1#2", "playlist-1");
   });
 
   it("saves the playing track from its menu", async () => {

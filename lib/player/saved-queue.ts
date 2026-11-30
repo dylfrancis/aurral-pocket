@@ -46,6 +46,8 @@ export type SavedTrack = {
   recordHistory?: boolean;
   /** Absent on tracks the listener queued. */
   autoplay?: boolean;
+  /** A second or later copy of a song: its queueEntryId. */
+  queueId?: string;
 };
 
 export type SavedQueue = {
@@ -53,6 +55,7 @@ export type SavedQueue = {
   items: SavedTrack[];
   /** The album's own order, so unshuffle still works after a restore. */
   originalIds: string[];
+  /** The ids here are each entry's queueEntryId, which tells copies apart. */
   currentId: string | null;
   positionSeconds: number;
   /** The engine reports zero until a track streams, so the length is saved. */
@@ -179,6 +182,7 @@ function parseTrack(raw: unknown): SavedTrack | null {
     isPreview: raw.isPreview === true,
     recordHistory: raw.recordHistory !== false,
     autoplay: raw.autoplay === true,
+    ...(isString(raw.queueId) ? { queueId: raw.queueId } : {}),
   };
 }
 
@@ -223,6 +227,7 @@ export function toSavedTrack(
     isPreview: item.isPreview,
     recordHistory: item.recordHistory,
     autoplay: item.autoplay,
+    ...(item.queueId ? { queueId: item.queueId } : {}),
   };
 }
 
@@ -272,6 +277,7 @@ export function toPlayableTrack(
     albumRef: saved.albumRef ?? album.albumRef ?? null,
     audioFormat: saved.audioFormat ?? null,
     bitrateKbps: saved.bitrateKbps ?? null,
+    ...(saved.queueId ? { queueId: saved.queueId } : {}),
   };
 }
 

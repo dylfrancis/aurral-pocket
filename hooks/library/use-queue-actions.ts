@@ -120,10 +120,10 @@ function toastNothingQueued(): void {
     toastNotSaved();
     return;
   }
+  // A song already queued goes in again, so only a missing file stops it.
   Burnt.toast({
     title: "Nothing to add",
-    message:
-      "Aurral has no readable files for these tracks, or they are already in the queue.",
+    message: "Aurral has no readable files for these tracks.",
     preset: "error",
   });
 }

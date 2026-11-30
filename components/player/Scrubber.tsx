@@ -4,6 +4,7 @@ import { usePlayerColors } from "@/components/player/player-colors";
 import { NativeSlider } from "@/components/ui/NativeSlider";
 import { Text } from "@/components/ui/Text";
 import { seekTo, useCurrentTrack, useProgress } from "@/lib/player/player";
+import { queueEntryId } from "@/lib/player/track-item";
 
 /**
  * How close, in seconds, the engine's reported position must come to a seek
@@ -20,7 +21,9 @@ const SEEK_SETTLE_SECONDS = 2;
  */
 export function Scrubber() {
   const colors = usePlayerColors();
-  const trackId = useCurrentTrack()?.id ?? null;
+  const current = useCurrentTrack();
+  // The queue entry, so a copy of the song playing counts as a new track.
+  const trackId = current ? queueEntryId(current) : null;
   const { position, duration } = useProgress();
   const [dragValue, setDragValue] = useState<number | null>(null);
   const [seekTarget, setSeekTarget] = useState<number | null>(null);

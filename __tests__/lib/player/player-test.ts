@@ -98,6 +98,7 @@ import {
   setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import type { Track } from "@/lib/types/library";
+import type { PlayerTrack } from "@/lib/player/track-item";
 import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 
@@ -663,21 +664,29 @@ describe("queue edits", () => {
     expect(playlistIds).toEqual(["71", "72", "81", "82", "73"]);
   });
 
+  it("playNextInQueue queues a copy of a song already queued, the playing one included", async () => {
+    const picks = [albumTracks[1], albumTracks[0]];
+
+    await expect(playNextInQueue(picks, album)).resolves.toBe(2);
+
+    expect(playlistIds).toEqual(["71", "72", "72#2", "71#2", "73"]);
+  });
+
   it("addToQueue appends to the end", async () => {
     await expect(addToQueue(otherTracks, otherAlbum)).resolves.toBe(2);
 
     expect(playlistIds).toEqual(["71", "72", "73", "81", "82"]);
   });
 
-  it("drops tracks the queue already holds and counts only the rest", async () => {
+  it("addToQueue queues a copy of a song already queued", async () => {
     const mixed = [
       track({ id: "73", trackNumber: 3, streamPath: "/stream/12/73" }),
       otherTracks[0],
     ];
 
-    await expect(addToQueue(mixed, otherAlbum)).resolves.toBe(1);
+    await expect(addToQueue(mixed, otherAlbum)).resolves.toBe(2);
 
-    expect(playlistIds).toEqual(["71", "72", "73", "81"]);
+    expect(playlistIds).toEqual(["71", "72", "73", "73#2", "81"]);
   });
 
   it("returns zero and leaves the engine alone when nothing is playable", async () => {
@@ -935,6 +944,35 @@ describe("playback events", () => {
 
     expect(started).toEqual(["42"]);
     unsubscribe();
+  });
+
+  it("starts a copy of a song as that copy, not as the song's first place", async () => {
+    const albumTracks = [
+      track({ id: "71", trackNumber: 1, streamPath: "/stream/12/71" }),
+      track({ id: "72", trackNumber: 2, streamPath: "/stream/12/72" }),
+    ];
+    await playAlbumFromTrack(albumTracks, albumTracks[0], album, {
+      shuffle: false,
+    });
+    await playNextInQueue([albumTracks[0]], album);
+    const started: PlayerTrack[] = [];
+    const unsubscribe = onTrackStarted((track) => started.push(track));
+
+    engine.trackChange({ ...clip, id: "71#2" }, "skip");
+    unsubscribe();
+
+    // The song's own id still reports the play; the copy's says where it is.
+    expect(started).toEqual([
+      expect.objectContaining({ id: "71", queueId: "71#2" }),
+    ]);
+    // Next from the copy is the track after it, not the one after "71".
+    queue.addTracksToPlaylist.mockClear();
+    await playNextInQueue([albumTracks[1]], album);
+    expect(queue.addTracksToPlaylist).toHaveBeenLastCalledWith(
+      "playlist-1",
+      [expect.objectContaining({ id: "72#2" })],
+      2,
+    );
   });
 
   it("emits each playback state the engine reports", () => {

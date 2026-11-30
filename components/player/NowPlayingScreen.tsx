@@ -114,7 +114,11 @@ import {
   setPlaybackSettings,
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
-import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
+import {
+  libraryIdsOf,
+  queueEntryId,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 
 /** Each repeat tap steps to the next mode: queue, then track, then off. */
 const NEXT_REPEAT_MODE: Record<RepeatMode, RepeatMode> = {
@@ -278,7 +282,7 @@ export function NowPlayingScreen() {
   useLyricsKeepAwake(!!track && showLyrics, isPlaying);
   // A missing match means the engine is on an item the facade did not
   // queue; an empty list beats presenting the whole queue as "up next".
-  const currentIndex = items.findIndex((it) => it.id === currentId);
+  const currentIndex = items.findIndex((it) => queueEntryId(it) === currentId);
   const { queueRows, upNextCount } = useMemo(() => {
     const upNext = currentIndex < 0 ? [] : items.slice(currentIndex + 1);
     const queued = upNext.filter((item) => !item.autoplay);
@@ -563,8 +567,9 @@ export function NowPlayingScreen() {
               style={[styles.lyrics, sideMargins]}
             >
               <LyricsView
-                // Each track measures and scrolls its own lines.
-                key={track.id}
+                // Each track, each copy of a song included, measures and
+                // scrolls its own lines.
+                key={queueEntryId(track)}
                 trackId={track.id}
                 lyrics={lyrics.lyrics}
               />
@@ -1070,7 +1075,7 @@ function FavoriteButton({
 }
 
 function queueRowKey(row: QueueRow): string {
-  return row.kind === "track" ? row.item.id : row.kind;
+  return row.kind === "track" ? queueEntryId(row.item) : row.kind;
 }
 
 function QueueEmptyRow() {
@@ -1116,7 +1121,7 @@ function UpNextRow({ item }: { item: PlayerTrack }) {
   return (
     <Pressable
       onPress={() =>
-        unavailable ? toastNotSaved() : void playQueueItem(item.id)
+        unavailable ? toastNotSaved() : void playQueueItem(queueEntryId(item))
       }
       accessibilityRole="button"
       accessibilityLabel={`Play ${item.title} by ${item.artist}`}

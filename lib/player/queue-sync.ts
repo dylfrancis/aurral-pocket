@@ -24,6 +24,7 @@ import {
 } from "@/lib/player/player";
 import type { SavedQueue } from "@/lib/player/saved-queue";
 import {
+  queueEntryId,
   queueTrackToPlayerTrack,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -230,7 +231,9 @@ function heardSave(s: Sync, { queue, playing, baseline }: QueueSaved): void {
  * with the current one's place in them. Null when no track is current.
  */
 function remoteSaveFor(queue: SavedQueue): RemoteSave | null {
-  const index = queue.items.findIndex((item) => item.id === queue.currentId);
+  const index = queue.items.findIndex(
+    (item) => queueEntryId(item) === queue.currentId,
+  );
   if (index < 0) return null;
   const start = Math.max(
     0,
@@ -377,7 +380,7 @@ async function checkOnce(s: Sync): Promise<void> {
 
 /**
  * The server's queue as the player takes it. A Subsonic client may queue a
- * track twice, and the player holds each once: the current one where it is,
+ * track twice, and a takeover keeps each once: the current one where it is,
  * any other at its first place. Null when the current track can't play.
  */
 function queueElsewhere(
