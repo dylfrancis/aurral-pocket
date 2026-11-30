@@ -75,6 +75,8 @@ export type HealthResponse = {
   dateTimeFormat?: DateTimeFormat;
   // Absent before Aurral 2.11.0, which reads as a server with no features.
   api?: ApiContract;
+  // Absent without a live session.
+  user?: User;
 };
 
 export type LoginRequest = {

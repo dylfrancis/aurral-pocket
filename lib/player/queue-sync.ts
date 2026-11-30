@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import { useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import { IS_IOS } from "@/constants/platform";
+import { onForeground } from "@/lib/foreground";
 import {
   isLiveSocketConnected,
   subscribeToLiveChannel,
@@ -458,17 +458,4 @@ function writeRecord(s: Sync): void {
   writes = writes
     .then(() => (sync === s ? AppStorage.setQueueSync(record) : undefined))
     .catch(() => {});
-}
-
-/** Hear the app come back from the background. Returns unsubscribe. */
-function onForeground(listener: () => void): () => void {
-  let wasBackground = AppState.currentState === "background";
-  const subscription = AppState.addEventListener("change", (state) => {
-    if (state === "background") wasBackground = true;
-    else if (state === "active" && wasBackground) {
-      wasBackground = false;
-      listener();
-    }
-  });
-  return () => subscription.remove();
 }

@@ -12,19 +12,29 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
   removeItem: jest.fn(),
 }));
 
-jest.mock("@/lib/api/client", () => ({
-  ApiError: jest.requireActual("@/lib/api/client").ApiError,
-  notifyReAuthResult: jest.fn(),
-  setAuthToken: jest.fn(),
-  setBaseUrl: jest.fn(),
-  setCustomHeaders: jest.fn(),
-  setOnAccountSuspended: jest.fn(),
-  setOnSessionExpired: jest.fn(),
-  setOnAuthRefreshed: jest.fn(),
-}));
+jest.mock("@/lib/api/client", () => {
+  let token: string | null = null;
+  return {
+    ApiError: jest.requireActual("@/lib/api/client").ApiError,
+    getAuthToken: () => token,
+    notifyReAuthResult: jest.fn(),
+    setAuthToken: jest.fn((next: string | null) => {
+      token = next;
+    }),
+    setBaseUrl: jest.fn(),
+    setCustomHeaders: jest.fn(),
+    setOnAccountSuspended: jest.fn(),
+    setOnSessionExpired: jest.fn(),
+    setOnAuthRefreshed: jest.fn(),
+  };
+});
 
 jest.mock("@/lib/api/auth", () => ({
   getMe: jest.fn(),
+}));
+
+jest.mock("@/lib/api/health", () => ({
+  getServerHealth: jest.fn(),
 }));
 
 jest.mock("@/lib/tailscale", () => ({
@@ -36,24 +46,26 @@ jest.mock("@/lib/tailscale", () => ({
 }));
 
 import React, { useCallback } from "react";
-import { Text, Pressable } from "react-native";
+import { AppState, type AppStateStatus, Text, Pressable } from "react-native";
 import { render, waitFor, fireEvent, act } from "@testing-library/react-native";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
-import { getMe } from "@/lib/api/auth";
+import { getServerHealth } from "@/lib/api/health";
 import { onSessionChanged } from "@/lib/headless-session";
 import { forgetGateway, signInWhenAsked, startGateway } from "@/lib/tailscale";
 import { TrackPlayer } from "react-native-nitro-player";
 
 const mockSecureStore = SecureStore as jest.Mocked<typeof SecureStore>;
 const mockAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
-const mockGetMe = getMe as jest.Mock;
+const mockServerHealth = getServerHealth as jest.Mock;
 
 // Interactive consumer that exposes context state and actions
 function TestConsumer() {
   const auth = useAuth();
+  const hasPermission = useHasPermission();
 
   const handleSetAuth = useCallback(async () => {
     await auth.setAuth(
@@ -100,6 +112,9 @@ function TestConsumer() {
       <Text testID="token">{auth.token ?? "null"}</Text>
       <Text testID="serverUrl">{auth.serverUrl ?? "null"}</Text>
       <Text testID="user">{auth.user?.username ?? "null"}</Text>
+      <Text testID="canChangeMonitoring">
+        {String(hasPermission("changeMonitoring"))}
+      </Text>
       <Text testID="sessionExpired">{String(auth.sessionExpired)}</Text>
       <Text testID="accountSuspended">{String(auth.accountSuspended)}</Text>
       <Text testID="rememberCredentials">
@@ -128,10 +143,13 @@ function renderWithProvider() {
 }
 
 beforeEach(() => {
+  setAuthToken(null);
   jest.clearAllMocks();
   jest.useFakeTimers();
   mockSecureStore.getItemAsync.mockResolvedValue(null);
   mockAsyncStorage.getItem.mockResolvedValue(null);
+  // Offline unless a test answers, so a saved user stays as it was.
+  mockServerHealth.mockRejectedValue(new Error("network down"));
 });
 
 afterEach(() => {
@@ -832,28 +850,74 @@ describe("AuthProvider — sign-in", () => {
   });
 });
 
-describe("AuthProvider — user rehydration from /auth/me", () => {
+describe("AuthProvider — the user from the server", () => {
   const alice = {
     id: 1,
     username: "alice",
     role: "user" as const,
     permissions: { accessPlaylists: true },
   };
+  const aliceMayMonitor = {
+    ...alice,
+    permissions: { ...alice.permissions, changeMonitoring: true },
+  };
+  const bootstrap = (user?: unknown) => ({
+    status: "ok",
+    authRequired: true,
+    onboardingRequired: false,
+    timestamp: "2026-11-30T00:00:00.000Z",
+    user,
+  });
 
-  it("recovers the user when a token is stored but the cached user is missing", async () => {
+  function storeSession(userJson: string | null = JSON.stringify(alice)) {
     mockAsyncStorage.getItem.mockResolvedValue("https://my-server.com");
     mockSecureStore.getItemAsync.mockImplementation(async (key) => {
       if (key === "auth_token") return "my-token";
-      return null; // no user_json
+      if (key === "user_json") return userJson;
+      return null;
     });
-    mockGetMe.mockResolvedValue({ user: alice, expiresAt: 123 });
+  }
+
+  function deferred() {
+    let answer!: (health: unknown) => void;
+    const promise = new Promise((resolve) => {
+      answer = resolve;
+    });
+    return { promise, answer };
+  }
+
+  /** Returns a function that takes the app to the background and back. */
+  function captureAppState() {
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((_type, listener) => {
+        listeners.add(listener);
+        return { remove: () => listeners.delete(listener) };
+      });
+    return () =>
+      act(async () => {
+        listeners.forEach((listener) => listener("background"));
+        listeners.forEach((listener) => listener("active"));
+      });
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ["missing", null],
+    ["unreadable", "{not valid json"],
+  ])("recovers a saved user that's %s", async (_, userJson) => {
+    storeSession(userJson);
+    mockServerHealth.mockResolvedValue(bootstrap(alice));
 
     const { getByTestId } = await renderWithProvider();
 
     await waitFor(() => {
       expect(getByTestId("user").props.children).toBe("alice");
     });
-    expect(mockGetMe).toHaveBeenCalled();
     expect(mockSecureStore.setItemAsync).toHaveBeenCalledWith(
       "user_json",
       JSON.stringify(alice),
@@ -861,82 +925,107 @@ describe("AuthProvider — user rehydration from /auth/me", () => {
     );
   });
 
-  it("recovers the user when the cached user JSON is corrupt", async () => {
-    mockAsyncStorage.getItem.mockResolvedValue("https://my-server.com");
-    mockSecureStore.getItemAsync.mockImplementation(async (key) => {
-      if (key === "auth_token") return "my-token";
-      if (key === "user_json") return "{not valid json";
-      return null;
-    });
-    mockGetMe.mockResolvedValue({ user: alice, expiresAt: 123 });
+  it("takes the permissions an admin changed since sign-in at launch", async () => {
+    storeSession();
+    mockServerHealth.mockResolvedValue(bootstrap(aliceMayMonitor));
 
     const { getByTestId } = await renderWithProvider();
-
-    await waitFor(() => {
-      expect(getByTestId("user").props.children).toBe("alice");
-    });
-  });
-
-  it("does not call /auth/me when the cached user is already valid", async () => {
-    mockAsyncStorage.getItem.mockResolvedValue("https://my-server.com");
-    mockSecureStore.getItemAsync.mockImplementation(async (key) => {
-      if (key === "auth_token") return "my-token";
-      if (key === "user_json") return JSON.stringify(alice);
-      return null;
-    });
-
-    const { getByTestId } = await renderWithProvider();
-
-    await waitFor(() => {
-      expect(getByTestId("user").props.children).toBe("alice");
-    });
-    expect(mockGetMe).not.toHaveBeenCalled();
-  });
-
-  it("refreshes a cached user saved before accessPlaylists existed", async () => {
-    mockAsyncStorage.getItem.mockResolvedValue("https://my-server.com");
-    mockSecureStore.getItemAsync.mockImplementation(async (key) => {
-      if (key === "auth_token") return "my-token";
-      if (key === "user_json")
-        return JSON.stringify({ ...alice, permissions: { accessFlow: true } });
-      return null;
-    });
-    mockGetMe.mockResolvedValue({ user: alice, expiresAt: 123 });
-
-    await renderWithProvider();
 
     await waitFor(() =>
-      expect(mockSecureStore.setItemAsync).toHaveBeenCalledWith(
-        "user_json",
-        JSON.stringify(alice),
-        expect.anything(),
-      ),
+      expect(getByTestId("canChangeMonitoring").props.children).toBe("true"),
+    );
+    expect(mockSecureStore.setItemAsync).toHaveBeenCalledWith(
+      "user_json",
+      JSON.stringify(aliceMayMonitor),
+      expect.anything(),
     );
   });
 
-  it("does not call /auth/me when there is no token", async () => {
-    mockAsyncStorage.getItem.mockResolvedValue(null);
-    mockSecureStore.getItemAsync.mockResolvedValue(null);
+  it("takes them again when the app comes back from the background", async () => {
+    const comeBack = captureAppState();
+    storeSession();
+    mockServerHealth.mockResolvedValue(bootstrap(alice));
 
-    await renderWithProvider();
+    const { getByTestId } = await renderWithProvider();
+    await waitFor(() => expect(mockServerHealth).toHaveBeenCalledTimes(1));
+    mockServerHealth.mockResolvedValue(bootstrap(aliceMayMonitor));
+    await comeBack();
 
-    await waitFor(() => {
-      expect(mockGetMe).not.toHaveBeenCalled();
-    });
+    await waitFor(() =>
+      expect(getByTestId("canChangeMonitoring").props.children).toBe("true"),
+    );
   });
 
-  it("leaves the user null when /auth/me fails, without crashing", async () => {
-    mockAsyncStorage.getItem.mockResolvedValue("https://my-server.com");
-    mockSecureStore.getItemAsync.mockImplementation(async (key) => {
-      if (key === "auth_token") return "my-token";
-      return null;
+  it.each([
+    ["can't be reached", () => Promise.reject(new Error("network down"))],
+    ["no longer knows the session", () => Promise.resolve(bootstrap())],
+  ])("keeps the saved user when the server %s", async (_, answer) => {
+    storeSession();
+    mockServerHealth.mockImplementation(answer);
+
+    const { getByTestId } = await renderWithProvider();
+
+    await waitFor(() => expect(mockServerHealth).toHaveBeenCalled());
+    await act(async () => {});
+    expect(getByTestId("user").props.children).toBe("alice");
+  });
+
+  it("drops an answer that comes after sign-out", async () => {
+    storeSession();
+    const launch = deferred();
+    mockServerHealth.mockReturnValue(launch.promise);
+
+    const { getByTestId } = await renderWithProvider();
+    await waitFor(() => expect(mockServerHealth).toHaveBeenCalled());
+    await act(async () => {
+      await fireEvent.press(getByTestId("clearAuth"));
     });
-    mockGetMe.mockRejectedValue(new Error("network down"));
+    await act(async () => {
+      launch.answer(bootstrap(aliceMayMonitor));
+    });
+
+    expect(getByTestId("user").props.children).toBe("null");
+    expect(mockSecureStore.setItemAsync).not.toHaveBeenCalledWith(
+      "user_json",
+      JSON.stringify(aliceMayMonitor),
+      expect.anything(),
+    );
+  });
+
+  it("drops an answer that comes after a newer one", async () => {
+    const comeBack = captureAppState();
+    storeSession();
+    const launch = deferred();
+    mockServerHealth.mockReturnValueOnce(launch.promise);
+
+    const { getByTestId } = await renderWithProvider();
+    await waitFor(() => expect(mockServerHealth).toHaveBeenCalledTimes(1));
+    mockServerHealth.mockResolvedValue(bootstrap(aliceMayMonitor));
+    await comeBack();
+    await waitFor(() =>
+      expect(getByTestId("canChangeMonitoring").props.children).toBe("true"),
+    );
+    await act(async () => {
+      launch.answer(bootstrap(alice));
+    });
+
+    expect(getByTestId("canChangeMonitoring").props.children).toBe("true");
+  });
+
+  it("doesn't ask without a token", async () => {
+    await renderWithProvider();
+
+    await act(async () => {});
+    expect(mockServerHealth).not.toHaveBeenCalled();
+  });
+
+  it("leaves the user null when the server can't be reached, without crashing", async () => {
+    storeSession(null);
 
     const { getByTestId } = await renderWithProvider();
 
     await waitFor(() => {
-      expect(mockGetMe).toHaveBeenCalled();
+      expect(mockServerHealth).toHaveBeenCalled();
     });
     expect(getByTestId("user").props.children).toBe("null");
     expect(getByTestId("token").props.children).toBe("my-token");
