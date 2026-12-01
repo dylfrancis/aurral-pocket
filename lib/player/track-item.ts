@@ -108,6 +108,11 @@ export type PlayerAlbumContext = {
    * artist page.
    */
   artistMbid: string | null;
+  /**
+   * Opens the artist's page when the artist has no MBID, as an untagged one
+   * doesn't until a scan matches it.
+   */
+  artistId?: string | null;
   /** The album page's `ref`; a collection has none. */
   albumRef?: string | null;
 };
@@ -250,6 +255,8 @@ export function queueTrackContext(
     artworkUrl,
     albumMbid: track.albumMbid,
     artistMbid: track.artistMbid,
+    artistId:
+      track.libraryArtistId == null ? null : String(track.libraryArtistId),
     albumRef: String(track.libraryAlbumId),
   };
 }

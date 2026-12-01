@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import {
   AddToPlaylistSheet,
@@ -22,11 +23,16 @@ import {
 } from "@/hooks/library/use-library-favorites";
 import type { TrackFavorite } from "@/lib/api/library";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
+import { useSongAlbumHref } from "@/hooks/library/use-song-album-href";
+import { useSongArtistLink } from "@/hooks/library/use-song-artist-link";
 import { useSongSave } from "@/hooks/offline/use-song-save";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
+import { useOpenArtist } from "@/hooks/use-open-artist";
+import { useIsOffline } from "@/lib/offline/network";
 import { hasRadioSeed, radioSeedFor } from "@/lib/player/radio";
+import { songPageLinks, type SongPageLinks } from "@/lib/song-links";
 import { Fonts } from "@/constants/theme";
 import {
   libraryIdsOf,
@@ -57,29 +63,49 @@ type ItemOptions = {
   extras?: TrackSheetExtras;
   /** A song the Library doesn't have, offered as Add to Library. */
   libraryRequest?: LibraryRequest;
+  /**
+   * The song's album and artist from its own record, for a playlist track
+   * that may not play yet. Otherwise read from the item and its context.
+   */
+  links?: SongPageLinks;
+  /** What Add to Playlist sends, for a track that knows more than its item. */
+  playlistTrack?: SharedPlaylistTrack;
 };
 
 type TrackOptions = Pick<ItemOptions, "libraryRequest">;
 
+/** A page leaves out the link to itself. */
+export type TrackSheetPage = {
+  showAlbum?: boolean;
+  showArtist?: boolean;
+};
+
 /**
  * A library track from an album or the favorites, or a track in the player's
  * shape, such as a playlist's or a song saved on the phone. A playlist track
- * that can't play yet has no item, and offers only its page's own actions and
- * Add to Library.
+ * that can't play yet has no item, and offers only its page's own actions,
+ * Add to Library and its album and artist.
  */
-type TrackActionsTarget =
+type TrackActionsTarget = (
   | ({ track: Track; album: PlayerAlbumContext } & TrackOptions)
-  | ({ item: PlayerTrack | null; album: PlayerAlbumContext } & ItemOptions);
+  | ({ item: PlayerTrack | null; album: PlayerAlbumContext } & ItemOptions)
+) &
+  TrackSheetPage;
 
-export function useTrackActions() {
+const NO_LINKS: SongPageLinks = { album: null, artist: null };
+
+export function useTrackActions({
+  showAlbum = true,
+  showArtist = true,
+}: TrackSheetPage = {}) {
   const [target, setTarget] = useState<TrackActionsTarget | null>(null);
 
   const open = useCallback(
     (track: Track, album: PlayerAlbumContext, options: TrackOptions = {}) => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      setTarget({ track, album, ...options });
+      setTarget({ track, album, ...options, showAlbum, showArtist });
     },
-    [],
+    [showAlbum, showArtist],
   );
 
   const openItem = useCallback(
@@ -89,9 +115,9 @@ export function useTrackActions() {
       options: ItemOptions = {},
     ) => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      setTarget({ item, album, ...options });
+      setTarget({ item, album, ...options, showAlbum, showArtist });
     },
-    [],
+    [showAlbum, showArtist],
   );
 
   const close = useCallback(() => setTarget(null), []);
@@ -168,6 +194,9 @@ function TrackActionsContent({
 }) {
   const { album } = target;
   const colors = useColors();
+  const router = useRouter();
+  const openArtist = useOpenArtist();
+  const offline = useIsOffline();
   const sheet = useSheet({ presented: true, onClosed: onClose });
   const { present } = sheet;
   const queue = useQueueActions();
@@ -223,19 +252,29 @@ function TrackActionsContent({
   // A playlist track needs an artist name, so the permission alone is not
   // enough to offer the action.
   const playlistTrack: SharedPlaylistTrack | null = item
-    ? item.artist
-      ? {
-          artistName: item.artist,
-          trackName: item.title,
-          albumName: item.album || null,
-          artistMbid: item.artistMbid,
-          albumMbid: item.albumMbid,
-          trackMbid: item.trackMbid,
-        }
-      : null
+    ? (options.playlistTrack ??
+      (item.artist
+        ? {
+            artistName: item.artist,
+            trackName: item.title,
+            albumName: item.album || null,
+            artistMbid: item.artistMbid,
+            albumMbid: item.albumMbid,
+            trackMbid: item.trackMbid,
+          }
+        : null))
     : track
       ? libraryPlaylistTrack(track, album)
       : null;
+  // The pages need the server.
+  const links = offline
+    ? NO_LINKS
+    : (options.links ?? songPageLinks(item, album));
+  const albumLink = target.showAlbum === false ? null : links.album;
+  const artistLink = useSongArtistLink(
+    target.showArtist === false ? NO_LINKS : links,
+  );
+  const albumHref = useSongAlbumHref(albumLink);
 
   // On every open, not just on mount: a row tapped while the sheet is still
   // closing reopens it for that row.
@@ -319,6 +358,22 @@ function TrackActionsContent({
             label={saveAction.title}
             disabled={saveAction.disabled}
             onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
+          />
+        ) : null}
+        {albumLink ? (
+          <SheetAction
+            icon="album"
+            label="Go to Album"
+            // Until the lookups say which page the album has.
+            disabled={!albumHref}
+            onPress={closeThen(() => albumHref && router.push(albumHref))}
+          />
+        ) : null}
+        {artistLink ? (
+          <SheetAction
+            icon="artist"
+            label="Go to Artist"
+            onPress={closeThen(() => openArtist(artistLink))}
           />
         ) : null}
         {pluginActions.map((action) => (

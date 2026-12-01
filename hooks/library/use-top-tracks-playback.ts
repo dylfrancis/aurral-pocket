@@ -84,7 +84,8 @@ export function useTopTracksPlayback(
   );
   const playback = useQueuePlayback(itemIds, items, context);
 
-  const actions = useTrackActions();
+  // Top Tracks and the artist page's songs are the artist's own.
+  const actions = useTrackActions({ showArtist: false });
   const { openItem } = actions;
   const openActions = useCallback(
     (index: number) => {

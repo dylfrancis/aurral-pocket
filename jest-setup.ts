@@ -72,11 +72,10 @@ jest.mock("@/components/player/TrackMenu", () => {
       onAction,
       pluginActions = [],
       trailingActions = [],
-      accessibilityLabel,
     }: any) =>
       React.createElement(
         View,
-        { accessibilityLabel: accessibilityLabel ?? "More actions" },
+        { accessibilityLabel: "More actions" },
         actions.map((action: any) =>
           button(action.id, action.title, () => onAction(action.id)),
         ),

@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { Alert } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 
 import { EmptyState } from "@/components/library/EmptyState";
@@ -21,28 +20,22 @@ import {
   usePlaylistJobs,
   useTrackJobMenu,
 } from "@/hooks/flow";
+import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
-import { jobLibraryRequest } from "@/lib/library-downloads";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
-import { cachedAlbumCover } from "@/hooks/player/queue-covers";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
-import {
-  collectionPlayerContext,
-  jobToPlayerTrack,
-} from "@/lib/player/track-item";
 import { saveStatusLine } from "@/lib/offline/format";
-import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import { useIsOffline } from "@/lib/offline/network";
 import {
   savePlaylist,
   setKeepUpdated,
   useSavedStatus,
 } from "@/lib/offline/saved-library";
-import {
-  TrackActionsSheet,
-  useTrackActions,
-} from "@/components/library/TrackActionsSheet";
-import type { TrackMenuActionId } from "@/components/player/track-menu-types";
+import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
+import type {
+  TrackMenuAction,
+  TrackMenuActionId,
+} from "@/components/player/track-menu-types";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import type { FlowJob, PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
@@ -189,48 +182,17 @@ function PlaylistPage({
     [runJobAction, deleteTrackMutate, playlist.id, playlist.name],
   );
 
-  const trackActions = useTrackActions();
-  const { openItem: openTrackItem } = trackActions;
-  const queryClient = useQueryClient();
-  const playContext = useMemo(
-    () => collectionPlayerContext(collection),
-    [collection],
-  );
-  const openTrackSheet = useCallback(
-    (job: FlowJob) =>
-      openTrackItem(
-        jobToPlayerTrack(
-          job,
-          collection,
-          // The cover the page already found, so a save has it offline.
-          cachedAlbumCover(queryClient, job.albumMbid),
-        ),
-        playContext,
-        {
-          title: job.trackName,
-          // Only a finished track has a file of its own. A saved-for-later
-          // one streams a clip from elsewhere.
-          canSaveOffline: job.status === "done",
-          libraryRequest: isLibraryAddableJob(job)
-            ? { request: jobLibraryRequest(job), requestKey: job.id }
-            : undefined,
-          extras: {
-            actions: [
-              ...jobActionsFor(job),
-              { id: "remove", title: "Remove Track", destructive: true },
-            ],
-            onAction: (id) => handleTrackAction(job, id),
-          },
-        },
-      ),
-    [
-      openTrackItem,
-      collection,
-      queryClient,
-      playContext,
-      jobActionsFor,
-      handleTrackAction,
+  const pageActionsFor = useCallback(
+    (job: FlowJob): TrackMenuAction[] => [
+      ...jobActionsFor(job),
+      { id: "remove", title: "Remove Track", destructive: true },
     ],
+    [jobActionsFor],
+  );
+  const trackActions = useJobTrackSheet(
+    collection,
+    pageActionsFor,
+    handleTrackAction,
   );
 
   const saveState = saveOffline.status?.state ?? null;
@@ -349,7 +311,8 @@ function PlaylistPage({
         toolbar={toolbar}
         emptyMessage="No tracks yet"
         onPlayTrack={playFrom}
-        onTrackMenuPress={openTrackSheet}
+        onTrackMenuPress={trackActions.openJob}
+        hasTrackMenu={trackActions.hasTrackMenu}
         // A saved playlist's toolbar already says its tracks are on the phone.
         markSavedTracks={!holdsEveryTrack}
         offerLibraryAdd

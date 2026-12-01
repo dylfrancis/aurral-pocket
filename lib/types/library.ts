@@ -70,6 +70,14 @@ export type ReleaseGroup = {
   listenerCount?: number | null;
 };
 
+/**
+ * The fields pocket reads from `GET /artists/release-group/:mbid`. The credit
+ * is the release group's own, so a compilation names Various Artists.
+ */
+export type ReleaseGroupDetails = ReleaseGroup & {
+  "artist-credit": { name: string; artist?: { id?: string; name?: string } }[];
+};
+
 /** The fields pocket reads from `GET /artists/:mbid`. */
 export type ArtistDetails = {
   /** ListenBrainz's count. Null when it has none for the artist. */

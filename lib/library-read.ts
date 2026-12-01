@@ -7,7 +7,12 @@
  * invalidate.
  */
 
-import type { Album, Artist, DownloadStatusMap } from "@/lib/types/library";
+import type {
+  Album,
+  AlbumLibraryLookup,
+  Artist,
+  DownloadStatusMap,
+} from "@/lib/types/library";
 
 type ArtistReference = {
   /** The Library artist id. */
@@ -155,6 +160,37 @@ export function releaseRouteParams(release: {
     secondaryTypes: (release.secondaryTypes ?? []).join(","),
     releaseDate: release.releaseDate ?? "",
     status: release.status ?? "",
+  };
+}
+
+/**
+ * The page for a release group the album lookup answered for: the Library
+ * album when Aurral has it, else the release page. Bare paths, so the page
+ * opens in the current tab.
+ */
+export function lookedUpAlbumHref(
+  release: Parameters<typeof releaseRouteParams>[0],
+  entry: AlbumLibraryLookup | undefined,
+) {
+  if (entry) {
+    return {
+      pathname: "/album/[ref]" as const,
+      params: albumRouteParams(
+        {
+          id: entry.libraryAlbumId,
+          canonicalId: entry.libraryAlbumId,
+          mbid: release.mbid,
+          albumName: release.title,
+          artistId: entry.libraryArtistId,
+        },
+        release.artistName,
+        release.artistMbid ?? undefined,
+      ),
+    };
+  }
+  return {
+    pathname: "/release/[mbid]" as const,
+    params: releaseRouteParams(release),
   };
 }
 

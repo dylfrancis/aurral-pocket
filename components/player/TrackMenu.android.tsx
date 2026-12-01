@@ -26,8 +26,6 @@ export function TrackMenu({
   pluginActions = [],
   trailingActions = [],
   triggerColor,
-  compact = false,
-  accessibilityLabel = "More actions",
 }: TrackMenuProps) {
   const [expanded, setExpanded] = useState(false);
   const errorColor = useColors().error;
@@ -67,8 +65,8 @@ export function TrackMenu({
             <Icon
               source={drawable("more")}
               tint={triggerColor}
-              size={compact ? 22 : 26}
-              contentDescription={accessibilityLabel}
+              size={26}
+              contentDescription="More actions"
             />
           </IconButton>
         </DropdownMenu.Trigger>

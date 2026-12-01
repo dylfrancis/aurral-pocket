@@ -59,7 +59,9 @@ export function ShazamMatchResult({
   const hasPermission = useHasPermission();
   const canAddArtist = hasPermission("addArtist");
   const addToPlaylist = useAddToPlaylist();
-  const trackActions = useTrackActions();
+  // The match already links its album and artist, and the sheet sits over
+  // the Shazam sheet, which a page would open under.
+  const trackActions = useTrackActions({ showAlbum: false, showArtist: false });
   const play = usePlayTrack();
 
   const details = useMatchDetails(match);

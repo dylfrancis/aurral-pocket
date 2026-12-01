@@ -7,12 +7,12 @@ import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 
 import { EmptyState } from "@/components/library/EmptyState";
+import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
-import { AddToPlaylistSheet, useAddToPlaylist } from "./AddToPlaylistSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
 import { CollectionHero, CollectionPage, summaryLine } from "./CollectionPage";
 import { FlowAccessGate } from "./FlowAccessGate";
@@ -28,18 +28,12 @@ import {
   useStartFlow,
   useTrackJobMenu,
 } from "@/hooks/flow";
+import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
-import { useAddTrackToLibrary } from "@/hooks/library/use-add-track-to-library";
-import { jobLibraryRequest } from "@/lib/library-downloads";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
-import type {
-  TrackMenuAction,
-  TrackMenuActionId,
-} from "@/components/player/track-menu-types";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import { scheduleLabel } from "@/lib/flow-schedule";
-import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import { flowKeys } from "@/lib/query-keys";
 import type {
   Flow,
@@ -143,7 +137,6 @@ function FlowPage({
   const convertFlow = useConvertFlowToStaticPlaylist();
   const setAutoDownload = useSetFlowAutoDownload();
   const downloadSaved = useDownloadSavedFlowTracks();
-  const addToPlaylist = useAddToPlaylist();
   const pluginActions = usePluginActions("playlist", { playlistId: flow.id });
 
   const savedCount = useMemo(
@@ -252,51 +245,12 @@ function FlowPage({
     );
   }, [flow.id, flow.name, router, deleteMutate]);
 
-  // A flow's tracks are regenerated on every run. Adding one to the Library
-  // or a static playlist is how it survives the next refresh.
-  const openAddToPlaylist = addToPlaylist.open;
   const { actionsFor: jobActionsFor, runAction: runJobAction } =
     useTrackJobMenu("flow");
-  const {
-    canAdd: canAddToLibrary,
-    add: addToLibrary,
-    isSending: isAddingToLibrary,
-  } = useAddTrackToLibrary();
-  const trackMenuActions = useCallback(
-    (job: FlowJob): TrackMenuAction[] => {
-      const actions: TrackMenuAction[] =
-        job.status === "done"
-          ? [{ id: "playlist", title: "Add to Playlist" }]
-          : jobActionsFor(job);
-      if (!canAddToLibrary || !isLibraryAddableJob(job)) return actions;
-      return [
-        {
-          id: "library",
-          title: "Add to Library",
-          disabled: isAddingToLibrary(job.id),
-        },
-        ...actions,
-      ];
-    },
-    [jobActionsFor, canAddToLibrary, isAddingToLibrary],
-  );
-  const handleTrackMenuAction = useCallback(
-    (job: FlowJob, id: TrackMenuActionId) => {
-      if (runJobAction(job, id)) return;
-      if (id === "library") {
-        addToLibrary(job.id, jobLibraryRequest(job));
-        return;
-      }
-      if (id !== "playlist") return;
-      openAddToPlaylist({
-        artistName: job.artistName,
-        trackName: job.trackName,
-        albumName: job.albumName ?? null,
-        artistMbid: job.artistMbid ?? null,
-        reason: job.reason ?? null,
-      });
-    },
-    [runJobAction, addToLibrary, openAddToPlaylist],
+  const trackActions = useJobTrackSheet(
+    collection,
+    jobActionsFor,
+    runJobAction,
   );
 
   const isStartPending = startFlow.isPending;
@@ -380,8 +334,8 @@ function FlowPage({
             : "Turn the flow on in the Flows list, or choose Start Now from the menu, to get tracks."
         }
         onPlayTrack={playFrom}
-        trackMenuActions={trackMenuActions}
-        onTrackMenuAction={handleTrackMenuAction}
+        onTrackMenuPress={trackActions.openJob}
+        hasTrackMenu={trackActions.hasTrackMenu}
         header={
           <>
             <CollectionHero
@@ -436,9 +390,9 @@ function FlowPage({
           </>
         }
       />
-      <AddToPlaylistSheet
-        selection={addToPlaylist.selection}
-        onClose={addToPlaylist.close}
+      <TrackActionsSheet
+        target={trackActions.target}
+        onClose={trackActions.close}
       />
     </>
   );
