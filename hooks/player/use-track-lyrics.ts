@@ -1,9 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getLyrics } from "@/lib/api/lyrics";
+import { isOffline } from "@/lib/offline/network";
+import { rememberLyrics, savedLyrics } from "@/lib/offline/saved-library";
 import { lyricsLookupFor } from "@/lib/player/lyrics";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import { playerKeys } from "@/lib/query-keys";
-import type { Lyrics } from "@/lib/types/lyrics";
+import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
 
 export type TrackLyrics = {
   /** This track's lyrics. Null while they load, and when Aurral has none. */
@@ -19,8 +21,11 @@ export type TrackLyrics = {
 export function useTrackLyrics(track: PlayerTrack | null): TrackLyrics {
   const lookup = track ? lyricsLookupFor(track) : null;
   const { data, isPlaceholderData } = useQuery({
-    queryKey: playerKeys.lyrics(lookup ?? { artist: "", title: "" }),
-    queryFn: () => (lookup ? getLyrics(lookup) : null),
+    queryKey: playerKeys.lyrics(
+      track?.id ?? "",
+      lookup ?? { artist: "", title: "" },
+    ),
+    queryFn: () => (track && lookup ? lyricsOf(track.id, lookup) : null),
     enabled: lookup !== null,
     // Aurral keeps what LRCLIB sends for a day, and a file's own lyrics
     // change only when someone edits them.
@@ -35,4 +40,31 @@ export function useTrackLyrics(track: PlayerTrack | null): TrackLyrics {
     lyrics: isPlaceholderData ? null : (data ?? null),
     available: data != null,
   };
+}
+
+/**
+ * The phone's copy first, so an unreachable server can't hold a saved song's
+ * lyrics up. Online, Aurral's current ones replace that copy for next time.
+ */
+async function lyricsOf(
+  trackId: string,
+  lookup: LyricsLookup,
+): Promise<Lyrics | null> {
+  const saved = await savedLyrics(trackId);
+  if (saved) {
+    if (!isOffline()) {
+      getLyrics(lookup).then(
+        (current) => {
+          if (current && JSON.stringify(current) !== JSON.stringify(saved)) {
+            rememberLyrics(trackId, current);
+          }
+        },
+        () => {},
+      );
+    }
+    return saved;
+  }
+  const lyrics = await getLyrics(lookup);
+  if (lyrics) rememberLyrics(trackId, lyrics);
+  return lyrics;
 }

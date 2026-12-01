@@ -52,10 +52,12 @@ jest.mock("@/lib/offline/audio-cache", () => ({
 const mockSetFavoritesSave = jest.fn((_mode: string | null) =>
   Promise.resolve(),
 );
+let mockHasSavedLyrics = false;
 jest.mock("@/lib/offline/saved-library", () => ({
   useSavedBytes: () => 2_400_000_000,
   useFavoritesSave: () => null,
   setFavoritesSave: (mode: string | null) => mockSetFavoritesSave(mode),
+  useHasSavedLyrics: () => mockHasSavedLyrics,
 }));
 
 import { Alert } from "react-native";
@@ -87,6 +89,7 @@ function render(element: React.ReactElement) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockHasSavedLyrics = false;
   // No gc timer, which a seeded read would otherwise leave running.
   queryClient = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity } },
@@ -109,12 +112,14 @@ describe("PlaybackStorageScreen", () => {
     await choose("Prefetch Ahead", "3 Tracks");
     await choose("Queue Length", "50 Tracks");
     await choose("Cache Size", "2 GB");
-    // Prefer Lossless on Wi-Fi, Wi-Fi Only, Autoplay, Level Loud Tracks, then
-    // Keep Screen On with Lyrics.
+    // Prefer Lossless on Wi-Fi, Wi-Fi Only, Autoplay, Level Loud Tracks,
+    // Keep Screen On with Lyrics, then Save Lyrics Offline, which with no
+    // lyrics saved has nothing to ask.
     await fireEvent.press(screen.getAllByRole("switch")[1]);
     await fireEvent.press(screen.getAllByRole("switch")[2]);
     await fireEvent.press(screen.getAllByRole("switch")[3]);
     await fireEvent.press(screen.getAllByRole("switch")[4]);
+    await fireEvent.press(screen.getAllByRole("switch")[5]);
 
     expect(getPlaybackSettings()).toEqual({
       prefetchAhead: 3,
@@ -124,12 +129,44 @@ describe("PlaybackStorageScreen", () => {
       autoplay: false,
       levelLoudTracks: false,
       keepScreenOnWithLyrics: false,
+      saveLyrics: false,
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
+    expect(Alert.alert).not.toHaveBeenCalled();
     expect(screen.getAllByRole("switch")[1]).toBeChecked();
     expect(screen.getAllByRole("switch")[2]).not.toBeChecked();
     expect(screen.getAllByRole("switch")[3]).not.toBeChecked();
     expect(screen.getAllByRole("switch")[4]).not.toBeChecked();
+    expect(screen.getAllByRole("switch")[5]).not.toBeChecked();
+  });
+
+  it("asks before turning Save Lyrics Offline off deletes the lyrics saved", async () => {
+    mockHasSavedLyrics = true;
+    await render(<PlaybackStorageScreen />);
+    const saveLyrics = () => screen.getAllByRole("switch")[5];
+    const answer = async (text: string) => {
+      const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)[2];
+      await act(async () =>
+        buttons
+          .find((button: { text: string }) => button.text === text)
+          .onPress(),
+      );
+    };
+
+    await fireEvent.press(saveLyrics());
+    const [title, message] = (Alert.alert as jest.Mock).mock.calls[0];
+    expect(title).toBe("Delete Saved Lyrics?");
+    expect(message).toBe(
+      "Lyrics saved with your offline songs will be deleted. They’ll show only with a connection to your server.",
+    );
+    await answer("Cancel");
+    expect(getPlaybackSettings().saveLyrics).toBe(true);
+    expect(saveLyrics()).toBeChecked();
+
+    await fireEvent.press(saveLyrics());
+    await answer("Delete");
+    expect(getPlaybackSettings().saveLyrics).toBe(false);
+    expect(saveLyrics()).not.toBeChecked();
   });
 
   it("sets the cellular format, bitrate and lossless rule independently of Wi-Fi", async () => {

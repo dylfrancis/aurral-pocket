@@ -7,7 +7,12 @@ import type { LyricLine, LyricsLookup } from "@/lib/types/lyrics";
  * finds the file from the same Library pair as the stream route, so the
  * stream path is the source.
  */
-export function lyricsLookupFor(track: PlayerTrack): LyricsLookup | null {
+export function lyricsLookupFor(
+  track: Pick<
+    PlayerTrack,
+    "streamPath" | "isPreview" | "artist" | "title" | "album"
+  >,
+): LyricsLookup | null {
   if (!track.streamPath || track.isPreview) return null;
   if (!track.artist || !track.title) return null;
   return {

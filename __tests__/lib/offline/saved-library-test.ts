@@ -18,6 +18,16 @@ jest.mock("@/modules/system-downloads", () => ({
     require("@/test-support/system-downloads").createFakeSystemDownloads(),
 }));
 
+// The lyrics lookup stands in for the server. It answers none unless a test
+// says otherwise.
+const mockGetLyrics = jest.fn();
+jest.mock("@/lib/api/lyrics", () => ({
+  getLyrics: (lookup: unknown) => mockGetLyrics(lookup),
+}));
+beforeEach(() => {
+  mockGetLyrics.mockReset().mockResolvedValue(null);
+});
+
 // The saved library and the fake disk both keep module state. Each test loads
 // fresh copies, as a cold start would, after seeding what a restart finds.
 let lib: typeof SavedLibrary;
@@ -1016,5 +1026,354 @@ describe("forgetting everything", () => {
     lib.setSavedLibraryUser(1);
     await settle();
     expect(lib.savedFilePath("71")).toBeNull();
+  });
+});
+
+describe("lyrics", () => {
+  const LYRICS_DIRECTORY = "file:///documents/saved-offline-lyrics";
+  const DAY = 24 * 60 * 60 * 1000;
+  const lyrics = {
+    synced: true,
+    lines: [{ start: 1_000, value: "Everything in its right place" }],
+  };
+
+  // A failed lookup leaves a retry waiting, which would hold Jest open.
+  afterEach(async () => {
+    await lib.forgetSavedLibrary();
+  });
+
+  function settings(): typeof import("@/lib/player/playback-settings") {
+    return require("@/lib/player/playback-settings");
+  }
+
+  function askedTitles(): string[] {
+    return mockGetLyrics.mock.calls.map(([lookup]) => lookup.title);
+  }
+
+  /** Album 12 with these tracks' files on the phone, as an earlier run left it. */
+  function savedAlbum(lyricsById: Record<string, unknown>) {
+    const ids = Object.keys(lyricsById);
+    const files = Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          streamPath: `/library/stream/12/${id}`,
+          name: `${id}.flac`,
+          expectedBytes: 1_000,
+          bytes: 1_000,
+          failed: false,
+          ...(lyricsById[id] ? { lyrics: lyricsById[id] } : {}),
+        },
+      ]),
+    );
+    return {
+      record: {
+        version: 1,
+        items: [
+          {
+            kind: "album",
+            id: "12",
+            userId: 1,
+            savedAt: 1,
+            route,
+            tracks: ids.map((id) => track(id)),
+          },
+        ],
+        files,
+      },
+      files: Object.fromEntries(ids.map((id) => [`${id}.flac`, 1_000])),
+    };
+  }
+
+  it("keeps a saved song's lyrics beside its file, and shows them with no connection after a restart", async () => {
+    start();
+    mockGetLyrics.mockResolvedValue(lyrics);
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    await settle();
+    // Asked once the song itself is on the phone.
+    expect(mockGetLyrics).not.toHaveBeenCalled();
+
+    fs.downloads[0].finish(1_000);
+    await settle();
+    // What the player asks for the song when it plays.
+    expect(mockGetLyrics).toHaveBeenCalledWith({
+      artist: "Radiohead",
+      title: "Track 71",
+      album: "Kid A",
+      libraryAlbumId: "12",
+      libraryTrackId: "71",
+    });
+
+    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const text = fs.fakeFileText(`${LYRICS_DIRECTORY}/71.json`)!;
+    mockGetLyrics.mockClear();
+    start({ record, files: { "71.flac": 1_000 }, offline: true });
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, text);
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+    expect(mockGetLyrics).not.toHaveBeenCalled();
+  });
+
+  it("asks at launch for songs saved without lyrics, and again for ones Aurral had none for, waiting longer each time", async () => {
+    const now = Date.now();
+    const none = (missesInARow: number, daysAgo: number) => ({
+      found: false,
+      checkedAt: now - daysAgo * DAY,
+      missesInARow,
+    });
+    start(
+      savedAlbum({
+        // Saved before Pocket kept lyrics.
+        "71": null,
+        // Once with none, as when LRCLIB was down: a day.
+        "72": none(1, 2),
+        "73": none(1, 0.5),
+        // Three times in a row: a month.
+        "74": none(3, 8),
+        "75": none(3, 31),
+      }),
+    );
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(askedTitles().sort()).toEqual(["Track 71", "Track 72", "Track 75"]);
+  });
+
+  it("puts a backlog's lyrics in the record together rather than a write a song", async () => {
+    start(
+      savedAlbum(
+        Object.fromEntries(
+          ["71", "72", "73", "74", "75", "76", "77", "78"].map((id) => [
+            id,
+            null,
+          ]),
+        ),
+      ),
+    );
+    mockGetLyrics.mockResolvedValue(lyrics);
+    const setItem = jest.spyOn(storage, "setItem");
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(askedTitles()).toHaveLength(8);
+    const lyricsWrites = setItem.mock.calls.filter(
+      ([key, value]) => key === "saved_offline" && value.includes('"lyrics"'),
+    );
+    // The first lyrics at once, so Settings knows they're there, then the
+    // rest together.
+    expect(lyricsWrites).toHaveLength(2);
+    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    expect(
+      Object.values(record.files).every(
+        (file: any) => file.lyrics?.found === true,
+      ),
+    ).toBe(true);
+  });
+
+  it("asks for songs already saved when Save Lyrics Offline is turned on, and nothing while it's off", async () => {
+    start();
+    settings().setPlaybackSettings({ saveLyrics: false });
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+    await settle();
+    expect(mockGetLyrics).not.toHaveBeenCalled();
+
+    mockGetLyrics.mockResolvedValue(lyrics);
+    settings().setPlaybackSettings({ saveLyrics: true });
+    await settle();
+
+    expect(askedTitles()).toEqual(["Track 71"]);
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+  });
+
+  it("waits for Wi-Fi with Wi-Fi Only on, as the files do", async () => {
+    start({ ...savedAlbum({ "71": null }), metered: true });
+    settings().setPlaybackSettings({ wifiOnly: true });
+    lib.setSavedLibraryUser(1);
+    await settle();
+    expect(mockGetLyrics).not.toHaveBeenCalled();
+
+    settings().setPlaybackSettings({ wifiOnly: false });
+    await settle();
+
+    expect(askedTitles()).toEqual(["Track 71"]);
+  });
+
+  it("doesn't take a lost connection for no lyrics, so the next launch asks again", async () => {
+    const client = start();
+    mockGetLyrics.mockRejectedValue(
+      new client.ApiError(0, "Network request failed"),
+    );
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+    await settle();
+    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    expect(record.files["71"].lyrics).toBeUndefined();
+    await lib.forgetSavedLibrary();
+
+    mockGetLyrics.mockReset().mockResolvedValue(lyrics);
+    start({ record, files: { "71.flac": 1_000 } });
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+  });
+
+  it("waits after a failed lookup rather than asking song after song", async () => {
+    const client = start(
+      savedAlbum(
+        Object.fromEntries(
+          ["71", "72", "73", "74", "75"].map((id) => [id, null]),
+        ),
+      ),
+    );
+    // As from a proxy in front of Aurral, which answers every lookup alike.
+    mockGetLyrics.mockRejectedValue(new client.ApiError(403, "Forbidden"));
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    // The lookups already out, and none after them.
+    expect(askedTitles()).toHaveLength(3);
+
+    mockGetLyrics.mockReset().mockResolvedValue(lyrics);
+    // Resuming, as when the session comes back, goes on at once.
+    lib.resumeSaving();
+    await settle();
+
+    expect(askedTitles()).toHaveLength(5);
+  });
+
+  it("tries again a minute after a failed lookup", async () => {
+    jest.useFakeTimers();
+    // settle() waits on setImmediate, which the fake timers hold.
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+    };
+    const client = start(savedAlbum({ "71": null }));
+    mockGetLyrics.mockRejectedValueOnce(new client.ApiError(500, "Busy"));
+    mockGetLyrics.mockResolvedValue(lyrics);
+    lib.setSavedLibraryUser(1);
+    await flush();
+    await jest.advanceTimersByTimeAsync(59_000);
+    await flush();
+    expect(askedTitles()).toHaveLength(1);
+
+    await jest.advanceTimersByTimeAsync(1_000);
+    await flush();
+
+    expect(askedTitles()).toHaveLength(2);
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+  });
+
+  it("doesn't give up on a song after lookups the connection lost", async () => {
+    const client = start(savedAlbum({ "71": null }));
+    mockGetLyrics.mockRejectedValue(new client.ApiError(0, "Unreachable"));
+    lib.setSavedLibraryUser(1);
+    await settle();
+    for (let i = 0; i < 3; i++) {
+      lib.resumeSaving();
+      await settle();
+    }
+    expect(askedTitles()).toHaveLength(4);
+
+    mockGetLyrics.mockResolvedValue(lyrics);
+    lib.resumeSaving();
+    await settle();
+
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+  });
+
+  it("asks again for a song whose lyrics file can't be read", async () => {
+    start(savedAlbum({ "71": { found: true, checkedAt: Date.now() } }));
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, "{");
+    lib.setSavedLibraryUser(1);
+    await settle();
+    expect(mockGetLyrics).not.toHaveBeenCalled();
+
+    mockGetLyrics.mockResolvedValue(lyrics);
+    expect(await lib.savedLyrics("71")).toBeNull();
+    await settle();
+
+    expect(askedTitles()).toEqual(["Track 71"]);
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+  });
+
+  it("keeps a song's lyrics while its missing audio is saved again", async () => {
+    const { record } = savedAlbum({
+      "71": { found: true, checkedAt: Date.now() },
+    });
+    // The audio is gone; its lyrics aren't.
+    start({ record });
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, JSON.stringify(lyrics));
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+    await settle();
+
+    expect(mockGetLyrics).not.toHaveBeenCalled();
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+  });
+
+  it("replaces a saved song's lyrics with newer ones the player had from Aurral", async () => {
+    start(savedAlbum({ "71": { found: true, checkedAt: Date.now() } }));
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, JSON.stringify(lyrics));
+    lib.setSavedLibraryUser(1);
+    await settle();
+    const synced = {
+      synced: true,
+      lines: [{ start: 2_000, value: "Kid A" }],
+    };
+
+    lib.rememberLyrics("71", synced);
+    await settle();
+
+    expect(await lib.savedLyrics("71")).toEqual(synced);
+  });
+
+  it("keeps lyrics the player found for a saved song Aurral had none for when it was saved", async () => {
+    start(
+      savedAlbum({
+        "71": { found: false, checkedAt: Date.now(), missesInARow: 1 },
+      }),
+    );
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    lib.rememberLyrics("71", lyrics);
+    await settle();
+
+    expect(await lib.savedLyrics("71")).toEqual(lyrics);
+  });
+
+  it("deletes every song's lyrics when Save Lyrics Offline is turned off", async () => {
+    start();
+    mockGetLyrics.mockResolvedValue(lyrics);
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+    await settle();
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(true);
+
+    settings().setPlaybackSettings({ saveLyrics: false });
+    await settle();
+
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(false);
+    expect(await lib.savedLyrics("71")).toBeNull();
+    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    expect(record.files["71"].lyrics).toBeUndefined();
+  });
+
+  it("deletes a song's lyrics with its file when the save is removed", async () => {
+    start();
+    mockGetLyrics.mockResolvedValue(lyrics);
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+    await settle();
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(true);
+
+    await lib.removeSaved("album", "12");
+
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(false);
   });
 });

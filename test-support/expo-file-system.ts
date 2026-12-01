@@ -20,6 +20,8 @@ type Download = {
 };
 
 const files = new Map<string, number>();
+/** What a file written as text holds. Downloaded files keep only a size. */
+const texts = new Map<string, string>();
 const directories = new Set<string>();
 export const downloads: Download[] = [];
 
@@ -56,6 +58,18 @@ export class File {
   async arrayBuffer(): Promise<ArrayBuffer> {
     return new ArrayBuffer(this.size);
   }
+  /** Like the native one, writing creates the file but not its folder. */
+  async write(content: string): Promise<void> {
+    if (!directories.has(parentOf(this.uri))) {
+      throw new Error("No such directory");
+    }
+    files.set(this.uri, content.length);
+    texts.set(this.uri, content);
+  }
+  async text(): Promise<string> {
+    if (!files.has(this.uri)) throw new Error("No such file");
+    return texts.get(this.uri) ?? "";
+  }
   open() {
     return {
       close() {},
@@ -66,6 +80,7 @@ export class File {
   }
   delete(): void {
     if (!files.delete(this.uri)) throw new Error("No such file");
+    texts.delete(this.uri);
   }
 
   static createDownloadTask(
@@ -124,7 +139,10 @@ export class Directory {
   delete(): void {
     directories.delete(this.uri);
     for (const uri of [...files.keys()]) {
-      if (uri.startsWith(`${this.uri}/`)) files.delete(uri);
+      if (uri.startsWith(`${this.uri}/`)) {
+        files.delete(uri);
+        texts.delete(uri);
+      }
     }
   }
   list(): File[] {
@@ -153,8 +171,20 @@ export function fakeFileExists(uri: string): boolean {
   return files.has(uri);
 }
 
+/** Put a text file on the fake disk, as an earlier run would have written it. */
+export function writeFakeText(uri: string, text: string): void {
+  directories.add(parentOf(uri));
+  files.set(uri, text.length);
+  texts.set(uri, text);
+}
+
+export function fakeFileText(uri: string): string | null {
+  return files.has(uri) ? (texts.get(uri) ?? "") : null;
+}
+
 export function resetFileSystem(): void {
   files.clear();
+  texts.clear();
   directories.clear();
   downloads.length = 0;
 }
