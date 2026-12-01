@@ -409,73 +409,16 @@ jest.mock("react-native-image-colors", () => ({
 }));
 
 // The audio engine builds its native objects at import time, which throws
-// under Jest. Mock the whole module so any importer is safe. The player facade
-// test drives these same functions.
-jest.mock("react-native-nitro-player", () => ({
-  PlayerQueue: {
-    createPlaylist: jest.fn(() => Promise.resolve("playlist-1")),
-    deletePlaylist: jest.fn(() => Promise.resolve()),
-    getAllPlaylists: jest.fn(() => []),
-    addTracksToPlaylist: jest.fn(() => Promise.resolve()),
-    loadPlaylist: jest.fn(() => Promise.resolve()),
-    reorderTrackInPlaylist: jest.fn(() => Promise.resolve()),
-    removeTracksFromPlaylist: jest.fn(() => Promise.resolve()),
-  },
-  TrackPlayer: {
-    configure: jest.fn(() => Promise.resolve()),
-    playSong: jest.fn(() => Promise.resolve()),
-    play: jest.fn(() => Promise.resolve()),
-    pause: jest.fn(() => Promise.resolve()),
-    skipToNext: jest.fn(() => Promise.resolve()),
-    skipToIndex: jest.fn(() => Promise.resolve(true)),
-    skipToPrevious: jest.fn(() => Promise.resolve()),
-    seek: jest.fn(() => Promise.resolve()),
-    setRepeatMode: jest.fn(() => Promise.resolve()),
-    setVolume: jest.fn(() => Promise.resolve()),
-    updateTracks: jest.fn(() => Promise.resolve()),
-    onTracksNeedUpdate: jest.fn(),
-    setNotificationButtonState: jest.fn(),
-    isAndroidAutoConnected: jest.fn(() => false),
-    getState: jest.fn(() =>
-      Promise.resolve({
-        currentTrack: null,
-        currentPosition: 0,
-        totalDuration: 0,
-        currentState: "stopped",
-        currentPlaylistId: null,
-        currentIndex: -1,
-        currentPlayingType: "not-playing",
-      }),
-    ),
-  },
-  useNowPlaying: jest.fn(() => ({
-    currentTrack: null,
-    currentPosition: 0,
-    totalDuration: 0,
-    currentState: "stopped",
-    currentPlaylistId: null,
-    currentIndex: -1,
-    currentPlayingType: "not-playing",
-  })),
-  // No car is available unless a test says so.
-  CarPlayHelper: {
-    isAvailable: jest.fn(() => false),
-    set: jest.fn(),
-    setTemplateLoader: jest.fn(),
-    onSelect: jest.fn(),
-    showNowPlaying: jest.fn(),
-    reload: jest.fn(),
-    popToRoot: jest.fn(),
-    update: jest.fn(),
-  },
-  AndroidAutoMediaLibraryHelper: {
-    isAvailable: jest.fn(() => false),
-    set: jest.fn(),
-    setChildrenLoader: jest.fn(),
-    setSearchHandler: jest.fn(),
-    onPlaybackResumption: jest.fn(),
-  },
-}));
+// under Jest, so every importer gets the mock the engine ships: each native
+// method resolves empty and each hook returns its settled state. The player
+// facade test drives these same functions. A new queue's id is "playlist-1"
+// rather than the mock's "", which suites assert on.
+jest.mock("react-native-nitro-player", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const engine = require("react-native-nitro-player/mock");
+  engine.PlayerQueue.createPlaylist.mockResolvedValue("playlist-1");
+  return engine;
+});
 
 // The player facade deep-imports the engine's callback manager (see
 // lib/player/player.ts). Under Jest that path resolves to the real file — and

@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-index b1513f4..956a4ee 100644
+index e0639e4..cf6ee2b 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-@@ -272,6 +272,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -329,6 +329,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
  
  // ── MediaItem construction (member extension to access downloadManager) ────
  
@@ -38,9 +38,9 @@ index b1513f4..956a4ee 100644
  internal fun TrackPlayerCore.makeMediaItem(
      track: TrackItem,
      customMediaId: String? = null,
-@@ -294,24 +323,7 @@ internal fun TrackPlayerCore.makeMediaItem(
+@@ -351,24 +380,7 @@ internal fun TrackPlayerCore.makeMediaItem(
      // The receiver fetches media itself, so local download paths are unplayable there — cast uses the remote URL.
-     val effectiveUrl = if (isCastingField) track.url else downloadManager.getEffectiveUrl(track)
+     val effectiveUrl = if (isCastingField) castUrlFor(track) else downloadManager.getEffectiveUrl(track)
  
 -    // Register custom HTTP headers (e.g. Authorization) from extraPayload.headers so they are
 -    // injected into the request for this URL. Applies to remote streams only — see ExoPlayerBuilder.
@@ -65,7 +65,7 @@ index b1513f4..956a4ee 100644
      return MediaItem
          .Builder()
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt
-index c9b7df3..48527b7 100644
+index f6271e4..73f8fc7 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt
 @@ -24,9 +24,10 @@ internal fun TrackPlayerCore.updateTracksOnQueue(tracks: List<TrackItem>) {
@@ -88,12 +88,12 @@ index c9b7df3..48527b7 100644
          safeTracks.forEach { urlRequestedAt.remove(it.id) }
 +        // Upcoming MediaItems whose URL is unchanged are kept as built, so refresh the headers
 +        // registered for their URLs here rather than in makeMediaItem.
-+        safeTracks.forEach { registerTrackHeaders(it, if (isCastingField) it.url else downloadManager.getEffectiveUrl(it)) }
++        safeTracks.forEach { registerTrackHeaders(it, if (isCastingField) castUrlFor(it) else downloadManager.getEffectiveUrl(it)) }
  
          val affectedPlaylists: Map<String, Int> = playlistManager.updateTracks(safeTracks)
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
-index 5d99a13..b189be0 100644
+index ff86b13..03207ef 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
 @@ -5,10 +5,12 @@ package com.margelo.nitro.nitroplayer.media
@@ -109,7 +109,7 @@ index 5d99a13..b189be0 100644
  import androidx.media.utils.MediaConstants
  import com.margelo.nitro.nitroplayer.TrackItem
  import com.margelo.nitro.nitroplayer.core.NitroPlayerLogger
-@@ -94,9 +96,20 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
+@@ -127,9 +129,20 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
          clientPackageName: String,
          clientUid: Int,
          rootHints: Bundle?,
@@ -130,9 +130,9 @@ index 5d99a13..b189be0 100644
 +
          if (clientPackageName == ANDROID_AUTO_PACKAGE) core.onAndroidAutoBrowserConnected()
  
-         // Always the real root: enabling later only has to refresh it, not reconnect the car
+         // SystemUI's media resumption asks for one playable recent item, without JS running, and only shows
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
-index 6202379..c00cf83 100644
+index 382280c..6ae19fc 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
 @@ -13,7 +13,10 @@ import androidx.media3.common.ForwardingPlayer
@@ -146,7 +146,7 @@ index 6202379..c00cf83 100644
  import androidx.media3.session.DefaultMediaNotificationProvider
  import androidx.media3.session.MediaSession
  import androidx.media3.session.MediaSessionService
-@@ -166,6 +169,16 @@ class NitroPlayerPlaybackService : MediaSessionService() {
+@@ -195,6 +198,16 @@ class NitroPlayerPlaybackService : MediaSessionService() {
          mediaSession = MediaSession
              .Builder(this, sessionPlayer)
              .setCallback(MediaSessionCallbackFactory.create(this, playlistManager))
@@ -164,7 +164,7 @@ index 6202379..c00cf83 100644
              .build()
  
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
-index d112479..6c3ed7e 100644
+index 142fe1a..3b42f48 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 @@ -51,6 +51,11 @@ extension TrackPlayerCore {
@@ -193,7 +193,7 @@ index d112479..6c3ed7e 100644
      // 3. Normal advance via actionAtItemEnd = .advance
      if let player = player {
        NitroPlayerLogger.log("TrackPlayerCore", "📋 Remaining items in queue: \(player.items().count)")
-@@ -420,6 +432,10 @@ extension TrackPlayerCore {
+@@ -422,6 +434,10 @@ extension TrackPlayerCore {
        NitroPlayerLogger.log("TrackPlayerCore", "⚠️ Current item changed to nil")
        detachMetadataOutput()
        lastCurrentItemTrackId = nil
@@ -204,7 +204,7 @@ index d112479..6c3ed7e 100644
        // Queue exhausted — handle PLAYLIST repeat
        if currentRepeatMode == .playlist && !currentTracks.isEmpty, let player = self.player {
          NitroPlayerLogger.log("TrackPlayerCore", "🔁 PLAYLIST repeat — rebuilding original queue and restarting")
-@@ -427,7 +443,7 @@ extension TrackPlayerCore {
+@@ -429,7 +445,7 @@ extension TrackPlayerCore {
          upNextQueue.removeAll()
          currentTemporaryType = .none
  
@@ -214,10 +214,10 @@ index d112479..6c3ed7e 100644
          var lastItem: AVPlayerItem? = nil
          for item in allItems {
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
-index 288cf2e..965b585 100644
+index d45e7b0..236208a 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
-@@ -263,6 +263,25 @@ extension TrackPlayerCore {
+@@ -264,6 +264,25 @@ extension TrackPlayerCore {
      }
    }
  
@@ -243,9 +243,9 @@ index 288cf2e..965b585 100644
    func skipToNextInternal() {
      guard let queuePlayer = self.player else { return }
  
-@@ -301,6 +320,8 @@ extension TrackPlayerCore {
- 
+@@ -303,6 +322,8 @@ extension TrackPlayerCore {
      if queuePlayer.items().count > 1 {
+       selfInitiatedItemChange = true
        queuePlayer.advanceToNextItem()
 +    } else if advanceToUnresolvedTrack() {
 +      return
@@ -320,7 +320,7 @@ index bfe632b..e5ec2c6 100644
        // AVURLAssetHTTPHeaderFieldsKey is the de-facto mechanism for per-asset request
        // headers (also used by react-native-track-player). Applies to non-DRM HTTP(S).
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerUrlLoader.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerUrlLoader.swift
-index ec788f4..4685e1e 100644
+index 354a730..4b164bc 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerUrlLoader.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerUrlLoader.swift
 @@ -49,10 +49,9 @@ extension TrackPlayerCore {
@@ -337,7 +337,7 @@ index ec788f4..4685e1e 100644
        case track.id == currentTrackId && (currentTrackIsEmpty || currentItemFailed):
          return true
        case track.id == currentTrackId && track.url == currentTrack?.url:
-@@ -167,7 +166,7 @@ extension TrackPlayerCore {
+@@ -173,7 +172,7 @@ extension TrackPlayerCore {
          // Window like every other rebuild path — materializing the whole remaining
          // playlist builds thousands of AVPlayerItems on playerQueue at once.
          let windowed = self.currentTracks[max(0, self.currentTrackIndex)...]
@@ -347,7 +347,7 @@ index ec788f4..4685e1e 100644
            let isPreload = offset < Constants.gaplessPreloadCount
            if let newItem = self.createGaplessPlayerItem(for: track, isPreload: isPreload) {
 diff --git a/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift b/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift
-index e224d7d..519bcb5 100644
+index b5334d6..a38eede 100644
 --- a/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift
 +++ b/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift
 @@ -105,7 +105,7 @@ class MediaSessionManager {
@@ -425,7 +425,7 @@ index e224d7d..519bcb5 100644
            guard let self = self, let image = image else { return }
            guard self.lastArtworkUrl == artworkUrl else { return }
            var updated = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-@@ -535,7 +552,7 @@ class MediaSessionManager {
+@@ -545,7 +562,7 @@ class MediaSessionManager {
        }
        let mode = Self.repeatMode(from: repeatEvent.repeatType)
        self.cachedRepeatMode = mode
@@ -434,7 +434,7 @@ index e224d7d..519bcb5 100644
        let buttonId = button.id
        Task {
          await core.setRepeatMode(mode: mode)
-@@ -631,7 +648,24 @@ class MediaSessionManager {
+@@ -667,7 +684,24 @@ class MediaSessionManager {
      lastArtworkUrl = nil
    }
  
@@ -460,7 +460,7 @@ index e224d7d..519bcb5 100644
      if let cached = artworkCache.object(forKey: url as NSString) {
        completion(cached)
        return
-@@ -642,7 +676,9 @@ class MediaSessionManager {
+@@ -678,7 +712,9 @@ class MediaSessionManager {
        return
      }
  
