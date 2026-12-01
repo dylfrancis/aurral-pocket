@@ -203,9 +203,11 @@ export function useArtistSongViews({
   const songs = useMemo(
     (): ArtistSong[] =>
       current === "top"
-        ? shownTopTracks.map(topTrackSong)
+        ? shownTopTracks.map((topTrack) =>
+            topTrackSong(topTrack, { name: artistName, mbid }),
+          )
         : (librarySongs ?? NO_SONGS).map(librarySong),
-    [current, shownTopTracks, librarySongs],
+    [current, shownTopTracks, librarySongs, artistName, mbid],
   );
 
   const showAll = useCallback(() => {

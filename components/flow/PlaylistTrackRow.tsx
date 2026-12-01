@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
@@ -13,6 +14,8 @@ import { StatusBadge } from "./StatusBadge";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { SavedTrackMark } from "@/components/offline/SavedMark";
 import { IS_IOS } from "@/constants/platform";
+import { jobLibraryRequest } from "@/lib/library-downloads";
+import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import type { FlowJob } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
@@ -29,6 +32,8 @@ type Props = {
   onMenuPress?: (job: FlowJob) => void;
   /** Shows ↓ once the track is on the phone. */
   markSaved?: boolean;
+  /** Offers Add to Library on a track the Library doesn't have. */
+  offerLibraryAdd?: boolean;
 };
 
 export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
@@ -39,9 +44,18 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   onMenuAction,
   onMenuPress,
   markSaved = false,
+  offerLibraryAdd = false,
 }: Props) {
   const colors = useColors();
   const { isCurrent, isPlaying } = useTrackPlayback(job.id);
+  // Sent under the job's id, so a moved file marks this row owned.
+  const libraryRequest = useMemo(
+    () =>
+      offerLibraryAdd && isLibraryAddableJob(job)
+        ? { request: jobLibraryRequest(job), requestKey: job.id }
+        : null,
+    [offerLibraryAdd, job],
+  );
 
   return (
     <View style={[styles.row, { borderBottomColor: colors.separator }]}>
@@ -89,6 +103,10 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
         {markSaved ? <SavedTrackMark trackId={job.id} /> : null}
         {job.status !== "done" ? <StatusBadge status={job.status} /> : null}
       </Pressable>
+      {/* Outside the pressable too, so adding can't also play the track. */}
+      {libraryRequest ? (
+        <AddToLibraryButton song={libraryRequest} title={job.trackName} />
+      ) : null}
       {onMenuPress ? (
         <View style={[styles.menu, styles.menuSlot, styles.menuButton]}>
           <TrackMenuButton

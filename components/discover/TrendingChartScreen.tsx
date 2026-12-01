@@ -2,9 +2,13 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { EmptyState } from "@/components/library/EmptyState";
+import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
-import { usePreviewRows } from "@/hooks/discover/use-preview-rows";
+import {
+  useChartRowActions,
+  usePreviewRows,
+} from "@/hooks/discover/use-preview-rows";
 import {
   isChartNotLoaded,
   useTrendingCharts,
@@ -131,6 +135,7 @@ function ChartList({
     openRowArtist,
     openRowAlbum,
   } = rows;
+  const { openRowActions, actions } = useChartRowActions(title);
 
   const renderItem = useCallback(
     ({ item }: { item: ChartItem }) => (
@@ -145,6 +150,8 @@ function ChartList({
         onTogglePreview={togglePreview}
         onOpenArtist={openRowArtist}
         onOpenAlbum={openRowAlbum}
+        onOpenActions={openRowActions}
+        offerLibraryAdd
       />
     ),
     [
@@ -155,6 +162,7 @@ function ChartList({
       togglePreview,
       openRowArtist,
       openRowAlbum,
+      openRowActions,
     ],
   );
 
@@ -189,6 +197,7 @@ function ChartList({
           </Text>
         }
       />
+      <TrackActionsSheet target={actions.target} onClose={actions.close} />
     </>
   );
 }

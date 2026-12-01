@@ -14,7 +14,7 @@ jest.mock("@/lib/offline/network", () => ({
 let mockUser: {
   id?: number;
   role: string;
-  permissions: { accessPlaylists: boolean };
+  permissions: { accessPlaylists: boolean; addAlbum?: boolean };
 };
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
@@ -50,6 +50,10 @@ jest.mock("@/lib/api/flow", () => ({
 jest.mock("@/lib/api/library", () => ({
   ...jest.requireActual("@/lib/api/library"),
   getAlbumCover: jest.fn(() => Promise.resolve({ images: [] })),
+  getActiveLibraryDownloads: jest.fn(() =>
+    Promise.resolve({ albums: [], artists: [], tracks: [] }),
+  ),
+  requestTrackDownload: jest.fn(),
 }));
 
 let mockCurrentTrackId: string | null = null;
@@ -209,7 +213,7 @@ import {
   updateSharedPlaylist,
 } from "@/lib/api/flow";
 import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { getAlbumCover } from "@/lib/api/library";
+import { getAlbumCover, requestTrackDownload } from "@/lib/api/library";
 import {
   playItemsNext,
   playQueueFrom,
@@ -1020,6 +1024,50 @@ describe("a track's sheet", () => {
     expect(screen.queryByText("Play Next")).toBeNull();
     expect(screen.getByText("Stop Download")).toBeTruthy();
     expect(screen.getByText("Remove Track")).toBeTruthy();
+  });
+});
+
+describe("adding a track to the Library", () => {
+  it("offers it for a track the Library lacks, and sends the track's own details", async () => {
+    mockUser = {
+      role: "user",
+      permissions: { accessPlaylists: true, addAlbum: true },
+    };
+    serve({
+      jobs: [
+        job("a", { albumMbid: "rg-a", trackMbid: "rec-a" }),
+        // The playlist's own download is still running.
+        job("b", { status: "downloading" }),
+        job("c", { libraryOwned: true }),
+      ],
+    });
+    // Aurral moves the finished file into the Library.
+    (requestTrackDownload as jest.Mock).mockResolvedValue({
+      success: true,
+      reused: true,
+    });
+    await open();
+
+    expect(screen.queryByLabelText("Add Track b to Library")).toBeNull();
+    expect(screen.queryByLabelText("Add Track c to Library")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Add Track a to Library"));
+
+    expect(requestTrackDownload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        artistName: "Artist a",
+        trackName: "Track a",
+        albumName: "Album a",
+        albumMbid: "rg-a",
+        trackMbid: "rec-a",
+      }),
+    );
+    // Owned once moved, before the scan that makes the server say so.
+    await waitFor(() => {
+      expect(
+        screen.queryByLabelText("Adding Track a to your Library"),
+      ).toBeNull();
+      expect(screen.queryByLabelText("Add Track a to Library")).toBeNull();
+    });
   });
 });
 

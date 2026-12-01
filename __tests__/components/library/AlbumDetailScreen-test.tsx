@@ -11,6 +11,12 @@ jest.mock("@/lib/api/library", () => ({
   getReleaseGroupTracks: jest.fn(() => Promise.resolve([])),
   getReleaseGroupPreviews: jest.fn(() => Promise.resolve({})),
   setAlbumEdition: jest.fn(() => Promise.resolve()),
+  getActiveLibraryDownloads: jest.fn(() =>
+    Promise.resolve({ albums: [], artists: [], tracks: [] }),
+  ),
+  requestTrackDownload: jest.fn(() =>
+    Promise.resolve({ success: true, queued: true }),
+  ),
 }));
 
 jest.mock("@/lib/api/plugins", () => ({
@@ -185,6 +191,7 @@ import {
   getDownloadStatuses,
   getReleaseGroupPreviews,
   getReleaseGroupTracks,
+  requestTrackDownload,
   researchAurralAlbum,
   setAlbumEdition,
   updateLibraryFavorites,
@@ -212,6 +219,7 @@ const mockGetAlbumEditions = getAlbumEditions as jest.Mock;
 const mockGetReleaseGroupTracks = getReleaseGroupTracks as jest.Mock;
 const mockGetReleaseGroupPreviews = getReleaseGroupPreviews as jest.Mock;
 const mockSetAlbumEdition = setAlbumEdition as jest.Mock;
+const mockRequestTrackDownload = requestTrackDownload as jest.Mock;
 const mockGetPluginActions = getPluginActions as jest.Mock;
 const mockRunPluginAction = runPluginAction as jest.Mock;
 
@@ -696,6 +704,70 @@ describe("AlbumDetailScreen", () => {
       );
       expect(count.color).toBe(PlayerColors.dark.warning);
       expect(screen.getByText("Monitored")).toBeTruthy();
+    });
+
+    it("asks for a dropped song, and a listed one with no file, in this album", async () => {
+      mockUseLibraryTracks.mockReturnValue({
+        data: [
+          { ...song("100", "Airbag"), mbid: "rec-1" },
+          // Listed, but its file never arrived.
+          {
+            ...song("102", "Lucky"),
+            mbid: "rec-3",
+            hasFile: false,
+            streamPath: null,
+          },
+        ],
+        isLoading: false,
+      });
+      mockGetReleaseGroupTracks.mockResolvedValue(
+        ["Airbag", "Karma Police", "Lucky"].map((title, index) => ({
+          id: `rec-${index + 1}`,
+          title,
+          trackNumber: index + 1,
+          discNumber: 1,
+          releaseMbid: "rel-ok",
+          length: 264000,
+          popular: false,
+        })),
+      );
+      await openAlbumPage(album);
+
+      await fireEvent.press(
+        await screen.findByLabelText("Add Karma Police to Library"),
+      );
+      await fireEvent.press(screen.getByLabelText("Add Lucky to Library"));
+
+      expect(screen.queryByLabelText("Add Airbag to Library")).toBeNull();
+      const albumFields = {
+        artistName: "Radiohead",
+        albumName: "In Rainbows",
+        artistMbid: "artist-mb",
+        albumMbid: "rg-1",
+        releaseYear: 2007,
+        discNumber: 1,
+      };
+      expect(mockRequestTrackDownload.mock.calls).toEqual([
+        [
+          {
+            ...albumFields,
+            trackName: "Karma Police",
+            trackMbid: "rec-2",
+            releaseMbid: "rel-ok",
+            durationMs: 264000,
+            trackNumber: 2,
+          },
+        ],
+        [
+          {
+            ...albumFields,
+            trackName: "Lucky",
+            trackMbid: "rec-3",
+            trackNumber: 3,
+            libraryTrackId: "102",
+          },
+        ],
+      ]);
     });
   });
 

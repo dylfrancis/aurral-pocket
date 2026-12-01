@@ -5,6 +5,10 @@ import {
   AddToPlaylistSheet,
   useAddToPlaylist,
 } from "@/components/flow/AddToPlaylistSheet";
+import {
+  AddToLibraryAction,
+  type LibraryRequest,
+} from "@/components/library/AddToLibraryButton";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
@@ -51,24 +55,32 @@ type ItemOptions = {
   /** False when the stream isn't the track's own file, as for a clip. */
   canSaveOffline?: boolean;
   extras?: TrackSheetExtras;
+  /** A song the Library doesn't have, offered as Add to Library. */
+  libraryRequest?: LibraryRequest;
 };
+
+type TrackOptions = Pick<ItemOptions, "libraryRequest">;
 
 /**
  * A library track from an album or the favorites, or a track in the player's
  * shape, such as a playlist's or a song saved on the phone. A playlist track
- * that can't play yet has no item, and offers only its page's own actions.
+ * that can't play yet has no item, and offers only its page's own actions and
+ * Add to Library.
  */
 type TrackActionsTarget =
-  | { track: Track; album: PlayerAlbumContext }
+  | ({ track: Track; album: PlayerAlbumContext } & TrackOptions)
   | ({ item: PlayerTrack | null; album: PlayerAlbumContext } & ItemOptions);
 
 export function useTrackActions() {
   const [target, setTarget] = useState<TrackActionsTarget | null>(null);
 
-  const open = useCallback((track: Track, album: PlayerAlbumContext) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setTarget({ track, album });
-  }, []);
+  const open = useCallback(
+    (track: Track, album: PlayerAlbumContext, options: TrackOptions = {}) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setTarget({ track, album, ...options });
+    },
+    [],
+  );
 
   const openItem = useCallback(
     (
@@ -162,6 +174,7 @@ function TrackActionsContent({
   const songSave = useSongSave();
   const startRadio = useStartRadio();
   const options: ItemOptions = "item" in target ? target : {};
+  const { libraryRequest } = target;
   const item = "item" in target ? target.item : null;
   const track = "track" in target ? target.track : null;
   // Search and radio send Library songs with no favorite key, so it's read
@@ -276,6 +289,9 @@ function TrackActionsContent({
               />
             )}
           </>
+        ) : null}
+        {libraryRequest ? (
+          <AddToLibraryAction song={libraryRequest} closeThen={closeThen} />
         ) : null}
         {canAddToPlaylist && playlistTrack && (
           <SheetAction

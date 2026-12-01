@@ -15,6 +15,13 @@ jest.mock("@/lib/api/search", () => ({
   getTrendingGenreChart: jest.fn(),
 }));
 
+jest.mock("@/lib/api/library", () => ({
+  getActiveLibraryDownloads: jest.fn(),
+  requestTrackDownload: jest.fn(() =>
+    Promise.resolve({ success: true, queued: true }),
+  ),
+}));
+
 jest.mock("@/lib/player/player", () => ({
   pause: jest.fn(),
   pauseClip: jest.fn(),
@@ -44,11 +51,16 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TrendingChartScreen } from "@/components/discover/TrendingChartScreen";
 import { ApiError } from "@/lib/api/client";
+import {
+  getActiveLibraryDownloads,
+  requestTrackDownload,
+} from "@/lib/api/library";
 import { getTrendingCharts, getTrendingGenreChart } from "@/lib/api/search";
 import type { TrendingSong } from "@/lib/types/search";
 
 const mockGetCharts = getTrendingCharts as jest.Mock;
 const mockGetGenre = getTrendingGenreChart as jest.Mock;
+const mockGetActive = getActiveLibraryDownloads as jest.Mock;
 
 function song(position: number): TrendingSong {
   return {
@@ -85,6 +97,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetCharts.mockReset();
   mockGetGenre.mockReset();
+  mockGetActive.mockResolvedValue({ albums: [], artists: [], tracks: [] });
 });
 
 afterEach(() => {
@@ -119,6 +132,45 @@ describe("Top Songs", () => {
     expect(await screen.findByText("Song 1")).toBeTruthy();
     expect(screen.getByLabelText("No. 3, up 4 places")).toBeTruthy();
     expect(screen.getByText("Save as Playlist")).toBeTruthy();
+  });
+
+  it("offers each song to add, from its row and its sheet, unless it's on its way", async () => {
+    mockGetCharts.mockResolvedValue({
+      region: "US",
+      updatedAt: null,
+      songs: {
+        playlistId: "1313621735",
+        playlistName: "Top USA",
+        libraryPlaylistId: null,
+        items: [1, 2].map((position) => ({
+          ...song(position),
+          movement: null,
+        })),
+        spotlight: null,
+      },
+    });
+    mockGetActive.mockResolvedValue({
+      albums: [],
+      artists: [],
+      tracks: [{ mbid: null, artistName: "Artist 2", trackName: "Song 2" }],
+    });
+    await renderScreen({ chart: "songs" });
+
+    expect(await screen.findByLabelText("Downloading Song 2")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("More actions for Song 2"));
+    expect(screen.getByRole("button", { name: "Downloading…" })).toBeDisabled();
+
+    await fireEvent.press(screen.getByLabelText("More actions for Song 1"));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Add to Library" }),
+    );
+
+    expect(requestTrackDownload).toHaveBeenCalledWith({
+      artistName: "Artist 1",
+      trackName: "Song 1",
+      albumName: null,
+      durationMs: null,
+    });
   });
 
   it("holds a place while Aurral loads the chart", async () => {
