@@ -107,8 +107,9 @@ import { callbackManager } from "react-native-nitro-player/src/hooks/callbackMan
 
 /**
  * The player facade — the only module in the app that plays through the audio
- * engine; the car screens use it only to draw. Every sound goes through here:
- * owned tracks and preview clips.
+ * engine; the car screens use it only to draw. Every sound goes through here,
+ * owned tracks and preview clips alike, except a download awaiting review,
+ * which plays beside the queue (see review-preview.ts).
  * One engine holds one thing, so starting either replaces the other; no
  * coordination between them is needed.
  *
