@@ -92,13 +92,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  Alert,
-  RefreshControl,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Alert, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -111,6 +105,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
+import { useArtistPhotoHeight } from "@/hooks/use-artist-photo-height";
 import { useColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
@@ -789,11 +784,11 @@ export function ScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
 }
 
 /** The scroll offsets over which the header title comes in. */
-function headerTitleRange(screenWidth: number) {
-  // Hero artist name sits at roughly screenWidth - 92px from top of scrollview.
+function headerTitleRange(photoHeight: number) {
+  // Hero artist name sits at roughly photoHeight - 92px from top of scrollview.
   // Account for nav bar (~94px) so we trigger when it scrolls under the bar,
   // with extra vertical buffer so the hero title is clearly gone first.
-  return { start: screenWidth - 140, end: screenWidth - 60 };
+  return { start: photoHeight - 140, end: photoHeight - 60 };
 }
 
 /**
@@ -805,7 +800,7 @@ function headerTitleRange(screenWidth: number) {
  */
 function NativeScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
   const colors = useColors();
-  const { end } = headerTitleRange(useWindowDimensions().width);
+  const { end } = headerTitleRange(useArtistPhotoHeight());
   const [shown, setShown] = useState(false);
 
   useAnimatedReaction(
@@ -828,7 +823,7 @@ function NativeScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
 /** The nav-bar title that fades in as the hero name scrolls under it. */
 function FadingHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
   const colors = useColors();
-  const { start, end } = headerTitleRange(useWindowDimensions().width);
+  const { start, end } = headerTitleRange(useArtistPhotoHeight());
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(

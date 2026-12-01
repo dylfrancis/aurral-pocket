@@ -22,6 +22,7 @@ import { Fonts, Radius } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
 import { formatCompactCount } from "@/lib/discover/trending-format";
 import type { Artist } from "@/lib/types/library";
+import { useArtistPhotoHeight } from "@/hooks/use-artist-photo-height";
 import { useColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
@@ -58,25 +59,27 @@ export function ArtistHero({
   // The photo spans the window, under the side rail; the name and buttons
   // stay beside it.
   const { width } = useWindowDimensions();
+  const photoHeight = useArtistPhotoHeight();
   const sidePadding = useSidePadding();
 
   const backgroundStyle = useAnimatedStyle(() => {
     const offset = scrollY?.value ?? 0;
     if (offset >= 0) return {};
-    const scale = 1 + Math.abs(offset) / width;
+    const scale = 1 + Math.abs(offset) / photoHeight;
     return {
       transform: [{ scale }, { translateY: offset / 2 }],
     };
   });
 
   return (
-    <View style={[styles.container, { width, minHeight: width }]}>
+    <View style={[styles.container, { width, minHeight: photoHeight }]}>
       <Animated.View style={[styles.background, backgroundStyle]}>
         <CoverArtImage
           type="artist"
           mbid={artist.mbid}
           coverUrl={artist.coverUrl}
-          size={width}
+          size={photoHeight}
+          style={{ width }}
           borderRadius={0}
           blurRadius={25}
         />
@@ -88,7 +91,7 @@ export function ArtistHero({
       )}
       <LinearGradient
         colors={["transparent", colors.background]}
-        style={[styles.gradient, { height: width }]}
+        style={[styles.gradient, { height: photoHeight }]}
       />
       <View
         style={[
@@ -97,7 +100,9 @@ export function ArtistHero({
           sidePadding,
         ]}
       >
-        <View style={IS_IOS ? { height: width - 300 } : styles.spacerAndroid} />
+        <View
+          style={IS_IOS ? { height: photoHeight - 300 } : styles.spacerAndroid}
+        />
         <CoverArtImage
           type="artist"
           mbid={artist.mbid}
