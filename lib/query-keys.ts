@@ -16,7 +16,9 @@ import type {
 
 export const playerKeys = {
   coverColor: (imageUri: string) => ["player", "coverColor", imageUri] as const,
-  lyrics: (lookup: LyricsLookup) => ["player", "lyrics", lookup] as const,
+  /** By track too: a saved track's lyrics come from the phone. */
+  lyrics: (trackId: string, lookup: LyricsLookup) =>
+    ["player", "lyrics", trackId, lookup] as const,
 };
 
 export const authKeys = {

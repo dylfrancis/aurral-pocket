@@ -1,6 +1,8 @@
 import { FieldGroup, Host } from "@expo/ui";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { Alert } from "react-native";
 import {
   CACHE_SIZE_CHOICES,
   FAVORITES_SAVE_CHOICES,
@@ -22,7 +24,7 @@ import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
 import { useFavoritesSaveChoice } from "@/hooks/offline/use-favorites-save";
 import { clearAudioCache, useCachedBytes } from "@/lib/offline/audio-cache";
 import { formatBytes } from "@/lib/offline/format";
-import { useSavedBytes } from "@/lib/offline/saved-library";
+import { useHasSavedLyrics, useSavedBytes } from "@/lib/offline/saved-library";
 import {
   setPlaybackSettings,
   usePlaybackSettings,
@@ -40,10 +42,39 @@ export function PlaybackStorageScreen() {
   // A choice turned down at its question leaves the picker on it, so the
   // picker is drawn again to show the setting.
   const [favoritesPickerKey, setFavoritesPickerKey] = useState(0);
+  const hasSavedLyrics = useHasSavedLyrics();
+  // Likewise the switch, when turning it off is cancelled.
+  const [saveLyricsKey, setSaveLyricsKey] = useState(0);
 
   const clear = () => {
     setClearing(true);
     clearAudioCache().finally(() => setClearing(false));
+  };
+
+  const changeSaveLyrics = (saveLyrics: boolean) => {
+    if (saveLyrics || !hasSavedLyrics) {
+      setPlaybackSettings({ saveLyrics });
+      return;
+    }
+    const cancel = () => setSaveLyricsKey((key) => key + 1);
+    Alert.alert(
+      "Delete Saved Lyrics?",
+      "Lyrics saved with your offline songs will be deleted. They’ll show only with a connection to your server.",
+      [
+        { text: "Cancel", style: "cancel", onPress: cancel },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void Haptics.notificationAsync(
+              Haptics.NotificationFeedbackType.Warning,
+            );
+            setPlaybackSettings({ saveLyrics: false });
+          },
+        },
+      ],
+      { onDismiss: cancel },
+    );
   };
 
   return (
@@ -187,9 +218,21 @@ export function PlaybackStorageScreen() {
               />
             ),
           })}
+          {row({
+            label: "Save Lyrics Offline",
+            trailing: (
+              <SettingsSwitch
+                key={saveLyricsKey}
+                value={settings.saveLyrics}
+                onChange={changeSaveLyrics}
+              />
+            ),
+          })}
           <FieldGroup.SectionFooter>
             <SettingsNote>
-              Your screen stays on while lyrics are open and a song plays.
+              Your screen stays on while lyrics are open and a song plays. Save
+              Lyrics Offline keeps the lyrics of songs you save offline on this
+              phone, so they show without a connection.
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>

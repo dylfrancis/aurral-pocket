@@ -27,6 +27,8 @@ export type PlaybackSettings = {
   levelLoudTracks: boolean;
   /** The screen stays on while lyrics show and a song plays. */
   keepScreenOnWithLyrics: boolean;
+  /** Offline saves keep each song's lyrics on the phone too. */
+  saveLyrics: boolean;
   transcoding: TranscodingSettings;
 };
 
@@ -40,7 +42,7 @@ export const CACHE_SIZE_OPTIONS: readonly number[] = [
 /**
  * One track ahead and a gigabyte, so a short drop doesn't stop the music.
  * Autoplay and levelling start on, as they do on the web. The screen stays on
- * for lyrics, as it does in other music apps.
+ * for lyrics, and saved songs keep theirs, as in other music apps.
  */
 export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   prefetchAhead: 1,
@@ -50,6 +52,7 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   autoplay: true,
   levelLoudTracks: true,
   keepScreenOnWithLyrics: true,
+  saveLyrics: true,
   transcoding: DEFAULT_TRANSCODING,
 };
 
@@ -158,6 +161,10 @@ function parse(raw: string | null): PlaybackSettings {
         typeof value.keepScreenOnWithLyrics === "boolean"
           ? value.keepScreenOnWithLyrics
           : DEFAULT_PLAYBACK_SETTINGS.keepScreenOnWithLyrics,
+      saveLyrics:
+        typeof value.saveLyrics === "boolean"
+          ? value.saveLyrics
+          : DEFAULT_PLAYBACK_SETTINGS.saveLyrics,
       transcoding: parseTranscoding(value.transcoding),
     };
   } catch {

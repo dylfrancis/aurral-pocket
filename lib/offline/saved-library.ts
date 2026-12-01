@@ -1,9 +1,14 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { Directory, File, Paths } from "expo-file-system";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
-import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
+import {
+  ApiError,
+  buildAuthenticatedUrl,
+  customHeadersFor,
+} from "@/lib/api/client";
 import { getFlowStreamPath } from "@/lib/api/flow";
 import { getStreamLoudness } from "@/lib/api/loudness";
+import { getLyrics } from "@/lib/api/lyrics";
 import { flacCopyUrl } from "@/lib/api/transcoding";
 import { cachedFilePath, useIsTrackCached } from "@/lib/offline/audio-cache";
 import {
@@ -19,6 +24,14 @@ import {
 } from "@/lib/offline/download";
 import { isOffline, useIsOffline } from "@/lib/offline/network";
 import {
+  deleteLyricsFile,
+  deleteLyricsFiles,
+  lyricsFileExists,
+  lyricsFileName,
+  readLyricsFile,
+  writeLyricsFile,
+} from "@/lib/offline/saved-lyrics";
+import {
   createSystemDownloadTask,
   forgetSystemDownloads,
   systemDownloadsAvailable,
@@ -26,9 +39,11 @@ import {
 } from "@/lib/offline/system-downloads";
 import { audioFormatLabel } from "@/lib/player/audio-format";
 import { knownLoudness, onLoudnessMeasured } from "@/lib/player/loudness";
+import { lyricsLookupFor } from "@/lib/player/lyrics";
 import {
   getPlaybackSettings,
   onPlaybackSettingsChange,
+  playbackSettingsReady,
 } from "@/lib/player/playback-settings";
 import { needsFlacCopy } from "@/lib/player/transcoding";
 import {
@@ -36,11 +51,12 @@ import {
   upgradeStreamPath,
   type SavedTrack,
 } from "@/lib/player/saved-queue";
-import type { PlayerTrack } from "@/lib/player/track-item";
+import { libraryTrackFields, type PlayerTrack } from "@/lib/player/track-item";
 import { AppStorage } from "@/lib/storage";
 import { isGatewayRunning } from "@/lib/tailscale";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 import type { Album, AlbumTrack, Track } from "@/lib/types/library";
+import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
 
 /**
  * Albums, playlists and songs saved on the phone for offline play.
@@ -64,6 +80,9 @@ import type { Album, AlbumTrack, Track } from "@/lib/types/library";
  * shows and plays as one. A favorite saved by hand as well outlasts the
  * favorite. A playlist saved with Keep Updated takes the playlist's new tracks
  * and lets go of the ones it loses.
+ *
+ * With Save Lyrics Offline on, each saved song's lyrics are kept beside it
+ * once its file is saved, and they go with the file.
  */
 
 export type SavedKind = "album" | "playlist" | "song";
@@ -176,7 +195,17 @@ type SavedFile = {
   loudness?: number;
   /** Saved as Aurral's FLAC copy, for an original the phone can't decode. */
   flacCopy?: true;
+  /**
+   * Whether the song's lyrics are kept on the phone, or Aurral had none when
+   * last asked. Absent until it's asked, once the file is saved.
+   */
+  lyrics?: LyricsSave;
 };
+
+type LyricsSave =
+  | { found: true; checkedAt: number }
+  /** `misses` counts the times in a row Aurral had none. */
+  | { found: false; checkedAt: number; misses: number };
 
 export type SaveState = "saving" | "waiting" | "saved" | "incomplete";
 
@@ -210,6 +239,21 @@ const RECORD_VERSION = 1;
  * next. iOS also delays a download asked for from the background.
  */
 const BACKGROUND_BATCH = 100;
+
+/** Lyrics lookups out at once. Each can send Aurral to LRCLIB. */
+const LYRICS_AT_ONCE = 3;
+/** Lyrics marks put in the record together, so a backlog isn't a write a song. */
+const LYRICS_MARKS_PER_WRITE = 50;
+/** The wait after a failed lookup, doubling with each failure in a row. */
+const LYRICS_RETRY_MS = 60_000;
+const LYRICS_RETRY_MAX_MS = 30 * 60_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Days before a song Aurral had no lyrics for is asked again, by how many
+ * times in a row it had none. Aurral answers none when LRCLIB is down or
+ * busy too, so the first wait is short.
+ */
+const LYRICS_RECHECK_DAYS: readonly number[] = [1, 7, 30];
 
 let snapshot: Snapshot = {
   items: [],
@@ -245,6 +289,21 @@ const attempts = new Map<string, number>();
  * moment, and either would otherwise delete a file only to fetch it again.
  */
 const unseenFavorites = new Set<string>();
+/** Tracks whose lyrics are being asked for or written. */
+const lyricsInFlight = new Set<string>();
+/** Lyrics lookups the server refused this run, by track id. */
+const lyricsAttempts = new Map<string, number>();
+/** Lyrics marks waiting to go in the record, by track id. */
+const lyricsMarks = new Map<string, LyricsSave>();
+let lyricsPumping = false;
+/** Bumped when saved lyrics are deleted, so a lookup already out is dropped. */
+let lyricsGeneration = 0;
+/** Set while lookups wait after a failure. */
+let lyricsRetry: ReturnType<typeof setTimeout> | null = null;
+/** Failed lookups in a row, which lengthen the wait. */
+let lyricsFailures = 0;
+/** Save Lyrics Offline as last followed. Null until it's read. */
+let lyricsSettingOn: boolean | null = null;
 const listeners = new Set<() => void>();
 const refusedListeners = new Set<() => void>();
 
@@ -318,7 +377,7 @@ function load(): Promise<void> {
     commit(
       {
         items,
-        files: reconcile(withFlacCopies(items, files)),
+        files: reconcileLyrics(reconcile(withFlacCopies(items, files))),
         favorites,
         userId: requestedUserId,
       },
@@ -329,6 +388,7 @@ function load(): Promise<void> {
     onDownloadHoldChange((hold) => {
       if (hold === null) {
         if (snapshot.blocked === "network") resumeSaving();
+        else resumeLyrics();
         return;
       }
       // A save going on Wi-Fi doesn't carry on over cellular. The next one
@@ -340,12 +400,17 @@ function load(): Promise<void> {
     });
     // DownloadManager was told whether it may use cellular, so one told
     // otherwise starts again.
-    onPlaybackSettingsChange(() => {
-      const allowMetered = !getPlaybackSettings().wifiOnly;
+    onPlaybackSettingsChange((next) => {
+      const allowMetered = !next.wifiOnly;
       for (const [trackId, download] of [...inFlight]) {
         if (download.allowMetered === !allowMetered) cancelSave(trackId);
       }
+      followLyricsSetting(next.saveLyrics);
     });
+    // Lyrics kept while the setting was turned off before this read still go.
+    void playbackSettingsReady().then(() =>
+      followLyricsSetting(getPlaybackSettings().saveLyrics),
+    );
     // Android carries on downloads an earlier run handed it. A file still
     // waiting takes its download back; the rest go.
     await takeSystemDownloads((destination) =>
@@ -440,6 +505,32 @@ function reconcile(
   return result;
 }
 
+/**
+ * Lyrics the record keeps whose file is gone are asked for again, and any
+ * lyrics file the record doesn't know is deleted.
+ */
+function reconcileLyrics(
+  files: Record<string, SavedFile>,
+): Record<string, SavedFile> {
+  const result: Record<string, SavedFile> = {};
+  const known = new Set<string>();
+  for (const [id, file] of Object.entries(files)) {
+    if (file.lyrics?.found && !lyricsFileExists(id)) {
+      result[id] = withoutLyrics(file);
+      continue;
+    }
+    if (file.lyrics?.found) known.add(lyricsFileName(id));
+    result[id] = file;
+  }
+  deleteLyricsFiles(known);
+  return result;
+}
+
+function withoutLyrics(file: SavedFile): SavedFile {
+  const { lyrics: _lyrics, ...rest } = file;
+  return rest;
+}
+
 export function savedLibraryReady(): Promise<void> {
   return load().catch(() => {});
 }
@@ -465,6 +556,7 @@ export function setSavedLibraryUser(userId: number | null): Promise<void> {
     const waiting = waitingDestinations(itemsOf(snapshot));
     forgetSystemDownloads((destination) => waiting.has(destination));
     void saveWaitingFiles();
+    resumeLyrics();
   });
 }
 
@@ -472,6 +564,7 @@ export function setSavedLibraryUser(userId: number | null): Promise<void> {
 export function resumeSaving(): void {
   if (snapshot.blocked !== null) commit({ blocked: null }, { persist: false });
   void saveWaitingFiles();
+  resumeLyrics();
 }
 
 /** Hear about the server refusing the session mid-save. Returns unsubscribe. */
@@ -499,6 +592,52 @@ export function savedFilePath(trackId: string): string | null {
 /** Whether the signed-in account has this item saved, in any state. */
 export function hasSaved(kind: SavedKind, id: string): boolean {
   return itemsOf(snapshot).some((item) => item.kind === kind && item.id === id);
+}
+
+/**
+ * The lyrics saved with a track, which the player shows rather than asking
+ * the server. Null unless the signed-in account saved the track and its
+ * lyrics are on the phone.
+ */
+export async function savedLyrics(trackId: string): Promise<Lyrics | null> {
+  await savedLibraryReady();
+  if (!savedTrackIds.has(trackId) || !lyricsMarkOf(trackId)?.found) {
+    return null;
+  }
+  const lyrics = await readLyricsFile(trackId);
+  // A file that can't be read is asked for again.
+  if (!lyrics && lyricsMarkOf(trackId)?.found) forgetLyricsOf(trackId);
+  return lyrics;
+}
+
+function forgetLyricsOf(trackId: string): void {
+  lyricsMarks.delete(trackId);
+  deleteLyricsFile(trackId);
+  const file = snapshot.files[trackId];
+  if (file?.lyrics) {
+    commit({ files: { ...snapshot.files, [trackId]: withoutLyrics(file) } });
+  }
+  void saveWaitingLyrics();
+}
+
+/**
+ * Lyrics the player had from Aurral for a saved track, kept in place of what
+ * the phone has: none, as when Aurral had none when the song was saved, or
+ * an older copy.
+ */
+export function rememberLyrics(trackId: string, lyrics: Lyrics): void {
+  if (!getPlaybackSettings().saveLyrics || !savedTrackIds.has(trackId)) return;
+  if (lyricsInFlight.has(trackId)) return;
+  lyricsInFlight.add(trackId);
+  keepLyrics(trackId, lyrics, lyricsGeneration)
+    .then((mark) => {
+      // A copy replaced needs no new mark.
+      if (!mark || lyricsMarkOf(trackId)?.found) return;
+      lyricsMarks.set(trackId, mark);
+      writeLyricsMarks();
+    })
+    .catch(() => {})
+    .finally(() => lyricsInFlight.delete(trackId));
 }
 
 /** Undefined until Aurral has measured the file. */
@@ -671,7 +810,11 @@ function add(
     // finished, starts over.
     const merged = { ...snapshot.files };
     for (const [id, file] of Object.entries(files)) {
-      if (merged[id]?.bytes == null) merged[id] = file;
+      const known = merged[id];
+      if (known?.bytes == null) {
+        // Lyrics stay with the song while its audio is fetched again.
+        merged[id] = known?.lyrics ? { ...file, lyrics: known.lyrics } : file;
+      }
       attempts.delete(id);
     }
     commit({ items, files: dropUnheldFiles(items, merged) });
@@ -696,7 +839,10 @@ function dropUnheldFiles(
     const destination = fileFor(file.name);
     dropped.add(destination.uri);
     deleteQuietly(destination);
+    deleteLyricsFile(id);
     attempts.delete(id);
+    lyricsAttempts.delete(id);
+    lyricsMarks.delete(id);
   }
   if (dropped.size > 0) {
     forgetSystemDownloads((destination) => !dropped.has(destination));
@@ -750,9 +896,11 @@ export function retrySaved(kind: SavedKind, id: string): void {
       const file = files[trackId];
       if (file?.failed) files[trackId] = { ...file, failed: false };
       attempts.delete(trackId);
+      lyricsAttempts.delete(trackId);
     }
     commit({ files, blocked: null });
     void saveWaitingFiles();
+    resumeLyrics();
   });
 }
 
@@ -1004,10 +1152,12 @@ export function retryFavorites(): void {
         const file = files[trackId];
         if (file?.failed) files[trackId] = { ...file, failed: false };
         attempts.delete(trackId);
+        lyricsAttempts.delete(trackId);
       }
     }
     commit({ files, blocked: null });
     void saveWaitingFiles();
+    resumeLyrics();
   });
 }
 
@@ -1023,6 +1173,7 @@ export function forgetSavedLibrary(): Promise<void> {
       forgetSystemDownloads();
       attempts.clear();
       unseenFavorites.clear();
+      forgetLyrics();
       try {
         const directory = audioDirectory();
         if (directory.exists) directory.delete();
@@ -1148,6 +1299,9 @@ async function saveWaitingFiles(): Promise<void> {
   } finally {
     pumping = false;
   }
+  // Whatever wakes the files wakes the lyrics: a new save, a file finished,
+  // the account or the connection back.
+  void saveWaitingLyrics();
 }
 
 function urlFor(file: SavedFile): string | null {
@@ -1292,6 +1446,253 @@ function rememberLoudness(streamPath: string, lufs: number): void {
     files[id] = { ...file, loudness: lufs };
   }
   if (files) commit({ files });
+}
+
+/**
+ * What the player asks the server for a saved track, from the save that
+ * holds it. Null when it would ask nothing, as for a song with no artist.
+ */
+function lyricsLookupOf(item: SavedItem, trackId: string): LyricsLookup | null {
+  if (item.kind === "album") {
+    const track = item.tracks.find((entry) => entry.id === trackId);
+    const fields =
+      track &&
+      libraryTrackFields(track, {
+        albumTitle: item.route.title,
+        artistName: item.route.artistName,
+        coverPath: null,
+        artworkUrl: null,
+        albumMbid: null,
+        artistMbid: null,
+      });
+    return fields ? lyricsLookupFor(fields) : null;
+  }
+  if (item.kind === "playlist") {
+    const job = item.jobs.find((entry) => entry.id === trackId);
+    return job
+      ? lyricsLookupFor({
+          streamPath: getFlowStreamPath(job.id),
+          artist: job.artistName,
+          title: job.trackName,
+          album: job.albumName ?? "",
+        })
+      : null;
+  }
+  return lyricsLookupFor(item.track);
+}
+
+/** The lyrics mark a file has, counting one not yet written to the record. */
+function lyricsMarkOf(trackId: string): LyricsSave | undefined {
+  return lyricsMarks.get(trackId) ?? snapshot.files[trackId]?.lyrics;
+}
+
+/**
+ * Whether a song's lyrics are due to be asked for: never asked, or Aurral
+ * had none and the wait for that many misses in a row has passed.
+ */
+function lyricsDue(mark: LyricsSave | undefined, now: number): boolean {
+  if (!mark) return true;
+  if (mark.found) return false;
+  const waits = LYRICS_RECHECK_DAYS;
+  const days = waits[Math.min(mark.misses, waits.length) - 1];
+  return now - mark.checkedAt >= days * DAY_MS;
+}
+
+/** A saved file whose lyrics are due, with what to ask for them. */
+function nextLyricsToSave(): [string, LyricsLookup] | null {
+  const now = Date.now();
+  for (const item of itemsOf(snapshot)) {
+    for (const id of trackIdsOf(item)) {
+      const file = snapshot.files[id];
+      if (!file || file.bytes === null || lyricsInFlight.has(id)) continue;
+      if (!lyricsDue(lyricsMarkOf(id), now)) continue;
+      if ((lyricsAttempts.get(id) ?? 0) >= MAX_ATTEMPTS) continue;
+      const lookup = lyricsLookupOf(item, id);
+      if (lookup) return [id, lookup];
+    }
+  }
+  return null;
+}
+
+/**
+ * Asks for the lyrics of saved files, a few at a time. After a failed lookup
+ * it waits for resumeLyrics or its retry.
+ */
+async function saveWaitingLyrics(): Promise<void> {
+  if (lyricsPumping || lyricsRetry !== null) return;
+  lyricsPumping = true;
+  try {
+    await load();
+    await downloadHoldKnown();
+    while (
+      getPlaybackSettings().saveLyrics &&
+      lyricsRetry === null &&
+      lyricsInFlight.size < LYRICS_AT_ONCE &&
+      downloadHold() === null &&
+      snapshot.blocked === null &&
+      snapshot.userId !== null
+    ) {
+      const next = nextLyricsToSave();
+      if (!next) break;
+      void saveLyrics(...next);
+    }
+  } catch {
+  } finally {
+    lyricsPumping = false;
+  }
+  // With nothing out, nothing else would write what came in.
+  if (lyricsInFlight.size === 0) writeLyricsMarks();
+}
+
+/**
+ * What stopped the lookups may have passed, such as the connection or the
+ * session coming back: they go on now rather than at their retry.
+ */
+function resumeLyrics(): void {
+  if (lyricsRetry !== null) clearTimeout(lyricsRetry);
+  lyricsRetry = null;
+  lyricsFailures = 0;
+  void saveWaitingLyrics();
+}
+
+/**
+ * A failure for one song is seldom about that song: an unreachable server, a
+ * proxy or a refused session fails them all. So every lookup waits, longer
+ * with each failure in a row.
+ */
+function waitAfterLyricsFailure(): void {
+  if (lyricsRetry !== null) return;
+  const wait = Math.min(
+    LYRICS_RETRY_MS * 2 ** lyricsFailures,
+    LYRICS_RETRY_MAX_MS,
+  );
+  lyricsFailures += 1;
+  lyricsRetry = setTimeout(() => {
+    lyricsRetry = null;
+    void saveWaitingLyrics();
+  }, wait);
+}
+
+function stopLyricsRetry(): void {
+  if (lyricsRetry !== null) clearTimeout(lyricsRetry);
+  lyricsRetry = null;
+  lyricsFailures = 0;
+}
+
+async function saveLyrics(
+  trackId: string,
+  lookup: LyricsLookup,
+): Promise<void> {
+  const generation = lyricsGeneration;
+  lyricsInFlight.add(trackId);
+  try {
+    const lyrics = (await getLyrics(lookup)) ?? null;
+    const mark = await keepLyrics(trackId, lyrics, generation);
+    lyricsFailures = 0;
+    if (mark) {
+      // The first lyrics on the phone go in the record at once, so Settings
+      // knows to ask before turning them off.
+      const first = mark.found && !hasLyricsMarked(snapshot);
+      lyricsMarks.set(trackId, mark);
+      if (first) writeLyricsMarks();
+    }
+  } catch (error) {
+    // A lost connection says nothing about the song, so it costs no try.
+    const status = error instanceof ApiError ? error.status : 0;
+    if (status !== 0) {
+      lyricsAttempts.set(trackId, (lyricsAttempts.get(trackId) ?? 0) + 1);
+    }
+    waitAfterLyricsFailure();
+  } finally {
+    lyricsInFlight.delete(trackId);
+    // The rest wait together, unless there are plenty or nothing will run
+    // again until the retry.
+    if (
+      lyricsMarks.size >= LYRICS_MARKS_PER_WRITE ||
+      (lyricsRetry !== null && lyricsInFlight.size === 0)
+    ) {
+      writeLyricsMarks();
+    }
+    void saveWaitingLyrics();
+  }
+}
+
+/**
+ * Writes found lyrics beside the file and returns the file's new mark, or
+ * notes that Aurral had none. Null when the file went, or the setting was
+ * turned off, meanwhile.
+ */
+async function keepLyrics(
+  trackId: string,
+  lyrics: Lyrics | null,
+  generation: number,
+): Promise<LyricsSave | null> {
+  const current = () =>
+    generation === lyricsGeneration && snapshot.files[trackId] !== undefined;
+  if (!current()) return null;
+  if (!lyrics) {
+    const before = lyricsMarkOf(trackId);
+    const misses = before && !before.found ? before.misses + 1 : 1;
+    return { found: false, checkedAt: Date.now(), misses };
+  }
+  await writeLyricsFile(trackId, lyrics);
+  if (!current()) {
+    deleteLyricsFile(trackId);
+    return null;
+  }
+  return { found: true, checkedAt: Date.now() };
+}
+
+/**
+ * Puts the lyrics marks gathered so far in the record in one write, rather
+ * than a write per song through a backlog.
+ */
+function writeLyricsMarks(): void {
+  if (lyricsMarks.size === 0) return;
+  let files: Record<string, SavedFile> | null = null;
+  for (const [id, mark] of lyricsMarks) {
+    const file = snapshot.files[id];
+    if (!file) continue;
+    files ??= { ...snapshot.files };
+    files[id] = { ...file, lyrics: mark };
+  }
+  lyricsMarks.clear();
+  if (files) commit({ files });
+}
+
+function hasLyricsMarked(state: Snapshot): boolean {
+  return Object.values(state.files).some((file) => file.lyrics?.found);
+}
+
+/**
+ * Turning Save Lyrics Offline on asks for every saved song's lyrics, and
+ * turning it off deletes them all.
+ */
+function followLyricsSetting(saveLyrics: boolean): void {
+  const was = lyricsSettingOn;
+  lyricsSettingOn = saveLyrics;
+  if (saveLyrics) {
+    if (was !== true) resumeLyrics();
+    return;
+  }
+  if (was === false) return;
+  forgetLyrics();
+  let files: Record<string, SavedFile> | null = null;
+  for (const [id, file] of Object.entries(snapshot.files)) {
+    if (!file.lyrics) continue;
+    files ??= { ...snapshot.files };
+    files[id] = withoutLyrics(file);
+  }
+  if (files) commit({ files });
+}
+
+/** Lookups out are dropped as they land, and the files go. */
+function forgetLyrics(): void {
+  lyricsGeneration += 1;
+  lyricsAttempts.clear();
+  lyricsMarks.clear();
+  stopLyricsRetry();
+  deleteLyricsFiles();
 }
 
 function setFile(trackId: string, change: Partial<SavedFile>): void {
@@ -1486,6 +1887,15 @@ export function useTrackSaves(): (trackId: string) => TrackSave {
 }
 
 /**
+ * True when any song's lyrics are on the phone, for any account: turning
+ * Save Lyrics Offline off deletes them all.
+ */
+export function useHasSavedLyrics(): boolean {
+  const getHas = () => hasLyricsMarked(snapshot);
+  return useSyncExternalStore(subscribe, getHas, getHas);
+}
+
+/**
  * Bytes on the phone for the signed-in account. A file two saves hold counts
  * once.
  */
@@ -1535,11 +1945,12 @@ function parseRecord(raw: string | null): {
     if (isRecord(parsed.files)) {
       for (const [id, file] of Object.entries(parsed.files)) {
         if (isSavedFile(file)) {
-          const { loudness, ...rest } = file;
+          const { loudness, lyrics, ...rest } = file;
           files[id] = {
             ...rest,
             streamPath: upgradeStreamPath(file.streamPath),
             ...(Number.isFinite(loudness) ? { loudness } : {}),
+            ...(isLyricsSave(lyrics) ? { lyrics } : {}),
           };
         }
       }
@@ -1610,6 +2021,23 @@ function isSavedItem(value: unknown): value is SavedItem {
     return isRecord(value.track) && typeof value.track.streamPath === "string";
   }
   return false;
+}
+
+function isLyricsSave(value: unknown): value is LyricsSave {
+  if (
+    !isRecord(value) ||
+    typeof value.checkedAt !== "number" ||
+    !Number.isFinite(value.checkedAt)
+  ) {
+    return false;
+  }
+  return (
+    value.found === true ||
+    (value.found === false &&
+      typeof value.misses === "number" &&
+      Number.isInteger(value.misses) &&
+      value.misses >= 1)
+  );
 }
 
 function isSavedFile(value: unknown): value is SavedFile {

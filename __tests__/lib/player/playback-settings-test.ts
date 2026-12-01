@@ -32,7 +32,7 @@ async function settle() {
 }
 
 describe("playback settings", () => {
-  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only off, and Autoplay, levelling and the lyrics screen on", async () => {
+  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
     await start();
 
     expect(settings.getPlaybackSettings()).toEqual({
@@ -43,6 +43,7 @@ describe("playback settings", () => {
       autoplay: true,
       levelLoudTracks: true,
       keepScreenOnWithLyrics: true,
+      saveLyrics: true,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
   });
@@ -55,6 +56,7 @@ describe("playback settings", () => {
       autoplay: false,
       levelLoudTracks: false,
       keepScreenOnWithLyrics: false,
+      saveLyrics: false,
     });
     const transcoding = {
       ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
@@ -76,6 +78,7 @@ describe("playback settings", () => {
       autoplay: false,
       levelLoudTracks: false,
       keepScreenOnWithLyrics: false,
+      saveLyrics: false,
       transcoding,
     });
   });
@@ -100,8 +103,8 @@ describe("playback settings", () => {
       JSON.stringify({ prefetchAhead: 7, queueLimit: 100, cacheBytes: 3 }),
     );
 
-    // A record from before Autoplay, levelling and the lyrics screen existed
-    // turns them on, as for a new install.
+    // A record from before Autoplay, levelling, the lyrics screen and saved
+    // lyrics existed turns them on, as for a new install.
     expect(settings.getPlaybackSettings()).toEqual({
       prefetchAhead: 1,
       queueLimit: 100,
@@ -110,6 +113,7 @@ describe("playback settings", () => {
       autoplay: true,
       levelLoudTracks: true,
       keepScreenOnWithLyrics: true,
+      saveLyrics: true,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
   });

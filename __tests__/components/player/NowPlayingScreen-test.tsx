@@ -1521,6 +1521,82 @@ describe("NowPlayingScreen lyrics", () => {
 
     expect(await findByText("Everything")).toBeTruthy();
   });
+
+  describe("on a saved song", () => {
+    beforeEach(() => {
+      setSavedLibraryUser(1);
+    });
+
+    afterEach(async () => {
+      await forgetSavedLibrary();
+      setSavedLibraryUser(null);
+    });
+
+    async function waitForSaves() {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+
+    /** Saves the playing song from its menu, lyrics and all. */
+    async function savePlaying() {
+      const screen = await renderPlaying();
+      await playTrack(albumTracks[0]);
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText("Save Offline"));
+        await new Promise((resolve) => setImmediate(resolve));
+      });
+      await act(async () => {
+        downloads
+          .filter((download) =>
+            download.destination.includes("/saved-offline/"),
+          )
+          .forEach((download) => download.finish(1_000));
+        // The file lands, then its lyrics are asked for and written.
+        await waitForSaves();
+      });
+      await screen.unmount();
+    }
+
+    async function openLyrics() {
+      const screen = await renderPlaying();
+      await playTrack(albumTracks[0]);
+      await fireEvent.press(await screen.findByLabelText("Lyrics"));
+      return screen;
+    }
+
+    it("shows its lyrics from the phone when the server can't be reached", async () => {
+      mockGetLyrics.mockResolvedValue(syncedLyrics);
+      await savePlaying();
+
+      mockGetLyrics.mockRejectedValue(new Error("Network request failed"));
+      const { findByText } = await openLyrics();
+
+      expect(await findByText("Everything")).toBeTruthy();
+    });
+
+    it("shows the phone's lyrics at once, and Aurral's newer ones the next time", async () => {
+      mockGetLyrics.mockResolvedValue(syncedLyrics);
+      await savePlaying();
+
+      mockGetLyrics.mockResolvedValue({
+        synced: true,
+        lines: [
+          { start: 10_000, value: "Yesterday I woke up sucking a lemon" },
+        ],
+      });
+      const first = await openLyrics();
+      expect(await first.findByText("Everything")).toBeTruthy();
+      await act(waitForSaves);
+      await first.unmount();
+
+      const { findByText } = await openLyrics();
+
+      expect(
+        await findByText("Yesterday I woke up sucking a lemon"),
+      ).toBeTruthy();
+    });
+  });
 });
 
 describe("NowPlayingScreen devices", () => {
