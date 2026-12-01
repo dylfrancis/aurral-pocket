@@ -103,10 +103,7 @@ export type PlayerAlbumContext = {
   artworkUrl: string | null;
   /** The engine never sees this. Play events carry it. */
   albumMbid: string | null;
-  /**
-   * The engine never sees this. The now-playing screen uses it to open the
-   * artist page.
-   */
+  /** The engine never sees this. Tracks built from this context take it as their artist. */
   artistMbid: string | null;
   /** The album page's `ref`; a collection has none. */
   albumRef?: string | null;

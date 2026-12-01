@@ -250,6 +250,7 @@ import {
 import { getLyrics } from "@/lib/api/lyrics";
 import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
 import {
+  addItemsToQueue,
   addToQueue,
   onTrackStarted,
   playAlbumFromTrack,
@@ -423,8 +424,10 @@ async function renderPlayingAlison(job?: Partial<FlowJob>) {
       } satisfies FlowJob,
     ]);
   }
+  // A new copy, as a flow page builds the track at each tap, so the screen
+  // reads the page's job when the playing track changes.
   await act(() =>
-    playQueueFrom([alison], alison.id, {
+    playQueueFrom([{ ...alison }], alison.id, {
       albumTitle: "Weekly Flow",
       artistName: "",
       coverPath: null,
@@ -743,6 +746,53 @@ describe("NowPlayingScreen", () => {
       pathname: "/(app)/(tabs)/(library)/artist/[mbid]",
       params: { mbid: "slowdive-mb", name: "Slowdive" },
     });
+  });
+
+  it("offers no artist for a song without one, queued behind another artist's album", async () => {
+    const { getByText, queryByLabelText } = await renderPlaying();
+    await act(() =>
+      addItemsToQueue(
+        [
+          {
+            ...alison,
+            id: "job-2",
+            title: "Eat Your Man",
+            artist: "Dom Dolla & Nelly Furtado",
+            url: "https://test.example/api/playlists/stream/job-2",
+            streamPath: "/playlists/stream/job-2",
+            trackMbid: null,
+            artistMbid: null,
+            favorite: null,
+          },
+        ],
+        {
+          albumTitle: "Your Top Songs 2023",
+          artistName: "",
+          coverPath: null,
+          artworkUrl: null,
+          albumMbid: null,
+          artistMbid: null,
+        },
+      ),
+    );
+    await act(async () =>
+      engine.trackChange(
+        {
+          id: "job-2",
+          title: "Eat Your Man",
+          artist: "Dom Dolla & Nelly Furtado",
+          album: "Souvlaki",
+          duration: 0,
+          url: "",
+        },
+        "skip",
+      ),
+    );
+
+    expect(getByText("Eat Your Man")).toBeTruthy();
+    expect(getByText("Dom Dolla & Nelly Furtado")).toBeTruthy();
+    expect(queryByLabelText("Go to Artist")).toBeNull();
+    expect(queryByLabelText(/^View artist/)).toBeNull();
   });
 
   it("seeks when the scrubber is released", async () => {
