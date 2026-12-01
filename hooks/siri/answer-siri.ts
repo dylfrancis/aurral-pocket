@@ -435,7 +435,7 @@ async function stationFor(
       return first && songStation(first, track.title);
     }
     case "savedSong": {
-      const first = toPlayableTrack(playable.item.track, SAVED_SONGS);
+      const first = toPlayableTrack(playable.item.track);
       return first && songStation(first, playable.item.track.title);
     }
     case "anything": {
@@ -473,7 +473,7 @@ async function playItem(
       return playAlbum(sortByDisc(tracks), searchAlbumContext(album), shuffle);
     }
     case "savedSong": {
-      const item = toPlayableTrack(playable.item.track, SAVED_SONGS);
+      const item = toPlayableTrack(playable.item.track);
       return item ? playQueueFrom([item], item.id, SAVED_SONGS) : false;
     }
     case "song": {

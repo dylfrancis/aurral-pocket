@@ -241,9 +241,7 @@ export async function restorableTracks(
   saved: SavedQueue,
   isSavedOnPhone: (id: string) => boolean = () => false,
 ): Promise<PlayerTrack[]> {
-  const items = saved.items
-    .map((item) => toPlayableTrack(item, saved.album))
-    .filter(isPresent);
+  const items = saved.items.map(toPlayableTrack).filter(isPresent);
   const streams = await mapWithLimit(items, PROBE_CONCURRENCY, (item) =>
     isSavedOnPhone(item.id) ? Promise.resolve(true) : stillStreams(item.url),
   );
@@ -251,10 +249,7 @@ export async function restorableTracks(
 }
 
 /** A saved track as the player queues it, with a URL for the current session. */
-export function toPlayableTrack(
-  saved: SavedTrack,
-  album: PlayerAlbumContext,
-): PlayerTrack | null {
+export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
   const url = buildAuthenticatedUrl(saved.streamPath);
   if (!url) return null;
   return {
@@ -272,9 +267,9 @@ export function toPlayableTrack(
     isPreview: saved.isPreview,
     recordHistory: saved.recordHistory,
     autoplay: saved.autoplay,
-    artistMbid: saved.artistMbid ?? album.artistMbid,
-    albumMbid: saved.albumMbid ?? album.albumMbid,
-    albumRef: saved.albumRef ?? album.albumRef ?? null,
+    artistMbid: saved.artistMbid ?? null,
+    albumMbid: saved.albumMbid ?? null,
+    albumRef: saved.albumRef ?? null,
     audioFormat: saved.audioFormat ?? null,
     bitrateKbps: saved.bitrateKbps ?? null,
     ...(saved.queueId ? { queueId: saved.queueId } : {}),

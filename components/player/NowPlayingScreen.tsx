@@ -99,7 +99,6 @@ import {
   useCurrentTrack,
   usePlaybackState,
   usePlayerModes,
-  useQueue,
   type RepeatMode,
 } from "@/lib/player/player";
 import {
@@ -159,7 +158,6 @@ export function NowPlayingScreen() {
   const track = useCurrentTrack();
   const state = usePlaybackState();
   const modes = usePlayerModes();
-  const { album } = useQueue();
   const colors = PlayerColors[useColorScheme()];
   const tint = useCoverTint(track);
   const [showQueue, setShowQueue] = useState(false);
@@ -261,8 +259,9 @@ export function NowPlayingScreen() {
 
   const isPlaying = state === "playing" || state === "buffering";
   useLyricsKeepAwake(!!track && showLyrics, isPlaying);
-  // A playlist's tracks each have their own artist, and its context has none.
-  const artistMbid = track?.artistMbid ?? album?.artistMbid ?? null;
+  // Never the queue's artist: Play Next, Add to Queue and Autoplay bring in
+  // other artists' songs.
+  const artistMbid = track?.artistMbid ?? null;
 
   // The player sits over the tabs, so it must go before a page can show. The
   // paths name the library group — a bare /artist/[mbid] resolves into

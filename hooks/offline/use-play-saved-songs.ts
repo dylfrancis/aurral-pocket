@@ -34,7 +34,7 @@ export function usePlaySavedSongs() {
   return useCallback(
     async (songs: SavedSong[], startId: string) => {
       const items = songs
-        .map((song) => toPlayableTrack(song.track, SAVED_SONGS))
+        .map((song) => toPlayableTrack(song.track))
         .filter((item): item is PlayerTrack => item !== null);
       try {
         const started = await playQueueFrom(items, startId, SAVED_SONGS);
@@ -100,7 +100,7 @@ export function offlineQueue(saves: readonly SaveStatus[]): PlayerTrack[] {
   }
   for (const item of byKind("song")) {
     if (item.kind !== "song") continue;
-    add(toPlayableTrack(item.track, SAVED_SONGS));
+    add(toPlayableTrack(item.track));
   }
   return items;
 }
