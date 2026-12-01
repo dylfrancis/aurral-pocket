@@ -18,10 +18,6 @@ import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
 import { EmptyState } from "@/components/library/EmptyState";
 import { Text } from "@/components/ui/Text";
 import { PlaylistTrackRow } from "./PlaylistTrackRow";
-import type {
-  TrackMenuAction,
-  TrackMenuActionId,
-} from "@/components/player/track-menu-types";
 import { searchBarColors } from "@/constants/navigation";
 import { IS_IOS } from "@/constants/platform";
 import { isPlayableJob } from "@/lib/player/track-item";
@@ -51,20 +47,15 @@ type Props = {
   header: ReactNode;
   emptyMessage: string;
   onPlayTrack: (jobId: string) => void;
-  /** An empty list leaves the row without a menu. */
-  trackMenuActions?: (job: FlowJob) => TrackMenuAction[];
-  onTrackMenuAction?: (job: FlowJob, id: TrackMenuActionId) => void;
-  /** Opens the track's sheet in place of the native menu. */
-  onTrackMenuPress?: (job: FlowJob) => void;
+  /** Also runs on a long press of the row. */
+  onTrackMenuPress: (job: FlowJob) => void;
+  /** False leaves the row without ⋯, for a track whose sheet would be empty. */
+  hasTrackMenu: (job: FlowJob) => boolean;
   /** Rows show ↓ for tracks on the phone. */
   markSavedTracks?: boolean;
   /** Rows offer Add to Library for tracks the Library doesn't have. */
   offerLibraryAdd?: boolean;
 };
-
-const NO_ACTIONS: TrackMenuAction[] = [];
-const noMenuActions = () => NO_ACTIONS;
-const ignoreMenuAction = () => {};
 
 export function CollectionPage({
   title,
@@ -75,9 +66,8 @@ export function CollectionPage({
   header,
   emptyMessage,
   onPlayTrack,
-  trackMenuActions = noMenuActions,
-  onTrackMenuAction = ignoreMenuAction,
   onTrackMenuPress,
+  hasTrackMenu,
   markSavedTracks = false,
   offerLibraryAdd = false,
 }: Props) {
@@ -115,18 +105,15 @@ export function CollectionPage({
         job={job}
         position={position}
         onPress={isPlayableJob(job) ? () => onPlayTrack(job.id) : undefined}
-        menuActions={onTrackMenuPress ? NO_ACTIONS : trackMenuActions(job)}
-        onMenuAction={onTrackMenuAction}
-        onMenuPress={onTrackMenuPress}
+        onMenuPress={hasTrackMenu(job) ? onTrackMenuPress : undefined}
         markSaved={markSavedTracks}
         offerLibraryAdd={offerLibraryAdd}
       />
     ),
     [
       onPlayTrack,
-      trackMenuActions,
-      onTrackMenuAction,
       onTrackMenuPress,
+      hasTrackMenu,
       markSavedTracks,
       offerLibraryAdd,
     ],

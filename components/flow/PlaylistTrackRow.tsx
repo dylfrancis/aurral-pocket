@@ -4,11 +4,6 @@ import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
-import { TrackMenu } from "@/components/player/TrackMenu";
-import type {
-  TrackMenuAction,
-  TrackMenuActionId,
-} from "@/components/player/track-menu-types";
 import { Text } from "@/components/ui/Text";
 import { StatusBadge } from "./StatusBadge";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
@@ -25,9 +20,6 @@ type Props = {
   job: FlowJob;
   position: number;
   onPress?: () => void;
-  /** The native menu's actions. Unused when `onMenuPress` opens a sheet. */
-  menuActions: TrackMenuAction[];
-  onMenuAction: (job: FlowJob, id: TrackMenuActionId) => void;
   /** Opens the track's sheet from ⋯ and from a long press. */
   onMenuPress?: (job: FlowJob) => void;
   /** Shows ↓ once the track is on the phone. */
@@ -40,8 +32,6 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   job,
   position,
   onPress,
-  menuActions,
-  onMenuAction,
   onMenuPress,
   markSaved = false,
   offerLibraryAdd = false,
@@ -107,27 +97,15 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
       {libraryRequest ? (
         <AddToLibraryButton song={libraryRequest} title={job.trackName} />
       ) : null}
-      {onMenuPress ? (
-        <View style={[styles.menu, styles.menuSlot, styles.menuButton]}>
+      {/* An empty slot keeps the status chip in line with rows that have ⋯. */}
+      <View style={styles.menu}>
+        {onMenuPress ? (
           <TrackMenuButton
             trackName={job.trackName}
             onPress={() => onMenuPress(job)}
           />
-        </View>
-      ) : menuActions.length > 0 ? (
-        <View style={styles.menu}>
-          <TrackMenu
-            compact
-            actions={menuActions}
-            onAction={(id) => onMenuAction(job, id)}
-            triggerColor={colors.subtle}
-            accessibilityLabel={`More actions for ${job.trackName}`}
-          />
-        </View>
-      ) : (
-        // Keeps this row's chip in line with rows that have a menu.
-        <View style={[styles.menu, styles.menuSlot]} />
-      )}
+        ) : null}
+      </View>
     </View>
   );
 });
@@ -151,16 +129,11 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  // The target is wider than its glyph, so it overlaps the row's padding to
+  // The slot is wider than its glyph, so it overlaps the row's padding to
   // keep the glyph near the edge.
   menu: {
-    marginRight: -12,
-  },
-  menuSlot: {
     width: IS_IOS ? 44 : 48,
-  },
-  // Centered where the native menu's glyph sits.
-  menuButton: {
+    marginRight: -12,
     alignItems: "center",
     justifyContent: "center",
   },

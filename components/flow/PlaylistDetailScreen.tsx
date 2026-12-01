@@ -312,6 +312,7 @@ function PlaylistPage({
         emptyMessage="No tracks yet"
         onPlayTrack={playFrom}
         onTrackMenuPress={trackActions.openJob}
+        hasTrackMenu={trackActions.hasTrackMenu}
         // A saved playlist's toolbar already says its tracks are on the phone.
         markSavedTracks={!holdsEveryTrack}
         offerLibraryAdd

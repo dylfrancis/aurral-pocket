@@ -47,7 +47,4 @@ export type TrackMenuProps = {
   /** Below the plugin actions, as Delete is in every ⋯ menu. */
   trailingActions?: TrackMenuAction[];
   triggerColor: string;
-  /** A smaller glyph, for a track row. The target stays full size. */
-  compact?: boolean;
-  accessibilityLabel?: string;
 };

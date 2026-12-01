@@ -21,8 +21,6 @@ export function TrackMenu({
   pluginActions = [],
   trailingActions = [],
   triggerColor,
-  compact = false,
-  accessibilityLabel = "More actions",
 }: TrackMenuProps) {
   return (
     // Without this, a Host in a row under the translucent header applies the
@@ -32,13 +30,13 @@ export function TrackMenu({
         label={
           <Image
             systemName={sfSymbol("more")}
-            size={compact ? 17 : 22}
+            size={22}
             color={triggerColor}
             modifiers={[
               // A full-size target, including the glyph's empty space.
               frame({ width: 44, height: 44 }),
               contentShape(shapes.rectangle()),
-              accessibilityLabelModifier(accessibilityLabel),
+              accessibilityLabelModifier("More actions"),
             ]}
           />
         }
