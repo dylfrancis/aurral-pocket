@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -67,7 +67,7 @@ export function SizeStepper({ value, onChange }: Props) {
         ]}
         accessibilityLabel="Decrease size"
       >
-        <Ionicons name="remove" size={20} color={colors.text} />
+        <AppIcon name="stepDown" size={20} color={colors.text} />
       </Pressable>
       <View style={styles.valueWrap}>
         <TextInput
@@ -94,7 +94,7 @@ export function SizeStepper({ value, onChange }: Props) {
         ]}
         accessibilityLabel="Increase size"
       >
-        <Ionicons name="add" size={20} color={colors.text} />
+        <AppIcon name="stepUp" size={20} color={colors.text} />
       </Pressable>
     </View>
   );

@@ -3,11 +3,6 @@ import { StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import * as Burnt from "burnt";
 import * as ImagePicker from "expo-image-picker";
-import ShuffleIcon from "@expo/material-symbols/shuffle.xml";
-import PersonIcon from "@expo/material-symbols/person.xml";
-import TextFieldsIcon from "@expo/material-symbols/text_fields.xml";
-import ImageIcon from "@expo/material-symbols/image.xml";
-import DeleteIcon from "@expo/material-symbols/delete.xml";
 import { Text } from "@/components/ui/Text";
 import type { RowMenuAction } from "@/components/ui/row-menu";
 import { CollectionArtwork } from "@/components/flow/CollectionArtwork";
@@ -168,37 +163,32 @@ export function PlaylistCoverEditor({
     {
       key: "shuffle",
       label: "Shuffle Design",
-      systemImage: "shuffle",
-      icon: ShuffleIcon,
+      icon: "shuffle",
       onPress: () => void shuffle(generated?.style ?? "artist"),
     },
     generated?.style === "simple"
       ? {
           key: "style",
           label: "Use Artist Photo",
-          systemImage: "person.crop.square",
-          icon: PersonIcon,
+          icon: "artistPhoto",
           onPress: toggleStyle,
         }
       : {
           key: "style",
           label: "Use Plain Design",
-          systemImage: "textformat",
-          icon: TextFieldsIcon,
+          icon: "plainCover",
           onPress: toggleStyle,
         },
     {
       key: "photo",
       label: "Choose Photo…",
-      systemImage: "photo.on.rectangle",
-      icon: ImageIcon,
+      icon: "photo",
       onPress: () => void upload(),
     },
     {
       key: "remove",
       label: "Remove Cover",
-      systemImage: "trash",
-      icon: DeleteIcon,
+      icon: "delete",
       destructive: true,
       separatorBefore: true,
       disabled: draft?.kind === "removed",

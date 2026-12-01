@@ -1,5 +1,3 @@
-import ArrowDropDown from "@expo/material-symbols/arrow_drop_down.xml";
-import Check from "@expo/material-symbols/check.xml";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -15,6 +13,7 @@ import {
 import { useState } from "react";
 import type { SettingsPickerProps } from "@/components/settings/settings-controls";
 import { useColors } from "@/hooks/use-colors";
+import { drawable } from "@/constants/icons";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
 // edge-to-edge screen it detaches from its anchor.
@@ -51,7 +50,7 @@ export function SettingsPicker({
         >
           {/* Android's text doesn't follow the app's light or dark choice. */}
           <Text color={colors.subtle}>{selected?.label ?? ""}</Text>
-          <Icon source={ArrowDropDown} size={24} tint={colors.subtle} />
+          <Icon source={drawable("dropdown")} size={24} tint={colors.subtle} />
         </Row>
       </DropdownMenu.Trigger>
       <DropdownMenu.Items>
@@ -68,7 +67,11 @@ export function SettingsPicker({
             </DropdownMenuItem.Text>
             {option.value === value ? (
               <DropdownMenuItem.TrailingIcon>
-                <Icon source={Check} size={24} tint={colors.brand} />
+                <Icon
+                  source={drawable("check")}
+                  size={24}
+                  tint={colors.brand}
+                />
               </DropdownMenuItem.TrailingIcon>
             ) : null}
           </DropdownMenuItem>

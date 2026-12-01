@@ -1,10 +1,6 @@
 import { Stack } from "expo-router";
-import AlbumIcon from "@expo/material-symbols/album.xml";
-import ArrowCircleDown from "@expo/material-symbols/arrow_circle_down.xml";
-import FileDownloadOff from "@expo/material-symbols/file_download_off.xml";
-import Refresh from "@expo/material-symbols/refresh.xml";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { SAVE_OFFLINE_ICONS } from "@/hooks/offline/use-save-offline";
 import type { FavoritesSaveMode, SaveState } from "@/lib/offline/saved-library";
 
@@ -37,8 +33,8 @@ export function favoritesSaveMenu({
       : state === "saved"
         ? "Favorites saved offline"
         : "Saving favorites offline";
-  const songsIcon = IS_IOS ? "arrow.down.circle" : ArrowCircleDown;
-  const albumsIcon = IS_IOS ? "square.stack" : AlbumIcon;
+  const songsIcon = nativeIcon("saveOffline");
+  const albumsIcon = nativeIcon("album");
 
   if (!mode) {
     return (
@@ -77,14 +73,14 @@ export function favoritesSaveMenu({
       </Stack.Toolbar.Menu>
       {state === "incomplete" ? (
         <Stack.Toolbar.MenuAction
-          icon={IS_IOS ? "arrow.clockwise" : Refresh}
+          icon={nativeIcon("refresh")}
           onPress={onRetry}
         >
           Try Again
         </Stack.Toolbar.MenuAction>
       ) : null}
       <Stack.Toolbar.MenuAction
-        icon={IS_IOS ? "xmark.circle" : FileDownloadOff}
+        icon={nativeIcon("removeOffline")}
         destructive
         onPress={() => onChoose(null)}
       >

@@ -18,7 +18,6 @@ import {
   SearchResults,
   type SearchFilter,
 } from "@/components/search/SearchResults";
-import Mic from "@expo/material-symbols/mic.xml";
 import { ShazamSheet } from "@/components/shazam";
 import { isShazamAvailable } from "@/modules/shazam";
 import { RecentSearches } from "@/components/search/RecentSearches";
@@ -28,7 +27,7 @@ import {
 } from "@/hooks/search/use-search-results";
 import { useRecentSearches } from "@/hooks/search/use-recent-searches";
 import { searchBarColors } from "@/constants/navigation";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
 import type { RecentSearch } from "@/hooks/search/use-recent-searches";
 import type { SearchArtist } from "@/lib/types/search";
@@ -151,7 +150,7 @@ export default function SearchScreen() {
         />
       ) : (
         <EmptyState
-          icon="search-outline"
+          icon="search"
           message="Search for artists, songs, playlists or #tags"
         />
       );
@@ -163,7 +162,7 @@ export default function SearchScreen() {
           {tags.slice(0, TAG_PREVIEW_LIMIT).map((tag) => (
             <SearchPreviewRow
               key={`tag-${tag}`}
-              icon="pricetag-outline"
+              icon="genre"
               iconColor={colors.brandStrong}
               label={`#${tag}`}
               onPress={() => pushTagResults(tag)}
@@ -178,7 +177,7 @@ export default function SearchScreen() {
         </View>
       ) : (
         <EmptyState
-          icon="search-outline"
+          icon="search"
           message={`No results for “${query.trim()}”`}
         />
       );
@@ -200,7 +199,7 @@ export default function SearchScreen() {
       <Stack.Toolbar placement="right">
         {isShazamAvailable && (
           <Stack.Toolbar.Button
-            icon={IS_IOS ? "mic" : Mic}
+            icon={nativeIcon("identifySong")}
             accessibilityLabel="Identify song"
             onPress={shazamSheet.present}
           >

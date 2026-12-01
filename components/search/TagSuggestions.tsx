@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, ScrollView, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -34,11 +34,7 @@ export const TagSuggestions = React.memo(function TagSuggestions({
             { backgroundColor: colors.brandMuted, opacity: pressed ? 0.7 : 1 },
           ]}
         >
-          <Ionicons
-            name="pricetag-outline"
-            size={13}
-            color={colors.brandStrong}
-          />
+          <AppIcon name="genre" size={13} color={colors.brandStrong} />
           <Text
             variant="caption"
             style={[styles.label, { color: colors.brandStrong }]}

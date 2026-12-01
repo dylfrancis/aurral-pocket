@@ -11,9 +11,11 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
@@ -24,11 +26,17 @@ import {
 import { AlbumSearchStatusBadge } from "@/components/search/AlbumSearchStatusBadge";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
+import {
+  AddToLibraryAction,
+  AddToLibraryButton,
+  type LibraryRequest,
+} from "./AddToLibraryButton";
 import { CoverArtImage } from "./CoverArtImage";
 import { AlbumTrackRow } from "./AlbumTrackRow";
 import { DiscHeading } from "./DiscHeading";
 import { EditionPicker } from "./EditionPicker";
 import { useAddAlbum } from "@/hooks/library/use-add-album";
+import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useAlbumEditions } from "@/hooks/library/use-album-editions";
@@ -36,7 +44,12 @@ import {
   useEditionTracks,
   type EditionTrack,
 } from "@/hooks/library/use-edition-tracks";
+import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup";
 import { discHeadings, discOf } from "@/lib/album-discs";
+import {
+  editionTrackRequest,
+  type RequestAlbum,
+} from "@/lib/library-downloads";
 import { Fonts } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
 import type { AlbumStatus } from "@/lib/types/search";
@@ -82,8 +95,9 @@ function formatDuration(ms: number | null) {
  * release group is simply the case with no library status yet.
  *
  * Its tracks are preview clips, not library files. There is nothing to
- * queue, so the row offers a clip to audition and a playlist to save it to,
- * and nothing that implies real playback.
+ * queue, so the row offers a clip to audition, the song to add to the
+ * Library, and a playlist to save it to, and nothing that implies real
+ * playback.
  */
 export function ReleaseDetailScreen() {
   const colors = useColors();
@@ -95,6 +109,7 @@ export function ReleaseDetailScreen() {
 
   const hasPermission = useHasPermission();
   const canAddAlbum = hasPermission("addAlbum");
+  const canAddSongs = useCanAddSongs();
   const { canAddToPlaylist, ...addToPlaylist } = useAddToPlaylist();
 
   const mbid = params.mbid;
@@ -119,6 +134,38 @@ export function ReleaseDetailScreen() {
       ),
     [tracks],
   );
+
+  // Songs of the album the Library already has a file for, such as one added
+  // on its own, offer nothing to add.
+  const { data: lookup, isPending: lookupPending } = useQuery({
+    ...albumLookupQueryOptions(mbid),
+    enabled: !!mbid,
+  });
+  const ownedTrackMbids = lookup?.[mbid]?.ownedTrackMbids;
+  const requestAlbum = useMemo<RequestAlbum>(
+    () => ({
+      artistName,
+      artistMbid: params.artistMbid || null,
+      albumTitle: title,
+      albumMbid: mbid,
+      releaseDate: params.releaseDate ?? null,
+    }),
+    [artistName, params.artistMbid, title, mbid, params.releaseDate],
+  );
+  // Adding the album downloads each song, so the rows show that too.
+  const libraryRequests = useMemo(() => {
+    // Held until the lookup answers, so an owned song never flashes one.
+    if (lookupPending) return [];
+    const owned = new Set(ownedTrackMbids);
+    return (tracks ?? []).map((track): LibraryRequest | null =>
+      owned.has(track.id)
+        ? null
+        : {
+            request: editionTrackRequest(track, requestAlbum),
+            albumMbid: mbid,
+          },
+    );
+  }, [lookupPending, tracks, ownedTrackMbids, requestAlbum, mbid]);
 
   const {
     playingId,
@@ -167,15 +214,23 @@ export function ReleaseDetailScreen() {
   );
 
   const trackActions = useSheet();
-  const presentTrackActions = trackActions.present;
-  const [actionTrack, setActionTrack] = useState<EditionTrack | null>(null);
+  const { present: presentTrackActions, close: closeTrackActions } =
+    trackActions;
+  const [actionTrack, setActionTrack] = useState<{
+    track: EditionTrack;
+    libraryRequest: LibraryRequest | null;
+  } | null>(null);
   const openTrackActions = useCallback(
-    (track: EditionTrack) => {
+    (track: EditionTrack, libraryRequest: LibraryRequest | null) => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      setActionTrack(track);
+      setActionTrack({ track, libraryRequest });
       presentTrackActions();
     },
     [presentTrackActions],
+  );
+  const closeThen = useCallback(
+    (action: () => void) => () => closeTrackActions(action),
+    [closeTrackActions],
   );
 
   // The standard edition can be a later pressing, so its date isn't the
@@ -282,7 +337,7 @@ export function ReleaseDetailScreen() {
             {action.busy ? (
               <ActivityIndicator size={18} color={actionForeground} />
             ) : (
-              <Ionicons name={action.icon} size={18} color={actionForeground} />
+              <AppIcon name={action.icon} size={18} color={actionForeground} />
             )}
             <Text
               variant="body"
@@ -310,6 +365,9 @@ export function ReleaseDetailScreen() {
           tracks.map((track, i) => {
             const key = trackKey(track);
             const isPlaying = playingId === key;
+            const libraryRequest = libraryRequests[i] ?? null;
+            const hasActions =
+              canAddToPlaylist || (canAddSongs && !!libraryRequest);
             return (
               <Fragment key={`${key}-${i}`}>
                 <DiscHeading title={headings[i]} first={i === 0} />
@@ -319,9 +377,12 @@ export function ReleaseDetailScreen() {
                   isPlaying={isPlaying}
                   isLoading={loadingId === key}
                   progress={isPlaying ? progress : 0}
+                  libraryRequest={libraryRequest}
                   onToggle={() => togglePreview(track)}
                   onMenuPress={
-                    canAddToPlaylist ? () => openTrackActions(track) : undefined
+                    hasActions
+                      ? () => openTrackActions(track, libraryRequest)
+                      : undefined
                   }
                 />
               </Fragment>
@@ -337,30 +398,38 @@ export function ReleaseDetailScreen() {
       <AppSheet sheet={trackActions}>
         <View style={styles.sheet}>
           <Text variant="subtitle" numberOfLines={1} style={styles.sheetTitle}>
-            {actionTrack?.title}
+            {actionTrack?.track.title}
           </Text>
-          <Pressable
-            onPress={() => {
-              const track = actionTrack;
-              // The playlist sheet can only open once this one has gone.
-              trackActions.close(() => {
-                if (!track) return;
-                addToPlaylist.open({
-                  artistName,
-                  trackName: track.title,
-                  albumName: title,
-                  artistMbid: params.artistMbid || null,
+          {actionTrack?.libraryRequest ? (
+            <AddToLibraryAction
+              song={actionTrack.libraryRequest}
+              closeThen={closeThen}
+            />
+          ) : null}
+          {canAddToPlaylist ? (
+            <Pressable
+              onPress={() => {
+                const track = actionTrack?.track;
+                // The playlist sheet can only open once this one has gone.
+                trackActions.close(() => {
+                  if (!track) return;
+                  addToPlaylist.open({
+                    artistName,
+                    trackName: track.title,
+                    albumName: title,
+                    artistMbid: params.artistMbid || null,
+                  });
                 });
-              });
-            }}
-            style={({ pressed }) => [
-              styles.sheetRow,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <Ionicons name="add-circle-outline" size={20} color={colors.text} />
-            <Text variant="body">Add to Playlist</Text>
-          </Pressable>
+              }}
+              style={({ pressed }) => [
+                styles.sheetRow,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <AppIcon name="addToPlaylist" size={20} color={colors.text} />
+              <Text variant="body">Add to Playlist</Text>
+            </Pressable>
+          ) : null}
         </View>
       </AppSheet>
 
@@ -379,7 +448,7 @@ function trackKey(track: EditionTrack) {
 type ActionState = {
   kind: "add" | "none";
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   disabled: boolean;
   busy: boolean;
 };
@@ -403,7 +472,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "No Access",
-      icon: "lock-closed",
+      icon: "locked",
       disabled: true,
       busy: false,
     };
@@ -412,7 +481,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "Working…",
-      icon: "sync-outline",
+      icon: "inProgress",
       disabled: true,
       busy: true,
     };
@@ -423,7 +492,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "Added",
-      icon: "checkmark",
+      icon: "check",
       disabled: true,
       busy: false,
     };
@@ -432,7 +501,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "Searching…",
-      icon: "sync-outline",
+      icon: "inProgress",
       disabled: true,
       busy: true,
     };
@@ -441,7 +510,7 @@ function resolveAction({
     return {
       kind: "none",
       label: "In Library",
-      icon: "checkmark",
+      icon: "check",
       disabled: true,
       busy: false,
     };
@@ -449,7 +518,7 @@ function resolveAction({
   return {
     kind: "add",
     label: "Add Album",
-    icon: "add",
+    icon: "addToLibrary",
     disabled: false,
     busy: false,
   };
@@ -461,6 +530,7 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
   isPlaying,
   isLoading,
   progress,
+  libraryRequest,
   onToggle,
   onMenuPress,
 }: {
@@ -469,6 +539,8 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
   isPlaying: boolean;
   isLoading: boolean;
   progress: number;
+  /** Null for a song the Library already has. */
+  libraryRequest: LibraryRequest | null;
   onToggle: () => void;
   onMenuPress?: () => void;
 }) {
@@ -495,7 +567,7 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
             {isLoading ? (
               <ActivityIndicator size="small" color={colors.text} />
             ) : (
-              <Ionicons
+              <AppIcon
                 name={isPlaying ? "pause" : "play"}
                 size={12}
                 color={isPlaying ? colors.buttonPrimaryText : colors.text}
@@ -526,11 +598,16 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
         ) : null
       }
       trailing={
-        duration ? (
-          <Text variant="caption" style={{ color: colors.subtle }}>
-            {duration}
-          </Text>
-        ) : null
+        <>
+          {libraryRequest ? (
+            <AddToLibraryButton song={libraryRequest} title={track.title} />
+          ) : null}
+          {duration ? (
+            <Text variant="caption" style={{ color: colors.subtle }}>
+              {duration}
+            </Text>
+          ) : null}
+        </>
       }
       onMenuPress={onMenuPress}
     />

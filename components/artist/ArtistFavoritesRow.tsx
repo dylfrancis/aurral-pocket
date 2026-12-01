@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { Text } from "@/components/ui/Text";
 import { Fonts, Radius } from "@/constants/theme";
@@ -59,7 +59,11 @@ export function ArtistFavoritesRow({
             { backgroundColor: colors.brand, borderColor: colors.background },
           ]}
         >
-          <Ionicons name="heart" size={11} color={colors.buttonPrimaryText} />
+          <AppIcon
+            name="favorited"
+            size={11}
+            color={colors.buttonPrimaryText}
+          />
         </View>
       </View>
       <View style={styles.meta}>
@@ -70,7 +74,7 @@ export function ArtistFavoritesRow({
           {summary}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+      <AppIcon name="chevronForward" size={16} color={colors.subtle} />
     </Pressable>
   );
 }

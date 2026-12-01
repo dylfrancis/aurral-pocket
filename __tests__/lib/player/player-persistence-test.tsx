@@ -623,8 +623,31 @@ describe("restoring the queue", () => {
     );
   });
 
-  it("falls back to the album for a record saved without ids", async () => {
-    mockStorage.getItem.mockResolvedValue(savedRecord());
+  it("brings back a song queued from a playlist without the album's ids", async () => {
+    const record = JSON.parse(savedRecord());
+    mockStorage.getItem.mockResolvedValue(
+      JSON.stringify({
+        ...record,
+        album: { ...album, albumRef: "canonical-album-12" },
+        items: [
+          ...record.items,
+          {
+            id: "job-2",
+            title: "Eat Your Man",
+            artist: "Dom Dolla & Nelly Furtado",
+            album: "",
+            artwork: null,
+            streamPath: "/playlists/stream/job-2",
+            coverPath: null,
+            trackMbid: null,
+            artistMbid: null,
+            albumMbid: null,
+            albumRef: null,
+          },
+        ],
+        originalIds: [...record.originalIds, "job-2"],
+      }),
+    );
     const player = await freshFacade();
 
     await player.restoreSavedQueue();
@@ -632,11 +655,10 @@ describe("restoring the queue", () => {
 
     expect(lastSavedQueue().items).toContainEqual(
       expect.objectContaining({
-        id: "72",
-        trackMbid: null,
-        artistMbid: "artist-mb-1",
-        albumMbid: "album-mb-1",
-        favorite: null,
+        id: "job-2",
+        artistMbid: null,
+        albumMbid: null,
+        albumRef: null,
       }),
     );
   });

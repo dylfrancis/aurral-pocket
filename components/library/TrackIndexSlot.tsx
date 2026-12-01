@@ -10,39 +10,68 @@ import { useColors } from "@/hooks/use-colors";
  */
 export function TrackIndexSlot({
   number,
+  highestNumber,
   isCurrent,
   isPlaying,
 }: {
   number: number;
+  /**
+   * The list's highest number. Every row's slot is as wide as it, so the
+   * covers and titles line up down the list.
+   */
+  highestNumber: number;
   isCurrent: boolean;
   isPlaying: boolean;
 }) {
   const colors = useColors();
+  const digits = String(Math.max(number, highestNumber)).length;
   return (
     <View style={styles.slot}>
-      {isCurrent ? (
-        <PlayingBars animating={isPlaying} color={colors.brand} />
-      ) : (
-        <Text
-          variant="caption"
-          style={[styles.number, { color: colors.subtle }]}
-        >
-          {number}
-        </Text>
-      )}
+      {/* Unseen, it gives the slot its width. Tabular digits are all one
+          width, so zeros as many as the highest number's digits are as wide
+          as any number in the list, at any text size. */}
+      <Text
+        variant="caption"
+        style={[styles.number, styles.sizer]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {"0".repeat(digits)}
+      </Text>
+      <View style={styles.content}>
+        {isCurrent ? (
+          <PlayingBars animating={isPlaying} color={colors.brand} />
+        ) : (
+          <Text
+            variant="caption"
+            numberOfLines={1}
+            style={[styles.number, { color: colors.subtle }]}
+          >
+            {number}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   slot: {
-    // Wide enough for a two-digit number; the bars sit in the same box. No
-    // fixed height — the bars bring their own, and a number is taller.
-    width: 20,
+    // Two digits' room even in a shorter list; the bars sit in the same box.
+    minWidth: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sizer: {
+    opacity: 0,
+  },
+  content: {
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
   },
   number: {
     ...Fonts.medium,
+    fontVariant: ["tabular-nums"],
   },
 });

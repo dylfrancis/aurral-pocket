@@ -1,12 +1,13 @@
 import { ActivityIndicator, StyleSheet, View, Pressable } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import {
   useApproveBlockedJob,
   useDenyBlockedJob,
 } from "@/hooks/activity/use-review-job";
 import { Fonts, Radius } from "@/constants/theme";
+import { stopReviewPreview } from "@/lib/player/review-preview";
 import { useColors } from "@/hooks/use-colors";
 
 type ReviewActionsProps = {
@@ -32,6 +33,7 @@ export function ReviewActions({ jobId }: ReviewActionsProps) {
         disabled={busy}
         onPress={() => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          stopReviewPreview(jobId);
           deny.mutate(jobId);
         }}
         style={[
@@ -44,7 +46,7 @@ export function ReviewActions({ jobId }: ReviewActionsProps) {
           <ActivityIndicator size="small" color={colors.subtle} />
         ) : (
           <>
-            <Ionicons name="close" size={16} color={colors.error} />
+            <AppIcon name="close" size={16} color={colors.error} />
             <Text
               variant="caption"
               style={[styles.label, { color: colors.error }]}
@@ -61,6 +63,7 @@ export function ReviewActions({ jobId }: ReviewActionsProps) {
         disabled={busy}
         onPress={() => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          stopReviewPreview(jobId);
           approve.mutate(jobId);
         }}
         style={[
@@ -73,11 +76,7 @@ export function ReviewActions({ jobId }: ReviewActionsProps) {
           <ActivityIndicator size="small" color={colors.buttonPrimaryText} />
         ) : (
           <>
-            <Ionicons
-              name="checkmark"
-              size={16}
-              color={colors.buttonPrimaryText}
-            />
+            <AppIcon name="check" size={16} color={colors.buttonPrimaryText} />
             <Text
               variant="caption"
               style={[styles.label, { color: colors.buttonPrimaryText }]}

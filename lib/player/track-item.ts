@@ -48,6 +48,16 @@ export type PlayerTrack = PlayerClip & {
   /** As the player names it, such as "FLAC". */
   audioFormat?: string | null;
   bitrateKbps?: number | null;
+  /**
+   * On the track shown while it waits for its conversion, whose format isn't
+   * known until the file arrives.
+   */
+  converting?: true;
+  /**
+   * On the track shown once its conversion gave up and the player paused
+   * there. A tap on play tries it again.
+   */
+  conversionFailed?: true;
   /** A saved playlist job may only have a short remote preview. */
   isPreview?: boolean;
   recordHistory?: boolean;
@@ -93,11 +103,13 @@ export type PlayerAlbumContext = {
   artworkUrl: string | null;
   /** The engine never sees this. Play events carry it. */
   albumMbid: string | null;
-  /**
-   * The engine never sees this. The now-playing screen uses it to open the
-   * artist page.
-   */
+  /** The engine never sees this. Tracks built from this context take it as their artist. */
   artistMbid: string | null;
+  /**
+   * Opens the artist's page when the artist has no MBID, as an untagged one
+   * doesn't until a scan matches it.
+   */
+  artistId?: string | null;
   /** The album page's `ref`; a collection has none. */
   albumRef?: string | null;
 };
@@ -240,6 +252,8 @@ export function queueTrackContext(
     artworkUrl,
     albumMbid: track.albumMbid,
     artistMbid: track.artistMbid,
+    artistId:
+      track.libraryArtistId == null ? null : String(track.libraryArtistId),
     albumRef: String(track.libraryAlbumId),
   };
 }

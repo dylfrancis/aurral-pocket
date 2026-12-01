@@ -21,7 +21,7 @@ export function SaveChartButton({ songs, onLeave }: Props) {
     return (
       <Chip
         label="Open in Library"
-        icon="checkmark-circle"
+        icon="openInLibrary"
         variant="brand"
         size="md"
         onPress={() => {
@@ -35,7 +35,7 @@ export function SaveChartButton({ songs, onLeave }: Props) {
   return (
     <Chip
       label="Save as Playlist"
-      icon="add"
+      icon="addToPlaylist"
       variant="brand"
       size="md"
       loading={save.isPending}

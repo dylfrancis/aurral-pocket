@@ -3,10 +3,12 @@ import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AlbumCategorySkeleton } from "@/components/artist/AlbumCategorySkeleton";
 import { EmptyState } from "@/components/library/EmptyState";
+import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ShowAllLink } from "@/components/ui/ShowAllLink";
 import { Text } from "@/components/ui/Text";
 import {
+  useChartRowActions,
   usePreviewPlayback,
   useRowLinks,
 } from "@/hooks/discover/use-preview-rows";
@@ -110,7 +112,7 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
     return (
       <View style={styles.error}>
         <EmptyState
-          icon="cloud-offline-outline"
+          icon="offline"
           message="Charts didn't load"
           actionLabel="Try Again"
           onAction={() => void refetch()}
@@ -174,6 +176,7 @@ const TopSongs = memo(function TopSongs({
   const { playingId, loadingId, progress, togglePreview } =
     usePreviewPlayback();
   const { lookupRowId, openRowArtist, openRowAlbum } = links;
+  const { openRowActions, actions } = useChartRowActions("Top Songs");
 
   // Kept between player ticks, so EditorialTrackRow's memo holds.
   const items = useMemo(
@@ -218,12 +221,15 @@ const TopSongs = memo(function TopSongs({
             onTogglePreview={togglePreview}
             onOpenArtist={openRowArtist}
             onOpenAlbum={openRowAlbum}
+            onOpenActions={openRowActions}
+            offerLibraryAdd
           />
         ))}
         {songs.items.length > LAST_LISTED_RANK ? (
           <ShowAllLink count={songs.items.length} onPress={onShowAll} />
         ) : null}
       </View>
+      <TrackActionsSheet target={actions.target} onClose={actions.close} />
     </>
   );
 });

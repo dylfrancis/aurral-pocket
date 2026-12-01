@@ -8,8 +8,6 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import DownloadIcon from "@expo/material-symbols/download.xml";
-import MoreVert from "@expo/material-symbols/more_vert.xml";
 
 import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
 import { CollectionHero } from "@/components/flow/CollectionPage";
@@ -23,6 +21,7 @@ import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
 import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
   useAddEditorialPlaylist,
@@ -161,6 +160,7 @@ export function EditorialPlaylistScreen() {
       <BrowseTrackRow
         item={item}
         position={index + 1}
+        highestNumber={trackItems.length}
         playerId={rowPlayerId(item)}
         isLookingUpLink={lookupRowId === item.id}
         onPress={handleRowPress}
@@ -172,6 +172,7 @@ export function EditorialPlaylistScreen() {
       />
     ),
     [
+      trackItems.length,
       lookupRowId,
       handleRowPress,
       openRowActions,
@@ -197,7 +198,7 @@ export function EditorialPlaylistScreen() {
     return (
       <ScreenCenter>
         <EmptyState
-          icon="alert-circle-outline"
+          icon="warning"
           message={
             notFound
               ? (GONE_MESSAGE[provider] ??
@@ -226,11 +227,11 @@ export function EditorialPlaylistScreen() {
       {canDownload && downloads.missingCount > 0 ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu
-            icon={IS_IOS ? "ellipsis" : MoreVert}
+            icon={nativeIcon("more")}
             accessibilityLabel="More actions"
           >
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "arrow.down.circle" : DownloadIcon}
+              icon={nativeIcon("download")}
               disabled={downloads.isDownloadingMissing}
               onPress={downloads.downloadMissing}
             >
@@ -282,7 +283,7 @@ export function EditorialPlaylistScreen() {
                 <View style={styles.circleSpacer} />
               ) : libraryPlaylistId ? (
                 <CircleButton
-                  icon="checkmark"
+                  icon="openInLibrary"
                   size={PLAY_ROW_HEIGHT}
                   accessibilityLabel={`Open ${name} in your Library`}
                   onPress={() => {
@@ -294,7 +295,7 @@ export function EditorialPlaylistScreen() {
                 // Only a loaded playlist says whether this makes a second
                 // copy.
                 <CircleButton
-                  icon="add"
+                  icon="addToLibrary"
                   size={PLAY_ROW_HEIGHT}
                   accessibilityLabel={`Add ${name} to your Library`}
                   disabled={!playlist || addPlaylist.isPending}

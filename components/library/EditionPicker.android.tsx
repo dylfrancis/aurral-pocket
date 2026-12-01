@@ -1,5 +1,3 @@
-import ArrowDropDown from "@expo/material-symbols/arrow_drop_down.xml";
-import Check from "@expo/material-symbols/check.xml";
 import { Host } from "@expo/ui";
 import {
   AssistChip,
@@ -14,6 +12,7 @@ import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { editionSubtitle, editionLabel } from "@/lib/editions";
 import type { EditionPickerProps } from "./edition-picker-types";
+import { drawable } from "@/constants/icons";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
 // edge-to-edge screen it detaches from its chip.
@@ -53,7 +52,11 @@ export function EditionPicker({
               <Text color={triggerColor}>{editionLabel(selected.name)}</Text>
             </AssistChip.Label>
             <AssistChip.TrailingIcon>
-              <Icon source={ArrowDropDown} size={18} tint={triggerColor} />
+              <Icon
+                source={drawable("dropdown")}
+                size={18}
+                tint={triggerColor}
+              />
             </AssistChip.TrailingIcon>
           </AssistChip>
         </DropdownMenu.Trigger>
@@ -79,7 +82,11 @@ export function EditionPicker({
               </DropdownMenuItem.Text>
               {edition.id === selectedId ? (
                 <DropdownMenuItem.TrailingIcon>
-                  <Icon source={Check} size={24} tint={colors.brand} />
+                  <Icon
+                    source={drawable("check")}
+                    size={24}
+                    tint={colors.brand}
+                  />
                 </DropdownMenuItem.TrailingIcon>
               ) : null}
             </DropdownMenuItem>

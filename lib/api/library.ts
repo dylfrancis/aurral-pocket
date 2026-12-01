@@ -5,6 +5,7 @@ import type {
   Artist,
   ArtistDetails,
   ArtistLibraryLookup,
+  ReleaseGroupDetails,
   AlbumLookupBatch,
   ArtistLookupBatch,
   Album,
@@ -630,6 +631,11 @@ export type TrackDownloadRequest = {
   discNumber?: number | null;
   albumTrackCount?: number | null;
   albumTrackTitles?: string[] | null;
+  /**
+   * A Library album's track with no file. Aurral then monitors that track in
+   * its album, rather than downloading the song on its own.
+   */
+  libraryTrackId?: string | null;
 };
 
 /**
@@ -650,6 +656,30 @@ export async function requestTrackDownload(track: TrackDownloadRequest) {
     "/library/downloads/track",
     track,
   );
+  return r.data;
+}
+
+/** A song a Library download is fetching. */
+export type ActiveDownloadTrack = {
+  /** The recording, when known. Aurral can swap it once it matches the song. */
+  mbid: string | null;
+  artistName: string;
+  trackName: string;
+};
+
+/**
+ * Body of `GET /library/downloads/active`: every Library download that's
+ * queued or running. `albums` and `artists` hold the release groups and
+ * artists of whole-album requests.
+ */
+export type ActiveLibraryDownloads = {
+  albums: string[];
+  artists: string[];
+  tracks: ActiveDownloadTrack[];
+};
+
+export async function getActiveLibraryDownloads() {
+  const r = await api.get<ActiveLibraryDownloads>("/library/downloads/active");
   return r.data;
 }
 
@@ -771,6 +801,8 @@ export type ReleaseGroupTrack = {
   discNumber: number;
   /** MusicBrainz's name for the disc, when it has one. */
   discTitle?: string | null;
+  /** The release the edition's list came from. */
+  releaseMbid?: string | null;
   length: number | null;
   /** One of the up to three tracks the album is most listened to for. */
   popular: boolean;
@@ -828,6 +860,17 @@ export type AlbumEditions = {
   /** The edition the Library album lists. Null when it isn't in the Library. */
   library: string | null;
 };
+
+/**
+ * A release group's own title, type, date and artist credit, from the
+ * metadata server. An id it doesn't know can answer 502, as an outage does.
+ */
+export async function getReleaseGroup(releaseGroupMbid: string) {
+  const r = await api.get<ReleaseGroupDetails>(
+    `/artists/release-group/${releaseGroupMbid}`,
+  );
+  return r.data;
+}
 
 export async function getAlbumEditions(releaseGroupMbid: string) {
   const r = await api.get<AlbumEditions>(

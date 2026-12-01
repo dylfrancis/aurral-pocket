@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
@@ -8,6 +9,7 @@ import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { ActivityStatusBadge } from "./ActivityStatusBadge";
 import { ReviewActions } from "./ReviewActions";
+import { ReviewPreviewThumb } from "./ReviewPreviewThumb";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
 import { formatDate } from "@/lib/date-time";
 import {
@@ -19,16 +21,16 @@ import type { DownloadStatusEntry } from "@/lib/types/library";
 import { activityArtistMbid, type ActivityItem } from "@/lib/types/activity";
 import { useColors } from "@/hooks/use-colors";
 
-const KIND_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  artist_added: "person-add-outline",
-  track_download: "cloud-download-outline",
-  album_requested: "musical-notes-outline",
-  album_download: "albums-outline",
-  missing_track_search: "search-outline",
+const KIND_ICONS: Record<string, IconKey> = {
+  artist_added: "artist",
+  track_download: "song",
+  album_requested: "album",
+  album_download: "album",
+  missing_track_search: "search",
 };
 
-function fallbackIcon(item: ActivityItem): keyof typeof Ionicons.glyphMap {
-  return KIND_ICONS[item.kind ?? ""] ?? "pulse-outline";
+function fallbackIcon(item: ActivityItem): IconKey {
+  return KIND_ICONS[item.kind ?? ""] ?? "song";
 }
 
 function secondaryText(item: ActivityItem): string | null {
@@ -91,6 +93,19 @@ export const ActivityRow = React.memo(function ActivityRow({
     onLongPress();
   };
 
+  const artwork = artistMbid ? (
+    <CoverArtImage type="artist" mbid={artistMbid} size={56} />
+  ) : (
+    <View
+      style={[
+        styles.thumbPlaceholder,
+        { backgroundColor: colors.separator, borderRadius: 8 },
+      ]}
+    >
+      <AppIcon name={fallbackIcon(item)} size={22} color={colors.subtle} />
+    </View>
+  );
+
   return (
     <Card
       onPress={onPress}
@@ -99,24 +114,13 @@ export const ActivityRow = React.memo(function ActivityRow({
       disabled={!onPress && !hasActions}
       style={styles.row}
     >
-      <View style={styles.thumb}>
-        {artistMbid ? (
-          <CoverArtImage type="artist" mbid={artistMbid} size={56} />
-        ) : (
-          <View
-            style={[
-              styles.thumbPlaceholder,
-              { backgroundColor: colors.separator, borderRadius: 8 },
-            ]}
-          >
-            <Ionicons
-              name={fallbackIcon(item)}
-              size={22}
-              color={colors.subtle}
-            />
-          </View>
-        )}
-      </View>
+      {jobId ? (
+        <ReviewPreviewThumb jobId={jobId} filename={item.sourceFilename}>
+          {artwork}
+        </ReviewPreviewThumb>
+      ) : (
+        <View style={styles.thumb}>{artwork}</View>
+      )}
 
       <View style={styles.meta}>
         <Text
@@ -137,9 +141,7 @@ export const ActivityRow = React.memo(function ActivityRow({
         ) : null}
         <View style={styles.statusRow}>
           <ActivityStatusBadge item={item} downloadEntry={downloadEntry} />
-          {upgradeLabel ? (
-            <Chip label={upgradeLabel} icon="trending-up-outline" />
-          ) : null}
+          {upgradeLabel ? <Chip label={upgradeLabel} icon="trending" /> : null}
         </View>
         <Text variant="caption" numberOfLines={1} style={styles.date}>
           {sourceLabel ? `${requestedLabel} · ${sourceLabel}` : requestedLabel}

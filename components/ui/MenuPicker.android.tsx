@@ -1,5 +1,3 @@
-import ArrowDropDown from "@expo/material-symbols/arrow_drop_down.xml";
-import Check from "@expo/material-symbols/check.xml";
 import { Host } from "@expo/ui";
 import {
   Column,
@@ -20,6 +18,7 @@ import { useState } from "react";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import type { MenuPickerProps } from "./menu-picker";
+import { drawable } from "@/constants/icons";
 
 // A clipped popup loses the status bar offset, so near the bottom of an
 // edge-to-edge screen it detaches from its anchor.
@@ -56,7 +55,7 @@ export function MenuPicker<Value extends string>({
       </DropdownMenuItem.Text>
       {option.value === value ? (
         <DropdownMenuItem.TrailingIcon>
-          <Icon source={Check} size={24} tint={colors.brand} />
+          <Icon source={drawable("check")} size={24} tint={colors.brand} />
         </DropdownMenuItem.TrailingIcon>
       ) : null}
     </DropdownMenuItem>
@@ -82,7 +81,7 @@ export function MenuPicker<Value extends string>({
           >
             {/* Android's text doesn't follow the app's light or dark choice. */}
             <Text color={colors.brand}>{selected?.label ?? ""}</Text>
-            <Icon source={ArrowDropDown} size={24} tint={colors.brand} />
+            <Icon source={drawable("dropdown")} size={24} tint={colors.brand} />
           </Row>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>

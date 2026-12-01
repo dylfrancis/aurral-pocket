@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
@@ -66,7 +66,7 @@ export function FocusEditor({ label, placeholder, value, onChange }: Props) {
           ]}
           accessibilityLabel={`Add ${label}`}
         >
-          <Ionicons name="add" size={20} color={colors.buttonPrimaryText} />
+          <AppIcon name="add" size={20} color={colors.buttonPrimaryText} />
         </Pressable>
       </View>
       {value.length === 0 ? (

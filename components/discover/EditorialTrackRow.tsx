@@ -1,8 +1,12 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Text } from "@/components/ui/Text";
+import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
+import { editorialTrackRequest } from "@/lib/library-downloads";
 import type { EditorialTrack, TrendingMovement } from "@/lib/types/search";
 import { ChartRank } from "./ChartRank";
 import { useColors } from "@/hooks/use-colors";
@@ -24,6 +28,10 @@ type Props = {
   onOpenAlbum: (item: EditorialTrackItem) => void;
   rank?: number;
   movement?: TrendingMovement;
+  /** Opens the song's actions. Omitted, the row shows no ⋯. */
+  onOpenActions?: (item: EditorialTrackItem) => void;
+  /** Offers Add to Library on a song the Library doesn't have. */
+  offerLibraryAdd?: boolean;
 };
 
 /** A plain View, so a screen reader can reach each of the row's actions. */
@@ -38,9 +46,22 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
   onOpenAlbum,
   rank,
   movement,
+  onOpenActions,
+  offerLibraryAdd = false,
 }: Props) {
   const colors = useColors();
   const { track } = item;
+  const libraryRequest = useMemo(
+    () =>
+      offerLibraryAdd && !track.owned
+        ? { request: editorialTrackRequest(track) }
+        : null,
+    [offerLibraryAdd, track],
+  );
+  // A song with no clip has only Add to Library to offer.
+  const canAddSongs = useCanAddSongs();
+  const hasActions =
+    !!track.preview_url || !!track.owned || (!!libraryRequest && canAddSongs);
 
   return (
     <View style={[styles.row, { borderBottomColor: colors.separator }]}>
@@ -65,7 +86,7 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
             {isLoading ? (
               <ActivityIndicator size="small" color={colors.text} />
             ) : (
-              <Ionicons
+              <AppIcon
                 name={isPlaying ? "pause" : "play"}
                 size={14}
                 color={isPlaying ? colors.buttonPrimaryText : colors.text}
@@ -122,6 +143,15 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
       </View>
       {isLookingUpLink ? (
         <ActivityIndicator size="small" color={colors.subtle} />
+      ) : null}
+      {libraryRequest ? (
+        <AddToLibraryButton song={libraryRequest} title={track.trackName} />
+      ) : null}
+      {onOpenActions && hasActions ? (
+        <TrackMenuButton
+          trackName={track.trackName}
+          onPress={() => onOpenActions(item)}
+        />
       ) : null}
     </View>
   );

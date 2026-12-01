@@ -20,10 +20,9 @@ import { isShazamAvailable } from "@/modules/shazam";
 import { useSheet } from "@/components/ui/AppSheet";
 import { Card } from "@/components/ui/Card";
 import { Text } from "@/components/ui/Text";
-import Mic from "@expo/material-symbols/mic.xml";
-import RadioIcon from "@expo/material-symbols/radio.xml";
 import { Fonts } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { useOpenSettings } from "@/hooks/use-open-settings";
 import { useYourRadio } from "@/hooks/discover/use-your-radio";
 import { useIsOffline } from "@/lib/offline/network";
@@ -49,7 +48,7 @@ import type {
   RecentReleaseAlbum,
   TrendingArtist,
 } from "@/lib/types/search";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
@@ -267,7 +266,7 @@ export default function DiscoverScreen() {
       <SettingsToolbar />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
-          icon={IS_IOS ? "radio" : RadioIcon}
+          icon={nativeIcon("radio")}
           accessibilityLabel="Your Radio"
           disabled={isOffline || yourRadioStarting}
           onPress={playYourRadio}
@@ -276,7 +275,7 @@ export default function DiscoverScreen() {
         </Stack.Toolbar.Button>
         {isShazamAvailable && (
           <Stack.Toolbar.Button
-            icon={IS_IOS ? "mic" : Mic}
+            icon={nativeIcon("identifySong")}
             accessibilityLabel="Identify song"
             onPress={shazamSheet.present}
           >
@@ -305,11 +304,7 @@ export default function DiscoverScreen() {
         <DiscoverTabPanel active={tab === "forYou"}>
           {notConfigured ? (
             <Card bordered style={styles.emptyCard}>
-              <Ionicons
-                name="sparkles-outline"
-                size={32}
-                color={colors.subtle}
-              />
+              <AppIcon name="recommended" size={32} color={colors.subtle} />
               <Text
                 variant="body"
                 style={[

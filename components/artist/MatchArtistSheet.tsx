@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import {
@@ -127,7 +127,7 @@ export function MatchArtistSheet({
       showChevron={false}
       trailing={
         id === chosen ? (
-          <Ionicons name="checkmark" size={22} color={colors.brand} />
+          <AppIcon name="check" size={22} color={colors.brand} />
         ) : null
       }
       onPress={() => setPicked(id)}

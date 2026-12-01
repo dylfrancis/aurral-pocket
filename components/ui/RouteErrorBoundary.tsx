@@ -46,7 +46,7 @@ export function RouteErrorBoundary({
   if (notFoundMessage && error instanceof ApiError && error.status === 404) {
     return (
       <ScreenCenter>
-        <EmptyState icon="alert-circle-outline" message={notFoundMessage} />
+        <EmptyState icon="warning" message={notFoundMessage} />
       </ScreenCenter>
     );
   }
@@ -54,7 +54,7 @@ export function RouteErrorBoundary({
   return (
     <ScreenCenter>
       <EmptyState
-        icon="cloud-offline-outline"
+        icon="offline"
         message={message}
         actionLabel="Try Again"
         onAction={tryAgain}

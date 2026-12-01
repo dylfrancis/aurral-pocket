@@ -23,7 +23,7 @@ export function ActivityErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <ScreenCenter>
       <EmptyState
-        icon="cloud-offline-outline"
+        icon="offline"
         message="Failed to load activity"
         actionLabel="Try Again"
         onAction={tryAgain}

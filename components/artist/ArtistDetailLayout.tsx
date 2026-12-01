@@ -20,7 +20,7 @@ import { AddArtistSheet } from "@/components/search/AddArtistSheet";
 import { useSheet } from "@/components/ui/AppSheet";
 import { Fonts } from "@/constants/theme";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
 import { useAlbumsWithTypes } from "@/hooks/library/use-albums-with-types";
 import { useArtistDetails } from "@/hooks/library/use-artist-details";
@@ -83,13 +83,6 @@ import { Stack, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
-import MoreVert from "@expo/material-symbols/more_vert.xml";
-import SearchIcon from "@expo/material-symbols/search.xml";
-import BlockIcon from "@expo/material-symbols/block.xml";
-import CheckCircle from "@expo/material-symbols/check_circle.xml";
-import Sensors from "@expo/material-symbols/sensors.xml";
-import LinkIcon from "@expo/material-symbols/link.xml";
-import RefreshIcon from "@expo/material-symbols/refresh.xml";
 import {
   Fragment,
   useCallback,
@@ -99,13 +92,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  Alert,
-  RefreshControl,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Alert, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -118,6 +105,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
+import { useArtistPhotoHeight } from "@/hooks/use-artist-photo-height";
 import { useColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
@@ -607,12 +595,12 @@ export function ArtistDetailLayout({
       <ScrollHeaderTitle name={artistName} scrollY={scrollY} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu
-          icon={IS_IOS ? "ellipsis" : MoreVert}
+          icon={nativeIcon("more")}
           accessibilityLabel="More actions"
         >
           {inLibrary && (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "dot.radiowaves.left.and.right" : Sensors}
+              icon={nativeIcon("startRadio")}
               onPress={handleStartRadio}
             >
               Start Radio
@@ -620,7 +608,7 @@ export function ArtistDetailLayout({
           )}
           {inLibrary && canResearchMissing && mbid ? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "magnifyingglass" : SearchIcon}
+              icon={nativeIcon("search")}
               hidden={missingCount === 0}
               disabled={isResearching}
               onPress={() => researchMissing()}
@@ -630,7 +618,7 @@ export function ArtistDetailLayout({
           ) : null}
           {canMatch ? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "link" : LinkIcon}
+              icon={nativeIcon("matchArtist")}
               onPress={() => setMatching(true)}
             >
               Match Artist
@@ -638,7 +626,7 @@ export function ArtistDetailLayout({
           ) : null}
           {canRescan ? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "arrow.clockwise" : RefreshIcon}
+              icon={nativeIcon("refresh")}
               disabled={libraryScan.isScanning}
               onPress={handleRescan}
             >
@@ -649,15 +637,7 @@ export function ArtistDetailLayout({
           {/* The blocklist names artists by MBID. */}
           {mbid ? (
             <Stack.Toolbar.MenuAction
-              icon={
-                IS_IOS
-                  ? isBlocked
-                    ? "checkmark.circle"
-                    : "nosign"
-                  : isBlocked
-                    ? CheckCircle
-                    : BlockIcon
-              }
+              icon={nativeIcon(isBlocked ? "unblock" : "block")}
               // Native menus only offer the platform destructive style, so red
               // here is the system red rather than the theme's error token.
               destructive={!isBlocked}
@@ -804,11 +784,11 @@ export function ScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
 }
 
 /** The scroll offsets over which the header title comes in. */
-function headerTitleRange(screenWidth: number) {
-  // Hero artist name sits at roughly screenWidth - 92px from top of scrollview.
+function headerTitleRange(photoHeight: number) {
+  // Hero artist name sits at roughly photoHeight - 92px from top of scrollview.
   // Account for nav bar (~94px) so we trigger when it scrolls under the bar,
   // with extra vertical buffer so the hero title is clearly gone first.
-  return { start: screenWidth - 140, end: screenWidth - 60 };
+  return { start: photoHeight - 140, end: photoHeight - 60 };
 }
 
 /**
@@ -820,7 +800,7 @@ function headerTitleRange(screenWidth: number) {
  */
 function NativeScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
   const colors = useColors();
-  const { end } = headerTitleRange(useWindowDimensions().width);
+  const { end } = headerTitleRange(useArtistPhotoHeight());
   const [shown, setShown] = useState(false);
 
   useAnimatedReaction(
@@ -843,7 +823,7 @@ function NativeScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
 /** The nav-bar title that fades in as the hero name scrolls under it. */
 function FadingHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
   const colors = useColors();
-  const { start, end } = headerTitleRange(useWindowDimensions().width);
+  const { start, end } = headerTitleRange(useArtistPhotoHeight());
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(

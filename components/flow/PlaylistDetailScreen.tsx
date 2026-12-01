@@ -1,14 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { Alert } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import MoreVert from "@expo/material-symbols/more_vert.xml";
-import DeleteIcon from "@expo/material-symbols/delete.xml";
-import ArrowCircleDown from "@expo/material-symbols/arrow_circle_down.xml";
-import Sync from "@expo/material-symbols/sync.xml";
-import Refresh from "@expo/material-symbols/refresh.xml";
-import FileDownloadOff from "@expo/material-symbols/file_download_off.xml";
 
 import { EmptyState } from "@/components/library/EmptyState";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
@@ -27,14 +20,10 @@ import {
   usePlaylistJobs,
   useTrackJobMenu,
 } from "@/hooks/flow";
+import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
-import { cachedAlbumCover } from "@/hooks/player/queue-covers";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
-import {
-  collectionPlayerContext,
-  jobToPlayerTrack,
-} from "@/lib/player/track-item";
 import { saveStatusLine } from "@/lib/offline/format";
 import { useIsOffline } from "@/lib/offline/network";
 import {
@@ -42,12 +31,12 @@ import {
   setKeepUpdated,
   useSavedStatus,
 } from "@/lib/offline/saved-library";
-import {
-  TrackActionsSheet,
-  useTrackActions,
-} from "@/components/library/TrackActionsSheet";
-import type { TrackMenuActionId } from "@/components/player/track-menu-types";
-import { IS_IOS } from "@/constants/platform";
+import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
+import type {
+  TrackMenuAction,
+  TrackMenuActionId,
+} from "@/components/player/track-menu-types";
+import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import type { FlowJob, PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -80,10 +69,7 @@ function PlaylistLookup({ id }: { id: string }) {
   if (!playlist) {
     return (
       <ScreenCenter>
-        <EmptyState
-          icon="alert-circle-outline"
-          message="This playlist no longer exists"
-        />
+        <EmptyState icon="warning" message="This playlist no longer exists" />
       </ScreenCenter>
     );
   }
@@ -196,45 +182,17 @@ function PlaylistPage({
     [runJobAction, deleteTrackMutate, playlist.id, playlist.name],
   );
 
-  const trackActions = useTrackActions();
-  const { openItem: openTrackItem } = trackActions;
-  const queryClient = useQueryClient();
-  const playContext = useMemo(
-    () => collectionPlayerContext(collection),
-    [collection],
-  );
-  const openTrackSheet = useCallback(
-    (job: FlowJob) =>
-      openTrackItem(
-        jobToPlayerTrack(
-          job,
-          collection,
-          // The cover the page already found, so a save has it offline.
-          cachedAlbumCover(queryClient, job.albumMbid),
-        ),
-        playContext,
-        {
-          title: job.trackName,
-          // Only a finished track has a file of its own. A saved-for-later
-          // one streams a clip from elsewhere.
-          canSaveOffline: job.status === "done",
-          extras: {
-            actions: [
-              ...jobActionsFor(job),
-              { id: "remove", title: "Remove Track", destructive: true },
-            ],
-            onAction: (id) => handleTrackAction(job, id),
-          },
-        },
-      ),
-    [
-      openTrackItem,
-      collection,
-      queryClient,
-      playContext,
-      jobActionsFor,
-      handleTrackAction,
+  const pageActionsFor = useCallback(
+    (job: FlowJob): TrackMenuAction[] => [
+      ...jobActionsFor(job),
+      { id: "remove", title: "Remove Track", destructive: true },
     ],
+    [jobActionsFor],
+  );
+  const trackActions = useJobTrackSheet(
+    collection,
+    pageActionsFor,
+    handleTrackAction,
   );
 
   const saveState = saveOffline.status?.state ?? null;
@@ -251,7 +209,7 @@ function PlaylistPage({
         ? [
             <Stack.Toolbar.MenuAction
               key="save"
-              icon={IS_IOS ? "arrow.down.circle" : ArrowCircleDown}
+              icon={nativeIcon("saveOffline")}
               disabled={!canSave}
               onPress={() => save(false)}
             >
@@ -259,7 +217,7 @@ function PlaylistPage({
             </Stack.Toolbar.MenuAction>,
             <Stack.Toolbar.MenuAction
               key="save-updated"
-              icon={IS_IOS ? "arrow.triangle.2.circlepath" : Sync}
+              icon={nativeIcon("keepUpdated")}
               disabled={!canSave}
               onPress={() => save(true)}
             >
@@ -269,10 +227,7 @@ function PlaylistPage({
         : [
             <Stack.Toolbar.MenuAction
               key="keep-updated"
-              {...checkableMenuItem(
-                keepUpdated,
-                IS_IOS ? "arrow.triangle.2.circlepath" : Sync,
-              )}
+              {...checkableMenuItem(keepUpdated, nativeIcon("keepUpdated"))}
               onPress={() => setKeepUpdated(playlist.id, !keepUpdated)}
             >
               Keep Updated
@@ -280,7 +235,7 @@ function PlaylistPage({
             saveState === "incomplete" ? (
               <Stack.Toolbar.MenuAction
                 key="retry"
-                icon={IS_IOS ? "arrow.clockwise" : Refresh}
+                icon={nativeIcon("refresh")}
                 onPress={retrySave}
               >
                 Try Again
@@ -288,7 +243,7 @@ function PlaylistPage({
             ) : null,
             <Stack.Toolbar.MenuAction
               key="remove"
-              icon={IS_IOS ? "xmark.circle" : FileDownloadOff}
+              icon={nativeIcon("removeOffline")}
               destructive
               onPress={removeSave}
             >
@@ -324,14 +279,14 @@ function PlaylistPage({
       <Stack.Toolbar placement="right">
         {saveMenu}
         <Stack.Toolbar.Menu
-          icon={IS_IOS ? "ellipsis" : MoreVert}
+          icon={nativeIcon("more")}
           accessibilityLabel="More actions"
         >
           {settings.items}
           {pluginMenuSection(pluginActions)}
           {settings.leave ?? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "trash" : DeleteIcon}
+              icon={nativeIcon("delete")}
               destructive
               onPress={handleDelete}
             >
@@ -356,9 +311,11 @@ function PlaylistPage({
         toolbar={toolbar}
         emptyMessage="No tracks yet"
         onPlayTrack={playFrom}
-        onTrackMenuPress={openTrackSheet}
+        onTrackMenuPress={trackActions.openJob}
+        hasTrackMenu={trackActions.hasTrackMenu}
         // A saved playlist's toolbar already says its tracks are on the phone.
         markSavedTracks={!holdsEveryTrack}
+        offerLibraryAdd
         header={
           <>
             <CollectionHero
@@ -396,7 +353,7 @@ function PlaylistPage({
               onShuffle={() => void shuffle()}
             >
               <CircleButton
-                icon="pencil"
+                icon="edit"
                 size={PLAY_ROW_HEIGHT}
                 accessibilityLabel={`Edit ${playlist.name}`}
                 onPress={() =>

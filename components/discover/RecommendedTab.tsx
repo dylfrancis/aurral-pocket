@@ -1,7 +1,7 @@
 import { useItemActions } from "@/components/actions/item-actions-context";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { AlbumCategorySkeleton } from "@/components/artist/AlbumCategorySkeleton";
 import { EmptyState } from "@/components/library/EmptyState";
 import { Text } from "@/components/ui/Text";
@@ -106,14 +106,14 @@ export function RecommendedTab({ onArtistPress, onShowList }: Props) {
       <View style={styles.message}>
         {isError ? (
           <EmptyState
-            icon="cloud-offline-outline"
+            icon="offline"
             message="Recommendations didn't load"
             actionLabel="Try Again"
             onAction={() => void refetch()}
           />
         ) : (
           <EmptyState
-            icon="sparkles-outline"
+            icon="recommended"
             message="No recommendations yet. Add artists you like to your library."
           />
         )}
@@ -144,7 +144,7 @@ export function RecommendedTab({ onArtistPress, onShowList }: Props) {
           >
             See All
           </Text>
-          <Ionicons name="chevron-forward" size={14} color={colors.brand} />
+          <AppIcon name="chevronForward" size={14} color={colors.brand} />
         </View>
       </Pressable>
       {topPick ? (

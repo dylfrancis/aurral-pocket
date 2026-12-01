@@ -272,6 +272,11 @@ export function getFlowStreamPath(jobId: string): string {
   return `${FLOW}/stream/${encodeURIComponent(jobId)}`;
 }
 
+/** The file a download awaiting review holds, until it's approved or denied. */
+export function getStagingStreamPath(jobId: string): string {
+  return `${FLOW}/staging-stream/${encodeURIComponent(jobId)}`;
+}
+
 /** Server-relative, as a queued track's `coverPath` is. */
 export function getFlowArtworkPath(
   playlistId: string,

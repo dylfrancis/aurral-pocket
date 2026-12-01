@@ -74,7 +74,7 @@ describe("SimilarArtistCard", () => {
         onPress={() => {}}
       />,
     );
-    expect(queryByTestId("icon-checkmark-circle")).toBeTruthy();
+    expect(queryByTestId("icon-done")).toBeTruthy();
   });
 
   it("omits the library badge when isInLibrary is false", async () => {
@@ -85,7 +85,7 @@ describe("SimilarArtistCard", () => {
         onPress={() => {}}
       />,
     );
-    expect(queryByTestId("icon-checkmark-circle")).toBeNull();
+    expect(queryByTestId("icon-done")).toBeNull();
   });
 
   it("calls onPress when pressed", async () => {

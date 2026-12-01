@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { useColors } from "@/hooks/use-colors";
 
@@ -18,8 +18,8 @@ export function DiscHeading({
   if (!title) return null;
   return (
     <View style={[styles.row, !first && styles.spaced]}>
-      <Ionicons
-        name="disc-outline"
+      <AppIcon
+        name="album"
         size={14}
         color={colors.subtle}
         // The label says it already.

@@ -15,6 +15,11 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 const mockSavedFiles = new Map<string, string>();
 const mockSavedLoudness = new Map<string, number>();
 let mockOffline = false;
+let mockSessionRefused = false;
+/** Tracks whose conversion came out bigger than the cache. */
+const mockTooBig = new Set<string>();
+/** Tracks whose last conversion the app stopped itself. */
+const mockCancelled = new Set<string>();
 jest.mock("@/lib/offline/saved-library", () => ({
   savedFilePath: (id: string) => mockSavedFiles.get(id) ?? null,
   savedLoudness: (id: string) => mockSavedLoudness.get(id),
@@ -24,6 +29,8 @@ jest.mock("@/lib/offline/saved-library", () => ({
 }));
 // The cache's files, the windows it's given, and its change listeners.
 const mockCachedFiles = new Map<string, string>();
+/** Converted files the cache holds, by the path the engine plays. */
+const mockCachedTranscodes = new Map<string, unknown>();
 const mockCacheTranscode = jest.fn<
   Promise<string | null>,
   [string, string, unknown]
@@ -31,10 +38,13 @@ const mockCacheTranscode = jest.fn<
 const mockSetPrefetchWindow = jest.fn();
 const mockCacheListeners: ((trackIds: string[]) => void)[] = [];
 jest.mock("@/lib/offline/audio-cache", () => ({
+  sessionRefused: () => mockSessionRefused,
+  conversionTooBig: (id: string) => mockTooBig.has(id),
+  conversionCancelled: (id: string) => mockCancelled.has(id),
   cachedFilePath: (id: string) => mockCachedFiles.get(id) ?? null,
   cacheTranscodedTrack: (id: string, streamPath: string, request: unknown) =>
     mockCacheTranscode(id, streamPath, request),
-  cachedTranscode: () => undefined,
+  cachedTranscode: (_id: string, url: string) => mockCachedTranscodes.get(url),
   cancelTranscodes: () => {},
   audioCacheReady: () => Promise.resolve(),
   markPlayed: () => {},
@@ -69,7 +79,9 @@ import {
   addToQueue,
   forgetQueue,
   holdPlayback,
+  moveInQueue,
   next,
+  onConversionFailed,
   onPlaybackStateChange,
   onProgress,
   onTrackStarted,
@@ -80,6 +92,7 @@ import {
   playAlbumFromTrack,
   refreshQueueHeaders,
   refreshQueueUrls,
+  removeFromQueue,
   removeLibraryTrackFromQueue,
   playItem,
   playQueueFrom,
@@ -157,6 +170,18 @@ const clip = {
   url: "https://preview.example/9.mp3",
   artwork: null,
 };
+
+/**
+ * The engine asking for a track's source, as the facade registered it. Set
+ * before the first play configures the engine; clearAllMocks keeps it.
+ */
+let engineNeedsUrls: Parameters<typeof player.onTracksNeedUpdate>[0];
+
+beforeAll(() => {
+  player.onTracksNeedUpdate.mockImplementation((callback) => {
+    engineNeedsUrls = callback;
+  });
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -719,6 +744,50 @@ describe("queue edits", () => {
     // The original order holds the insertion right after the track that was
     // current when it happened.
     expect(playlistIds).toEqual(["71", "72", "81", "82", "73"]);
+  });
+
+  it("moveInQueue moves an upcoming song before another, or to the end", async () => {
+    await addToQueue(otherTracks, otherAlbum);
+
+    await moveInQueue("82", "73", false);
+    expect(playlistIds).toEqual(["71", "72", "82", "73", "81"]);
+
+    await moveInQueue("82", null, false);
+    expect(playlistIds).toEqual(["71", "72", "73", "81", "82"]);
+  });
+
+  it("moveInQueue leaves the playing song and the ones before it in place", async () => {
+    queue.reorderTrackInPlaylist.mockClear();
+
+    await moveInQueue("72", null, false);
+    await moveInQueue("73", "71", false);
+
+    expect(queue.reorderTrackInPlaylist).not.toHaveBeenCalled();
+    expect(playlistIds).toEqual(["71", "72", "73"]);
+  });
+
+  it("keeps a move made without shuffle through shuffle and unshuffle", async () => {
+    await addToQueue(otherTracks, otherAlbum);
+    await moveInQueue("82", "73", false);
+
+    await setShuffle(true);
+    await setShuffle(false);
+
+    expect(playlistIds).toEqual(["71", "72", "82", "73", "81"]);
+  });
+
+  it("removeFromQueue takes out one copy of a song and leaves playback alone", async () => {
+    await addToQueue([albumTracks[0]], album);
+    queue.removeTracksFromPlaylist.mockImplementation((_, ids) => {
+      playlistIds = playlistIds.filter((id) => !ids.includes(id));
+      return Promise.resolve();
+    });
+    player.playSong.mockClear();
+
+    await removeFromQueue(["71#2"]);
+
+    expect(playlistIds).toEqual(["71", "72", "73"]);
+    expect(player.playSong).not.toHaveBeenCalled();
   });
 });
 
@@ -1490,6 +1559,583 @@ describe("playback events", () => {
       await resumeAfterHold();
 
       expect(player.play).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a conversion the playing track waits for", () => {
+    const albumTracks = ["78", "79", "80"].map((id, index) =>
+      track({
+        id,
+        trackNumber: index + 1,
+        identityKey: `recording:${id}`,
+        streamPath: `/library/stream/12/${id}`,
+        bitrateKbps: 900,
+      }),
+    );
+    const converted = (id: string) => `/caches/${id}_transcoded_aac-192.aac`;
+    /** The FLAC original, which ignores the profile. */
+    const original = (id: string) =>
+      `https://test.example/api/library/stream/12/${id}?token=test-token-123`;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      // Earlier tests leave the engine reporting tracks of their own.
+      player.getState.mockResolvedValue(playerState({ currentTrack: null }));
+      setPlaybackSettings({
+        transcoding: {
+          ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+          wifi: { format: "aac", kbps: 192, losslessOnly: false },
+        },
+      });
+    });
+
+    afterEach(async () => {
+      // A wait still going would hold its track's ask into the next test,
+      // as the fake clock it sleeps on goes with the test.
+      await forgetQueue();
+      await jest.advanceTimersByTimeAsync(60_000);
+      mockCacheTranscode.mockReset();
+      setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS);
+      jest.useRealTimers();
+    });
+
+    /** The engine moves onto `id`, which has no source yet, and asks for one. */
+    function engineMovesTo(id: string) {
+      engine.trackChange({ ...clip, id, url: "" }, "skip");
+      engineNeedsUrls([{ ...clip, id, url: "" }], 0);
+    }
+
+    it("tries the conversion again rather than stream the original", async () => {
+      mockCacheTranscode
+        .mockResolvedValueOnce(converted("78"))
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(converted("79"));
+      await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+
+      engineMovesTo("79");
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect(player.updateTracks).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: "79", url: converted("79") }),
+      ]);
+      expect(player.updateTracks).not.toHaveBeenCalledWith([
+        expect.objectContaining({ url: original("79") }),
+      ]);
+    });
+
+    it("shows a track as converting until its file arrives, not as the original", async () => {
+      const waits = new Map<string, (path: string | null) => void>();
+      mockCacheTranscode.mockImplementation(
+        (id) =>
+          new Promise((resolve) => {
+            waits.set(id, resolve);
+          }),
+      );
+      const arrive = async (id: string) => {
+        mockCachedTranscodes.set(converted(id), { format: "aac", kbps: 192 });
+        await act(async () => {
+          waits.get(id)?.(converted(id));
+          await jest.advanceTimersByTimeAsync(0);
+        });
+      };
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
+      try {
+        let play: Promise<unknown> = Promise.resolve();
+        await act(async () => {
+          play = playAlbumFromTrack(albumTracks, albumTracks[0], album);
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(result.current).toEqual(
+          expect.objectContaining({ id: "78", converting: true }),
+        );
+        await arrive("78");
+        await act(() => play);
+        expect(result.current?.converting).toBeUndefined();
+        expect(result.current?.audioFormat).toBe("AAC");
+
+        await act(async () => {
+          engineMovesTo("79");
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(result.current).toEqual(
+          expect.objectContaining({ id: "79", converting: true }),
+        );
+        await arrive("79");
+        expect(result.current).toEqual(
+          expect.objectContaining({ id: "79", audioFormat: "AAC" }),
+        );
+        expect(result.current?.converting).toBeUndefined();
+      } finally {
+        mockCachedTranscodes.clear();
+        await unmount();
+      }
+    });
+
+    it("keeps showing the converted format when the playing track's cover arrives", async () => {
+      const cover = "https://img.example/kid-a.jpg";
+      mockCachedTranscodes.set(converted("79"), { format: "aac", kbps: 192 });
+      mockCacheTranscode.mockImplementation(async (id) => converted(id));
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
+      try {
+        // A playlist's tracks come without covers, which the app looks up.
+        await act(() =>
+          playAlbumFromTrack(albumTracks, albumTracks[0], {
+            ...album,
+            artworkUrl: null,
+          }),
+        );
+        await act(async () => {
+          engineMovesTo("79");
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(result.current?.audioFormat).toBe("AAC");
+
+        await act(() =>
+          setQueuedAlbumCovers(new Map([[album.albumMbid, cover]])),
+        );
+
+        expect(result.current).toEqual(
+          expect.objectContaining({
+            id: "79",
+            artwork: cover,
+            audioFormat: "AAC",
+            bitrateKbps: 192,
+          }),
+        );
+      } finally {
+        mockCachedTranscodes.clear();
+        await unmount();
+      }
+    });
+
+    it("moves on from a song whose conversion keeps failing, and says why", async () => {
+      mockCacheTranscode.mockImplementation(async (id) =>
+        id === "79" ? null : converted(id),
+      );
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      try {
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("79");
+
+        // Six tries, the wait doubling from a second.
+        await jest.advanceTimersByTimeAsync(1_000 + 2_000 + 4_000 + 8_000);
+        expect(player.skipToNext).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(16_000);
+      } finally {
+        stop();
+      }
+
+      expect(mockCacheTranscode).toHaveBeenCalledTimes(1 + 6);
+      // The engine's own skip, which keeps a paused player paused.
+      expect(player.skipToNext).toHaveBeenCalledTimes(1);
+      expect(failed).toHaveBeenCalledWith({
+        track: expect.objectContaining({ id: "79" }),
+        paused: false,
+      });
+      expect(player.updateTracks).not.toHaveBeenCalledWith([
+        expect.objectContaining({ url: original("79") }),
+      ]);
+    });
+
+    it("pauses after one pass of a queue it can't convert at all", async () => {
+      mockCacheTranscode.mockResolvedValue(null);
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      try {
+        await setRepeatMode("all");
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        for (const id of ["78", "79", "80"]) {
+          engineMovesTo(id);
+          await jest.advanceTimersByTimeAsync(31_000);
+        }
+      } finally {
+        stop();
+        await setRepeatMode("off");
+      }
+
+      expect(failed).toHaveBeenCalledTimes(3);
+      expect(player.skipToNext).toHaveBeenCalledTimes(2);
+      expect(player.skipToIndex).not.toHaveBeenCalled();
+      expect(player.pause).toHaveBeenCalled();
+    });
+
+    it("goes around a repeating queue without starting a paused player", async () => {
+      mockCacheTranscode.mockImplementation(async (id) =>
+        id === "80" ? null : converted(id),
+      );
+      try {
+        await setRepeatMode("all");
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("80");
+        await jest.advanceTimersByTimeAsync(31_000);
+      } finally {
+        await setRepeatMode("off");
+      }
+
+      expect(player.skipToIndex).toHaveBeenCalledWith(0);
+      expect(player.playSong).not.toHaveBeenCalled();
+      // That skip asks for no source, so the facade does.
+      expect(player.updateTracks).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: "78", url: converted("78") }),
+      ]);
+    });
+
+    it("stays where a tap moved the engine as the last try fails", async () => {
+      mockCacheTranscode.mockImplementation(async (id) =>
+        id === "79" ? null : converted(id),
+      );
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      try {
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("79");
+        // The tap's event hasn't reached the facade yet.
+        player.getState.mockResolvedValue(
+          playerState({ currentTrack: { ...clip, id: "82" } }),
+        );
+        await jest.advanceTimersByTimeAsync(31_000);
+      } finally {
+        stop();
+      }
+
+      expect(failed).not.toHaveBeenCalled();
+      expect(player.skipToNext).not.toHaveBeenCalled();
+    });
+
+    it("moves on at once from a conversion too big for the cache", async () => {
+      mockTooBig.add("79");
+      mockCacheTranscode.mockImplementation(async (id) =>
+        id === "79" ? null : converted(id),
+      );
+      try {
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("79");
+        await jest.advanceTimersByTimeAsync(10);
+      } finally {
+        mockTooBig.clear();
+      }
+
+      expect(mockCacheTranscode).toHaveBeenCalledTimes(1 + 1);
+      expect(player.skipToNext).toHaveBeenCalledTimes(1);
+    });
+
+    it("plays the nearest saved track when the connection goes while it waits", async () => {
+      mockSavedFiles.set("80", "/saved/80.flac");
+      mockCacheTranscode.mockImplementation(async (id) =>
+        id === "79" ? null : converted(id),
+      );
+      try {
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("79");
+        mockOffline = true;
+        await jest.advanceTimersByTimeAsync(1_000);
+      } finally {
+        mockOffline = false;
+        mockSavedFiles.delete("80");
+      }
+
+      expect(player.playSong).toHaveBeenCalledWith("80", "playlist-1");
+    });
+
+    it("keeps a seek made while the track waits for its file", async () => {
+      let finish79: (path: string | null) => void = () => {};
+      mockCacheTranscode
+        .mockResolvedValueOnce(converted("78"))
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            finish79 = resolve;
+          }),
+        );
+      await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+      engineMovesTo("79");
+
+      await seekTo(100);
+      finish79(converted("79"));
+      await jest.advanceTimersByTimeAsync(0);
+      player.seek.mockClear();
+      // The engine dropped the seek, so the file starts from the top.
+      engine.progress(0, 240, false);
+
+      expect(player.seek).toHaveBeenCalledWith(100);
+    });
+
+    it("tells progress the converted format once the file arrives", async () => {
+      let finish79: (path: string | null) => void = () => {};
+      mockCachedTranscodes.set(converted("79"), { format: "aac", kbps: 192 });
+      mockCacheTranscode
+        .mockResolvedValueOnce(converted("78"))
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            finish79 = resolve;
+          }),
+        );
+      const heard = jest.fn();
+      const stop = onProgress(heard);
+      try {
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("79");
+        finish79(converted("79"));
+        await jest.advanceTimersByTimeAsync(0);
+        engine.progress(5, 240, false);
+      } finally {
+        stop();
+        mockCachedTranscodes.clear();
+      }
+
+      const { track: heardTrack } = heard.mock.calls.at(-1)![0];
+      expect(heardTrack).toEqual(
+        expect.objectContaining({ id: "79", audioFormat: "AAC" }),
+      );
+      expect(heardTrack.converting).toBeUndefined();
+    });
+
+    it("never hands the engine the original while offline", async () => {
+      mockCacheTranscode.mockImplementation(async (id) => converted(id));
+      await playAlbumFromTrack(albumTracks, albumTracks[0], {
+        ...album,
+        artworkUrl: null,
+      });
+      try {
+        mockOffline = true;
+        await setQueuedAlbumCovers(
+          new Map([[album.albumMbid, "https://img.example/kid-a.jpg"]]),
+        );
+      } finally {
+        mockOffline = false;
+      }
+
+      expect(player.updateTracks).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "79", url: "" }),
+          expect.objectContaining({ id: "80", url: "" }),
+        ]),
+      );
+    });
+
+    it("leaves a paused rebuilt track where it is until a tap on play", async () => {
+      mockCacheTranscode.mockImplementation(async (id) =>
+        id === "79" ? null : converted(id),
+      );
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      try {
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engine.trackChange({ ...clip, id: "79", url: "" }, "skip");
+        engine.stateChange("paused", undefined);
+        setAuthToken("new-token");
+        await refreshQueueUrls();
+        engineNeedsUrls([{ ...clip, id: "79", url: "" }], 0);
+
+        await jest.advanceTimersByTimeAsync(120_000);
+        expect(failed).not.toHaveBeenCalled();
+        expect(player.skipToNext).not.toHaveBeenCalled();
+        // The rebuild's own try, then six while held, then none until the tap.
+        const tries79 = () =>
+          mockCacheTranscode.mock.calls.filter(([id]) => id === "79").length;
+        expect(tries79()).toBe(1 + 6);
+        await jest.advanceTimersByTimeAsync(120_000);
+        expect(tries79()).toBe(1 + 6);
+
+        await resume();
+        await jest.advanceTimersByTimeAsync(32_000 + 31_000);
+      } finally {
+        stop();
+      }
+
+      expect(failed).toHaveBeenCalledTimes(1);
+      expect(player.skipToNext).toHaveBeenCalledTimes(1);
+    });
+
+    it("pauses at the end of the queue when its last song can't be converted", async () => {
+      setPlaybackSettings({ autoplay: false });
+      mockCacheTranscode.mockImplementation(async (id) =>
+        id === "80" ? null : converted(id),
+      );
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
+      try {
+        await act(() => playAlbumFromTrack(albumTracks, albumTracks[0], album));
+        await act(async () => {
+          engineMovesTo("80");
+          await jest.advanceTimersByTimeAsync(31_000);
+        });
+
+        expect(failed).toHaveBeenCalledWith({
+          track: expect.objectContaining({ id: "80" }),
+          paused: true,
+        });
+        expect(player.pause).toHaveBeenCalled();
+        expect(player.skipToNext).not.toHaveBeenCalled();
+        expect(player.playSong).not.toHaveBeenCalled();
+        // It says so, rather than look as if it were still converting.
+        expect(result.current).toEqual(
+          expect.objectContaining({ id: "80", conversionFailed: true }),
+        );
+        expect(result.current?.converting).toBeUndefined();
+
+        // A tap on play tries it again, as the engine won't ask by itself.
+        let finish80: (path: string | null) => void = () => {};
+        mockCacheTranscode.mockReturnValue(
+          new Promise((resolve) => {
+            finish80 = resolve;
+          }),
+        );
+        await act(async () => {
+          await resume();
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(result.current).toEqual(
+          expect.objectContaining({ id: "80", converting: true }),
+        );
+        await act(async () => {
+          finish80(converted("80"));
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(player.updateTracks).toHaveBeenLastCalledWith([
+          expect.objectContaining({ id: "80", url: converted("80") }),
+        ]);
+      } finally {
+        stop();
+        await unmount();
+      }
+    });
+
+    it("pauses after three songs in a row can't be converted", async () => {
+      const fiveTracks = ["78", "79", "80", "81", "82"].map((id, index) =>
+        track({
+          id,
+          trackNumber: index + 1,
+          identityKey: `recording:${id}`,
+          streamPath: `/library/stream/12/${id}`,
+          bitrateKbps: 900,
+        }),
+      );
+      mockCacheTranscode.mockResolvedValue(null);
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      try {
+        await playAlbumFromTrack(fiveTracks, fiveTracks[0], album);
+        for (const id of ["78", "79", "80"]) {
+          engineMovesTo(id);
+          await jest.advanceTimersByTimeAsync(31_000);
+        }
+      } finally {
+        stop();
+      }
+
+      expect(player.skipToNext).toHaveBeenCalledTimes(2);
+      expect(failed).toHaveBeenLastCalledWith({
+        track: expect.objectContaining({ id: "80" }),
+        paused: true,
+      });
+      expect(player.pause).toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "a lost connection",
+        (cut: boolean) => {
+          mockOffline = cut;
+        },
+      ],
+      [
+        "a refused session",
+        (cut: boolean) => {
+          mockSessionRefused = cut;
+        },
+      ],
+      [
+        "the app stopping it, as Clear Cache does,",
+        (cut: boolean) => {
+          if (cut) mockCancelled.add("79");
+          else mockCancelled.delete("79");
+        },
+      ],
+    ])(
+      "waits out %s without counting it as a failed conversion",
+      async (_, setCut) => {
+        let cut = false;
+        let tries79 = 0;
+        mockCacheTranscode.mockImplementation(async (id) => {
+          if (id !== "79") return converted(id);
+          tries79++;
+          return tries79 === 1 || cut ? null : converted("79");
+        });
+        const failed = jest.fn();
+        const stop = onConversionFailed(failed);
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("79");
+        try {
+          cut = true;
+          setCut(true);
+          // Longer than every try's wait together.
+          await jest.advanceTimersByTimeAsync(60_000);
+          cut = false;
+          setCut(false);
+          await jest.advanceTimersByTimeAsync(1_000);
+        } finally {
+          setCut(false);
+          stop();
+        }
+
+        expect(failed).not.toHaveBeenCalled();
+        expect(player.playSong).not.toHaveBeenCalled();
+        expect(player.updateTracks).toHaveBeenLastCalledWith([
+          expect.objectContaining({ id: "79", url: converted("79") }),
+        ]);
+        expect(player.updateTracks).not.toHaveBeenCalledWith([
+          expect.objectContaining({ url: original("79") }),
+        ]);
+      },
+    );
+
+    it("leaves a track the engine moved past waiting for its source", async () => {
+      let finish79: (path: string | null) => void = () => {};
+      mockCacheTranscode
+        .mockResolvedValueOnce(converted("78"))
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            finish79 = resolve;
+          }),
+        );
+      await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+      engineMovesTo("79");
+
+      engine.trackChange({ ...clip, id: "80", url: "" }, "skip");
+      finish79(null);
+      await jest.advanceTimersByTimeAsync(0);
+
+      // Played again, the engine asks for it again.
+      expect(player.updateTracks).toHaveBeenLastCalledWith([
+        expect.objectContaining({
+          id: "79",
+          url: "",
+          extraPayload: expect.objectContaining({ pocketDeferredUrl: true }),
+        }),
+      ]);
+      expect(mockCacheTranscode).toHaveBeenCalledTimes(2);
+    });
+
+    it("starts a queue whose first conversion is late with that track waiting, not the original", async () => {
+      // A conversion that hasn't come within 30 seconds.
+      mockCacheTranscode.mockReturnValue(new Promise(() => {}));
+      const play = playAlbumFromTrack(albumTracks, albumTracks[0], album);
+      await jest.advanceTimersByTimeAsync(30_000);
+      await play;
+
+      // The engine asks for it once the queue loads.
+      expect(queue.addTracksToPlaylist).toHaveBeenCalledWith("playlist-1", [
+        expect.objectContaining({
+          id: "78",
+          url: "",
+          extraPayload: expect.objectContaining({ pocketDeferredUrl: true }),
+        }),
+        expect.objectContaining({ id: "79", url: "" }),
+        expect.objectContaining({ id: "80", url: "" }),
+      ]);
+      expect(queue.loadPlaylist).toHaveBeenLastCalledWith("playlist-1", 0);
     });
   });
 });

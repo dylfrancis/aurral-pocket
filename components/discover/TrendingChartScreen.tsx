@@ -2,9 +2,13 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { EmptyState } from "@/components/library/EmptyState";
+import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
-import { usePreviewRows } from "@/hooks/discover/use-preview-rows";
+import {
+  useChartRowActions,
+  usePreviewRows,
+} from "@/hooks/discover/use-preview-rows";
 import {
   isChartNotLoaded,
   useTrendingCharts,
@@ -35,7 +39,7 @@ export function TrendingChartScreen() {
     return <GenreChart genreId={chart} name={name} />;
   return (
     <ScreenCenter>
-      <EmptyState icon="alert-circle-outline" message="Unknown chart" />
+      <EmptyState icon="warning" message="Unknown chart" />
     </ScreenCenter>
   );
 }
@@ -131,6 +135,7 @@ function ChartList({
     openRowArtist,
     openRowAlbum,
   } = rows;
+  const { openRowActions, actions } = useChartRowActions(title);
 
   const renderItem = useCallback(
     ({ item }: { item: ChartItem }) => (
@@ -145,6 +150,8 @@ function ChartList({
         onTogglePreview={togglePreview}
         onOpenArtist={openRowArtist}
         onOpenAlbum={openRowAlbum}
+        onOpenActions={openRowActions}
+        offerLibraryAdd
       />
     ),
     [
@@ -155,6 +162,7 @@ function ChartList({
       togglePreview,
       openRowArtist,
       openRowAlbum,
+      openRowActions,
     ],
   );
 
@@ -189,6 +197,7 @@ function ChartList({
           </Text>
         }
       />
+      <TrackActionsSheet target={actions.target} onClose={actions.close} />
     </>
   );
 }
@@ -204,7 +213,7 @@ function ChartLoading({
     <ScreenCenter>
       <Stack.Screen options={{ title }} />
       <EmptyState
-        icon="time-outline"
+        icon="time"
         message="This chart is still loading. Check back soon."
         actionLabel="Check Again"
         onAction={onCheckAgain}
@@ -224,7 +233,7 @@ function ChartError({
     <ScreenCenter>
       {title ? <Stack.Screen options={{ title }} /> : null}
       <EmptyState
-        icon="cloud-offline-outline"
+        icon="offline"
         message="Couldn't load this chart"
         actionLabel="Try Again"
         onAction={onRetry}

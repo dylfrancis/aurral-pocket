@@ -8,6 +8,7 @@ import {
   searchTrackContext,
   searchTrackToPlayerTrack,
 } from "@/lib/player/track-item";
+import { catalogSongRequest } from "@/lib/library-downloads";
 import { catalogSongClip, catalogSongContext } from "@/lib/search-results";
 import type { CatalogSong, LibrarySearchTrack } from "@/lib/types/search";
 
@@ -56,6 +57,7 @@ export function useSearchSongActions() {
         title: song.title,
         // A clip is only a cut of the song, not a file to keep.
         canSaveOffline: false,
+        libraryRequest: { request: catalogSongRequest(song) },
       }),
     [openItem],
   );

@@ -56,6 +56,7 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => {
     useAddToPlaylist: () => {
       const [track, setTrack] = React.useState(null);
       return {
+        canAddToPlaylist: true,
         selection: track ? { tracks: [track] } : null,
         open: setTrack,
         close: () => setTrack(null),
@@ -64,9 +65,18 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => {
     AddToPlaylistSheet: ({
       selection,
     }: {
-      selection: { tracks: { trackName: string }[] } | null;
+      selection: {
+        tracks: { trackName: string; reason?: string | null }[];
+      } | null;
     }) =>
-      selection ? <Text>Adding {selection.tracks[0].trackName}</Text> : null,
+      selection ? (
+        <>
+          <Text>Adding {selection.tracks[0].trackName}</Text>
+          {selection.tracks[0].reason ? (
+            <Text>Picked {selection.tracks[0].reason}</Text>
+          ) : null}
+        </>
+      ) : null,
   };
 });
 
@@ -134,7 +144,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
@@ -229,6 +238,23 @@ async function renderPage() {
 async function open() {
   await renderPage();
   await screen.findByText("Track a");
+}
+
+function openTrackSheet(trackName: string) {
+  return fireEvent.press(
+    screen.getByLabelText(`More actions for ${trackName}`),
+  );
+}
+
+async function pressTrackMenu(trackName: string, action: string) {
+  await openTrackSheet(trackName);
+  return fireEvent.press(screen.getByRole("button", { name: action }));
+}
+
+/** Opens a track's sheet and finds one of its actions, if it has it. */
+async function sheetAction(trackName: string, action: string) {
+  await openTrackSheet(trackName);
+  return screen.queryByRole("button", { name: action });
 }
 
 function confirmAlert(buttonText: string) {
@@ -326,11 +352,7 @@ describe("FlowDetailScreen", () => {
       ],
     });
 
-    await fireEvent.press(
-      within(screen.getByLabelText("More actions for Track b")).getByText(
-        "Retry Download",
-      ),
-    );
+    await pressTrackMenu("Track b", "Retry Download");
 
     expect(retryTrackJob).toHaveBeenCalledWith("b");
     expect(await screen.findByText("Queued")).toBeTruthy();
@@ -357,11 +379,7 @@ describe("FlowDetailScreen", () => {
     it("downloads one from its menu", async () => {
       await open();
 
-      await fireEvent.press(
-        within(screen.getByLabelText("More actions for Track s")).getByText(
-          "Download",
-        ),
-      );
+      await pressTrackMenu("Track s", "Download");
 
       expect(researchFlowTrack).toHaveBeenCalledWith("flow-1", "s");
       expect(await screen.findByText("Queued")).toBeTruthy();
@@ -413,16 +431,14 @@ describe("FlowDetailScreen", () => {
     });
   });
 
-  it("saves a ready track to a playlist from its menu", async () => {
+  it("saves a ready track to a playlist from its menu, with why the flow picked it", async () => {
+    serve({ jobs: [job("a", { reason: "because you like Artist z" })] });
     await open();
 
-    await fireEvent.press(
-      within(screen.getByLabelText("More actions for Track a")).getByText(
-        "Add to Playlist",
-      ),
-    );
+    await pressTrackMenu("Track a", "Add to Playlist");
 
     expect(screen.getByText("Adding Track a")).toBeTruthy();
+    expect(screen.getByText("Picked because you like Artist z")).toBeTruthy();
   });
 
   describe("Add to Library", () => {
@@ -432,9 +448,6 @@ describe("FlowDetailScreen", () => {
         permissions: { accessPlaylists: true, addAlbum: true },
       };
     });
-
-    const menuOf = (trackName: string) =>
-      within(screen.getByLabelText(`More actions for ${trackName}`));
 
     it("sends a finished track with the flow's pick, and stops offering it once the file moves", async () => {
       // Still unowned on the server: its scan of the moved file takes a
@@ -456,7 +469,7 @@ describe("FlowDetailScreen", () => {
       });
       await open();
 
-      await fireEvent.press(menuOf("Track a").getByText("Add to Library"));
+      await pressTrackMenu("Track a", "Add to Library");
 
       expect(mockRequestTrackDownload).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -474,11 +487,13 @@ describe("FlowDetailScreen", () => {
           expect.objectContaining({ title: "Added Track a to your Library" }),
         ),
       );
-      expect(menuOf("Track a").queryByText("Add to Library")).toBeNull();
-      expect(menuOf("Track a").getByText("Add to Playlist")).toBeTruthy();
+      expect(await sheetAction("Track a", "Add to Library")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Add to Playlist" }),
+      ).toBeTruthy();
     });
 
-    it("keeps offering a pick that was only queued to download", async () => {
+    it("shows a pick that was only queued as downloading", async () => {
       serve({ jobs: [job("a"), job("s", { status: "saved" })] });
       mockRequestTrackDownload.mockResolvedValue({
         success: true,
@@ -486,15 +501,15 @@ describe("FlowDetailScreen", () => {
       });
       await open();
 
-      await fireEvent.press(menuOf("Track s").getByText("Add to Library"));
+      await pressTrackMenu("Track s", "Add to Library");
 
       await waitFor(() =>
         expect(Burnt.toast).toHaveBeenCalledWith(
           expect.objectContaining({ title: "Adding Track s to your Library" }),
         ),
       );
-      expect(menuOf("Track s").getByText("Add to Library")).toBeTruthy();
-      expect(menuOf("Track s").getByText("Download")).toBeTruthy();
+      expect(await sheetAction("Track s", "Downloading…")).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
     });
 
     it("isn't offered for a song the Library has, or while the flow downloads it", async () => {
@@ -507,16 +522,16 @@ describe("FlowDetailScreen", () => {
       });
       await open();
 
-      expect(menuOf("Track a").queryByText("Add to Library")).toBeNull();
-      expect(menuOf("Track b").queryByText("Add to Library")).toBeNull();
-      expect(menuOf("Track c").getByText("Add to Library")).toBeTruthy();
+      expect(await sheetAction("Track a", "Add to Library")).toBeNull();
+      expect(await sheetAction("Track b", "Add to Library")).toBeNull();
+      expect(await sheetAction("Track c", "Add to Library")).toBeTruthy();
     });
 
     it("isn't offered without permission to add albums", async () => {
       mockUser = { role: "user", permissions: { accessPlaylists: true } };
       await open();
 
-      expect(menuOf("Track a").queryByText("Add to Library")).toBeNull();
+      expect(await sheetAction("Track a", "Add to Library")).toBeNull();
     });
   });
 
@@ -526,6 +541,20 @@ describe("FlowDetailScreen", () => {
     await open();
 
     expect(screen.queryByLabelText("More actions for Track b")).toBeNull();
+  });
+
+  it("opens the artist of a track still waiting for review, from its pick", async () => {
+    serve({
+      jobs: [job("a"), job("b", { status: "blocked", artistMbid: "mb-b" })],
+    });
+    await open();
+
+    await pressTrackMenu("Track b", "Go to Artist");
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/artist/[mbid]",
+      params: { mbid: "mb-b", name: "Artist b" },
+    });
   });
 
   it("opens the editor for this flow", async () => {

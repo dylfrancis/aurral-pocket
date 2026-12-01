@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { describeMovement } from "@/lib/discover/trending-format";
@@ -35,8 +35,8 @@ export function ChartRank({ position, movement = null }: Props) {
         <Text style={[styles.movementText, { color: colors.brand }]}>NEW</Text>
       ) : movement ? (
         <View style={styles.movement}>
-          <Ionicons
-            name={movement > 0 ? "caret-up" : "caret-down"}
+          <AppIcon
+            name={movement > 0 ? "movedUp" : "movedDown"}
             size={9}
             color={movement > 0 ? colors.brand : colors.subtle}
           />

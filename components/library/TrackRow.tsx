@@ -1,5 +1,9 @@
 import React from "react";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import {
+  AddToLibraryButton,
+  type LibraryRequest,
+} from "@/components/library/AddToLibraryButton";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { SavedTrackMark } from "@/components/offline/SavedMark";
@@ -9,6 +13,8 @@ import { useColors } from "@/hooks/use-colors";
 
 type TrackRowProps = {
   track: Track;
+  /** The list's highest track number, which sets how wide the number's slot is. */
+  highestNumber: number;
   /** Under the title. */
   artist?: string;
   onPress?: () => void;
@@ -20,10 +26,13 @@ type TrackRowProps = {
   /** Shows ↓ once the track is on the phone. */
   markSaved?: boolean;
   popular?: boolean;
+  /** Offered for a track with no file, which the button asks Aurral for. */
+  libraryRequest?: LibraryRequest;
 };
 
 export const TrackRow = React.memo(function TrackRow({
   track,
+  highestNumber,
   artist,
   onPress,
   onLongPress,
@@ -31,6 +40,7 @@ export const TrackRow = React.memo(function TrackRow({
   unavailable = false,
   markSaved = false,
   popular = false,
+  libraryRequest,
 }: TrackRowProps) {
   const colors = useColors();
   const { isCurrent, isPlaying } = useTrackPlayback(String(track.id));
@@ -40,6 +50,7 @@ export const TrackRow = React.memo(function TrackRow({
       leading={
         <TrackIndexSlot
           number={track.trackNumber}
+          highestNumber={highestNumber}
           isCurrent={isCurrent}
           isPlaying={isPlaying}
         />
@@ -51,8 +62,11 @@ export const TrackRow = React.memo(function TrackRow({
       trailing={
         <>
           {markSaved ? <SavedTrackMark trackId={String(track.id)} /> : null}
-          <Ionicons
-            name={track.hasFile ? "checkmark-circle" : "remove-circle-outline"}
+          {libraryRequest && !track.hasFile ? (
+            <AddToLibraryButton song={libraryRequest} title={track.trackName} />
+          ) : null}
+          <AppIcon
+            name={track.hasFile ? "done" : "missing"}
             size={16}
             color={track.hasFile ? colors.brand : colors.subtle}
           />

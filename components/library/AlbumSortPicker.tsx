@@ -1,21 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
-import Album from "@expo/material-symbols/album.xml";
-import Artist from "@expo/material-symbols/artist.xml";
-import BarChart from "@expo/material-symbols/bar_chart.xml";
-import CalendarToday from "@expo/material-symbols/calendar_today.xml";
-import CloudDownload from "@expo/material-symbols/cloud_download.xml";
-import Edit from "@expo/material-symbols/edit.xml";
-import Event from "@expo/material-symbols/event.xml";
-import Favorite from "@expo/material-symbols/favorite.xml";
-import Group from "@expo/material-symbols/group.xml";
-import History from "@expo/material-symbols/history.xml";
-import LibraryMusic from "@expo/material-symbols/library_music.xml";
-import MusicNote from "@expo/material-symbols/music_note.xml";
-import Schedule from "@expo/material-symbols/schedule.xml";
-import Shuffle from "@expo/material-symbols/shuffle.xml";
-import SortByAlpha from "@expo/material-symbols/sort_by_alpha.xml";
-import TrendingDown from "@expo/material-symbols/trending_down.xml";
-import TrendingUp from "@expo/material-symbols/trending_up.xml";
+import type { IconKey } from "@/constants/icons";
 
 export type AlbumSortMode =
   | "date-desc"
@@ -72,42 +55,31 @@ export type PlaylistSortMode =
 export type SortOption<Key extends string = AlbumSortMode> = {
   key: Key;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  iosIcon: string;
-  /** The Material Symbol the Android toolbar menu shows. */
-  androidIcon: number;
+  icon: IconKey;
 };
 
 const NAME_ASC: SortOption<"name-asc"> = {
   key: "name-asc",
   label: "Name A-Z",
-  icon: "text-outline",
-  iosIcon: "textformat.abc",
-  androidIcon: SortByAlpha,
+  icon: "alphabetical",
 };
 
 const NAME_DESC: SortOption<"name-desc"> = {
   key: "name-desc",
   label: "Name Z-A",
-  icon: "text-outline",
-  iosIcon: "textformat.abc",
-  androidIcon: SortByAlpha,
+  icon: "alphabetical",
 };
 
 const NEWEST_FIRST: SortOption<"date-desc"> = {
   key: "date-desc",
   label: "Newest First",
-  icon: "calendar-outline",
-  iosIcon: "calendar.badge.clock",
-  androidIcon: Event,
+  icon: "newest",
 };
 
 const OLDEST_FIRST: SortOption<"date-asc"> = {
   key: "date-asc",
   label: "Oldest First",
-  icon: "calendar-outline",
-  iosIcon: "calendar",
-  androidIcon: CalendarToday,
+  icon: "calendar",
 };
 
 export const ALBUM_SORT_OPTIONS: SortOption[] = [
@@ -118,9 +90,7 @@ export const ALBUM_SORT_OPTIONS: SortOption[] = [
   {
     key: "missing",
     label: "Missing",
-    icon: "cloud-download-outline",
-    iosIcon: "icloud.and.arrow.down",
-    androidIcon: CloudDownload,
+    icon: "download",
   },
 ];
 
@@ -129,81 +99,61 @@ export const RELEASE_SORT_OPTIONS: SortOption[] = [
   {
     key: "popularity-desc",
     label: "Most Popular",
-    icon: "trending-up-outline",
-    iosIcon: "chart.line.uptrend.xyaxis",
-    androidIcon: TrendingUp,
+    icon: "trending",
   },
   {
     key: "popularity-asc",
     label: "Least Popular",
-    icon: "trending-down-outline",
-    iosIcon: "chart.line.downtrend.xyaxis",
-    androidIcon: TrendingDown,
+    icon: "trendingDown",
   },
 ];
 
 const RECENTLY_ADDED = {
   label: "Recently Added",
-  icon: "time-outline",
-  iosIcon: "clock",
-  androidIcon: Schedule,
+  icon: "time",
 } as const;
 
 const RECENTLY_PLAYED: SortOption<"played"> = {
   key: "played",
   label: "Recently Played",
-  icon: "play-circle-outline",
-  iosIcon: "clock.arrow.circlepath",
-  androidIcon: History,
+  icon: "recentlyPlayed",
 };
 
 const MOST_PLAYED: SortOption<"plays"> = {
   key: "plays",
   label: "Most Played",
-  icon: "bar-chart-outline",
-  iosIcon: "chart.bar",
-  androidIcon: BarChart,
+  icon: "mostPlayed",
 };
 
 const NEWEST_RELEASE: SortOption<"released"> = {
   key: "released",
   label: "Newest Release",
-  icon: "calendar-outline",
-  iosIcon: "calendar.badge.clock",
-  androidIcon: Event,
+  icon: "newest",
 };
 
 const RANDOM: SortOption<"random"> = {
   key: "random",
   label: "Random",
-  icon: "shuffle-outline",
-  iosIcon: "shuffle",
-  androidIcon: Shuffle,
+  icon: "shuffle",
 };
 
 /** Offered only while a list shows favorites: the server needs `favorite`. */
 const RECENTLY_FAVORITED: SortOption<"favorited"> = {
   key: "favorited",
   label: "Recently Favorited",
-  icon: "heart-outline",
-  iosIcon: "heart",
-  androidIcon: Favorite,
+  icon: "favorite",
 };
 
 const BY_ARTIST: SortOption<"artist-asc" | "artist-desc">[] = [
   {
     key: "artist-asc",
     label: "Artist A-Z",
-    icon: "person-outline",
-    iosIcon: "music.mic",
-    androidIcon: Artist,
+    icon: "artist",
   },
   {
     key: "artist-desc",
     label: "Artist Z-A",
-    icon: "person-outline",
-    iosIcon: "music.mic",
-    androidIcon: Artist,
+    icon: "artist",
   },
 ];
 
@@ -242,17 +192,13 @@ export const LIBRARY_ARTIST_SORT_OPTIONS: SortOption<LibraryArtistSortMode>[] =
     {
       key: "alpha",
       label: "Alphabetical",
-      icon: "text-outline",
-      iosIcon: "textformat.abc",
-      androidIcon: SortByAlpha,
+      icon: "alphabetical",
     },
     { key: "recent", ...RECENTLY_ADDED },
     {
       key: "albums",
       label: "Album Count",
-      icon: "albums-outline",
-      iosIcon: "square.stack",
-      androidIcon: LibraryMusic,
+      icon: "album",
     },
     RECENTLY_PLAYED,
     MOST_PLAYED,
@@ -267,23 +213,17 @@ export const GENRE_SORT_OPTIONS: SortOption<GenreSortMode>[] = [
   {
     key: "most-tracks",
     label: "Most Tracks",
-    icon: "musical-notes-outline",
-    iosIcon: "music.note",
-    androidIcon: MusicNote,
+    icon: "song",
   },
   {
     key: "most-albums",
     label: "Most Albums",
-    icon: "disc-outline",
-    iosIcon: "square.stack",
-    androidIcon: Album,
+    icon: "album",
   },
   {
     key: "most-artists",
     label: "Most Artists",
-    icon: "people-outline",
-    iosIcon: "person.2",
-    androidIcon: Group,
+    icon: "artist",
   },
 ];
 
@@ -292,9 +232,7 @@ export const PLAYLIST_SORT_OPTIONS: SortOption<PlaylistSortMode>[] = [
   {
     key: "edited",
     label: "Recently Edited",
-    icon: "create-outline",
-    iosIcon: "pencil",
-    androidIcon: Edit,
+    icon: "edit",
   },
   NEWEST_FIRST,
   OLDEST_FIRST,

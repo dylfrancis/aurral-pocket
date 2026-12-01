@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import type { FieldErrors } from "react-hook-form";
 import { Text } from "@/components/ui/Text";
 import { Separator } from "@/components/ui/Separator";
@@ -89,11 +89,7 @@ export function CustomHeadersEditor({
               accessibilityRole="button"
               accessibilityLabel={`Remove ${row.name.trim() || "header"}`}
             >
-              <Ionicons
-                name="remove-circle-outline"
-                size={22}
-                color={colors.subtle}
-              />
+              <AppIcon name="removeFromList" size={22} color={colors.subtle} />
             </Pressable>
           </View>
           {errors[index] ? (
@@ -110,7 +106,7 @@ export function CustomHeadersEditor({
         style={({ pressed }) => [styles.add, pressed && styles.pressed]}
         accessibilityRole="button"
       >
-        <Ionicons name="add" size={18} color={colors.brand} />
+        <AppIcon name="add" size={18} color={colors.brand} />
         <Text variant="body" style={{ color: colors.brand, ...Fonts.medium }}>
           Add Header
         </Text>

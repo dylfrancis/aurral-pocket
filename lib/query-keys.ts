@@ -99,12 +99,15 @@ export const libraryKeys = {
   releaseGroupPreviewLists: (mbid: string) =>
     ["library", "releaseGroupPreviews", mbid] as const,
   albumEditions: (mbid: string) => ["library", "albumEditions", mbid] as const,
+  releaseGroup: (mbid: string) => ["library", "releaseGroup", mbid] as const,
   downloadStatusesAll: () => ["library", "downloadStatuses"] as const,
   downloadStatuses: (artistId: string) =>
     ["library", "downloadStatuses", artistId] as const,
   // Every Add to Library shares this mutation key, so each menu can tell which
   // songs are being sent.
   addTrack: () => ["library", "addTrack"] as const,
+  /** The Library downloads queued or running, polled while there are any. */
+  activeDownloads: () => ["library", "activeDownloads"] as const,
   // Shared the same way, for Delete from Library.
   deleteTrack: () => ["library", "deleteTrack"] as const,
 };
@@ -158,6 +161,7 @@ export function isLibraryIndexKey(queryKey: QueryKey): boolean {
 export const searchKeys = {
   artists: (query: string) => ["search", "artists", query] as const,
   albums: (query: string) => ["search", "albums", query] as const,
+  catalogAll: () => ["search", "catalog"] as const,
   catalog: (query: string) => ["search", "catalog", query] as const,
   tagSuggestions: (query: string) => ["search", "tags", query] as const,
   artistsByTag: (tag: string, scope: string) =>

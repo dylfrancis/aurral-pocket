@@ -81,3 +81,54 @@ export function endIndexBeforeAutoplay(
   );
   return autoplayAt < 0 ? order.length : autoplayAt;
 }
+
+/** The entry on Autoplay's side or the listener's; itself if already there. */
+export function inSection(item: PlayerTrack, autoplay: boolean): PlayerTrack {
+  if (Boolean(item.autoplay) === autoplay) return item;
+  if (autoplay) return { ...item, autoplay: true };
+  const { autoplay: _autoplay, ...own } = item;
+  return own;
+}
+
+/**
+ * A copy of `order` with the entry `entryId` moved to just before the entry
+ * `beforeId`, or to the end for null, as Autoplay's or the listener's. An id
+ * the order doesn't hold returns `order` itself.
+ */
+export function movedBefore(
+  order: PlayerTrack[],
+  entryId: string,
+  beforeId: string | null,
+  autoplay: boolean,
+): PlayerTrack[] {
+  const from = order.findIndex((item) => queueEntryId(item) === entryId);
+  if (from < 0) return order;
+  const rest = order.filter((_, index) => index !== from);
+  const to =
+    beforeId === null
+      ? rest.length
+      : rest.findIndex((item) => queueEntryId(item) === beforeId);
+  if (to < 0) return order;
+  return insertedAt(rest, [inSection(order[from], autoplay)], to);
+}
+
+/**
+ * After a move under shuffle, the entry keeps its place in the order unshuffle
+ * restores, unless it changed sides: then it goes to the line between them
+ * after `currentId`, so the listener's still play first.
+ */
+export function movedAcrossAutoplay(
+  order: PlayerTrack[],
+  entryId: string,
+  autoplay: boolean,
+  currentId: string | null,
+): PlayerTrack[] {
+  const from = order.findIndex((item) => queueEntryId(item) === entryId);
+  if (from < 0 || Boolean(order[from].autoplay) === autoplay) return order;
+  const rest = order.filter((_, index) => index !== from);
+  return insertedAt(
+    rest,
+    [inSection(order[from], autoplay)],
+    endIndexBeforeAutoplay(rest, currentId),
+  );
+}

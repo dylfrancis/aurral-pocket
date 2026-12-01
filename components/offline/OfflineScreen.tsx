@@ -58,7 +58,7 @@ export function OfflineScreen() {
     void startQueue(offlineQueue(saves), OFFLINE, { shuffled });
   const trackActions = useTrackActions();
   const openSongActions = (track: SavedTrack) => {
-    const item = toPlayableTrack(track, SAVED_SONGS);
+    const item = toPlayableTrack(track);
     if (item) trackActions.openItem(item, SAVED_SONGS);
   };
 
@@ -77,7 +77,7 @@ export function OfflineScreen() {
         contentContainerStyle={styles.empty}
       >
         <EmptyState
-          icon="arrow-down-circle-outline"
+          icon="saveOffline"
           message="Albums, playlists and songs you save show up here, and play without a connection."
         />
       </ScrollView>

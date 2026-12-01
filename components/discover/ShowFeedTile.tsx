@@ -2,7 +2,7 @@ import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -84,8 +84,8 @@ function ShowFeedTileComponent({ show, feedStyle, onPress }: Props) {
           transition={150}
         />
       ) : (
-        <Ionicons
-          name="musical-notes-outline"
+        <AppIcon
+          name="song"
           size={feedStyle === "list" ? 20 : 28}
           color={colors.subtle}
         />

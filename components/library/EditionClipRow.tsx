@@ -1,41 +1,74 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { ActivityIndicator } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import {
+  AddToLibraryButton,
+  type LibraryRequest,
+} from "@/components/library/AddToLibraryButton";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
+import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import type { EditionTrack } from "@/hooks/library/use-edition-tracks";
 import { useColors } from "@/hooks/use-colors";
+import {
+  editionTrackRequest,
+  libraryTrackRequest,
+  type RequestAlbum,
+} from "@/lib/library-downloads";
+import type { Track } from "@/lib/types/library";
 
 /**
  * A track the edition lists that the Library has no file for; a tap plays its
- * clip. It follows the player itself, since clip state changes every tick.
+ * clip, and its button adds the song. It follows the player itself, since
+ * clip state changes every tick.
  */
 export const EditionClipRow = React.memo(function EditionClipRow({
   track,
-  artistName,
-  albumTitle,
+  highestNumber,
+  album,
+  libraryTrack = null,
   artwork,
+  onOpenActions,
 }: {
   track: EditionTrack;
-  artistName: string;
-  albumTitle: string;
+  /** The list's highest number, which sets how wide the number's slot is. */
+  highestNumber: number;
+  album: RequestAlbum;
+  /** The Library's copy, when it lists the track without a file. */
+  libraryTrack?: Track | null;
   artwork: string | null;
+  onOpenActions: (track: EditionTrack, song: LibraryRequest) => void;
 }) {
   const colors = useColors();
   const { playingId, loadingId, toggle } = useAudioPreview();
   const isPlaying = playingId === track.id;
   const isLoading = loadingId === track.id;
   const hasClip = !!track.preview_url;
+  // A track the Library lists is monitored in its album, not fetched alone.
+  const libraryRequest = useMemo<LibraryRequest>(
+    () => ({
+      request: libraryTrack
+        ? libraryTrackRequest(libraryTrack, album)
+        : editionTrackRequest(track, album),
+    }),
+    [track, album, libraryTrack],
+  );
   const onPress = () => {
     if (!track.preview_url) return;
     void toggle(track.id, track.preview_url, {
       title: track.title,
-      artist: artistName,
-      album: albumTitle,
+      artist: album.artistName,
+      album: album.albumTitle,
       artwork,
     });
   };
+  // Without a clip, the sheet would hold only Add to Library.
+  const canAddSongs = useCanAddSongs();
+  const openActions =
+    hasClip || canAddSongs
+      ? () => onOpenActions(track, libraryRequest)
+      : undefined;
   const tint = isPlaying ? colors.brand : colors.subtle;
 
   return (
@@ -43,6 +76,7 @@ export const EditionClipRow = React.memo(function EditionClipRow({
       leading={
         <TrackIndexSlot
           number={track.trackNumber}
+          highestNumber={highestNumber}
           isCurrent={isPlaying || isLoading}
           isPlaying={isPlaying}
         />
@@ -51,22 +85,21 @@ export const EditionClipRow = React.memo(function EditionClipRow({
       popular={track.popular}
       active={isPlaying}
       trailing={
-        isLoading ? (
-          <ActivityIndicator size="small" color={colors.subtle} />
-        ) : (
-          <Ionicons
-            name={
-              !hasClip
-                ? "remove-circle-outline"
-                : isPlaying
-                  ? "pause-circle"
-                  : "play-circle-outline"
-            }
-            size={16}
-            color={tint}
-          />
-        )
+        <>
+          <AddToLibraryButton song={libraryRequest} title={track.title} />
+          {isLoading ? (
+            <ActivityIndicator size="small" color={colors.subtle} />
+          ) : (
+            <AppIcon
+              name={!hasClip ? "missing" : isPlaying ? "pauseClip" : "playClip"}
+              size={16}
+              color={tint}
+            />
+          )}
+        </>
       }
+      onMenuPress={openActions}
+      onLongPress={openActions}
       // It sits among Library tracks, so its icon lines up with theirs.
       holdMenuSpace
       onPress={hasClip ? onPress : undefined}

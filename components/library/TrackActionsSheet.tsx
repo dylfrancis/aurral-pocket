@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import {
   AddToPlaylistSheet,
   useAddToPlaylist,
 } from "@/components/flow/AddToPlaylistSheet";
+import {
+  AddToLibraryAction,
+  type LibraryRequest,
+} from "@/components/library/AddToLibraryButton";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
@@ -19,11 +23,16 @@ import {
 } from "@/hooks/library/use-library-favorites";
 import type { TrackFavorite } from "@/lib/api/library";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
+import { useSongAlbumHref } from "@/hooks/library/use-song-album-href";
+import { useSongArtistLink } from "@/hooks/library/use-song-artist-link";
 import { useSongSave } from "@/hooks/offline/use-song-save";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
+import { useOpenArtist } from "@/hooks/use-open-artist";
+import { useIsOffline } from "@/lib/offline/network";
 import { hasRadioSeed, radioSeedFor } from "@/lib/player/radio";
+import { songPageLinks, type SongPageLinks } from "@/lib/song-links";
 import { Fonts } from "@/constants/theme";
 import {
   libraryIdsOf,
@@ -31,9 +40,10 @@ import {
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
-import type {
-  TrackMenuAction,
-  TrackMenuActionId,
+import {
+  TRACK_MENU_ICONS,
+  type TrackMenuAction,
+  type TrackMenuActionId,
 } from "@/components/player/track-menu-types";
 import type { SharedPlaylistTrack } from "@/lib/types/flow";
 import type { Track } from "@/lib/types/library";
@@ -51,24 +61,52 @@ type ItemOptions = {
   /** False when the stream isn't the track's own file, as for a clip. */
   canSaveOffline?: boolean;
   extras?: TrackSheetExtras;
+  /** A song the Library doesn't have, offered as Add to Library. */
+  libraryRequest?: LibraryRequest;
+  /**
+   * The song's album and artist from its own record, for a playlist track
+   * that may not play yet. Otherwise read from the item and its context.
+   */
+  links?: SongPageLinks;
+  /** What Add to Playlist sends, for a track that knows more than its item. */
+  playlistTrack?: SharedPlaylistTrack;
+};
+
+type TrackOptions = Pick<ItemOptions, "libraryRequest">;
+
+/** A page leaves out the link to itself. */
+export type TrackSheetPage = {
+  showAlbum?: boolean;
+  showArtist?: boolean;
 };
 
 /**
  * A library track from an album or the favorites, or a track in the player's
  * shape, such as a playlist's or a song saved on the phone. A playlist track
- * that can't play yet has no item, and offers only its page's own actions.
+ * that can't play yet has no item, and offers only its page's own actions,
+ * Add to Library and its album and artist.
  */
-type TrackActionsTarget =
-  | { track: Track; album: PlayerAlbumContext }
-  | ({ item: PlayerTrack | null; album: PlayerAlbumContext } & ItemOptions);
+type TrackActionsTarget = (
+  | ({ track: Track; album: PlayerAlbumContext } & TrackOptions)
+  | ({ item: PlayerTrack | null; album: PlayerAlbumContext } & ItemOptions)
+) &
+  TrackSheetPage;
 
-export function useTrackActions() {
+const NO_LINKS: SongPageLinks = { album: null, artist: null };
+
+export function useTrackActions({
+  showAlbum = true,
+  showArtist = true,
+}: TrackSheetPage = {}) {
   const [target, setTarget] = useState<TrackActionsTarget | null>(null);
 
-  const open = useCallback((track: Track, album: PlayerAlbumContext) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setTarget({ track, album });
-  }, []);
+  const open = useCallback(
+    (track: Track, album: PlayerAlbumContext, options: TrackOptions = {}) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setTarget({ track, album, ...options, showAlbum, showArtist });
+    },
+    [showAlbum, showArtist],
+  );
 
   const openItem = useCallback(
     (
@@ -77,9 +115,9 @@ export function useTrackActions() {
       options: ItemOptions = {},
     ) => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      setTarget({ item, album, ...options });
+      setTarget({ item, album, ...options, showAlbum, showArtist });
     },
-    [],
+    [showAlbum, showArtist],
   );
 
   const close = useCallback(() => setTarget(null), []);
@@ -156,12 +194,16 @@ function TrackActionsContent({
 }) {
   const { album } = target;
   const colors = useColors();
+  const router = useRouter();
+  const openArtist = useOpenArtist();
+  const offline = useIsOffline();
   const sheet = useSheet({ presented: true, onClosed: onClose });
   const { present } = sheet;
   const queue = useQueueActions();
   const songSave = useSongSave();
   const startRadio = useStartRadio();
   const options: ItemOptions = "item" in target ? target : {};
+  const { libraryRequest } = target;
   const item = "item" in target ? target.item : null;
   const track = "track" in target ? target.track : null;
   // Search and radio send Library songs with no favorite key, so it's read
@@ -210,19 +252,29 @@ function TrackActionsContent({
   // A playlist track needs an artist name, so the permission alone is not
   // enough to offer the action.
   const playlistTrack: SharedPlaylistTrack | null = item
-    ? item.artist
-      ? {
-          artistName: item.artist,
-          trackName: item.title,
-          albumName: item.album || null,
-          artistMbid: item.artistMbid,
-          albumMbid: item.albumMbid,
-          trackMbid: item.trackMbid,
-        }
-      : null
+    ? (options.playlistTrack ??
+      (item.artist
+        ? {
+            artistName: item.artist,
+            trackName: item.title,
+            albumName: item.album || null,
+            artistMbid: item.artistMbid,
+            albumMbid: item.albumMbid,
+            trackMbid: item.trackMbid,
+          }
+        : null))
     : track
       ? libraryPlaylistTrack(track, album)
       : null;
+  // The pages need the server.
+  const links = offline
+    ? NO_LINKS
+    : (options.links ?? songPageLinks(item, album));
+  const albumLink = target.showAlbum === false ? null : links.album;
+  const artistLink = useSongArtistLink(
+    target.showArtist === false ? NO_LINKS : links,
+  );
+  const albumHref = useSongAlbumHref(albumLink);
 
   // On every open, not just on mount: a row tapped while the sheet is still
   // closing reopens it for that row.
@@ -259,27 +311,30 @@ function TrackActionsContent({
         {canQueue ? (
           <>
             <SheetAction
-              icon="play-forward-outline"
+              icon="playNext"
               label="Play Next"
               onPress={closeThen(() => void playNext())}
             />
             <SheetAction
-              icon="list-outline"
+              icon="addToQueue"
               label="Add to Queue"
               onPress={closeThen(() => void addToQueue())}
             />
             {startTrackRadio && (
               <SheetAction
-                icon="radio-outline"
+                icon="startRadio"
                 label="Start Radio"
                 onPress={closeThen(() => void startTrackRadio())}
               />
             )}
           </>
         ) : null}
+        {libraryRequest ? (
+          <AddToLibraryAction song={libraryRequest} closeThen={closeThen} />
+        ) : null}
         {canAddToPlaylist && playlistTrack && (
           <SheetAction
-            icon="add-circle-outline"
+            icon="addToPlaylist"
             label="Add to Playlist"
             onPress={closeThen(() => onAddToPlaylist(playlistTrack))}
           />
@@ -299,16 +354,32 @@ function TrackActionsContent({
         ) : null}
         {saveAction && playerTrack ? (
           <SheetAction
-            icon={SAVE_ICONS[saveAction.id] ?? "arrow-down-circle-outline"}
+            icon={TRACK_MENU_ICONS[saveAction.id]}
             label={saveAction.title}
             disabled={saveAction.disabled}
             onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
           />
         ) : null}
+        {albumLink ? (
+          <SheetAction
+            icon="album"
+            label="Go to Album"
+            // Until the lookups say which page the album has.
+            disabled={!albumHref}
+            onPress={closeThen(() => albumHref && router.push(albumHref))}
+          />
+        ) : null}
+        {artistLink ? (
+          <SheetAction
+            icon="artist"
+            label="Go to Artist"
+            onPress={closeThen(() => openArtist(artistLink))}
+          />
+        ) : null}
         {pluginActions.map((action) => (
           <SheetAction
             key={action.key}
-            icon="extension-puzzle-outline"
+            icon="plugin"
             label={action.label}
             disabled={action.running}
             onPress={closeThen(action.run)}
@@ -317,7 +388,7 @@ function TrackActionsContent({
         {options.extras?.actions.map((action) => (
           <SheetAction
             key={action.id}
-            icon={EXTRA_ICONS[action.id] ?? "ellipsis-horizontal"}
+            icon={TRACK_MENU_ICONS[action.id]}
             label={action.title}
             destructive={action.destructive}
             disabled={action.disabled}
@@ -326,7 +397,7 @@ function TrackActionsContent({
         ))}
         {deletableId ? (
           <SheetAction
-            icon="trash-outline"
+            icon="delete"
             label="Delete from Library"
             destructive
             disabled={deleteTrack.isDeleting(deletableId)}
@@ -352,7 +423,7 @@ function FavoriteAction({
   const toggleFavorite = useToggleFavorite();
   return (
     <SheetAction
-      icon={isFavorite ? "heart" : "heart-outline"}
+      icon={isFavorite ? "favorited" : "favorite"}
       label={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
       onPress={closeThen(() =>
         toggleFavorite.mutate({ ...favorite, starred: !isFavorite }),
@@ -387,23 +458,6 @@ function QueuedFavoriteAction({
     />
   );
 }
-
-const EXTRA_ICONS: Partial<
-  Record<TrackMenuActionId, keyof typeof Ionicons.glyphMap>
-> = {
-  download: "cloud-download-outline",
-  retry: "refresh-outline",
-  stop: "stop-circle-outline",
-  remove: "trash-outline",
-};
-
-const SAVE_ICONS: Partial<
-  Record<TrackMenuActionId, keyof typeof Ionicons.glyphMap>
-> = {
-  "save-offline": "arrow-down-circle-outline",
-  "remove-offline": "close-circle-outline",
-  "saved-with": "arrow-down-circle",
-};
 
 const styles = StyleSheet.create({
   sheet: {

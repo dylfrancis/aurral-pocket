@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { IS_IOS } from "@/constants/platform";
 import { Fonts } from "@/constants/theme";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import React, { memo, useCallback, useState } from "react";
@@ -190,7 +190,7 @@ const Row = memo(function Row({
       style={[styles.row, { borderColor: separatorColor }]}
       accessibilityLabel={`${section.label}, ${section.enabled ? "enabled" : "disabled"}`}
     >
-      <Ionicons name="reorder-three" size={22} color={subtleColor} />
+      <AppIcon name="reorder" size={22} color={subtleColor} />
       <Text
         variant="body"
         style={[styles.rowLabel, { color: textColor, ...Fonts.medium }]}

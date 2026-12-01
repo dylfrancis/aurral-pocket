@@ -1,11 +1,10 @@
-import Add from "@expo/material-symbols/add.xml";
-import Remove from "@expo/material-symbols/remove.xml";
 import { Host } from "@expo/ui";
 import { FilledTonalIconButton, Icon, Row } from "@expo/ui/jetpack-compose";
 import { semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import type { NumberStepperProps } from "./number-stepper";
+import { drawable } from "@/constants/icons";
 
 /** Compose has no stepper, so two tonal icon buttons stand in for one. */
 export function NumberStepper({
@@ -35,7 +34,7 @@ export function NumberStepper({
           ]}
         >
           <Icon
-            source={Remove}
+            source={drawable("stepDown")}
             size={20}
             tint={value > min ? colors.text : colors.tertiary}
           />
@@ -49,7 +48,7 @@ export function NumberStepper({
           ]}
         >
           <Icon
-            source={Add}
+            source={drawable("stepUp")}
             size={20}
             tint={value < max ? colors.text : colors.tertiary}
           />

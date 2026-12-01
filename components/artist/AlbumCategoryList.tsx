@@ -1,6 +1,6 @@
 import { FlatList, StyleSheet, View } from "react-native";
 import { Card } from "@/components/ui/Card";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
 import type { PrimaryReleaseType } from "@/lib/types/library";
@@ -55,11 +55,7 @@ export function AlbumCategoryList<T>({
                   pressedOpacity={0.7}
                   style={styles.viewAllCard}
                 >
-                  <Ionicons
-                    name="grid-outline"
-                    size={24}
-                    color={colors.brand}
-                  />
+                  <AppIcon name="viewGrid" size={24} color={colors.brand} />
                   <Text variant="caption" style={{ color: colors.brand }}>
                     View All
                   </Text>

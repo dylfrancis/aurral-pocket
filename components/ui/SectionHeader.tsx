@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -56,8 +56,8 @@ export function SectionHeader({
           ]}
         >
           {titleContent}
-          <Ionicons
-            name="chevron-forward"
+          <AppIcon
+            name="chevronForward"
             size={20}
             color={colors.subtle}
             style={styles.chevron}

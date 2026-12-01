@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Image, type ImageStyle } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import {
@@ -90,8 +90,8 @@ export function CoverArtImage({
           style,
         ]}
       >
-        <Ionicons
-          name="musical-notes-outline"
+        <AppIcon
+          name="song"
           size={size === "fill" ? 48 : size * 0.35}
           color={colors.brand}
         />

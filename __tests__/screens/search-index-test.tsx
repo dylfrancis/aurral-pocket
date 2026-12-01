@@ -41,6 +41,14 @@ jest.mock("@/components/ui/PillRow", () => {
   };
 });
 
+// Catalog songs ask which songs the Library is downloading.
+jest.mock("@/lib/api/library", () => ({
+  ...jest.requireActual("@/lib/api/library"),
+  getActiveLibraryDownloads: jest.fn(() =>
+    Promise.resolve({ albums: [], artists: [], tracks: [] }),
+  ),
+}));
+
 jest.mock("@/hooks/search/use-library-search", () => ({
   useLibrarySearch: jest.fn(() => ({ data: undefined, isLoading: false })),
 }));

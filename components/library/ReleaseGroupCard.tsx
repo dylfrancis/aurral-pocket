@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "./CoverArtImage";
 import { Fonts } from "@/constants/theme";
@@ -69,7 +69,7 @@ export const ReleaseGroupCard = React.memo(function ReleaseGroupCard({
         {listenerLabel ? (
           // Its own line, so a long type never cuts the count off.
           <View style={styles.listeners}>
-            <Ionicons name="headset-outline" size={11} color={colors.subtle} />
+            <AppIcon name="headphones" size={11} color={colors.subtle} />
             <Text
               variant="caption"
               numberOfLines={1}

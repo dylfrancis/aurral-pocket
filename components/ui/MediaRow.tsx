@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { Fonts } from "@/constants/theme";
@@ -127,7 +127,7 @@ export const MediaRow = React.memo(function MediaRow({
       {trailing}
 
       {showChevron && (
-        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+        <AppIcon name="chevronForward" size={16} color={colors.subtle} />
       )}
     </Pressable>
   );

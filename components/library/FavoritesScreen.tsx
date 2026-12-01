@@ -202,6 +202,7 @@ function ServerFavorites({
       onSort={onSort}
       canUnfavorite
       canSave={!artistId}
+      showArtist={!artistId}
       canPlayAlbums
       openAlbum={(album) =>
         router.push({
@@ -271,6 +272,7 @@ function FavoritesList({
   canUnfavorite,
   canSave,
   canPlayAlbums,
+  showArtist = true,
   openAlbum,
   openAlbumActions,
   emptyMessage,
@@ -286,6 +288,8 @@ function FavoritesList({
   canSave: boolean;
   /** With no favorite songs, Play reads the albums' songs from the server. */
   canPlayAlbums: boolean;
+  /** False on one artist's favorites, where a song's Go to Artist leads back. */
+  showArtist?: boolean;
   openAlbum: (album: Album) => void;
   openAlbumActions: (album: Album) => void;
   emptyMessage: string;
@@ -296,7 +300,7 @@ function FavoritesList({
   const queryClient = useQueryClient();
   const colors = useColors();
   const toggleFavorite = useToggleFavorite();
-  const trackActions = useTrackActions();
+  const trackActions = useTrackActions({ showArtist });
   const play = usePlayTrack();
   const {
     playSongs,
@@ -354,7 +358,7 @@ function FavoritesList({
   ) =>
     canUnfavorite ? (
       <CircleButton
-        icon="heart"
+        icon="favorited"
         size={ROW_HEART_SIZE}
         accessibilityLabel={`Remove ${name} from favorites`}
         onPress={() => {
@@ -486,11 +490,11 @@ function FavoritesList({
         ListEmptyComponent={
           trimmedQuery ? (
             <EmptyState
-              icon="search-outline"
+              icon="search"
               message={`No results matching “${trimmedQuery}”`}
             />
           ) : (
-            <EmptyState icon="heart-outline" message={emptyMessage} />
+            <EmptyState icon="favorite" message={emptyMessage} />
           )
         }
         contentInsetAdjustmentBehavior="automatic"

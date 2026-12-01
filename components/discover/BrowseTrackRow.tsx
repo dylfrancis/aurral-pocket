@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
@@ -17,6 +17,8 @@ export type TrackDownloadState = "idle" | "sending" | "queued";
 type Props = {
   item: EditorialTrackItem;
   position: number;
+  /** The list's highest number, which sets how wide the number's slot is. */
+  highestNumber: number;
   /** The id the player knows the row's sound by. */
   playerId: string;
   isLookingUpLink: boolean;
@@ -33,6 +35,7 @@ type Props = {
 export const BrowseTrackRow = React.memo(function BrowseTrackRow({
   item,
   position,
+  highestNumber,
   playerId,
   isLookingUpLink,
   onPress,
@@ -66,6 +69,7 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
       >
         <TrackIndexSlot
           number={position}
+          highestNumber={highestNumber}
           isCurrent={isCurrent}
           isPlaying={isPlaying}
         />
@@ -153,8 +157,8 @@ function DownloadButton({
       onPress={onPress}
       style={({ pressed }) => [styles.download, { opacity: pressed ? 0.5 : 1 }]}
     >
-      <Ionicons
-        name={queued ? "time-outline" : "arrow-down-circle-outline"}
+      <AppIcon
+        name={queued ? "time" : "download"}
         size={22}
         color={queued ? colors.subtle : colors.brand}
       />

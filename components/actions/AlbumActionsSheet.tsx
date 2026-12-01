@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ionicons } from "@expo/vector-icons";
+import type { IconKey } from "@/constants/icons";
 import * as Burnt from "burnt";
 import {
   ActionsSheetHeader,
@@ -303,14 +303,14 @@ function LibraryAlbumActions({
         )}
       />
       <SheetAction
-        icon="play-forward-outline"
+        icon="playNext"
         label="Play Next"
         onPress={afterClose(
           withTracks((list) => queue.playNext(list, playContext)),
         )}
       />
       <SheetAction
-        icon="list-outline"
+        icon="addToQueue"
         label="Add to Queue"
         onPress={afterClose(
           withTracks((list) => queue.addToQueue(list, playContext)),
@@ -318,7 +318,7 @@ function LibraryAlbumActions({
       />
       {!offline && album ? (
         <SheetAction
-          icon="radio-outline"
+          icon="startRadio"
           label="Start Radio"
           onPress={closeThen(
             () =>
@@ -328,14 +328,14 @@ function LibraryAlbumActions({
       ) : null}
       {!offline && canAddToPlaylist && artistName ? (
         <SheetAction
-          icon="add-circle-outline"
+          icon="addToPlaylist"
           label="Add to Playlist"
           onPress={afterClose(withTracks(toPlaylist))}
         />
       ) : null}
       {!offline && album?.identityKey ? (
         <SheetAction
-          icon={isFavorite ? "heart" : "heart-outline"}
+          icon={isFavorite ? "favorited" : "favorite"}
           label={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
           onPress={closeThen(() =>
             toggleFavorite.mutate({
@@ -356,7 +356,7 @@ function LibraryAlbumActions({
       ) : null}
       {!offline && showArtist ? (
         <SheetAction
-          icon="person-outline"
+          icon="artist"
           label="Go to Artist"
           onPress={closeThen(() =>
             openArtist({ mbid: artistMbid || artistId, name: artistName }),
@@ -365,7 +365,7 @@ function LibraryAlbumActions({
       ) : null}
       {!offline && research.visible ? (
         <SheetAction
-          icon="search-outline"
+          icon="search"
           label={research.label}
           disabled={research.isPending}
           onPress={closeThen(research.research)}
@@ -375,7 +375,7 @@ function LibraryAlbumActions({
         ? pluginActions.map((action) => (
             <SheetAction
               key={action.key}
-              icon="extension-puzzle-outline"
+              icon="plugin"
               label={action.label}
               disabled={action.running}
               onPress={closeThen(action.run)}
@@ -384,7 +384,7 @@ function LibraryAlbumActions({
         : null}
       {!offline && deleteAlbum.canDelete ? (
         <SheetAction
-          icon="trash-outline"
+          icon="delete"
           label="Delete Album"
           destructive
           disabled={deleteAlbum.isPending}
@@ -419,7 +419,7 @@ function NewAlbumActions({
     <>
       {hasPermission("addAlbum") ? (
         <SheetAction
-          icon="add-circle-outline"
+          icon="addToLibrary"
           label="Add Album"
           disabled={addAlbum.isPending}
           onPress={closeThen(addAlbum.add)}
@@ -427,7 +427,7 @@ function NewAlbumActions({
       ) : null}
       {showArtist ? (
         <SheetAction
-          icon="person-outline"
+          icon="artist"
           label="Go to Artist"
           onPress={closeThen(() =>
             openArtist({ mbid: artistRef, name: target.artistName }),
@@ -457,12 +457,12 @@ const SAVE_LABELS: Record<SaveKey, string> = {
   saved: "Remove from Phone",
 };
 
-const SAVE_ICONS: Record<SaveKey, keyof typeof Ionicons.glyphMap> = {
-  none: "arrow-down-circle-outline",
-  saving: "close-circle-outline",
-  waiting: "close-circle-outline",
-  incomplete: "refresh-outline",
-  saved: "close-circle-outline",
+const SAVE_ICONS: Record<SaveKey, IconKey> = {
+  none: "saveOffline",
+  saving: "removeOffline",
+  waiting: "removeOffline",
+  incomplete: "refresh",
+  saved: "removeOffline",
 };
 
 const styles = StyleSheet.create({

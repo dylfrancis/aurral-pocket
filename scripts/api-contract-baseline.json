@@ -201,6 +201,11 @@
       "total": "number",
       "tracks": []
     },
+    "GET /library/downloads/active": {
+      "albums": [],
+      "artists": [],
+      "tracks": []
+    },
     "GET /library/favorites": {
       "albumIds": [],
       "artistIds": [],

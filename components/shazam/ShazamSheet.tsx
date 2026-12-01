@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 import {
   AppSheet,
@@ -106,7 +107,7 @@ function ShazamSession({
         />
       ) : status === "permission_denied" ? (
         <CenteredState
-          icon="mic-off-outline"
+          icon="micOff"
           title="Microphone access needed"
           body="Aurral needs the microphone to identify the song playing around you."
           primaryLabel="Open Settings"
@@ -116,7 +117,7 @@ function ShazamSession({
         />
       ) : status === "no_match" ? (
         <CenteredState
-          icon="help-circle-outline"
+          icon="help"
           title="Couldn't recognize the song"
           body="Move closer to the source, lower background noise, and try again."
           primaryLabel="Try again"
@@ -126,7 +127,7 @@ function ShazamSession({
         />
       ) : status === "error" ? (
         <CenteredState
-          icon="alert-circle-outline"
+          icon="warning"
           title="Something went wrong"
           body={shazam.errorMessage ?? "Please try again."}
           primaryLabel="Try again"
@@ -172,7 +173,7 @@ function CenteredState({
   secondaryLabel,
   onSecondary,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   title: string;
   body: string;
   primaryLabel: string;
@@ -183,7 +184,7 @@ function CenteredState({
   const colors = useColors();
   return (
     <View style={styles.centered}>
-      <Ionicons name={icon} size={48} color={colors.subtle} />
+      <AppIcon name={icon} size={48} color={colors.subtle} />
       <Text variant="title" style={styles.centeredTitle}>
         {title}
       </Text>

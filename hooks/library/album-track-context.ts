@@ -26,6 +26,7 @@ export function albumTrackContext(
     artworkUrl: cachedAlbumCover(queryClient, albumMbid),
     albumMbid,
     artistMbid: track.album?.artistMbid ?? null,
+    artistId: track.album?.artistId || null,
     albumRef: track.album ? albumRouteParams(track.album).ref : null,
   };
 }

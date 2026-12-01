@@ -1,4 +1,4 @@
-import { Fragment, type ComponentProps } from "react";
+import { Fragment } from "react";
 import { Host } from "@expo/ui";
 import { Button, Divider, Menu, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import {
@@ -12,9 +12,8 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { sfSymbol } from "@/constants/icons";
 import type { CoverMenuProps } from "./cover-menu";
-
-type SFSymbol = NonNullable<ComponentProps<typeof Button>["systemImage"]>;
 
 /**
  * SwiftUI's menu, opened from the cover or the label under it. The square is
@@ -52,7 +51,7 @@ export function CoverMenu({ size, label, actions, disabled }: CoverMenuProps) {
             {action.separatorBefore ? <Divider /> : null}
             <Button
               label={action.label}
-              systemImage={action.systemImage as SFSymbol}
+              systemImage={sfSymbol(action.icon)}
               role={action.destructive ? "destructive" : undefined}
               modifiers={action.disabled ? [disabledModifier(true)] : undefined}
               onPress={action.onPress}

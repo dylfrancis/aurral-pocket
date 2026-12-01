@@ -2,22 +2,17 @@ import { useCallback, useMemo } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
-import MoreVert from "@expo/material-symbols/more_vert.xml";
-import PlayArrow from "@expo/material-symbols/play_arrow.xml";
-import Bookmark from "@expo/material-symbols/bookmark.xml";
-import DeleteIcon from "@expo/material-symbols/delete.xml";
-import DownloadIcon from "@expo/material-symbols/download.xml";
 
 import { EmptyState } from "@/components/library/EmptyState";
+import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
-import { AddToPlaylistSheet, useAddToPlaylist } from "./AddToPlaylistSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
 import { CollectionHero, CollectionPage, summaryLine } from "./CollectionPage";
 import { FlowAccessGate } from "./FlowAccessGate";
@@ -33,24 +28,16 @@ import {
   useStartFlow,
   useTrackJobMenu,
 } from "@/hooks/flow";
+import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
-import {
-  jobLibraryRequest,
-  useAddTrackToLibrary,
-} from "@/hooks/library/use-add-track-to-library";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
-import type {
-  TrackMenuAction,
-  TrackMenuActionId,
-} from "@/components/player/track-menu-types";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import { scheduleLabel } from "@/lib/flow-schedule";
 import { flowKeys } from "@/lib/query-keys";
 import type {
   Flow,
   FlowJob,
-  FlowJobStatus,
   FlowStatusSnapshot,
   PlaylistStats,
   SharedPlaylist,
@@ -62,15 +49,6 @@ import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 const NO_JOBS: FlowJob[] = [];
 
 const BUSY_PHASES: StatusHintPhase[] = ["preparing", "downloading", "queued"];
-
-// Not while the flow's own download runs, as on the web. A track waiting for
-// review has no menu.
-const LIBRARY_ADDABLE: ReadonlySet<FlowJobStatus> = new Set([
-  "done",
-  "saved",
-  "failed",
-  "cancelled",
-]);
 
 /**
  * Numbered the way the web does. Otherwise a second conversion of the same flow
@@ -106,10 +84,7 @@ function FlowLookup({ id }: { id: string }) {
   if (!flow) {
     return (
       <ScreenCenter>
-        <EmptyState
-          icon="alert-circle-outline"
-          message="This flow no longer exists"
-        />
+        <EmptyState icon="warning" message="This flow no longer exists" />
       </ScreenCenter>
     );
   }
@@ -162,7 +137,6 @@ function FlowPage({
   const convertFlow = useConvertFlowToStaticPlaylist();
   const setAutoDownload = useSetFlowAutoDownload();
   const downloadSaved = useDownloadSavedFlowTracks();
-  const addToPlaylist = useAddToPlaylist();
   const pluginActions = usePluginActions("playlist", { playlistId: flow.id });
 
   const savedCount = useMemo(
@@ -271,57 +245,12 @@ function FlowPage({
     );
   }, [flow.id, flow.name, router, deleteMutate]);
 
-  // A flow's tracks are regenerated on every run. Adding one to the Library
-  // or a static playlist is how it survives the next refresh.
-  const openAddToPlaylist = addToPlaylist.open;
   const { actionsFor: jobActionsFor, runAction: runJobAction } =
     useTrackJobMenu("flow");
-  const {
-    canAdd: canAddToLibrary,
-    add: addToLibrary,
-    isSending: isAddingToLibrary,
-  } = useAddTrackToLibrary();
-  const trackMenuActions = useCallback(
-    (job: FlowJob): TrackMenuAction[] => {
-      const actions: TrackMenuAction[] =
-        job.status === "done"
-          ? [{ id: "playlist", title: "Add to Playlist" }]
-          : jobActionsFor(job);
-      if (
-        !canAddToLibrary ||
-        job.libraryOwned ||
-        !LIBRARY_ADDABLE.has(job.status)
-      ) {
-        return actions;
-      }
-      return [
-        {
-          id: "library",
-          title: "Add to Library",
-          disabled: isAddingToLibrary(job.id),
-        },
-        ...actions,
-      ];
-    },
-    [jobActionsFor, canAddToLibrary, isAddingToLibrary],
-  );
-  const handleTrackMenuAction = useCallback(
-    (job: FlowJob, id: TrackMenuActionId) => {
-      if (runJobAction(job, id)) return;
-      if (id === "library") {
-        addToLibrary(job.id, jobLibraryRequest(job));
-        return;
-      }
-      if (id !== "playlist") return;
-      openAddToPlaylist({
-        artistName: job.artistName,
-        trackName: job.trackName,
-        albumName: job.albumName ?? null,
-        artistMbid: job.artistMbid ?? null,
-        reason: job.reason ?? null,
-      });
-    },
-    [runJobAction, addToLibrary, openAddToPlaylist],
+  const trackActions = useJobTrackSheet(
+    collection,
+    jobActionsFor,
+    runJobAction,
   );
 
   const isStartPending = startFlow.isPending;
@@ -332,11 +261,11 @@ function FlowPage({
     () => (
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu
-          icon={IS_IOS ? "ellipsis" : MoreVert}
+          icon={nativeIcon("more")}
           accessibilityLabel="More actions"
         >
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "play.circle" : PlayArrow}
+            icon={nativeIcon("start")}
             disabled={isStartPending}
             onPress={handleStartNow}
           >
@@ -344,7 +273,7 @@ function FlowPage({
           </Stack.Toolbar.MenuAction>
           {savedCount > 0 ? (
             <Stack.Toolbar.MenuAction
-              icon={IS_IOS ? "arrow.down.circle" : DownloadIcon}
+              icon={nativeIcon("download")}
               disabled={isDownloadPending}
               onPress={handleDownloadSaved}
             >
@@ -352,7 +281,7 @@ function FlowPage({
             </Stack.Toolbar.MenuAction>
           ) : null}
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "bookmark" : Bookmark}
+            icon={nativeIcon("convertToStatic")}
             disabled={isConvertPending || !hasReadyTracks}
             onPress={handleConvert}
           >
@@ -366,7 +295,7 @@ function FlowPage({
           </Stack.Toolbar.MenuAction>
           {pluginMenuSection(pluginActions)}
           <Stack.Toolbar.MenuAction
-            icon={IS_IOS ? "trash" : DeleteIcon}
+            icon={nativeIcon("delete")}
             destructive
             onPress={handleDelete}
           >
@@ -405,8 +334,8 @@ function FlowPage({
             : "Turn the flow on in the Flows list, or choose Start Now from the menu, to get tracks."
         }
         onPlayTrack={playFrom}
-        trackMenuActions={trackMenuActions}
-        onTrackMenuAction={handleTrackMenuAction}
+        onTrackMenuPress={trackActions.openJob}
+        hasTrackMenu={trackActions.hasTrackMenu}
         header={
           <>
             <CollectionHero
@@ -433,11 +362,7 @@ function FlowPage({
               <MixPills mix={flow.mix} />
               {workerHint ? (
                 <View style={styles.hint}>
-                  <Ionicons
-                    name="time-outline"
-                    size={14}
-                    color={colors.subtle}
-                  />
+                  <AppIcon name="time" size={14} color={colors.subtle} />
                   <Text variant="caption" style={{ color: colors.subtle }}>
                     {workerHint}
                   </Text>
@@ -451,7 +376,7 @@ function FlowPage({
               onShuffle={() => void shuffle()}
             >
               <CircleButton
-                icon="pencil"
+                icon="edit"
                 size={PLAY_ROW_HEIGHT}
                 accessibilityLabel={`Edit ${flow.name}`}
                 onPress={() =>
@@ -465,9 +390,9 @@ function FlowPage({
           </>
         }
       />
-      <AddToPlaylistSheet
-        selection={addToPlaylist.selection}
-        onClose={addToPlaylist.close}
+      <TrackActionsSheet
+        target={trackActions.target}
+        onClose={trackActions.close}
       />
     </>
   );

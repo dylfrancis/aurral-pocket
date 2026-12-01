@@ -61,6 +61,13 @@ function serveAurral(account: { recent: boolean; hasPassword: boolean }) {
 
   mockFetch.mockImplementation(async (url, init) => {
     const path = String(url).replace(`${SERVER}/api`, "");
+    // Read at launch, before any of these tests start counting.
+    if (path === "/health/bootstrap") {
+      return jsonResponse(200, {
+        authRequired: true,
+        onboardingRequired: false,
+      });
+    }
     calls.push(path);
     const body = JSON.parse((init?.body as string) ?? "{}");
 
@@ -150,6 +157,13 @@ async function renderSignedIn(stored: Record<string, string> = {}) {
   await waitFor(() =>
     expect(utils.getByTestId("token").props.children).toBe("session-token"),
   );
+  await waitFor(() =>
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining("/health/bootstrap"),
+      expect.anything(),
+    ),
+  );
+  mockFetch.mockClear();
   return utils;
 }
 

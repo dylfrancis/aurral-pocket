@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { Directory, File, Paths } from "expo-file-system";
+import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
 import { getFlowStreamPath } from "@/lib/api/flow";
 import { getStreamLoudness } from "@/lib/api/loudness";
@@ -17,9 +18,18 @@ import {
   onDownloadHoldChange,
 } from "@/lib/offline/download";
 import { isOffline, useIsOffline } from "@/lib/offline/network";
+import {
+  createSystemDownloadTask,
+  forgetSystemDownloads,
+  systemDownloadsAvailable,
+  takeSystemDownloads,
+} from "@/lib/offline/system-downloads";
 import { audioFormatLabel } from "@/lib/player/audio-format";
 import { knownLoudness, onLoudnessMeasured } from "@/lib/player/loudness";
-import { getPlaybackSettings } from "@/lib/player/playback-settings";
+import {
+  getPlaybackSettings,
+  onPlaybackSettingsChange,
+} from "@/lib/player/playback-settings";
 import { needsFlacCopy } from "@/lib/player/transcoding";
 import {
   toSavedTrack,
@@ -46,7 +56,8 @@ import type { Album, AlbumTrack, Track } from "@/lib/types/library";
  *
  * No session token is written: a file keeps the stream path it came from, and
  * each download builds its URL from the token of the moment. A download that
- * outlives its session waits for the next one.
+ * outlives its session waits for the next one. Android's DownloadManager does
+ * keep a download's URL until the download ends.
  *
  * Favorites can keep an account's favorite songs, and its favorite albums, on
  * the phone. Each is an ordinary song or album save marked `favorite`, so it
@@ -193,6 +204,13 @@ type Snapshot = {
 
 const RECORD_VERSION = 1;
 
+/**
+ * Files handed at once to iOS's background session or Android's
+ * DownloadManager, which carry on while nothing here runs to ask for the
+ * next. iOS also delays a download asked for from the background.
+ */
+const BACKGROUND_BATCH = 100;
+
 let snapshot: Snapshot = {
   items: [],
   files: {},
@@ -207,11 +225,18 @@ let loaded: Promise<void> | null = null;
 let requestedUserId: number | null = null;
 let lastWrite: Promise<void> = Promise.resolve();
 let pumping = false;
-let inFlight: {
-  trackId: string;
-  cancel: () => void;
-  cancelled: boolean;
-} | null = null;
+/** By track id. */
+const inFlight = new Map<
+  string,
+  {
+    cancel: () => void;
+    cancelled: boolean;
+    /** What Android's DownloadManager was told; null for any other downloader. */
+    allowMetered: boolean | null;
+  }
+>();
+/** Set while a file waits out a lost connection or a busy server. */
+let retryWait: Promise<void> | null = null;
 const attempts = new Map<string, number>();
 /**
  * Favorites one read left out, by account and item. A favorite goes only
@@ -307,11 +332,38 @@ function load(): Promise<void> {
         return;
       }
       // A save going on Wi-Fi doesn't carry on over cellular. The next one
-      // finds the hold and waits.
-      if (hold === "wifi" && inFlight) cancelInFlight();
+      // finds the hold and waits. DownloadManager holds its own.
+      if (hold !== "wifi") return;
+      for (const [trackId, download] of [...inFlight]) {
+        if (download.allowMetered !== false) cancelSave(trackId);
+      }
     });
+    // DownloadManager was told whether it may use cellular, so one told
+    // otherwise starts again.
+    onPlaybackSettingsChange(() => {
+      const allowMetered = !getPlaybackSettings().wifiOnly;
+      for (const [trackId, download] of [...inFlight]) {
+        if (download.allowMetered === !allowMetered) cancelSave(trackId);
+      }
+    });
+    // Android carries on downloads an earlier run handed it. A file still
+    // waiting takes its download back; the rest go.
+    await takeSystemDownloads((destination) =>
+      waitingDestinations(snapshot.items).has(destination),
+    );
   })();
   return loaded;
+}
+
+function waitingDestinations(items: SavedItem[]): Set<string> {
+  const destinations = new Set<string>();
+  for (const id of items.flatMap(trackIdsOf)) {
+    const file = snapshot.files[id];
+    if (file && file.bytes === null && !file.failed) {
+      destinations.add(fileFor(file.name).uri);
+    }
+  }
+  return destinations;
 }
 
 /**
@@ -403,9 +455,15 @@ export function setSavedLibraryUser(userId: number | null): Promise<void> {
     if (requestedUserId !== userId) return;
     if (snapshot.userId !== userId) {
       commit({ userId, blocked: null }, { persist: false });
-      const held = itemsOf(snapshot).flatMap(trackIdsOf);
-      if (inFlight && !held.includes(inFlight.trackId)) cancelInFlight();
+      const held = new Set(itemsOf(snapshot).flatMap(trackIdsOf));
+      for (const trackId of inFlight.keys()) {
+        if (!held.has(trackId)) cancelSave(trackId);
+      }
     }
+    // An earlier run's downloads for another account would go on with its
+    // token.
+    const waiting = waitingDestinations(itemsOf(snapshot));
+    forgetSystemDownloads((destination) => waiting.has(destination));
     void saveWaitingFiles();
   });
 }
@@ -628,14 +686,20 @@ function dropUnheldFiles(
 ): Record<string, SavedFile> {
   const held = new Set(items.flatMap(trackIdsOf));
   const result: Record<string, SavedFile> = {};
+  const dropped = new Set<string>();
   for (const [id, file] of Object.entries(files)) {
     if (held.has(id)) {
       result[id] = file;
       continue;
     }
-    if (inFlight?.trackId === id) cancelInFlight();
-    deleteQuietly(fileFor(file.name));
+    cancelSave(id);
+    const destination = fileFor(file.name);
+    dropped.add(destination.uri);
+    deleteQuietly(destination);
     attempts.delete(id);
+  }
+  if (dropped.size > 0) {
+    forgetSystemDownloads((destination) => !dropped.has(destination));
   }
   return result;
 }
@@ -955,7 +1019,8 @@ export function forgetSavedLibrary(): Promise<void> {
   return load()
     .catch(() => {})
     .then(() => {
-      cancelInFlight();
+      cancelSaves();
+      forgetSystemDownloads();
       attempts.clear();
       unseenFavorites.clear();
       try {
@@ -973,33 +1038,111 @@ export function forgetSavedLibrary(): Promise<void> {
     });
 }
 
-function cancelInFlight(): void {
-  if (!inFlight) return;
-  inFlight.cancelled = true;
-  inFlight.cancel();
+function cancelSave(trackId: string): void {
+  const download = inFlight.get(trackId);
+  if (!download) return;
+  download.cancelled = true;
+  download.cancel();
+}
+
+function cancelSaves(): void {
+  for (const trackId of [...inFlight.keys()]) cancelSave(trackId);
 }
 
 function nextToSave(): [string, SavedFile] | null {
   for (const item of itemsOf(snapshot)) {
     for (const id of trackIdsOf(item)) {
       const file = snapshot.files[id];
-      if (file && file.bytes === null && !file.failed) return [id, file];
+      if (file && file.bytes === null && !file.failed && !inFlight.has(id)) {
+        return [id, file];
+      }
     }
   }
   return null;
 }
 
-/** One file at a time, in the order the items were saved. */
+/** The system's downloaders take a batch; Pocket's own, one at a time. */
+function filesAtOnce(): number {
+  if (isGatewayRunning()) return 1;
+  return IS_IOS || systemDownloadsAvailable() ? BACKGROUND_BATCH : 1;
+}
+
+type SaveTask = {
+  downloadAsync(): Promise<File | null>;
+  cancel(): void;
+  release(): void;
+};
+
+/** `allowMetered` is null unless Android's DownloadManager has the file. */
+function createSaveTask(
+  trackId: string,
+  url: string,
+  destination: File,
+): { task: SaveTask; allowMetered: boolean | null } {
+  const headers = customHeadersFor(url);
+  if (IS_ANDROID && !isGatewayRunning() && systemDownloadsAvailable()) {
+    // Away from Wi-Fi the system holds the download, even with Pocket
+    // stopped.
+    const allowMetered = !getPlaybackSettings().wifiOnly;
+    const task = createSystemDownloadTask(url, destination, {
+      headers,
+      title: titleOf(trackId),
+      allowMetered,
+    });
+    return { task, allowMetered };
+  }
+  // An earlier run's system download would fetch the same file again.
+  forgetSystemDownloads((wanted) => wanted !== destination.uri);
+  // The gateway's loopback port answers only while Pocket runs, and the
+  // system's downloaders carry on after it stops.
+  const task = isGatewayRunning()
+    ? File.createDownloadTask(url, destination, {
+        headers,
+        sessionType: "foreground",
+      })
+    : File.createDownloadTask(url, destination, {
+        headers,
+        // iOS keeps a background wake going until the task is released.
+        deferBackgroundSessionCompletion: true,
+      });
+  return { task, allowMetered: null };
+}
+
+/** For the system's download notification. */
+function titleOf(trackId: string): string | null {
+  for (const item of itemsOf(snapshot)) {
+    if (item.kind === "album") {
+      const track = item.tracks.find((entry) => entry.id === trackId);
+      if (track) return track.title || track.trackName;
+    } else if (item.kind === "playlist") {
+      const job = item.jobs.find((entry) => entry.id === trackId);
+      if (job) return job.trackName;
+    } else if (item.id === trackId) {
+      return item.track.title;
+    }
+  }
+  return null;
+}
+
+/** Starts downloads in the order the items were saved. */
 async function saveWaitingFiles(): Promise<void> {
   if (pumping) return;
   pumping = true;
   try {
     await load();
     await downloadHoldKnown();
-    while (snapshot.blocked === null && snapshot.userId !== null) {
+    while (
+      inFlight.size < filesAtOnce() &&
+      retryWait === null &&
+      snapshot.blocked === null &&
+      snapshot.userId !== null
+    ) {
       const next = nextToSave();
       if (!next) break;
-      await saveFile(...next);
+      void saveFile(...next).catch(() => {});
+      // Neither in flight nor blocked means saveFile threw before it started,
+      // and asking for the same file again would throw again.
+      if (!inFlight.has(next[0]) && snapshot.blocked === null) break;
     }
   } catch {
   } finally {
@@ -1007,32 +1150,46 @@ async function saveWaitingFiles(): Promise<void> {
   }
 }
 
+function urlFor(file: SavedFile): string | null {
+  return file.flacCopy
+    ? flacCopyUrl(file.streamPath)
+    : buildAuthenticatedUrl(file.streamPath);
+}
+
+/** Either stops every save or puts this file in flight before its first await. */
 async function saveFile(trackId: string, file: SavedFile): Promise<void> {
   if (downloadHold() !== null) {
     commit({ blocked: "network" }, { persist: false });
     return;
   }
-  const url = file.flacCopy
-    ? flacCopyUrl(file.streamPath)
-    : buildAuthenticatedUrl(file.streamPath);
+  const url = urlFor(file);
   if (!url) {
     commit({ blocked: "session" }, { persist: false });
     return;
   }
 
   const destination = fileFor(file.name);
-  deleteQuietly(destination);
-  const task = File.createDownloadTask(url, destination, {
-    headers: customHeadersFor(url),
-    // The system's background session runs outside the app, where the
-    // Tailscale gateway's loopback port can't be reached.
-    ...(isGatewayRunning() ? { sessionType: "foreground" as const } : {}),
-  });
-  const download = { trackId, cancel: () => task.cancel(), cancelled: false };
-  inFlight = download;
+  const download = {
+    cancel: () => {},
+    cancelled: false,
+    allowMetered: null as boolean | null,
+  };
+  inFlight.set(trackId, download);
+  let task: SaveTask | null = null;
   try {
+    deleteQuietly(destination);
+    const created = createSaveTask(trackId, url, destination);
+    task = created.task;
+    download.allowMetered = created.allowMetered;
+    download.cancel = task.cancel.bind(task);
     const saved = await task.downloadAsync();
-    if (download.cancelled || !saved) return;
+    if (!saved) return;
+    // A cancel can land after the file is whole, as when a batch finished
+    // with the phone locked. The file goes only if no save holds it now.
+    if (!snapshot.files[trackId]) {
+      deleteQuietly(destination);
+      return;
+    }
     attempts.delete(trackId);
     setFile(trackId, { bytes: saved.size || file.expectedBytes });
     if (
@@ -1042,23 +1199,50 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
       measureSavedFile(file.streamPath);
     }
   } catch (error) {
-    // Android writes straight into the destination, so a failure can leave
-    // part of the file behind.
+    // Pocket's own downloader on Android writes straight into the
+    // destination, as does a move in from DownloadManager, so a failure can
+    // leave part of the file behind.
     deleteQuietly(destination);
     if (download.cancelled) return;
-    await afterFailure(trackId, httpStatusOf(error));
+    await afterFailure(trackId, url, httpStatusOf(error));
   } finally {
-    if (inFlight === download) inFlight = null;
-    try {
-      task.release();
-    } catch {}
+    if (inFlight.get(trackId) === download) inFlight.delete(trackId);
+    // Releasing the task ends an iOS background wake, so the next files are
+    // handed over and this one recorded first.
+    void saveWaitingFiles()
+      .then(() => lastWrite)
+      .finally(() => {
+        try {
+          task?.release();
+        } catch {}
+      });
   }
 }
 
 async function afterFailure(
   trackId: string,
+  url: string,
   status: number | null,
 ): Promise<void> {
+  // A lost connection or a busy server gets another go. An answer the server
+  // means, such as a missing file, sticks until Try Again.
+  const transient = status === null || status === 429 || status >= 500;
+  // An outage fails every download going at once. One file spends a try and
+  // waits; the rest wait with it.
+  if (transient && retryWait) {
+    await retryWait;
+    return;
+  }
+  // Refused with the file that stopped every save, or asked for with a token
+  // that has since changed: it goes again with the new one without spending
+  // a try.
+  if (status === 401) {
+    const file = snapshot.files[trackId];
+    if (snapshot.blocked === "session" || (file && urlFor(file) !== url)) {
+      return;
+    }
+  }
+
   const tries = (attempts.get(trackId) ?? 0) + 1;
   attempts.set(trackId, tries);
 
@@ -1073,11 +1257,13 @@ async function afterFailure(
     refusedListeners.forEach((listener) => listener());
     return;
   }
-  // A lost connection or a busy server gets another go. An answer the server
-  // means, such as a missing file, sticks until Try Again.
-  const transient = status === null || status === 429 || status >= 500;
   if (transient && tries < MAX_ATTEMPTS) {
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    retryWait = new Promise<void>((resolve) =>
+      setTimeout(resolve, RETRY_DELAY_MS),
+    ).then(() => {
+      retryWait = null;
+    });
+    await retryWait;
     return;
   }
   setFile(trackId, { failed: true });

@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { Switch } from "@/components/ui/Switch";
 import { Card } from "@/components/ui/Card";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
 import { CollectionArtwork } from "./CollectionArtwork";
@@ -64,16 +64,12 @@ export function FlowCard({ flow, stats, onPress, onToggleEnabled }: Props) {
           <Chip label="Flow" icon="repeat" variant="brand" />
           <MixPills mix={flow.mix} />
           {flow.deepDive ? (
-            <Chip label="Deeper Cuts" icon="layers-outline" variant="brand" />
+            <Chip label="Deeper Cuts" icon="deeperCuts" variant="brand" />
           ) : null}
         </View>
         {progress ? (
           <View style={styles.progress}>
-            <Ionicons
-              name="cloud-download-outline"
-              size={14}
-              color={colors.subtle}
-            />
+            <AppIcon name="download" size={14} color={colors.subtle} />
             <Text variant="caption">{progress}</Text>
           </View>
         ) : null}

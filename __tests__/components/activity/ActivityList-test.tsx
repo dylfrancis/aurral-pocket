@@ -32,6 +32,9 @@ jest.mock("@/contexts/auth-context", () => ({
 jest.mock("@/lib/api/flow", () => ({
   getFlowStatus: jest.fn(),
   updateWorkerSettings: jest.fn(),
+  approveBlockedJob: jest.fn(() => Promise.resolve({})),
+  getStagingStreamPath:
+    jest.requireActual("@/lib/api/flow").getStagingStreamPath,
 }));
 
 jest.mock("@/lib/api/activity", () => ({
@@ -150,13 +153,16 @@ import {
 import { useActivityDownloadStatuses } from "@/hooks/activity/use-activity-download-statuses";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { cancelQueuedDownloads } from "@/lib/api/activity";
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { getFlowStatus, updateWorkerSettings } from "@/lib/api/flow";
+import { stopReviewPreview } from "@/lib/player/review-preview";
 import { flowKeys } from "@/lib/query-keys";
 import type {
   ActivityCauseGroup,
   ActivityItem,
   ActivityPage,
 } from "@/lib/types/activity";
+import { audioPlayers, resetFakeAudioPlayers } from "@/test-support/expo-audio";
 
 const mockUseActivityPages = useActivityPages as jest.Mock;
 const mockUseActivityCounts = useActivityCounts as jest.Mock;
@@ -426,6 +432,51 @@ describe("ActivityList", () => {
     expect(getByText("Some Track.flac")).toBeTruthy();
     expect(getByLabelText("Approve download")).toBeTruthy();
     expect(getByLabelText("Deny download")).toBeTruthy();
+  });
+
+  describe("review previews", () => {
+    beforeEach(() => {
+      resetFakeAudioPlayers();
+      setBaseUrl("http://server:3001");
+      setAuthToken("token");
+    });
+
+    afterEach(async () => {
+      await act(async () => stopReviewPreview());
+      setAuthToken(null);
+    });
+
+    it("plays a blocked row's staged file from its artwork, and Approve ends it", async () => {
+      showPage([
+        makeHistoryItem({
+          id: "blocked-1",
+          kind: "track_download",
+          status: "blocked",
+          jobId: "job-1",
+          sourceFilename: "Some Track.flac",
+          href: null,
+        }),
+        makeHistoryItem({ id: "3" }),
+      ]);
+      const { getByLabelText, getAllByLabelText } = await renderWithClient(
+        <ActivityList view="review" />,
+      );
+      // Only the row awaiting a decision has a file to hear.
+      expect(getAllByLabelText("Play preview")).toHaveLength(1);
+
+      await fireEvent.press(getByLabelText("Play preview"));
+
+      expect(audioPlayers).toHaveLength(1);
+      expect(audioPlayers[0].source).toMatchObject({
+        uri: expect.stringContaining("/playlists/staging-stream/job-1?"),
+      });
+      expect(getByLabelText("Stop preview")).toBeTruthy();
+      expect(mockPush).not.toHaveBeenCalled();
+
+      await fireEvent.press(getByLabelText("Approve download"));
+
+      expect(audioPlayers[0].remove).toHaveBeenCalled();
+    });
   });
 
   it("opens an artist row with the artist's name", async () => {

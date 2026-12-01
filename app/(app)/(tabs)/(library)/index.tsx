@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { NativeSyntheticEvent } from "react-native";
 import type { SearchBarTextEventData } from "react-native-screens";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { Stack, useRouter, type Href } from "expo-router";
 import * as Haptics from "expo-haptics";
-import ShuffleIcon from "@expo/material-symbols/shuffle.xml";
 import { LibraryAlbumRail } from "@/components/library/LibraryAlbumRail";
 import {
   LibrarySearchResults,
@@ -22,13 +22,13 @@ import {
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
 import { SEARCH_PLACEHOLDERS, headerSearchBar } from "@/constants/navigation";
-import { IS_IOS } from "@/constants/platform";
+import { nativeIcon } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 import { useIsOffline } from "@/lib/offline/network";
 
 type Category = {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconKey;
   label: string;
   route: Href;
   requiresPlaylistAccess?: boolean;
@@ -39,19 +39,19 @@ type Category = {
  * Library is, and work with no connection.
  */
 const CATEGORIES: Category[] = [
-  { icon: "people-outline", label: "Artists", route: "/artists" },
-  { icon: "disc-outline", label: "Albums", route: "/albums" },
-  { icon: "musical-notes-outline", label: "Songs", route: "/songs" },
-  { icon: "pricetags-outline", label: "Genres", route: "/genres" },
-  { icon: "heart-outline", label: "Favorites", route: "/favorites" },
+  { icon: "artist", label: "Artists", route: "/artists" },
+  { icon: "album", label: "Albums", route: "/albums" },
+  { icon: "song", label: "Songs", route: "/songs" },
+  { icon: "genre", label: "Genres", route: "/genres" },
+  { icon: "favorite", label: "Favorites", route: "/favorites" },
   {
-    icon: "list-outline",
+    icon: "playlist",
     label: "Playlists",
     route: "/playlists",
     requiresPlaylistAccess: true,
   },
   // Reads only the phone, so it's the way in with no connection.
-  { icon: "arrow-down-circle-outline", label: "Offline", route: "/offline" },
+  { icon: "saveOffline", label: "Offline", route: "/offline" },
 ];
 
 const ICON_SIZE = 22;
@@ -105,7 +105,7 @@ export default function LibraryScreen() {
       <SettingsToolbar />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
-          icon={IS_IOS ? "shuffle" : ShuffleIcon}
+          icon={nativeIcon("shuffle")}
           accessibilityLabel="Shuffle Library"
           disabled={isOffline || shuffleLoading}
           onPress={shuffleLibrary}
@@ -189,11 +189,11 @@ function CategoryRow({
         },
       ]}
     >
-      <Ionicons name={category.icon} size={ICON_SIZE} color={colors.brand} />
+      <AppIcon name={category.icon} size={ICON_SIZE} color={colors.brand} />
       <Text variant="body" style={[styles.label, { color: colors.text }]}>
         {category.label}
       </Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.tertiary} />
+      <AppIcon name="chevronForward" size={18} color={colors.tertiary} />
     </Pressable>
   );
 }

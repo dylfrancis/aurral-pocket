@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Card } from "@/components/ui/Card";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
@@ -12,7 +12,7 @@ export function ChartPlaceholder({ title }: { title: string }) {
     <View style={styles.container}>
       <SectionHeader title={title} />
       <Card bordered style={styles.card}>
-        <Ionicons name="time-outline" size={20} color={colors.subtle} />
+        <AppIcon name="time" size={20} color={colors.subtle} />
         <Text variant="caption" style={[styles.text, { color: colors.subtle }]}>
           This chart is still loading. Check back soon.
         </Text>

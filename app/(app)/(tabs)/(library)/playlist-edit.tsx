@@ -10,23 +10,20 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
-import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ReorderableList, {
   reorderItems,
   useReorderableDrag,
   type ReorderableListReorderEvent,
 } from "react-native-reorderable-list";
-import { Ionicons } from "@expo/vector-icons";
-import VerticalAlignTop from "@expo/material-symbols/vertical_align_top.xml";
-import VerticalAlignBottom from "@expo/material-symbols/vertical_align_bottom.xml";
-import FormatListNumbered from "@expo/material-symbols/format_list_numbered.xml";
-import DeleteIcon from "@expo/material-symbols/delete.xml";
-import CloseIcon from "@expo/material-symbols/close.xml";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
+import {
+  feelDragIndexChange,
+  feelDragStart,
+} from "@/components/ui/drag-haptics";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { SaveToolbar } from "@/components/ui/SaveToolbar";
 import type { RowMenuAction } from "@/components/ui/row-menu";
@@ -45,6 +42,7 @@ import type {
   SharedPlaylist,
 } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
+import { drawable } from "@/constants/icons";
 
 type Song = {
   jobId: string;
@@ -254,8 +252,8 @@ function PlaylistEditForm({
       <ReorderableList
         data={songs}
         onReorder={handleReorder}
-        onDragStart={onDragStart}
-        onIndexChange={onIndexChange}
+        onDragStart={feelDragStart}
+        onIndexChange={feelDragIndexChange}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         // Under the tab bar at the end. react-native-screens would turn
@@ -355,7 +353,7 @@ function CancelToolbar() {
   return (
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.Button
-        icon={IS_IOS ? undefined : CloseIcon}
+        icon={IS_IOS ? undefined : drawable("close")}
         accessibilityLabel="Cancel"
         onPress={() => router.back()}
       >
@@ -366,21 +364,6 @@ function CancelToolbar() {
 }
 
 const keyExtractor = (song: Song) => song.jobId;
-
-const feelPickUp = () =>
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-const feelNewPlace = () => void Haptics.selectionAsync();
-
-function onDragStart() {
-  "worklet";
-  scheduleOnRN(feelPickUp);
-}
-
-/** Each time the held song moves into another song's place. */
-function onIndexChange() {
-  "worklet";
-  scheduleOnRN(feelNewPlace);
-}
 
 type SongRowProps = {
   song: Song;
@@ -414,38 +397,34 @@ const SongRow = memo(function SongRow({
 
   const actions: RowMenuAction[] = [
     ...(canReorder
-      ? [
+      ? ([
           {
             key: "top",
             label: "Move to Top",
-            systemImage: "arrow.up.to.line",
-            icon: VerticalAlignTop,
+            icon: "moveToTop",
             disabled: isFirst,
             onPress: () => onMoveTo(song.jobId, 1),
           },
           {
             key: "bottom",
             label: "Move to Bottom",
-            systemImage: "arrow.down.to.line",
-            icon: VerticalAlignBottom,
+            icon: "moveToBottom",
             disabled: isLast,
             onPress: () => onMoveTo(song.jobId, Number.MAX_SAFE_INTEGER),
           },
           {
             key: "position",
             label: "Move to…",
-            systemImage: "list.number",
-            icon: FormatListNumbered,
+            icon: "moveTo",
             disabled: isFirst && isLast,
             onPress: () => onAskPosition(song),
           },
-        ]
+        ] satisfies RowMenuAction[])
       : []),
     {
       key: "remove",
       label: "Remove",
-      systemImage: "trash",
-      icon: DeleteIcon,
+      icon: "removeFromList",
       destructive: true,
       onPress: () => onRemove(song.jobId),
     },
@@ -481,7 +460,7 @@ const SongRow = memo(function SongRow({
           style={styles.handle}
           accessibilityLabel={`Drag ${song.trackName}`}
         >
-          <Ionicons name="reorder-three" size={24} color={subtleColor} />
+          <AppIcon name="reorder" size={24} color={subtleColor} />
         </Pressable>
       ) : null}
     </Pressable>

@@ -1,16 +1,17 @@
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
 import { SearchPreviewRow } from "@/components/search/SearchPreviewRow";
 import { Fonts } from "@/constants/theme";
 import type { RecentSearch } from "@/hooks/search/use-recent-searches";
 import { useColors } from "@/hooks/use-colors";
 
-const ICONS: Record<RecentSearch["type"], keyof typeof Ionicons.glyphMap> = {
-  query: "time-outline",
-  artist: "person-outline",
-  tag: "pricetag-outline",
+const ICONS: Record<RecentSearch["type"], IconKey> = {
+  query: "time",
+  artist: "artist",
+  tag: "genre",
 };
 
 type RecentSearchesProps = {
@@ -58,7 +59,7 @@ export function RecentSearches({
             onPress={() => onSelect(entry)}
             trailing={
               <Pressable onPress={() => onRemove(entry)} hitSlop={8}>
-                <Ionicons name="close" size={16} color={colors.subtle} />
+                <AppIcon name="close" size={16} color={colors.subtle} />
               </Pressable>
             }
           />

@@ -19,9 +19,11 @@ export default function TabsLayout() {
   // The tab set must be final on first render. A trigger whose `hidden` flag
   // flips after mount rebuilds the native tab bar, and on Android that
   // re-races the activity options menu that hosts the header search icon.
+  // So permissions that change later mount a new tab bar instead.
   if (!isUserResolved) {
     return <ScreenCenter loading />;
   }
+  const showsFlows = hasPermission("accessPlaylists");
 
   const searchTrigger = (
     <NativeTabs.Trigger name="(search)">
@@ -32,6 +34,7 @@ export default function TabsLayout() {
 
   return (
     <NativeTabs
+      key={showsFlows ? "with-flows" : "without-flows"}
       tintColor={colors.tabIconSelected}
       backgroundColor={colors.card}
       indicatorColor={colors.brandMuted}
@@ -64,10 +67,7 @@ export default function TabsLayout() {
           middle of Android's bar. */}
       {!IS_IOS && searchTrigger}
 
-      <NativeTabs.Trigger
-        name="(flow)"
-        hidden={!hasPermission("accessPlaylists")}
-      >
+      <NativeTabs.Trigger name="(flow)" hidden={!showsFlows}>
         <NativeTabs.Trigger.Icon sf="waveform" md="graphic_eq" />
         <NativeTabs.Trigger.Label>Flows</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

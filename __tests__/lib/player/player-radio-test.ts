@@ -17,9 +17,15 @@ jest.mock("@/lib/offline/saved-library", () => ({
   canPlayNow: () => !mockOffline,
   savedLibraryReady: () => Promise.resolve(),
 }));
+const mockCacheTranscode = jest.fn((..._: unknown[]) =>
+  Promise.resolve<string | null>(null),
+);
 jest.mock("@/lib/offline/audio-cache", () => ({
+  sessionRefused: () => false,
+  conversionTooBig: () => false,
+  conversionCancelled: () => false,
   cachedFilePath: () => null,
-  cacheTranscodedTrack: () => Promise.resolve(null),
+  cacheTranscodedTrack: (...args: unknown[]) => mockCacheTranscode(...args),
   cachedTranscode: () => undefined,
   cancelTranscodes: () => {},
   audioCacheReady: () => Promise.resolve(),
@@ -44,8 +50,10 @@ import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
   addToQueue,
   forgetQueue,
+  moveInQueue,
   onTrackStarted,
   playAlbumFromTrack,
+  removeFromQueue,
   setRepeatMode,
   setShuffle,
   startRadio,
@@ -149,7 +157,13 @@ function moveTo(id: string): void {
   });
 }
 
+/** The engine asking for a track's source, as the facade registered it. */
+let engineNeedsUrls: Parameters<typeof player.onTracksNeedUpdate>[0];
+
 beforeAll(() => {
+  player.onTracksNeedUpdate.mockImplementation((callback) => {
+    engineNeedsUrls = callback;
+  });
   onTrackStarted(() => {})();
   engine = {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
@@ -177,6 +191,11 @@ beforeEach(() => {
   });
   queue.removeTracksFromPlaylist.mockImplementation((_, ids) => {
     playlistIds = playlistIds.filter((id) => !ids.includes(id));
+    return Promise.resolve();
+  });
+  queue.reorderTrackInPlaylist.mockImplementation((_, trackId, newIndex) => {
+    playlistIds.splice(playlistIds.indexOf(trackId), 1);
+    playlistIds.splice(newIndex, 0, trackId);
     return Promise.resolve();
   });
   mockGetLibraryRadio.mockResolvedValue([]);
@@ -219,6 +238,44 @@ describe("starting radio", () => {
     ).resolves.toBe("empty");
 
     expect(playlistIds).toEqual(["77"]);
+  });
+
+  it("keeps the playing track's conversion going when a station starts with nothing", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    setPlaybackSettings({
+      transcoding: {
+        ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+        wifi: { format: "aac", kbps: 192, losslessOnly: false },
+      },
+    });
+    const converted = (id: string) => `/caches/${id}_transcoded_aac-192.aac`;
+    mockCacheTranscode
+      .mockResolvedValueOnce(converted("71"))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(converted("72"));
+    try {
+      await playAlbumFromTrack(okComputer, okComputer[0], album);
+      moveTo("72");
+      engineNeedsUrls(
+        [{ id: "72", title: "", artist: "", album: "", duration: 0, url: "" }],
+        0,
+      );
+      await settle();
+
+      // Aurral has no station for the seed, so the queue stays as it was.
+      await expect(
+        startRadio({ seed: { albumIds: ["30"] }, label: "Dummy" }),
+      ).resolves.toBe("empty");
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect(player.updateTracks).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: "72", url: converted("72") }),
+      ]);
+    } finally {
+      mockCacheTranscode.mockReset();
+      mockCacheTranscode.mockResolvedValue(null);
+      jest.useRealTimers();
+    }
   });
 
   it("replaces the queue with an album's station once Aurral answers", async () => {
@@ -302,6 +359,27 @@ describe("a station", () => {
     ]);
     expect(playlistIds).toEqual(["81", "82", "83", "84", "85"]);
   });
+
+  it("leaves out a song taken out of the queue, and asks for more once that leaves it low", async () => {
+    const station = { seed: { artists: [{ id: "5" }] }, label: "Portishead" };
+    mockGetLibraryRadio.mockResolvedValueOnce(
+      ["81", "82", "83", "84"].map(stationTrack),
+    );
+    await startRadio(station);
+    engine.stateChange("playing", undefined);
+    mockGetLibraryRadio.mockResolvedValueOnce(["84", "85"].map(stationTrack));
+
+    await removeFromQueue(["84"]);
+    await settle();
+
+    expect(mockGetLibraryRadio).toHaveBeenLastCalledWith(station.seed, [
+      "81",
+      "82",
+      "83",
+      "84",
+    ]);
+    expect(playlistIds).toEqual(["81", "82", "83", "85"]);
+  });
 });
 
 describe("Autoplay", () => {
@@ -373,6 +451,45 @@ describe("Autoplay", () => {
     await settle();
 
     expect(playlistIds).toEqual(["71", "72", "73", "91", "92"]);
+  });
+
+  it("asks for more once the listener's last song is moved down among its own", async () => {
+    await playAlbumFromTrack(okComputer, okComputer[0], album);
+    engine.stateChange("playing", undefined);
+    mockGetLibraryRadio.mockResolvedValue([stationTrack("91")]);
+    moveTo("73");
+    await settle();
+    await addToQueue(otherAlbum.slice(0, 1), album);
+    mockGetLibraryRadio.mockClear();
+
+    await moveInQueue("61", null, true);
+    await settle();
+
+    expect(mockGetLibraryRadio).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a track moved up into the listener's when turned off", async () => {
+    await autoplayAfterOkComputer();
+
+    await moveInQueue("92", "91", false);
+    setPlaybackSettings({ autoplay: false });
+    await settle();
+
+    expect(playlistIds).toEqual(["71", "72", "73", "92"]);
+  });
+
+  it("plays a track moved up into the listener's under shuffle before its own after unshuffle", async () => {
+    await autoplayAfterOkComputer();
+    await addToQueue(otherAlbum, album);
+    await setShuffle(true);
+
+    try {
+      await moveInQueue("92", "91", false);
+    } finally {
+      await setShuffle(false);
+    }
+
+    expect(playlistIds).toEqual(["71", "72", "73", "61", "62", "92", "91"]);
   });
 
   it("keeps its tracks after the listener's own when shuffled", async () => {

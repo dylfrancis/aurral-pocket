@@ -72,11 +72,10 @@ jest.mock("@/components/player/TrackMenu", () => {
       onAction,
       pluginActions = [],
       trailingActions = [],
-      accessibilityLabel,
     }: any) =>
       React.createElement(
         View,
-        { accessibilityLabel: accessibilityLabel ?? "More actions" },
+        { accessibilityLabel: "More actions" },
         actions.map((action: any) =>
           button(action.id, action.title, () => onAction(action.id)),
         ),
@@ -85,6 +84,30 @@ jest.mock("@/components/player/TrackMenu", () => {
         ),
         trailingActions.map((action: any) =>
           button(action.id, action.title, () => onAction(action.id)),
+        ),
+      ),
+  };
+});
+
+// A row's ⋯ menu is native too. Each action stands in as a plain button named
+// for the action and the menu, as in "Remove (More for Roads)".
+jest.mock("@/components/ui/RowMenu", () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const React = require("react");
+  const { Pressable, Text } = require("react-native");
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return {
+    RowMenu: ({ accessibilityLabel, actions }: any) =>
+      actions.map((action: any) =>
+        React.createElement(
+          Pressable,
+          {
+            key: action.key,
+            accessibilityLabel: `${action.label} (${accessibilityLabel})`,
+            accessibilityState: { disabled: !!action.disabled },
+            onPress: action.disabled ? undefined : action.onPress,
+          },
+          React.createElement(Text, null, action.label),
         ),
       ),
   };
@@ -360,6 +383,13 @@ jest.mock("expo-file-system", () =>
   require("@/test-support/expo-file-system"),
 );
 
+// The review preview's player isn't linked under Jest. A test drives each
+// player by hand through test-support/expo-audio.
+jest.mock("expo-audio", () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("@/test-support/expo-audio"),
+);
+
 // Online unless a test says otherwise.
 jest.mock("expo-network", () => ({
   getNetworkStateAsync: jest.fn(() =>
@@ -409,22 +439,16 @@ jest.mock("burnt", () => ({
   dismissAllAlerts: jest.fn(),
 }));
 
-jest.mock("@expo/vector-icons", () => {
+// On Android SymbolView draws its glyph as text, which would join a button's
+// accessible name. A plain view keeps names to the labels.
+jest.mock("expo-symbols", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react");
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require("react-native");
 
-  const createIconMock = () => {
-    const Icon = ({ name, testID, ...props }: any) =>
-      React.createElement(View, { ...props, testID: testID ?? `icon-${name}` });
-    Icon.displayName = "MockIcon";
-    return Icon;
-  };
-
-  return {
-    Ionicons: createIconMock(),
-    MaterialIcons: createIconMock(),
-    FontAwesome: createIconMock(),
-  };
+  const SymbolView = ({ name, ...props }: any) =>
+    React.createElement(View, props);
+  SymbolView.displayName = "MockSymbolView";
+  return { SymbolView };
 });

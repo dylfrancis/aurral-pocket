@@ -53,11 +53,13 @@ const LOOKUP: AlbumLookupBatch = {
     libraryAlbumId: "41",
     libraryArtistId: "7",
     status: "available",
+    ownedTrackMbids: [],
   },
   "rg-amnesiac": {
     libraryAlbumId: "42",
     libraryArtistId: "7",
     status: "partial",
+    ownedTrackMbids: [],
   },
 };
 

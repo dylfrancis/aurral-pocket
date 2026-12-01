@@ -8,7 +8,7 @@ export function MonitoredBadge({ monitored }: MonitoredBadgeProps) {
   return (
     <Chip
       label={monitored ? "Monitored" : "Unmonitored"}
-      icon={monitored ? "eye" : "eye-off-outline"}
+      icon={monitored ? "monitored" : "unmonitored"}
       variant={monitored ? "brand" : "subtle"}
     />
   );
