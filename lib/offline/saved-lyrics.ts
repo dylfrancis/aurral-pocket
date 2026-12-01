@@ -3,9 +3,8 @@ import { deleteQuietly, fileName } from "@/lib/offline/download";
 import type { LyricLine, Lyrics } from "@/lib/types/lyrics";
 
 /**
- * Lyrics kept with saved songs, one JSON file per track, so a saved song
- * shows them with no connection. The saved library's record says which
- * tracks have a file here.
+ * One JSON file of lyrics per saved song. The saved library's record says
+ * which tracks have one.
  */
 
 function lyricsDirectory(): Directory {

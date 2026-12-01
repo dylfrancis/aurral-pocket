@@ -5,8 +5,7 @@ import type { LyricLine, LyricsLookup } from "@/lib/types/lyrics";
  * What GET /lyrics is asked for a track. Null for a preview: it is a cut of
  * the song, so synced lines would land at the wrong times. The lyrics route
  * finds the file from the same Library pair as the stream route, so the
- * stream path is the source. A saved song is asked about with the same
- * fields, before it's played.
+ * stream path is the source.
  */
 export function lyricsLookupFor(
   track: Pick<

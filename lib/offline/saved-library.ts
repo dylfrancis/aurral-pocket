@@ -204,7 +204,6 @@ type SavedFile = {
 
 type LyricsMark =
   | { found: true; checkedAt: number }
-  /** `missesInARow` counts the times in a row Aurral had none. */
   | { found: false; checkedAt: number; missesInARow: number };
 
 export type SaveState = "saving" | "waiting" | "saved" | "incomplete";
@@ -240,18 +239,17 @@ const RECORD_VERSION = 1;
  */
 const BACKGROUND_BATCH = 100;
 
-/** Lyrics lookups out at once. Each can send Aurral to LRCLIB. */
+/** Each can send Aurral to LRCLIB. */
 const LYRICS_LOOKUPS_AT_ONCE = 3;
-/** Lyrics marks put in the record together, so a backlog isn't a write a song. */
+/** So a backlog isn't a record write per song. */
 const LYRICS_MARKS_PER_WRITE = 50;
 /** The wait after a failed lookup, doubling with each failure in a row. */
 const LYRICS_RETRY_MS = 60_000;
 const LYRICS_RETRY_MAX_MS = 30 * 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
- * Days before a song Aurral had no lyrics for is asked again, by how many
- * times in a row it had none. Aurral answers none when LRCLIB is down or
- * busy too, so the first wait is short.
+ * Days until a song Aurral had none for is asked again, by misses in a row.
+ * Aurral answers none when LRCLIB is down too, so the first wait is short.
  */
 const LYRICS_RECHECK_DAYS: readonly number[] = [1, 7, 30];
 
@@ -293,7 +291,6 @@ const unseenFavorites = new Set<string>();
 const lyricsInFlight = new Set<string>();
 /** Lyrics lookups the server refused this run, by track id. */
 const lyricsAttempts = new Map<string, number>();
-/** Lyrics marks waiting to go in the record, by track id. */
 const pendingLyricsMarks = new Map<string, LyricsMark>();
 let lyricsPumping = false;
 /** Bumped when saved lyrics are deleted, so a lookup already out is dropped. */
@@ -407,7 +404,7 @@ function load(): Promise<void> {
       }
       followLyricsSetting(next.saveLyrics);
     });
-    // Lyrics kept while the setting was turned off before this read still go.
+    // The listener hears only changes, so the setting as read is followed once.
     void playbackSettingsReady().then(() =>
       followLyricsSetting(getPlaybackSettings().saveLyrics),
     );
@@ -595,9 +592,8 @@ export function hasSaved(kind: SavedKind, id: string): boolean {
 }
 
 /**
- * The lyrics saved with a track, which the player shows rather than asking
- * the server. Null unless the signed-in account saved the track and its
- * lyrics are on the phone.
+ * Null unless the signed-in account saved the track and its lyrics are on the
+ * phone. A file that can't be read is deleted and its lyrics asked for again.
  */
 export async function savedLyrics(trackId: string): Promise<Lyrics | null> {
   await savedLibraryReady();
@@ -605,7 +601,6 @@ export async function savedLyrics(trackId: string): Promise<Lyrics | null> {
     return null;
   }
   const lyrics = await readLyricsFile(trackId);
-  // A file that can't be read is asked for again.
   if (!lyrics && lyricsMarkOf(trackId)?.found) forgetLyricsOf(trackId);
   return lyrics;
 }
@@ -621,9 +616,8 @@ function forgetLyricsOf(trackId: string): void {
 }
 
 /**
- * Lyrics the player had from Aurral for a saved track, kept in place of what
- * the phone has: none, as when Aurral had none when the song was saved, or
- * an older copy.
+ * Keeps lyrics the player had from Aurral for a saved track, in place of the
+ * phone's copy or its none. Does nothing with Save Lyrics Offline off.
  */
 export function rememberLyrics(trackId: string, lyrics: Lyrics): void {
   if (!getPlaybackSettings().saveLyrics || !savedTrackIds.has(trackId)) return;
@@ -1299,8 +1293,7 @@ async function saveWaitingFiles(): Promise<void> {
   } finally {
     pumping = false;
   }
-  // Whatever wakes the files wakes the lyrics: a new save, a file finished,
-  // the account or the connection back.
+  // A new save or a finished file can have lyrics to ask for.
   void saveWaitingLyrics();
 }
 
@@ -1556,9 +1549,8 @@ function resumeLyrics(): void {
 }
 
 /**
- * A failure for one song is seldom about that song: an unreachable server, a
- * proxy or a refused session fails them all. So every lookup waits, longer
- * with each failure in a row.
+ * A failure is seldom about one song (an unreachable server, a proxy, a
+ * refused session), so every lookup waits, longer with each in a row.
  */
 function waitAfterLyricsFailure(): void {
   if (lyricsRetry !== null) return;
@@ -1618,9 +1610,8 @@ async function saveLyrics(
 }
 
 /**
- * Writes found lyrics beside the file and returns the file's new mark, or
- * notes that Aurral had none. Null when the file went, or the setting was
- * turned off, meanwhile.
+ * Writes found lyrics beside the file and returns its new mark. Null when the
+ * file went, or the setting was turned off, meanwhile.
  */
 async function keepLyrics(
   trackId: string,

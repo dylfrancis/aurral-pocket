@@ -43,11 +43,8 @@ export function useTrackLyrics(track: PlayerTrack | null): TrackLyrics {
 }
 
 /**
- * A saved song's lyrics come from the phone, so they show with no connection
- * and no wait on a server that can't be reached. Aurral's current ones then
- * replace the phone's copy for next time, as when someone has since added a
- * synced .lrc. Any other song's come from Aurral, and a saved song with none
- * on the phone keeps what Aurral sends.
+ * The phone's copy first, so an unreachable server can't hold a saved song's
+ * lyrics up. Online, Aurral's current ones replace that copy for next time.
  */
 async function lyricsOf(
   trackId: string,

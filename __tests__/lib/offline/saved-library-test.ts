@@ -1239,7 +1239,7 @@ describe("lyrics", () => {
     expect(askedTitles()).toHaveLength(3);
 
     mockGetLyrics.mockReset().mockResolvedValue(lyrics);
-    // The session coming back, say, goes on at once.
+    // Resuming, as when the session comes back, goes on at once.
     lib.resumeSaving();
     await settle();
 

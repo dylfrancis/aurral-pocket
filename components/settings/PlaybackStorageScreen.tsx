@@ -43,7 +43,7 @@ export function PlaybackStorageScreen() {
   // picker is drawn again to show the setting.
   const [favoritesPickerKey, setFavoritesPickerKey] = useState(0);
   const hasSavedLyrics = useHasSavedLyrics();
-  // Likewise the switch, when turning it off is cancelled.
+  // A cancelled turn-off redraws the switch, which would otherwise show off.
   const [saveLyricsKey, setSaveLyricsKey] = useState(0);
 
   const clear = () => {
