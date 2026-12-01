@@ -25,12 +25,15 @@ import type { Track } from "@/lib/types/library";
  */
 export const EditionClipRow = React.memo(function EditionClipRow({
   track,
+  highestNumber,
   album,
   libraryTrack = null,
   artwork,
   onOpenActions,
 }: {
   track: EditionTrack;
+  /** The list's highest number, which sets how wide the number's slot is. */
+  highestNumber: number;
   album: RequestAlbum;
   /** The Library's copy, when it lists the track without a file. */
   libraryTrack?: Track | null;
@@ -73,6 +76,7 @@ export const EditionClipRow = React.memo(function EditionClipRow({
       leading={
         <TrackIndexSlot
           number={track.trackNumber}
+          highestNumber={highestNumber}
           isCurrent={isPlaying || isLoading}
           isPlaying={isPlaying}
         />

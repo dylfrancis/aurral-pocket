@@ -13,6 +13,8 @@ import { useColors } from "@/hooks/use-colors";
 
 type TrackRowProps = {
   track: Track;
+  /** The list's highest track number, which sets how wide the number's slot is. */
+  highestNumber: number;
   /** Under the title. */
   artist?: string;
   onPress?: () => void;
@@ -30,6 +32,7 @@ type TrackRowProps = {
 
 export const TrackRow = React.memo(function TrackRow({
   track,
+  highestNumber,
   artist,
   onPress,
   onLongPress,
@@ -47,6 +50,7 @@ export const TrackRow = React.memo(function TrackRow({
       leading={
         <TrackIndexSlot
           number={track.trackNumber}
+          highestNumber={highestNumber}
           isCurrent={isCurrent}
           isPlaying={isPlaying}
         />

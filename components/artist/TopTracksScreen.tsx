@@ -44,6 +44,7 @@ export function TopTracksScreen() {
       <ArtistSongRow
         song={topTrackSong(item, { name: artistName, mbid })}
         number={index + 1}
+        highestNumber={topTracks.length}
         isCurrent={currentId !== null && itemIds[index] === currentId}
         isPlaying={isPlaying}
         onPress={() => {
@@ -53,7 +54,16 @@ export function TopTracksScreen() {
         onOpenActions={() => openActions(index)}
       />
     ),
-    [currentId, itemIds, isPlaying, playFrom, openActions, artistName, mbid],
+    [
+      topTracks.length,
+      currentId,
+      itemIds,
+      isPlaying,
+      playFrom,
+      openActions,
+      artistName,
+      mbid,
+    ],
   );
 
   return (

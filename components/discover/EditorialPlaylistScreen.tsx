@@ -160,6 +160,7 @@ export function EditorialPlaylistScreen() {
       <BrowseTrackRow
         item={item}
         position={index + 1}
+        highestNumber={trackItems.length}
         playerId={rowPlayerId(item)}
         isLookingUpLink={lookupRowId === item.id}
         onPress={handleRowPress}
@@ -171,6 +172,7 @@ export function EditorialPlaylistScreen() {
       />
     ),
     [
+      trackItems.length,
       lookupRowId,
       handleRowPress,
       openRowActions,

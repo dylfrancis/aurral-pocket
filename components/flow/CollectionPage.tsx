@@ -104,6 +104,8 @@ export function CollectionPage({
       <PlaylistTrackRow
         job={job}
         position={position}
+        // The whole list's, so the slot keeps its width through a search.
+        highestNumber={jobs.length}
         onPress={isPlayableJob(job) ? () => onPlayTrack(job.id) : undefined}
         onMenuPress={hasTrackMenu(job) ? onTrackMenuPress : undefined}
         markSaved={markSavedTracks}
@@ -111,6 +113,7 @@ export function CollectionPage({
       />
     ),
     [
+      jobs.length,
       onPlayTrack,
       onTrackMenuPress,
       hasTrackMenu,

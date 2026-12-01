@@ -17,6 +17,8 @@ export type TrackDownloadState = "idle" | "sending" | "queued";
 type Props = {
   item: EditorialTrackItem;
   position: number;
+  /** The list's highest number, which sets how wide the number's slot is. */
+  highestNumber: number;
   /** The id the player knows the row's sound by. */
   playerId: string;
   isLookingUpLink: boolean;
@@ -33,6 +35,7 @@ type Props = {
 export const BrowseTrackRow = React.memo(function BrowseTrackRow({
   item,
   position,
+  highestNumber,
   playerId,
   isLookingUpLink,
   onPress,
@@ -66,6 +69,7 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
       >
         <TrackIndexSlot
           number={position}
+          highestNumber={highestNumber}
           isCurrent={isCurrent}
           isPlaying={isPlaying}
         />
