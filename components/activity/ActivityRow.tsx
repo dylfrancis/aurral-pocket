@@ -9,6 +9,7 @@ import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { ActivityStatusBadge } from "./ActivityStatusBadge";
 import { ReviewActions } from "./ReviewActions";
+import { ReviewPreviewThumb } from "./ReviewPreviewThumb";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
 import { formatDate } from "@/lib/date-time";
 import {
@@ -92,6 +93,19 @@ export const ActivityRow = React.memo(function ActivityRow({
     onLongPress();
   };
 
+  const artwork = artistMbid ? (
+    <CoverArtImage type="artist" mbid={artistMbid} size={56} />
+  ) : (
+    <View
+      style={[
+        styles.thumbPlaceholder,
+        { backgroundColor: colors.separator, borderRadius: 8 },
+      ]}
+    >
+      <AppIcon name={fallbackIcon(item)} size={22} color={colors.subtle} />
+    </View>
+  );
+
   return (
     <Card
       onPress={onPress}
@@ -100,24 +114,13 @@ export const ActivityRow = React.memo(function ActivityRow({
       disabled={!onPress && !hasActions}
       style={styles.row}
     >
-      <View style={styles.thumb}>
-        {artistMbid ? (
-          <CoverArtImage type="artist" mbid={artistMbid} size={56} />
-        ) : (
-          <View
-            style={[
-              styles.thumbPlaceholder,
-              { backgroundColor: colors.separator, borderRadius: 8 },
-            ]}
-          >
-            <AppIcon
-              name={fallbackIcon(item)}
-              size={22}
-              color={colors.subtle}
-            />
-          </View>
-        )}
-      </View>
+      {jobId ? (
+        <ReviewPreviewThumb jobId={jobId} filename={item.sourceFilename}>
+          {artwork}
+        </ReviewPreviewThumb>
+      ) : (
+        <View style={styles.thumb}>{artwork}</View>
+      )}
 
       <View style={styles.meta}>
         <Text

@@ -7,6 +7,7 @@ import {
   useDenyBlockedJob,
 } from "@/hooks/activity/use-review-job";
 import { Fonts, Radius } from "@/constants/theme";
+import { stopReviewPreview } from "@/lib/player/review-preview";
 import { useColors } from "@/hooks/use-colors";
 
 type ReviewActionsProps = {
@@ -32,6 +33,7 @@ export function ReviewActions({ jobId }: ReviewActionsProps) {
         disabled={busy}
         onPress={() => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          stopReviewPreview(jobId);
           deny.mutate(jobId);
         }}
         style={[
@@ -61,6 +63,7 @@ export function ReviewActions({ jobId }: ReviewActionsProps) {
         disabled={busy}
         onPress={() => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          stopReviewPreview(jobId);
           approve.mutate(jobId);
         }}
         style={[
