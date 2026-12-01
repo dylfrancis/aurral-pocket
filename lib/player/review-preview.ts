@@ -34,7 +34,7 @@ type Preview = {
   /** From 0 to 1; zero while the length is unknown. */
   progress: number;
   /** Until the first sound, a preview that isn't playing is loading. */
-  started: boolean;
+  hasPlayed: boolean;
   /** False once the user pauses it, so a buffering pause doesn't spin. */
   wantsPlay: boolean;
   unsubscribe: () => void;
@@ -54,10 +54,10 @@ function notify(): void {
 const MAY_BE_ALAC = /\.(m4a|mp4)$/i;
 
 function previewUrl(jobId: string, filename: string | null): string | null {
-  const flacCopy = IS_ANDROID && !!filename && MAY_BE_ALAC.test(filename);
+  const needsFlacCopy = IS_ANDROID && !!filename && MAY_BE_ALAC.test(filename);
   return buildAuthenticatedUrl(
     getStagingStreamPath(jobId),
-    flacCopy ? { format: "flac" } : undefined,
+    needsFlacCopy ? { format: "flac" } : undefined,
   );
 }
 
@@ -76,16 +76,16 @@ function onStatus(current: Preview, status: AudioStatus): void {
     stopReviewPreview(current.jobId);
     return;
   }
-  if (status.playing) current.started = true;
-  const next = status.playing
+  if (status.playing) current.hasPlayed = true;
+  const nextStatus = status.playing
     ? "playing"
-    : current.wantsPlay && (!current.started || status.isBuffering)
+    : current.wantsPlay && (!current.hasPlayed || status.isBuffering)
       ? "loading"
       : "paused";
   const progress =
     status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
-  if (next === current.status && progress === current.progress) return;
-  current.status = next;
+  if (nextStatus === current.status && progress === current.progress) return;
+  current.status = nextStatus;
   current.progress = progress;
   notify();
 }
@@ -104,7 +104,7 @@ function start(jobId: string, filename: string | null): void {
     player,
     status: "loading",
     progress: 0,
-    started: false,
+    hasPlayed: false,
     wantsPlay: true,
     unsubscribe: () => {},
   };
