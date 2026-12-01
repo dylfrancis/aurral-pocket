@@ -58,7 +58,7 @@ export function OfflineScreen() {
     void startQueue(offlineQueue(saves), OFFLINE, { shuffled });
   const trackActions = useTrackActions();
   const openSongActions = (track: SavedTrack) => {
-    const item = toPlayableTrack(track, SAVED_SONGS);
+    const item = toPlayableTrack(track);
     if (item) trackActions.openItem(item, SAVED_SONGS);
   };
 
