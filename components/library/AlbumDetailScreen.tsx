@@ -436,6 +436,16 @@ export function AlbumDetailScreen() {
         : null,
     [previewRelease, editionTracks, albumTracks],
   );
+  // Every row's number slot is as wide as this number, so the titles line up.
+  const highestTrackNumber = useMemo(() => {
+    const numbers = preview
+      ? [
+          ...preview.rows.map((row) => row.editionTrack.trackNumber),
+          ...preview.extras.map((track) => track.trackNumber),
+        ]
+      : albumRows.map((row) => (row.track ?? row.missing).trackNumber);
+    return numbers.reduce((highest, number) => Math.max(highest, number), 0);
+  }, [preview, albumRows]);
   const previewHeadings = useMemo(
     () =>
       discHeadings(
@@ -535,6 +545,7 @@ export function AlbumDetailScreen() {
       <TrackRow
         key={track.id}
         track={number === undefined ? track : { ...track, trackNumber: number }}
+        highestNumber={highestTrackNumber}
         // A track with no credit of its own is the album artist's.
         artist={track.artistName || artistName}
         popular={popular}
@@ -835,6 +846,7 @@ export function AlbumDetailScreen() {
                   ) : (
                     <EditionClipRow
                       track={row.editionTrack}
+                      highestNumber={highestTrackNumber}
                       album={requestAlbum}
                       libraryTrack={row.libraryTrack}
                       artwork={artworkUrl}
@@ -861,6 +873,7 @@ export function AlbumDetailScreen() {
                     track={
                       clipTrackByRecording.get(row.missing.id) ?? row.missing
                     }
+                    highestNumber={highestTrackNumber}
                     album={requestAlbum}
                     artwork={artworkUrl}
                     onOpenActions={openClipActions}

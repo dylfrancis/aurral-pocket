@@ -62,6 +62,8 @@ export function librarySong(track: AlbumTrack): ArtistSong {
 type ArtistSongRowProps = {
   song: ArtistSong;
   number: number;
+  /** The list's highest number, which sets how wide the number's slot is. */
+  highestNumber: number;
   isCurrent: boolean;
   isPlaying: boolean;
   onPress: () => void;
@@ -71,6 +73,7 @@ type ArtistSongRowProps = {
 export const ArtistSongRow = React.memo(function ArtistSongRow({
   song,
   number,
+  highestNumber,
   isCurrent,
   isPlaying,
   onPress,
@@ -90,6 +93,7 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
     >
       <TrackIndexSlot
         number={number}
+        highestNumber={highestNumber}
         isCurrent={isCurrent}
         isPlaying={isPlaying}
       />

@@ -72,6 +72,7 @@ export function ArtistSongsSection<Id extends string>({
     );
   }
 
+  const shownSongs = songs.slice(0, ROWS_BEFORE_SHOW_ALL);
   return (
     <SectionFrame
       title={title}
@@ -87,11 +88,12 @@ export function ArtistSongsSection<Id extends string>({
         ) : null
       }
     >
-      {songs.slice(0, ROWS_BEFORE_SHOW_ALL).map((song, index) => (
+      {shownSongs.map((song, index) => (
         <ArtistSongRow
           key={song.key}
           song={song}
           number={index + 1}
+          highestNumber={shownSongs.length}
           isCurrent={currentId !== null && itemIds[index] === currentId}
           isPlaying={isPlaying}
           onPress={() => {

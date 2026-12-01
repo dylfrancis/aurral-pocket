@@ -24,6 +24,8 @@ const COVER_SIZE = 44;
 type Props = {
   job: FlowJob;
   position: number;
+  /** The list's highest number, which sets how wide the number's slot is. */
+  highestNumber: number;
   onPress?: () => void;
   /** The native menu's actions. Unused when `onMenuPress` opens a sheet. */
   menuActions: TrackMenuAction[];
@@ -39,6 +41,7 @@ type Props = {
 export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   job,
   position,
+  highestNumber,
   onPress,
   menuActions,
   onMenuAction,
@@ -72,6 +75,7 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
       >
         <TrackIndexSlot
           number={position}
+          highestNumber={highestNumber}
           isCurrent={isCurrent}
           isPlaying={isPlaying}
         />

@@ -58,14 +58,16 @@ describe("TrackRow", () => {
   it("calls onLongPress when the row is long-pressed", async () => {
     const onLongPress = jest.fn();
     const { getByText } = await render(
-      <TrackRow track={TRACK} onLongPress={onLongPress} />,
+      <TrackRow highestNumber={12} track={TRACK} onLongPress={onLongPress} />,
     );
     await fireEvent(getByText("Weird Fishes"), "longPress");
     expect(onLongPress).toHaveBeenCalled();
   });
 
   it("renders the track name and number without a handler", async () => {
-    const { getByText } = await render(<TrackRow track={TRACK} />);
+    const { getByText } = await render(
+      <TrackRow highestNumber={12} track={TRACK} />,
+    );
     expect(getByText("Weird Fishes")).toBeTruthy();
     expect(getByText("4")).toBeTruthy();
   });
@@ -74,6 +76,7 @@ describe("TrackRow", () => {
     const onPress = jest.fn();
     const { getByText } = await render(
       <TrackRow
+        highestNumber={12}
         track={{ ...TRACK, streamPath: "/library/canonical-stream/1/t-1" }}
         onPress={onPress}
       />,
@@ -90,7 +93,11 @@ describe("TrackRow", () => {
     // to a broken player. The screen decides what to say.
     const onPress = jest.fn();
     const { getByText } = await render(
-      <TrackRow track={{ ...TRACK, streamPath: null }} onPress={onPress} />,
+      <TrackRow
+        highestNumber={12}
+        track={{ ...TRACK, streamPath: null }}
+        onPress={onPress}
+      />,
     );
 
     await fireEvent.press(getByText("Weird Fishes"));
@@ -104,7 +111,9 @@ describe("playing indicator", () => {
     mockCurrentTrack.mockReturnValue({ id: "t-1" });
     mockPlaybackState.mockReturnValue("playing");
 
-    const { getByTestId } = await render(<TrackRow track={TRACK} />);
+    const { getByTestId } = await render(
+      <TrackRow highestNumber={12} track={TRACK} />,
+    );
     expect(getByTestId("track-playing-indicator")).toBeTruthy();
   });
 
@@ -112,7 +121,9 @@ describe("playing indicator", () => {
     mockCurrentTrack.mockReturnValue({ id: "t-1" });
     mockPlaybackState.mockReturnValue("playing");
 
-    const { queryByText } = await render(<TrackRow track={TRACK} />);
+    const { queryByText } = await render(
+      <TrackRow highestNumber={12} track={TRACK} />,
+    );
     expect(queryByText("4")).toBeNull();
   });
 
@@ -120,7 +131,9 @@ describe("playing indicator", () => {
     mockCurrentTrack.mockReturnValue({ id: "t-2" });
     mockPlaybackState.mockReturnValue("playing");
 
-    const { queryByTestId } = await render(<TrackRow track={TRACK} />);
+    const { queryByTestId } = await render(
+      <TrackRow highestNumber={12} track={TRACK} />,
+    );
     expect(queryByTestId("track-playing-indicator")).toBeNull();
   });
 
@@ -129,7 +142,10 @@ describe("playing indicator", () => {
     mockPlaybackState.mockReturnValue("playing");
 
     const { getByTestId } = await render(
-      <TrackRow track={{ ...TRACK, id: 7 as unknown as string }} />,
+      <TrackRow
+        highestNumber={12}
+        track={{ ...TRACK, id: 7 as unknown as string }}
+      />,
     );
     expect(getByTestId("track-playing-indicator")).toBeTruthy();
   });
@@ -138,12 +154,16 @@ describe("playing indicator", () => {
     mockCurrentTrack.mockReturnValue({ id: "t-1" });
     mockPlaybackState.mockReturnValue("paused");
 
-    const { getByTestId } = await render(<TrackRow track={TRACK} />);
+    const { getByTestId } = await render(
+      <TrackRow highestNumber={12} track={TRACK} />,
+    );
     expect(getByTestId("track-playing-indicator")).toBeTruthy();
   });
 
   it("shows nothing when the player is idle", async () => {
-    const { queryByTestId } = await render(<TrackRow track={TRACK} />);
+    const { queryByTestId } = await render(
+      <TrackRow highestNumber={12} track={TRACK} />,
+    );
     expect(queryByTestId("track-playing-indicator")).toBeNull();
   });
 });
