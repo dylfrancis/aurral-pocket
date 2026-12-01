@@ -1030,7 +1030,7 @@ describe("forgetting everything", () => {
 });
 
 describe("lyrics", () => {
-  const LYRICS = "file:///documents/saved-offline-lyrics";
+  const LYRICS_DIRECTORY = "file:///documents/saved-offline-lyrics";
   const DAY = 24 * 60 * 60 * 1000;
   const lyrics = {
     synced: true,
@@ -1106,10 +1106,10 @@ describe("lyrics", () => {
     });
 
     const record = JSON.parse((await storage.getItem("saved_offline"))!);
-    const text = fs.fakeFileText(`${LYRICS}/71.json`)!;
+    const text = fs.fakeFileText(`${LYRICS_DIRECTORY}/71.json`)!;
     mockGetLyrics.mockClear();
     start({ record, files: { "71.flac": 1_000 }, offline: true });
-    fs.writeFakeText(`${LYRICS}/71.json`, text);
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, text);
     lib.setSavedLibraryUser(1);
     await settle();
 
@@ -1119,10 +1119,10 @@ describe("lyrics", () => {
 
   it("asks at launch for songs saved without lyrics, and again for ones Aurral had none for, waiting longer each time", async () => {
     const now = Date.now();
-    const none = (misses: number, daysAgo: number) => ({
+    const none = (missesInARow: number, daysAgo: number) => ({
       found: false,
       checkedAt: now - daysAgo * DAY,
-      misses,
+      missesInARow,
     });
     start(
       savedAlbum({
@@ -1288,7 +1288,7 @@ describe("lyrics", () => {
 
   it("asks again for a song whose lyrics file can't be read", async () => {
     start(savedAlbum({ "71": { found: true, checkedAt: Date.now() } }));
-    fs.writeFakeText(`${LYRICS}/71.json`, "{");
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, "{");
     lib.setSavedLibraryUser(1);
     await settle();
     expect(mockGetLyrics).not.toHaveBeenCalled();
@@ -1307,7 +1307,7 @@ describe("lyrics", () => {
     });
     // The audio is gone; its lyrics aren't.
     start({ record });
-    fs.writeFakeText(`${LYRICS}/71.json`, JSON.stringify(lyrics));
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, JSON.stringify(lyrics));
     lib.setSavedLibraryUser(1);
     await saveAndFinish("12", [track("71")]);
     await settle();
@@ -1318,7 +1318,7 @@ describe("lyrics", () => {
 
   it("replaces a saved song's lyrics with newer ones the player had from Aurral", async () => {
     start(savedAlbum({ "71": { found: true, checkedAt: Date.now() } }));
-    fs.writeFakeText(`${LYRICS}/71.json`, JSON.stringify(lyrics));
+    fs.writeFakeText(`${LYRICS_DIRECTORY}/71.json`, JSON.stringify(lyrics));
     lib.setSavedLibraryUser(1);
     await settle();
     const synced = {
@@ -1334,7 +1334,9 @@ describe("lyrics", () => {
 
   it("keeps lyrics the player found for a saved song Aurral had none for when it was saved", async () => {
     start(
-      savedAlbum({ "71": { found: false, checkedAt: Date.now(), misses: 1 } }),
+      savedAlbum({
+        "71": { found: false, checkedAt: Date.now(), missesInARow: 1 },
+      }),
     );
     lib.setSavedLibraryUser(1);
     await settle();
@@ -1351,12 +1353,12 @@ describe("lyrics", () => {
     lib.setSavedLibraryUser(1);
     await saveAndFinish("12", [track("71")]);
     await settle();
-    expect(fs.fakeFileExists(`${LYRICS}/71.json`)).toBe(true);
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(true);
 
     settings().setPlaybackSettings({ saveLyrics: false });
     await settle();
 
-    expect(fs.fakeFileExists(`${LYRICS}/71.json`)).toBe(false);
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(false);
     expect(await lib.savedLyrics("71")).toBeNull();
     const record = JSON.parse((await storage.getItem("saved_offline"))!);
     expect(record.files["71"].lyrics).toBeUndefined();
@@ -1368,10 +1370,10 @@ describe("lyrics", () => {
     lib.setSavedLibraryUser(1);
     await saveAndFinish("12", [track("71")]);
     await settle();
-    expect(fs.fakeFileExists(`${LYRICS}/71.json`)).toBe(true);
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(true);
 
     await lib.removeSaved("album", "12");
 
-    expect(fs.fakeFileExists(`${LYRICS}/71.json`)).toBe(false);
+    expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(false);
   });
 });

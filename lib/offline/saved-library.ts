@@ -199,13 +199,13 @@ type SavedFile = {
    * Whether the song's lyrics are kept on the phone, or Aurral had none when
    * last asked. Absent until it's asked, once the file is saved.
    */
-  lyrics?: LyricsSave;
+  lyrics?: LyricsMark;
 };
 
-type LyricsSave =
+type LyricsMark =
   | { found: true; checkedAt: number }
-  /** `misses` counts the times in a row Aurral had none. */
-  | { found: false; checkedAt: number; misses: number };
+  /** `missesInARow` counts the times in a row Aurral had none. */
+  | { found: false; checkedAt: number; missesInARow: number };
 
 export type SaveState = "saving" | "waiting" | "saved" | "incomplete";
 
@@ -241,7 +241,7 @@ const RECORD_VERSION = 1;
 const BACKGROUND_BATCH = 100;
 
 /** Lyrics lookups out at once. Each can send Aurral to LRCLIB. */
-const LYRICS_AT_ONCE = 3;
+const LYRICS_LOOKUPS_AT_ONCE = 3;
 /** Lyrics marks put in the record together, so a backlog isn't a write a song. */
 const LYRICS_MARKS_PER_WRITE = 50;
 /** The wait after a failed lookup, doubling with each failure in a row. */
@@ -294,7 +294,7 @@ const lyricsInFlight = new Set<string>();
 /** Lyrics lookups the server refused this run, by track id. */
 const lyricsAttempts = new Map<string, number>();
 /** Lyrics marks waiting to go in the record, by track id. */
-const lyricsMarks = new Map<string, LyricsSave>();
+const pendingLyricsMarks = new Map<string, LyricsMark>();
 let lyricsPumping = false;
 /** Bumped when saved lyrics are deleted, so a lookup already out is dropped. */
 let lyricsGeneration = 0;
@@ -611,7 +611,7 @@ export async function savedLyrics(trackId: string): Promise<Lyrics | null> {
 }
 
 function forgetLyricsOf(trackId: string): void {
-  lyricsMarks.delete(trackId);
+  pendingLyricsMarks.delete(trackId);
   deleteLyricsFile(trackId);
   const file = snapshot.files[trackId];
   if (file?.lyrics) {
@@ -633,7 +633,7 @@ export function rememberLyrics(trackId: string, lyrics: Lyrics): void {
     .then((mark) => {
       // A copy replaced needs no new mark.
       if (!mark || lyricsMarkOf(trackId)?.found) return;
-      lyricsMarks.set(trackId, mark);
+      pendingLyricsMarks.set(trackId, mark);
       writeLyricsMarks();
     })
     .catch(() => {})
@@ -842,7 +842,7 @@ function dropUnheldFiles(
     deleteLyricsFile(id);
     attempts.delete(id);
     lyricsAttempts.delete(id);
-    lyricsMarks.delete(id);
+    pendingLyricsMarks.delete(id);
   }
   if (dropped.size > 0) {
     forgetSystemDownloads((destination) => !dropped.has(destination));
@@ -1482,19 +1482,19 @@ function lyricsLookupOf(item: SavedItem, trackId: string): LyricsLookup | null {
 }
 
 /** The lyrics mark a file has, counting one not yet written to the record. */
-function lyricsMarkOf(trackId: string): LyricsSave | undefined {
-  return lyricsMarks.get(trackId) ?? snapshot.files[trackId]?.lyrics;
+function lyricsMarkOf(trackId: string): LyricsMark | undefined {
+  return pendingLyricsMarks.get(trackId) ?? snapshot.files[trackId]?.lyrics;
 }
 
 /**
  * Whether a song's lyrics are due to be asked for: never asked, or Aurral
  * had none and the wait for that many misses in a row has passed.
  */
-function lyricsDue(mark: LyricsSave | undefined, now: number): boolean {
+function lyricsDue(mark: LyricsMark | undefined, now: number): boolean {
   if (!mark) return true;
   if (mark.found) return false;
   const waits = LYRICS_RECHECK_DAYS;
-  const days = waits[Math.min(mark.misses, waits.length) - 1];
+  const days = waits[Math.min(mark.missesInARow, waits.length) - 1];
   return now - mark.checkedAt >= days * DAY_MS;
 }
 
@@ -1527,7 +1527,7 @@ async function saveWaitingLyrics(): Promise<void> {
     while (
       getPlaybackSettings().saveLyrics &&
       lyricsRetry === null &&
-      lyricsInFlight.size < LYRICS_AT_ONCE &&
+      lyricsInFlight.size < LYRICS_LOOKUPS_AT_ONCE &&
       downloadHold() === null &&
       snapshot.blocked === null &&
       snapshot.userId !== null
@@ -1593,7 +1593,7 @@ async function saveLyrics(
       // The first lyrics on the phone go in the record at once, so Settings
       // knows to ask before turning them off.
       const first = mark.found && !hasLyricsMarked(snapshot);
-      lyricsMarks.set(trackId, mark);
+      pendingLyricsMarks.set(trackId, mark);
       if (first) writeLyricsMarks();
     }
   } catch (error) {
@@ -1608,7 +1608,7 @@ async function saveLyrics(
     // The rest wait together, unless there are plenty or nothing will run
     // again until the retry.
     if (
-      lyricsMarks.size >= LYRICS_MARKS_PER_WRITE ||
+      pendingLyricsMarks.size >= LYRICS_MARKS_PER_WRITE ||
       (lyricsRetry !== null && lyricsInFlight.size === 0)
     ) {
       writeLyricsMarks();
@@ -1626,14 +1626,14 @@ async function keepLyrics(
   trackId: string,
   lyrics: Lyrics | null,
   generation: number,
-): Promise<LyricsSave | null> {
+): Promise<LyricsMark | null> {
   const current = () =>
     generation === lyricsGeneration && snapshot.files[trackId] !== undefined;
   if (!current()) return null;
   if (!lyrics) {
     const before = lyricsMarkOf(trackId);
-    const misses = before && !before.found ? before.misses + 1 : 1;
-    return { found: false, checkedAt: Date.now(), misses };
+    const missesInARow = before && !before.found ? before.missesInARow + 1 : 1;
+    return { found: false, checkedAt: Date.now(), missesInARow };
   }
   await writeLyricsFile(trackId, lyrics);
   if (!current()) {
@@ -1648,15 +1648,15 @@ async function keepLyrics(
  * than a write per song through a backlog.
  */
 function writeLyricsMarks(): void {
-  if (lyricsMarks.size === 0) return;
+  if (pendingLyricsMarks.size === 0) return;
   let files: Record<string, SavedFile> | null = null;
-  for (const [id, mark] of lyricsMarks) {
+  for (const [id, mark] of pendingLyricsMarks) {
     const file = snapshot.files[id];
     if (!file) continue;
     files ??= { ...snapshot.files };
     files[id] = { ...file, lyrics: mark };
   }
-  lyricsMarks.clear();
+  pendingLyricsMarks.clear();
   if (files) commit({ files });
 }
 
@@ -1690,7 +1690,7 @@ function followLyricsSetting(saveLyrics: boolean): void {
 function forgetLyrics(): void {
   lyricsGeneration += 1;
   lyricsAttempts.clear();
-  lyricsMarks.clear();
+  pendingLyricsMarks.clear();
   stopLyricsRetry();
   deleteLyricsFiles();
 }
@@ -1950,7 +1950,7 @@ function parseRecord(raw: string | null): {
             ...rest,
             streamPath: upgradeStreamPath(file.streamPath),
             ...(Number.isFinite(loudness) ? { loudness } : {}),
-            ...(isLyricsSave(lyrics) ? { lyrics } : {}),
+            ...(isLyricsMark(lyrics) ? { lyrics } : {}),
           };
         }
       }
@@ -2023,7 +2023,7 @@ function isSavedItem(value: unknown): value is SavedItem {
   return false;
 }
 
-function isLyricsSave(value: unknown): value is LyricsSave {
+function isLyricsMark(value: unknown): value is LyricsMark {
   if (
     !isRecord(value) ||
     typeof value.checkedAt !== "number" ||
@@ -2034,9 +2034,9 @@ function isLyricsSave(value: unknown): value is LyricsSave {
   return (
     value.found === true ||
     (value.found === false &&
-      typeof value.misses === "number" &&
-      Number.isInteger(value.misses) &&
-      value.misses >= 1)
+      typeof value.missesInARow === "number" &&
+      Number.isInteger(value.missesInARow) &&
+      value.missesInARow >= 1)
   );
 }
 
