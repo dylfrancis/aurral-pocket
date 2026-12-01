@@ -15,14 +15,9 @@ import {
 } from "@/lib/player/player";
 
 /**
- * Plays a download awaiting review from the file Aurral holds for it, so the
- * user can hear whether the right song was found before approving it.
- *
- * It runs on a player of its own, beside the engine, because the engine holds
- * one playlist and playing anything there replaces the queue. A preview only
- * pauses the song, and the song stays paused until the user plays it again.
- * Anything the engine starts, that song included, ends the preview. One
- * preview plays at a time.
+ * Plays a download awaiting review on a player of its own: the engine holds one
+ * playlist, so playing there would replace the queue. A preview pauses the song
+ * and leaves it paused, and anything the engine starts ends the preview.
  */
 
 export type ReviewPreviewStatus = "idle" | "loading" | "playing" | "paused";
@@ -33,7 +28,6 @@ type Preview = {
   status: Exclude<ReviewPreviewStatus, "idle">;
   /** From 0 to 1; zero while the length is unknown. */
   progress: number;
-  /** Until the first sound, a preview that isn't playing is loading. */
   hasPlayed: boolean;
   /** False once the user pauses it, so a buffering pause doesn't spin. */
   wantsPlay: boolean;
@@ -47,10 +41,7 @@ function notify(): void {
   listeners.forEach((listener) => listener());
 }
 
-/**
- * Android has no ALAC decoder, and an .m4a may hold ALAC, so Android asks for
- * Aurral's FLAC copy of one, as the player does for Library tracks.
- */
+/** Android has no ALAC decoder, so it asks for Aurral's FLAC copy of an .m4a. */
 const MAY_BE_ALAC = /\.(m4a|mp4)$/i;
 
 function previewUrl(jobId: string, filename: string | null): string | null {
@@ -168,7 +159,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** What the preview of `jobId` is doing. No re-render on progress. */
+/** Re-renders when the status changes, not on progress ticks. */
 export function useReviewPreviewStatus(jobId: string): ReviewPreviewStatus {
   const get = () => (preview?.jobId === jobId ? preview.status : "idle");
   return useSyncExternalStore(subscribe, get, get);
