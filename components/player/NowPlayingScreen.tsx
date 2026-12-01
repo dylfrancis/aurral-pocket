@@ -70,10 +70,8 @@ import { Text } from "@/components/ui/Text";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { Fonts } from "@/constants/theme";
 import { useLyricsOpen } from "@/contexts/now-playing-context";
-import {
-  jobLibraryRequest,
-  useAddTrackToLibrary,
-} from "@/hooks/library/use-add-track-to-library";
+import { useAddTrackToLibrary } from "@/hooks/library/use-add-track-to-library";
+import { jobLibraryRequest } from "@/lib/library-downloads";
 import {
   useDeletableTrackId,
   useDeleteLibraryTrack,

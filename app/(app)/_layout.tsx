@@ -9,6 +9,7 @@ import { IS_IOS } from "@/constants/platform";
 import { useAuth } from "@/contexts/auth-context";
 import { NowPlayingProvider } from "@/contexts/now-playing-context";
 import { useDiscoveryUpdates } from "@/hooks/discover/use-discovery-updates";
+import { useActiveDownloadsPoll } from "@/hooks/library/use-add-track-to-library";
 import { useLibraryUpdates } from "@/hooks/library/use-library-updates";
 import { useLiveSocketFollowsSession } from "@/hooks/live/use-live-socket-follows-session";
 import { useSavedLibraryFollowsSession } from "@/hooks/offline/use-saved-library-follows-session";
@@ -43,6 +44,7 @@ export default function AppLayout() {
   useLiveSocketFollowsSession();
   usePluginActionResults();
   useLibraryUpdates();
+  useActiveDownloadsPoll();
   useDiscoveryUpdates();
   useSiriVocabulary();
   const reduceMotion = useReducedMotion();

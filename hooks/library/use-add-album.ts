@@ -98,6 +98,10 @@ export function useAddAlbum({
       void queryClient.invalidateQueries({
         queryKey: libraryKeys.downloadStatusesAll(),
       });
+      // So the release page's songs show as downloading.
+      void queryClient.invalidateQueries({
+        queryKey: libraryKeys.activeDownloads(),
+      });
       const artistRef = libraryAlbumsRef({
         artistId: libraryArtistId ?? undefined,
         artistMbid: artistMbid ?? undefined,

@@ -1,4 +1,4 @@
-import type { FlowJobStatus } from "@/lib/types/flow";
+import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
 import type { ActivityItem } from "@/lib/types/activity";
 
 /**
@@ -10,6 +10,20 @@ export type TrackJobControls = {
   /** Retrying a job that is still active stops it first. */
   restarts: boolean;
 };
+
+// Not while the playlist's own download runs, as on the web, nor for a track
+// waiting for review.
+const LIBRARY_ADDABLE: ReadonlySet<FlowJobStatus> = new Set([
+  "done",
+  "saved",
+  "failed",
+  "cancelled",
+]);
+
+/** A flow or playlist track Add to Library is offered for. */
+export function isLibraryAddableJob(job: FlowJob): boolean {
+  return !job.libraryOwned && LIBRARY_ADDABLE.has(job.status);
+}
 
 const ACTIVE_STATUSES: ReadonlySet<FlowJobStatus> = new Set([
   "pending",

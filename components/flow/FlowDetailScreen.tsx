@@ -29,10 +29,8 @@ import {
   useTrackJobMenu,
 } from "@/hooks/flow";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
-import {
-  jobLibraryRequest,
-  useAddTrackToLibrary,
-} from "@/hooks/library/use-add-track-to-library";
+import { useAddTrackToLibrary } from "@/hooks/library/use-add-track-to-library";
+import { jobLibraryRequest } from "@/lib/library-downloads";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import type {
   TrackMenuAction,
@@ -41,11 +39,11 @@ import type {
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import { scheduleLabel } from "@/lib/flow-schedule";
+import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import { flowKeys } from "@/lib/query-keys";
 import type {
   Flow,
   FlowJob,
-  FlowJobStatus,
   FlowStatusSnapshot,
   PlaylistStats,
   SharedPlaylist,
@@ -57,15 +55,6 @@ import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 const NO_JOBS: FlowJob[] = [];
 
 const BUSY_PHASES: StatusHintPhase[] = ["preparing", "downloading", "queued"];
-
-// Not while the flow's own download runs, as on the web. A track waiting for
-// review has no menu.
-const LIBRARY_ADDABLE: ReadonlySet<FlowJobStatus> = new Set([
-  "done",
-  "saved",
-  "failed",
-  "cancelled",
-]);
 
 /**
  * Numbered the way the web does. Otherwise a second conversion of the same flow
@@ -279,13 +268,7 @@ function FlowPage({
         job.status === "done"
           ? [{ id: "playlist", title: "Add to Playlist" }]
           : jobActionsFor(job);
-      if (
-        !canAddToLibrary ||
-        job.libraryOwned ||
-        !LIBRARY_ADDABLE.has(job.status)
-      ) {
-        return actions;
-      }
+      if (!canAddToLibrary || !isLibraryAddableJob(job)) return actions;
       return [
         {
           id: "library",
