@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
 import { lookupLibraryAlbums } from "@/lib/api/library";
-import { albumRouteParams, releaseRouteParams } from "@/lib/library-read";
+import { lookedUpAlbumHref } from "@/lib/library-read";
 import { libraryKeys } from "@/lib/query-keys";
 import type { AlbumLibraryLookup } from "@/lib/types/library";
 import type { AlbumStatus, SearchAlbum } from "@/lib/types/search";
@@ -79,36 +79,20 @@ export function useLibraryAlbumLookup(albums: readonly SearchAlbum[]) {
       // A slow lookup must not pull back someone who has already moved on.
       if (!navigation.isFocused()) return;
 
-      // Bare paths, so expo-router resolves them inside the search group.
-      if (entry) {
-        router.push({
-          pathname: "/album/[ref]",
-          params: albumRouteParams(
-            {
-              id: entry.libraryAlbumId,
-              canonicalId: entry.libraryAlbumId,
-              mbid: album.id,
-              albumName: album.title,
-              artistId: entry.libraryArtistId,
-            },
-            album.artistName,
-            album.artistMbid ?? undefined,
-          ),
-        });
-        return;
-      }
-      router.push({
-        pathname: "/release/[mbid]",
-        params: releaseRouteParams({
-          mbid: album.id,
-          title: album.title,
-          artistName: album.artistName,
-          artistMbid: album.artistMbid,
-          primaryType: album.primaryType,
-          secondaryTypes: album.secondaryTypes,
-          releaseDate: album.releaseDate,
-        }),
-      });
+      router.push(
+        lookedUpAlbumHref(
+          {
+            mbid: album.id,
+            title: album.title,
+            artistName: album.artistName,
+            artistMbid: album.artistMbid,
+            primaryType: album.primaryType,
+            secondaryTypes: album.secondaryTypes,
+            releaseDate: album.releaseDate,
+          },
+          entry,
+        ),
+      );
     },
     [key, navigation, queryClient, router],
   );

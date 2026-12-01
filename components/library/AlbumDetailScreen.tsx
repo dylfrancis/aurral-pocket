@@ -197,6 +197,7 @@ export function AlbumDetailScreen() {
       artworkUrl,
       albumMbid: albumMbid || null,
       artistMbid: params.artistMbid || null,
+      artistId: params.artistId || album?.artistId || null,
       albumRef: params.ref,
     }),
     [
@@ -206,6 +207,8 @@ export function AlbumDetailScreen() {
       artworkUrl,
       albumMbid,
       params.artistMbid,
+      params.artistId,
+      album?.artistId,
       params.ref,
     ],
   );
@@ -218,7 +221,7 @@ export function AlbumDetailScreen() {
     album ? { albumId: album.id } : null,
   );
 
-  const trackActions = useTrackActions();
+  const trackActions = useTrackActions({ showAlbum: false });
   const { openItem: openTrackItem } = trackActions;
   // What a song request names the album by. Aurral finds the track in the
   // Library album by its release group.

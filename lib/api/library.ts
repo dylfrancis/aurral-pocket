@@ -5,6 +5,7 @@ import type {
   Artist,
   ArtistDetails,
   ArtistLibraryLookup,
+  ReleaseGroupDetails,
   AlbumLookupBatch,
   ArtistLookupBatch,
   Album,
@@ -859,6 +860,17 @@ export type AlbumEditions = {
   /** The edition the Library album lists. Null when it isn't in the Library. */
   library: string | null;
 };
+
+/**
+ * A release group's own title, type, date and artist credit, from the
+ * metadata server. An id it doesn't know can answer 502, as an outage does.
+ */
+export async function getReleaseGroup(releaseGroupMbid: string) {
+  const r = await api.get<ReleaseGroupDetails>(
+    `/artists/release-group/${releaseGroupMbid}`,
+  );
+  return r.data;
+}
 
 export async function getAlbumEditions(releaseGroupMbid: string) {
   const r = await api.get<AlbumEditions>(

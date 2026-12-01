@@ -76,7 +76,7 @@ function matches(song: AlbumTrack, query: string) {
 export function ArtistSongsScreen() {
   const params = useLocalSearchParams<RouteParams>();
   const queryClient = useQueryClient();
-  const trackActions = useTrackActions();
+  const trackActions = useTrackActions({ showArtist: false });
   const playSongs = usePlaySongs();
 
   const [show, setShow] = useState<Show>(

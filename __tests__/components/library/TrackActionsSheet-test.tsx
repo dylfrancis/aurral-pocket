@@ -10,6 +10,21 @@ jest.mock("@/lib/api/library", () => ({
   deleteLibraryTrack: jest.fn(),
   getCanonicalAlbumTracks: jest.fn(),
   getLibraryFavorites: jest.fn(),
+  lookupLibraryAlbums: jest.fn(),
+  getReleaseGroup: jest.fn(),
+  getCanonicalAlbum: jest.fn(),
+}));
+
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({
+  ...jest.requireActual("expo-router"),
+  useRouter: () => ({ push: mockPush }),
+}));
+
+let mockOffline = false;
+jest.mock("@/lib/offline/network", () => ({
+  ...jest.requireActual("@/lib/offline/network"),
+  useIsOffline: () => mockOffline,
 }));
 
 jest.mock("@/lib/player/player", () => ({
@@ -38,22 +53,31 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
 
 import React from "react";
 import { Alert, type AlertButton } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { ApiError } from "@/lib/api/client";
 import {
   deleteLibraryTrack,
+  getCanonicalAlbum,
   getCanonicalAlbumTracks,
   getLibraryFavorites,
+  getReleaseGroup,
+  lookupLibraryAlbums,
 } from "@/lib/api/library";
 import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
 import { removeSaved } from "@/lib/offline/saved-library";
 import { removeLibraryTrackFromQueue } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
-import type { Track } from "@/lib/types/library";
+import type { Album, ReleaseGroupDetails, Track } from "@/lib/types/library";
 import type { PluginAction } from "@/lib/types/plugins";
 
 const mockDeleteLibraryTrack = deleteLibraryTrack as jest.Mock;
@@ -63,6 +87,9 @@ const mockToast = Burnt.toast as jest.Mock;
 const mockAlbumTracks = getCanonicalAlbumTracks as jest.Mock;
 const mockFavorites = getLibraryFavorites as jest.Mock;
 const mockGetPluginActions = getPluginActions as jest.Mock;
+const mockLookupAlbums = lookupLibraryAlbums as jest.Mock;
+const mockReleaseGroup = getReleaseGroup as jest.Mock;
+const mockLibraryAlbum = getCanonicalAlbum as jest.Mock;
 const mockRunPluginAction = runPluginAction as jest.Mock;
 
 /** A Library song as search sends it: no identity key to favorite it by. */
@@ -126,6 +153,9 @@ let client: QueryClient;
 beforeEach(() => {
   jest.clearAllMocks();
   mockPermissions.clear();
+  mockOffline = false;
+  // An album the Library doesn't list, unless a test says otherwise.
+  mockLibraryAlbum.mockResolvedValue(null);
   client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity },
@@ -200,6 +230,314 @@ describe("TrackActionsSheet", () => {
 
     expect(await screen.findByText("Play Next")).toBeTruthy();
     expect(screen.queryByText("Note these tracks")).toBeNull();
+  });
+});
+
+describe("Go to Album and Go to Artist", () => {
+  const SONGS_LIST_ALBUM = {
+    ...ALBUM,
+    albumRef: "12",
+    albumMbid: "rg-ok-computer",
+    artistMbid: "mb-radiohead",
+    artistId: "4",
+  };
+
+  /**
+   * A catalog song on a compilation, credited to its own artist. Only its
+   * context knows the album, by release group.
+   */
+  const CATALOG_CLIP: PlayerTrack = {
+    ...SEARCH_SONG,
+    id: "preview:rec-1",
+    album: "Pure Moods",
+    url: "http://server/api/deezer/preview?token=token",
+    streamPath: null,
+    albumRef: null,
+    artistMbid: "mb-radiohead",
+    isPreview: true,
+  };
+  const CATALOG_CONTEXT = {
+    ...ALBUM,
+    albumTitle: "Pure Moods",
+    albumMbid: "rg-pure-moods",
+  };
+  const PURE_MOODS: ReleaseGroupDetails = {
+    id: "rg-pure-moods",
+    title: "Pure Moods",
+    "primary-type": "Album",
+    "secondary-types": ["Compilation"],
+    "first-release-date": "1994-01-01",
+    "artist-credit": [
+      {
+        name: "Various Artists",
+        artist: { id: "mb-various", name: "Various Artists" },
+      },
+    ],
+  };
+  const IN_LIBRARY = {
+    "rg-pure-moods": {
+      libraryAlbumId: "31",
+      libraryArtistId: "9",
+      status: "available",
+      ownedTrackMbids: [],
+    },
+  };
+  /** The release page as the group's own details describe it. */
+  const PURE_MOODS_RELEASE = {
+    pathname: "/release/[mbid]",
+    params: expect.objectContaining({
+      mbid: "rg-pure-moods",
+      title: "Pure Moods",
+      artistName: "Various Artists",
+      artistMbid: "mb-various",
+      primaryType: "Album",
+      secondaryTypes: "Compilation",
+      releaseDate: "1994-01-01",
+    }),
+  };
+
+  async function renderSheet(
+    target: Parameters<typeof TrackActionsSheet>[0]["target"],
+  ) {
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet target={target} onClose={jest.fn()} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it.each([
+    {
+      opens: "a Library song's album page, which reads its own artist",
+      album: SONGS_LIST_ALBUM,
+      action: "Go to Album",
+      href: {
+        pathname: "/album/[ref]",
+        params: {
+          ref: "12",
+          title: "OK Computer",
+          artistMbid: "mb-radiohead",
+          albumMbid: "rg-ok-computer",
+          coverUrl: "",
+        },
+      },
+    },
+    {
+      opens: "a Library song's artist page",
+      album: SONGS_LIST_ALBUM,
+      action: "Go to Artist",
+      href: {
+        pathname: "/artist/[mbid]",
+        params: { mbid: "mb-radiohead", name: "Radiohead" },
+      },
+    },
+    {
+      opens: "an untagged artist's page by its Library id",
+      album: { ...SONGS_LIST_ALBUM, artistMbid: null },
+      action: "Go to Artist",
+      href: {
+        pathname: "/artist/[mbid]",
+        params: { mbid: "4", name: "Radiohead" },
+      },
+    },
+  ])(
+    "opens $opens, with nothing to look up",
+    async ({ album, action, href }) => {
+      await renderSheet({ track: MISSING_TRACK, album });
+
+      await fireEvent.press(screen.getByRole("button", { name: action }));
+
+      expect(mockPush).toHaveBeenCalledWith(href);
+      expect(mockLookupAlbums).not.toHaveBeenCalled();
+      expect(mockReleaseGroup).not.toHaveBeenCalled();
+    },
+  );
+
+  describe("for a Library song search names no artist for", () => {
+    const OK_COMPUTER_RECORD: Album = {
+      id: "12",
+      canonicalId: "12",
+      artistId: "4",
+      artistName: "Radiohead",
+      mbid: "rg-ok-computer",
+      albumName: "OK Computer",
+      title: "OK Computer",
+      releaseDate: null,
+      monitored: false,
+      statistics: {
+        trackCount: 12,
+        trackFileCount: 12,
+        sizeOnDisk: 0,
+        percentOfTracks: 100,
+      },
+    };
+
+    it("opens the album's artist by Library id, from the album's record", async () => {
+      mockLibraryAlbum.mockResolvedValue(OK_COMPUTER_RECORD);
+      await renderSheet({ item: SEARCH_SONG, album: ALBUM });
+
+      await fireEvent.press(
+        await screen.findByRole("button", { name: "Go to Artist" }),
+      );
+
+      expect(mockLibraryAlbum).toHaveBeenCalledWith("12");
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: "/artist/[mbid]",
+        params: { mbid: "4", name: "Radiohead" },
+      });
+    });
+
+    it("offers none for a song credited to another artist than the album's", async () => {
+      mockLibraryAlbum.mockResolvedValue({
+        ...OK_COMPUTER_RECORD,
+        artistName: "Various Artists",
+      });
+      await renderSheet({ item: SEARCH_SONG, album: ALBUM });
+
+      await waitFor(() => expect(mockLibraryAlbum).toHaveBeenCalledWith("12"));
+      await act(async () => {});
+
+      expect(screen.queryByRole("button", { name: "Go to Artist" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Go to Album" })).toBeTruthy();
+    });
+  });
+
+  it("holds a catalog song's Go to Album until the lookup and the album's details both answer", async () => {
+    let answerLookup: (value: object) => void = () => {};
+    let answerDetails: (value: ReleaseGroupDetails) => void = () => {};
+    mockLookupAlbums.mockReturnValue(
+      new Promise((resolve) => {
+        answerLookup = resolve;
+      }),
+    );
+    mockReleaseGroup.mockReturnValue(
+      new Promise((resolve) => {
+        answerDetails = resolve;
+      }),
+    );
+    await renderSheet({
+      item: CATALOG_CLIP,
+      album: CATALOG_CONTEXT,
+      canSaveOffline: false,
+    });
+
+    expect(screen.getByRole("button", { name: "Go to Album" })).toBeDisabled();
+    expect(mockLookupAlbums).toHaveBeenCalledWith(["rg-pure-moods"]);
+    expect(mockReleaseGroup).toHaveBeenCalledWith("rg-pure-moods");
+
+    await act(async () => answerLookup({}));
+    expect(screen.getByRole("button", { name: "Go to Album" })).toBeDisabled();
+
+    await act(async () => answerDetails(PURE_MOODS));
+    await fireEvent.press(screen.getByRole("button", { name: "Go to Album" }));
+
+    expect(mockPush).toHaveBeenCalledWith(PURE_MOODS_RELEASE);
+  });
+
+  it.each([
+    {
+      when: "the Library has it, under the album's own artist",
+      lookup: () => Promise.resolve(IN_LIBRARY),
+      details: () => Promise.resolve(PURE_MOODS),
+      href: {
+        pathname: "/album/[ref]",
+        params: expect.objectContaining({
+          ref: "31",
+          albumMbid: "rg-pure-moods",
+          artistName: "Various Artists",
+          artistMbid: "mb-various",
+        }),
+      },
+    },
+    {
+      when: "the Library has it and the metadata server doesn't answer",
+      lookup: () => Promise.resolve(IN_LIBRARY),
+      details: () => Promise.reject(new Error("Metadata unavailable")),
+      // The album's page then reads its artist from its record.
+      href: {
+        pathname: "/album/[ref]",
+        params: expect.objectContaining({ ref: "31", artistName: "" }),
+      },
+    },
+    {
+      when: "the Library doesn't have it",
+      lookup: () => Promise.resolve({}),
+      details: () => Promise.resolve(PURE_MOODS),
+      href: PURE_MOODS_RELEASE,
+    },
+    {
+      when: "the lookup fails",
+      lookup: () => Promise.reject(new Error("offline")),
+      details: () => Promise.resolve(PURE_MOODS),
+      href: PURE_MOODS_RELEASE,
+    },
+    {
+      when: "neither the Library nor the metadata server knows it",
+      lookup: () => Promise.resolve({}),
+      details: () => Promise.reject(new Error("Metadata unavailable")),
+      href: {
+        pathname: "/release/[mbid]",
+        params: expect.objectContaining({
+          mbid: "rg-pure-moods",
+          title: "Pure Moods",
+          artistName: "Radiohead",
+          artistMbid: "mb-radiohead",
+        }),
+      },
+    },
+  ])(
+    "opens a catalog song's album when $when",
+    async ({ lookup, details, href }) => {
+      mockLookupAlbums.mockImplementation(lookup);
+      mockReleaseGroup.mockImplementation(details);
+      await renderSheet({
+        item: CATALOG_CLIP,
+        album: CATALOG_CONTEXT,
+        canSaveOffline: false,
+      });
+
+      const goToAlbum = await screen.findByRole("button", {
+        name: "Go to Album",
+      });
+      await waitFor(() => expect(goToAlbum).toBeEnabled());
+      await fireEvent.press(goToAlbum);
+
+      expect(mockPush).toHaveBeenCalledWith(href);
+    },
+  );
+
+  it.each([
+    {
+      leaves: "Go to Album on the album's own page",
+      options: { showAlbum: false },
+      offline: false,
+      shown: ["Go to Artist"],
+    },
+    {
+      leaves: "Go to Artist on the artist's own pages",
+      options: { showArtist: false },
+      offline: false,
+      shown: ["Go to Album"],
+    },
+    {
+      leaves: "both offline",
+      options: {},
+      offline: true,
+      shown: [] as string[],
+    },
+  ])("leaves out $leaves", async ({ options, offline, shown }) => {
+    mockOffline = offline;
+    await renderSheet({
+      track: MISSING_TRACK,
+      album: SONGS_LIST_ALBUM,
+      ...options,
+    });
+
+    for (const action of ["Go to Album", "Go to Artist"]) {
+      expect(!!screen.queryByRole("button", { name: action })).toBe(
+        shown.includes(action),
+      );
+    }
   });
 });
 

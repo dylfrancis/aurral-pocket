@@ -99,6 +99,7 @@ export const libraryKeys = {
   releaseGroupPreviewLists: (mbid: string) =>
     ["library", "releaseGroupPreviews", mbid] as const,
   albumEditions: (mbid: string) => ["library", "albumEditions", mbid] as const,
+  releaseGroup: (mbid: string) => ["library", "releaseGroup", mbid] as const,
   downloadStatusesAll: () => ["library", "downloadStatuses"] as const,
   downloadStatuses: (artistId: string) =>
     ["library", "downloadStatuses", artistId] as const,
