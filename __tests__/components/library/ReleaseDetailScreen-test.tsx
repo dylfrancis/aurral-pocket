@@ -7,6 +7,11 @@ jest.mock("@/lib/api/library", () => ({
   getReleaseGroupTracks: jest.fn(() => Promise.resolve([])),
   getReleaseGroupPreviews: jest.fn(() => Promise.resolve({})),
   requestAlbumFromSearch: jest.fn(),
+  lookupLibraryAlbums: jest.fn(() => Promise.resolve({})),
+  getActiveLibraryDownloads: jest.fn(() =>
+    Promise.resolve({ albums: [], artists: [], tracks: [] }),
+  ),
+  requestTrackDownload: jest.fn(),
 }));
 
 jest.mock("burnt", () => ({ toast: jest.fn() }));
@@ -92,6 +97,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -101,13 +107,17 @@ import {
   addLibraryAlbum,
   getAlbumEditions,
   getReleaseGroupTracks,
+  lookupLibraryAlbums,
   requestAlbumFromSearch,
+  requestTrackDownload,
 } from "@/lib/api/library";
 
 const mockAddLibraryAlbum = addLibraryAlbum as jest.Mock;
 const mockGetAlbumEditions = getAlbumEditions as jest.Mock;
 const mockGetReleaseGroupTracks = getReleaseGroupTracks as jest.Mock;
 const mockRequestAlbumFromSearch = requestAlbumFromSearch as jest.Mock;
+const mockLookupLibraryAlbums = lookupLibraryAlbums as jest.Mock;
+const mockRequestTrackDownload = requestTrackDownload as jest.Mock;
 const mockToast = Burnt.toast as jest.Mock;
 
 let client: QueryClient;
@@ -252,5 +262,61 @@ describe("ReleaseDetailScreen", () => {
       releaseMbid: "rel-mn",
     });
     expect(mockAddLibraryAlbum).not.toHaveBeenCalled();
+  });
+
+  it("offers to add each song the Library lacks, from the release it lists", async () => {
+    mockParams = {
+      mbid: "rg-ok",
+      title: "OK Computer",
+      artistName: "Radiohead",
+      artistMbid: "artist-mb",
+      releaseDate: "1997-05-21",
+    };
+    mockGetReleaseGroupTracks.mockResolvedValue(
+      ["Airbag", "Paranoid Android"].map((title, index) => ({
+        id: `rec-${index}`,
+        title,
+        trackNumber: index + 1,
+        discNumber: 1,
+        releaseMbid: "rel-ok",
+        length: 284000,
+        popular: false,
+      })),
+    );
+    // Airbag was added on its own.
+    mockLookupLibraryAlbums.mockResolvedValue({
+      "rg-ok": {
+        libraryAlbumId: "41",
+        libraryArtistId: "7",
+        status: "partial",
+        ownedTrackMbids: ["rec-0"],
+      },
+    });
+    mockRequestTrackDownload.mockResolvedValue({ success: true, queued: true });
+    await render(
+      <QueryClientProvider client={client}>
+        <ReleaseDetailScreen />
+      </QueryClientProvider>,
+    );
+
+    const add = await screen.findByLabelText("Add Paranoid Android to Library");
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Add Airbag to Library")).toBeNull(),
+    );
+    await fireEvent.press(add);
+
+    expect(mockRequestTrackDownload).toHaveBeenCalledWith({
+      artistName: "Radiohead",
+      trackName: "Paranoid Android",
+      albumName: "OK Computer",
+      artistMbid: "artist-mb",
+      albumMbid: "rg-ok",
+      releaseMbid: "rel-ok",
+      trackMbid: "rec-1",
+      releaseYear: 1997,
+      durationMs: 284000,
+      trackNumber: 2,
+      discNumber: 1,
+    });
   });
 });

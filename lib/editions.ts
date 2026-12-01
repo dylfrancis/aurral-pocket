@@ -1,7 +1,9 @@
 import { discOf, sortByDisc } from "@/lib/album-discs";
+import { authenticatedClipUrl } from "@/lib/api/client";
 import type { AlbumEdition, ReleaseGroupTrack } from "@/lib/api/library";
 import { releaseYear } from "@/lib/date-time";
 import { formatTrackCount } from "@/lib/discover/format";
+import type { PlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
 /** "Standard" reads as "Standard edition". A name that ends in edition stays. */
@@ -123,5 +125,38 @@ function matchEdition(
   return {
     rows,
     unmatched: libraryTracks.filter((track) => unmatched.has(track)),
+  };
+}
+
+/**
+ * An edition track's clip as a queue item, under the id its row plays the
+ * clip by. Null for a track with no clip, or while signed out.
+ */
+export function editionClipItem(
+  track: ReleaseGroupTrack & { preview_url?: string },
+  album: {
+    artistName: string;
+    albumTitle: string;
+    artwork: string | null;
+    artistMbid?: string | null;
+  },
+): PlayerTrack | null {
+  const url = track.preview_url && authenticatedClipUrl(track.preview_url);
+  if (!url) return null;
+  return {
+    id: track.id,
+    title: track.title,
+    artist: album.artistName,
+    album: album.albumTitle,
+    duration: 0,
+    url,
+    artwork: album.artwork,
+    streamPath: null,
+    coverPath: null,
+    trackMbid: null,
+    artistMbid: album.artistMbid || null,
+    albumMbid: null,
+    favorite: null,
+    isPreview: true,
   };
 }

@@ -577,6 +577,8 @@ export type AlbumLibraryLookup = {
   libraryAlbumId: string;
   libraryArtistId: string;
   status: "available" | "partial";
+  /** The recordings of the album's tracks that have a file. */
+  ownedTrackMbids: string[];
 };
 
 /**

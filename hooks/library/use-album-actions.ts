@@ -111,6 +111,10 @@ export function useResearchAlbum({
       void queryClient.invalidateQueries({
         queryKey: libraryKeys.downloadStatusesAll(),
       });
+      // So the album's missing songs show as downloading.
+      void queryClient.invalidateQueries({
+        queryKey: libraryKeys.activeDownloads(),
+      });
       // Re-searching an unmonitored Aurral album monitored it.
       if (aurralAlbum && !aurralAlbum.monitored) {
         void queryClient.invalidateQueries({

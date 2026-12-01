@@ -58,6 +58,8 @@ type Props = {
   onTrackMenuPress?: (job: FlowJob) => void;
   /** Rows show ↓ for tracks on the phone. */
   markSavedTracks?: boolean;
+  /** Rows offer Add to Library for tracks the Library doesn't have. */
+  offerLibraryAdd?: boolean;
 };
 
 const NO_ACTIONS: TrackMenuAction[] = [];
@@ -77,6 +79,7 @@ export function CollectionPage({
   onTrackMenuAction = ignoreMenuAction,
   onTrackMenuPress,
   markSavedTracks = false,
+  offerLibraryAdd = false,
 }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -116,6 +119,7 @@ export function CollectionPage({
         onMenuAction={onTrackMenuAction}
         onMenuPress={onTrackMenuPress}
         markSaved={markSavedTracks}
+        offerLibraryAdd={offerLibraryAdd}
       />
     ),
     [
@@ -124,6 +128,7 @@ export function CollectionPage({
       onTrackMenuAction,
       onTrackMenuPress,
       markSavedTracks,
+      offerLibraryAdd,
     ],
   );
 

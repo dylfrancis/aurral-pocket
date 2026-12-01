@@ -22,6 +22,7 @@ import {
   useTrackJobMenu,
 } from "@/hooks/flow";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
+import { jobLibraryRequest } from "@/lib/library-downloads";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
 import { cachedAlbumCover } from "@/hooks/player/queue-covers";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
@@ -30,6 +31,7 @@ import {
   jobToPlayerTrack,
 } from "@/lib/player/track-item";
 import { saveStatusLine } from "@/lib/offline/format";
+import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import { useIsOffline } from "@/lib/offline/network";
 import {
   savePlaylist,
@@ -209,6 +211,9 @@ function PlaylistPage({
           // Only a finished track has a file of its own. A saved-for-later
           // one streams a clip from elsewhere.
           canSaveOffline: job.status === "done",
+          libraryRequest: isLibraryAddableJob(job)
+            ? { request: jobLibraryRequest(job), requestKey: job.id }
+            : undefined,
           extras: {
             actions: [
               ...jobActionsFor(job),
@@ -347,6 +352,7 @@ function PlaylistPage({
         onTrackMenuPress={openTrackSheet}
         // A saved playlist's toolbar already says its tracks are on the phone.
         markSavedTracks={!holdsEveryTrack}
+        offerLibraryAdd
         header={
           <>
             <CollectionHero

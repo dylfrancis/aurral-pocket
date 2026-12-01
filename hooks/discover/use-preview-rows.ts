@@ -2,9 +2,15 @@ import { useCallback, useEffect, useMemo } from "react";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
+import { useTrackActions } from "@/components/library/TrackActionsSheet";
 import { useEditorialTrackLinks } from "@/hooks/discover/use-editorial-playlists";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
+import {
+  editorialClipItem,
+  editorialContext,
+} from "@/lib/discover/editorial-queue";
+import { editorialTrackRequest } from "@/lib/library-downloads";
 import { isOffline } from "@/lib/offline/network";
 import { playQueueFrom } from "@/lib/player/player";
 import {
@@ -102,4 +108,34 @@ export function usePreviewRows() {
   useEffect(() => () => stopPreview(), [stopPreview]);
   const links = useRowLinks(stopPreview);
   return { ...playback, ...links };
+}
+
+/**
+ * A chart song's actions: its clip's, and Add to Library for a song the
+ * Library doesn't have. Render a TrackActionsSheet with `actions`.
+ */
+export function useChartRowActions(chartName: string) {
+  const actions = useTrackActions();
+  const { openItem } = actions;
+  const openRowActions = useCallback(
+    ({ id, track }: EditorialTrackItem) => {
+      const { owned } = track;
+      openItem(
+        owned
+          ? queueTrackToPlayerTrack(owned, track.artworkUrl)
+          : editorialClipItem(id, track),
+        editorialContext({ name: chartName }),
+        {
+          title: track.trackName,
+          // A clip is only a cut of the song, not a file to keep.
+          canSaveOffline: !!owned,
+          libraryRequest: owned
+            ? undefined
+            : { request: editorialTrackRequest(track) },
+        },
+      );
+    },
+    [openItem, chartName],
+  );
+  return { openRowActions, actions };
 }

@@ -1,5 +1,9 @@
 import React from "react";
 import { AppIcon } from "@/components/ui/AppIcon";
+import {
+  AddToLibraryButton,
+  type LibraryRequest,
+} from "@/components/library/AddToLibraryButton";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { SavedTrackMark } from "@/components/offline/SavedMark";
@@ -20,6 +24,8 @@ type TrackRowProps = {
   /** Shows ↓ once the track is on the phone. */
   markSaved?: boolean;
   popular?: boolean;
+  /** Offered for a track with no file, which the button asks Aurral for. */
+  libraryRequest?: LibraryRequest;
 };
 
 export const TrackRow = React.memo(function TrackRow({
@@ -31,6 +37,7 @@ export const TrackRow = React.memo(function TrackRow({
   unavailable = false,
   markSaved = false,
   popular = false,
+  libraryRequest,
 }: TrackRowProps) {
   const colors = useColors();
   const { isCurrent, isPlaying } = useTrackPlayback(String(track.id));
@@ -51,6 +58,9 @@ export const TrackRow = React.memo(function TrackRow({
       trailing={
         <>
           {markSaved ? <SavedTrackMark trackId={String(track.id)} /> : null}
+          {libraryRequest && !track.hasFile ? (
+            <AddToLibraryButton song={libraryRequest} title={track.trackName} />
+          ) : null}
           <AppIcon
             name={track.hasFile ? "done" : "missing"}
             size={16}

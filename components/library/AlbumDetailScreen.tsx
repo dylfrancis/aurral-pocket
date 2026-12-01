@@ -39,6 +39,7 @@ import { Text } from "@/components/ui/Text";
 import { AlbumStatusBadge } from "./AlbumStatusBadge";
 import { CoverArtImage } from "./CoverArtImage";
 import { DiscHeading } from "./DiscHeading";
+import type { LibraryRequest } from "./AddToLibraryButton";
 import { EditionClipRow } from "./EditionClipRow";
 import { TrackActionsSheet, useTrackActions } from "./TrackActionsSheet";
 import { TrackRow } from "./TrackRow";
@@ -54,6 +55,7 @@ import {
   useResearchAlbum,
 } from "@/hooks/library/use-album-actions";
 import {
+  type EditionTrack,
   useEditionTracks,
   useReleaseGroupTracks,
 } from "@/hooks/library/use-edition-tracks";
@@ -78,12 +80,17 @@ import { setAlbumEdition } from "@/lib/api/library";
 import { ApiError } from "@/lib/api/client";
 import { formatTrackCount } from "@/lib/discover/format";
 import {
+  editionClipItem,
   editionLabel,
   editionRows,
   editionSubtitle,
   libraryAlbumRows,
   type AlbumRow,
 } from "@/lib/editions";
+import {
+  libraryTrackRequest,
+  type RequestAlbum,
+} from "@/lib/library-downloads";
 import { albumDownloadStatus } from "@/lib/library-read";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { libraryKeys } from "@/lib/query-keys";
@@ -182,15 +189,26 @@ export function AlbumDetailScreen() {
   // The same two sources the hero cover loads from, in its order.
   const tint = useCoverTint({ coverPath: coverUrl, artwork: artworkUrl });
 
-  const playContext: PlayerAlbumContext = {
-    albumTitle: title,
-    artistName,
-    coverPath: coverUrl || null,
-    artworkUrl,
-    albumMbid: albumMbid || null,
-    artistMbid: params.artistMbid || null,
-    albumRef: params.ref,
-  };
+  const playContext = useMemo<PlayerAlbumContext>(
+    () => ({
+      albumTitle: title,
+      artistName,
+      coverPath: coverUrl || null,
+      artworkUrl,
+      albumMbid: albumMbid || null,
+      artistMbid: params.artistMbid || null,
+      albumRef: params.ref,
+    }),
+    [
+      title,
+      artistName,
+      coverUrl,
+      artworkUrl,
+      albumMbid,
+      params.artistMbid,
+      params.ref,
+    ],
+  );
 
   const play = usePlayTrack();
   const { playNext, addToQueue, playAlbum, shuffleAlbum } = useQueueActions();
@@ -201,6 +219,38 @@ export function AlbumDetailScreen() {
   );
 
   const trackActions = useTrackActions();
+  const { openItem: openTrackItem } = trackActions;
+  // What a song request names the album by. Aurral finds the track in the
+  // Library album by its release group.
+  const requestAlbum = useMemo<RequestAlbum>(
+    () => ({
+      artistName,
+      artistMbid: artistMbid || null,
+      albumTitle: title,
+      albumMbid: albumMbid || null,
+      releaseDate: album?.releaseDate ?? null,
+    }),
+    [artistName, artistMbid, title, albumMbid, album?.releaseDate],
+  );
+  const openClipActions = useCallback(
+    (track: EditionTrack, libraryRequest: LibraryRequest) =>
+      openTrackItem(
+        editionClipItem(track, {
+          artistName,
+          albumTitle: title,
+          artwork: artworkUrl,
+          artistMbid,
+        }),
+        playContext,
+        {
+          title: track.title,
+          // A clip is only a cut of the song, not a file to keep.
+          canSaveOffline: false,
+          libraryRequest,
+        },
+      ),
+    [openTrackItem, artistName, title, artworkUrl, artistMbid, playContext],
+  );
   const toggleFavorite = useToggleFavorite();
   // Shows the tap at once. A refused toggle falls back to the album's own flag.
   const isFavorite = toggleFavorite.isPending
@@ -474,21 +524,30 @@ export function AlbumDetailScreen() {
     track: Track,
     number?: number,
     popular = !!track.mbid && popularRecordings.has(track.mbid),
-  ) => (
-    <TrackRow
-      key={track.id}
-      track={number === undefined ? track : { ...track, trackNumber: number }}
-      // A track with no credit of its own is the album artist's.
-      artist={track.artistName || artistName}
-      popular={popular}
-      unavailable={!canPlayNow(track.id)}
-      // A saved album's toolbar already says its tracks are on the phone.
-      markSaved={saveOffline.status?.state !== "saved"}
-      onPress={() => void play(listTracks, track, playContext)}
-      onLongPress={() => trackActions.open(track, playContext)}
-      onMenuPress={() => trackActions.open(track, playContext)}
-    />
-  );
+  ) => {
+    // A track the Library lists without a file can be asked for again.
+    const libraryRequest = track.hasFile
+      ? undefined
+      : { request: libraryTrackRequest(track, requestAlbum) };
+    const openActions = () =>
+      trackActions.open(track, playContext, { libraryRequest });
+    return (
+      <TrackRow
+        key={track.id}
+        track={number === undefined ? track : { ...track, trackNumber: number }}
+        // A track with no credit of its own is the album artist's.
+        artist={track.artistName || artistName}
+        popular={popular}
+        unavailable={!canPlayNow(track.id)}
+        // A saved album's toolbar already says its tracks are on the phone.
+        markSaved={saveOffline.status?.state !== "saved"}
+        libraryRequest={libraryRequest}
+        onPress={() => void play(listTracks, track, playContext)}
+        onLongPress={openActions}
+        onMenuPress={openActions}
+      />
+    );
+  };
 
   // As on the web, only a Library album shows how many have files, in amber
   // while songs are missing.
@@ -776,9 +835,10 @@ export function AlbumDetailScreen() {
                   ) : (
                     <EditionClipRow
                       track={row.editionTrack}
-                      artistName={artistName}
-                      albumTitle={title}
+                      album={requestAlbum}
+                      libraryTrack={row.libraryTrack}
                       artwork={artworkUrl}
+                      onOpenActions={openClipActions}
                     />
                   )}
                 </Fragment>
@@ -801,9 +861,9 @@ export function AlbumDetailScreen() {
                     track={
                       clipTrackByRecording.get(row.missing.id) ?? row.missing
                     }
-                    artistName={artistName}
-                    albumTitle={title}
+                    album={requestAlbum}
                     artwork={artworkUrl}
+                    onOpenActions={openClipActions}
                   />
                 )}
               </Fragment>

@@ -7,6 +7,7 @@ import {
   usePlaybackState,
 } from "@/lib/player/player";
 import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import { previewTrackRequest } from "@/lib/library-downloads";
 import { topTrackClipId, topTrackItem, type TopTrack } from "@/lib/top-tracks";
 
 /**
@@ -96,6 +97,14 @@ export function useTopTracksPlayback(
           title: topTrack.library?.title ?? topTrack.preview.title,
           // A clip is only a cut of the song, not a file to keep.
           canSaveOffline: !!topTrack.library,
+          libraryRequest: topTrack.library
+            ? undefined
+            : {
+                request: previewTrackRequest(topTrack.preview, {
+                  name: artistName,
+                  mbid,
+                }),
+              },
         },
       );
     },
