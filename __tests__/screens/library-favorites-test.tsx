@@ -25,6 +25,11 @@ jest.mock("@/hooks/auth/use-has-permission", () => ({
   useHasPermission: () => () => false,
 }));
 
+// Library home reads the account's tab bar.
+jest.mock("@/contexts/auth-context", () => ({
+  useAuth: () => ({ user: { id: 1 } }),
+}));
+
 jest.mock("@/components/player/MiniPlayerHost", () => ({
   MiniPlayerHost: ({ children }: { children: React.ReactNode }) => children,
 }));

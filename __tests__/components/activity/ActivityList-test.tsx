@@ -45,6 +45,11 @@ const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockNavigate = jest.fn();
 const mockIsFocused = jest.fn(() => true);
+// The Settings button reads its place in the stack, which these mocks lack.
+jest.mock("@/hooks/use-is-first-screen", () => ({
+  useIsFirstScreen: () => true,
+}));
+
 jest.mock("expo-router", () => {
   const React = require("react");
   const { View, Pressable, Text } = require("react-native");
@@ -314,6 +319,16 @@ describe("ActivityList", () => {
     // replace, not push: switching view is a filter, not a journey.
     expect(mockReplace).toHaveBeenCalledWith("/review");
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("leaves a view switch to the screen when it handles one", async () => {
+    const switchView = jest.fn();
+    const { getByLabelText } = await renderWithClient(
+      <ActivityList view="queue" onSwitchView={switchView} />,
+    );
+    await fireEvent.press(getByLabelText("option-History"));
+    expect(switchView).toHaveBeenCalledWith("history");
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("shows a per-view empty state", async () => {

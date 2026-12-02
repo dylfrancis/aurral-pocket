@@ -1,6 +1,7 @@
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
 import {
   artistScreens,
+  discoverScreens,
   flowScreens,
   playlistScreens,
 } from "@/components/navigation/tab-screens";
@@ -110,6 +111,32 @@ export default function LibraryLayout() {
             headerLargeTitleEnabled: true,
             headerBackButtonDisplayMode: "minimal",
             ...layoutSearchBar(SEARCH_PLACEHOLDERS.blocklist, colors),
+          }}
+        />
+        {/* A tab left out of the bar opens here from a Library row. */}
+        <Stack.Screen
+          name="discover"
+          options={{
+            title: "Discover",
+            headerLargeTitleEnabled: true,
+            headerBackButtonDisplayMode: "minimal",
+          }}
+        />
+        {discoverScreens()}
+        <Stack.Screen
+          name="flows"
+          options={{
+            title: "Flows",
+            headerLargeTitleEnabled: true,
+            headerBackButtonDisplayMode: "minimal",
+          }}
+        />
+        <Stack.Screen
+          name="activity"
+          options={{
+            title: "Activity",
+            headerLargeTitleEnabled: true,
+            headerBackButtonDisplayMode: "minimal",
           }}
         />
       </Stack>

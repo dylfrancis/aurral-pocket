@@ -454,13 +454,13 @@ describe("taps", () => {
 
     await fireEvent.press(await screen.findByText("Show All 12"));
     expect(mockPush).toHaveBeenLastCalledWith({
-      pathname: "/(app)/(tabs)/(discover)/trending/[chart]",
+      pathname: "/trending/[chart]",
       params: { chart: "songs" },
     });
 
     await fireEvent.press(screen.getByLabelText("Open Top Pop"));
     expect(mockPush).toHaveBeenLastCalledWith({
-      pathname: "/(app)/(tabs)/(discover)/trending/[chart]",
+      pathname: "/trending/[chart]",
       params: { chart: "132", name: "Pop" },
     });
   });

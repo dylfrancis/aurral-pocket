@@ -1,3 +1,7 @@
+import { useEffect, useRef } from "react";
+import { useRouter, useSegments } from "expo-router";
+import { NativeTabs } from "expo-router/native-tabs";
+import type { AndroidSymbol, SFSymbol } from "expo-symbols";
 import { MiniPlayerAccessory } from "@/components/player/MiniPlayerAccessory";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { HAS_LIQUID_GLASS, TAB_BAR_BACKGROUND } from "@/constants/navigation";
@@ -6,35 +10,109 @@ import { Colors, Fonts } from "@/constants/theme";
 import { useAuth } from "@/contexts/auth-context";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useTabBarLayout } from "@/hooks/use-tab-bar";
 import { useHasQueue } from "@/lib/player/player";
-import { NativeTabs } from "expo-router/native-tabs";
+import {
+  TAB_GROUPS,
+  searchIndex,
+  shownTabs,
+  tabHomeHref,
+  type TabId,
+} from "@/lib/tab-bar";
+
+type Trigger = {
+  group: string;
+  label: string;
+  sf: SFSymbol | { default: SFSymbol; selected: SFSymbol };
+  md: AndroidSymbol;
+};
+
+const SEARCH_TRIGGER: Trigger = {
+  group: "(search)",
+  label: "Search",
+  sf: "magnifyingglass",
+  md: "search",
+};
+
+const TAB_TRIGGERS: Record<TabId, Trigger> = {
+  discover: {
+    group: TAB_GROUPS.discover,
+    label: "Discover",
+    sf: "sparkles",
+    md: "explore",
+  },
+  library: {
+    group: TAB_GROUPS.library,
+    label: "Library",
+    sf: { default: "books.vertical", selected: "books.vertical.fill" },
+    md: "library_books",
+  },
+  flow: {
+    group: TAB_GROUPS.flow,
+    label: "Flows",
+    sf: "waveform",
+    md: "graphic_eq",
+  },
+  activity: {
+    group: TAB_GROUPS.activity,
+    label: "Activity",
+    sf: "clock.arrow.circlepath",
+    md: "update",
+  },
+  favorites: {
+    group: TAB_GROUPS.favorites,
+    label: "Favorites",
+    sf: { default: "heart", selected: "heart.fill" },
+    md: "favorite",
+  },
+  playlists: {
+    group: TAB_GROUPS.playlists,
+    label: "Playlists",
+    sf: "music.note.list",
+    md: "library_music",
+  },
+  // "Recently Played" doesn't fit under a tab icon five across.
+  recent: {
+    group: TAB_GROUPS.recent,
+    label: "Recent",
+    sf: { default: "clock", selected: "clock.fill" },
+    md: "history",
+  },
+  offline: {
+    group: TAB_GROUPS.offline,
+    label: "Offline",
+    sf: { default: "arrow.down.circle", selected: "arrow.down.circle.fill" },
+    md: "download_for_offline",
+  },
+};
 
 export default function TabsLayout() {
   const { isUserResolved } = useAuth();
   const hasPermission = useHasPermission();
+  const tabBar = useTabBarLayout();
   const colorScheme = useColorScheme() ?? "light";
   const colors = Colors[colorScheme];
   const hasQueue = useHasQueue();
+  const tabs = shownTabs(tabBar.entries, hasPermission("accessPlaylists"));
+  const firstTab = tabs[0];
+  const isReady = isUserResolved && tabBar.hydrated;
+  useOpenOnFirstTab(isReady ? firstTab : undefined);
 
   // The tab set must be final on first render. A trigger whose `hidden` flag
   // flips after mount rebuilds the native tab bar, and on Android that
   // re-races the activity options menu that hosts the header search icon.
-  // So permissions that change later mount a new tab bar instead.
-  if (!isUserResolved) {
+  // So a new set of tabs, from a permission or the Tab Bar setting, mounts a
+  // new tab bar instead.
+  if (!isReady) {
     return <ScreenCenter loading />;
   }
-  const showsFlows = hasPermission("accessPlaylists");
 
-  const searchTrigger = (
-    <NativeTabs.Trigger name="(search)">
-      <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
-      <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
-    </NativeTabs.Trigger>
-  );
+  const triggers = tabs.map((id) => TAB_TRIGGERS[id]);
+  triggers.splice(searchIndex(tabs.length, IS_IOS), 0, SEARCH_TRIGGER);
 
   return (
     <NativeTabs
-      key={showsFlows ? "with-flows" : "without-flows"}
+      key={triggers.map((trigger) => trigger.group).join(",")}
       tintColor={colors.tabIconSelected}
       backgroundColor={colors.card}
       indicatorColor={colors.brandMuted}
@@ -50,34 +128,32 @@ export default function TabsLayout() {
           <MiniPlayerAccessory />
         </NativeTabs.BottomAccessory>
       )}
-      <NativeTabs.Trigger name="(discover)">
-        <NativeTabs.Trigger.Icon sf="sparkles" md="explore" />
-        <NativeTabs.Trigger.Label>Discover</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="(library)">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "books.vertical", selected: "books.vertical.fill" }}
-          md="library_books"
-        />
-        <NativeTabs.Trigger.Label>Library</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-
-      {/* Search sits where each platform puts it: last on iOS, in the
-          middle of Android's bar. */}
-      {!IS_IOS && searchTrigger}
-
-      <NativeTabs.Trigger name="(flow)" hidden={!showsFlows}>
-        <NativeTabs.Trigger.Icon sf="waveform" md="graphic_eq" />
-        <NativeTabs.Trigger.Label>Flows</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="(activity)">
-        <NativeTabs.Trigger.Icon sf="clock.arrow.circlepath" md="update" />
-        <NativeTabs.Trigger.Label>Activity</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-
-      {IS_IOS && searchTrigger}
+      {triggers.map((trigger) => (
+        <NativeTabs.Trigger key={trigger.group} name={trigger.group}>
+          <NativeTabs.Trigger.Icon sf={trigger.sf} md={trigger.md} />
+          <NativeTabs.Trigger.Label>{trigger.label}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      ))}
     </NativeTabs>
   );
+}
+
+/**
+ * The app opens on Discover's path, so a bar led by another tab moves to it
+ * once. A link that opened the app elsewhere stays put.
+ */
+function useOpenOnFirstTab(firstTab: TabId | undefined) {
+  const router = useRouter();
+  const segments = useSegments();
+  const launchHandled = useRef(false);
+  const atDiscoverHome =
+    segments.length === 3 && segments[2] === TAB_GROUPS.discover;
+
+  useEffect(() => {
+    if (!firstTab || launchHandled.current) return;
+    launchHandled.current = true;
+    if (firstTab !== "discover" && atDiscoverHome) {
+      router.navigate(tabHomeHref(firstTab));
+    }
+  }, [firstTab, atDiscoverHome, router]);
 }

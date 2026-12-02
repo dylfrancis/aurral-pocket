@@ -20,22 +20,34 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 const ALBUM_SORTS = LIBRARY_ALBUM_SORT_OPTIONS.map((option) => option.key);
 
+// The Recently Played tab starts on the latest play.
+const RECENTLY_PLAYED_SORTS = [
+  "played" as const,
+  ...ALBUM_SORTS.filter((sort) => sort !== "played"),
+];
+
 // A genre can't show what's saved offline: a save doesn't keep its genres.
 const LIBRARY_SHOWS: LibraryShow[] = ["all", "favorites", "saved"];
 const GENRE_SHOWS: LibraryShow[] = ["all", "favorites"];
 
 /**
  * Search, sort, filters and paging for a whole-library album grid. The sort
- * and filters are remembered: one choice for the Albums list, one shared by
- * every genre. `openedSort` opens the grid on a sort without remembering it.
+ * and filters are remembered: one choice for the Albums list, one for the
+ * Recently Played tab, and one shared by every genre. `openedSort` opens the
+ * grid on a sort without remembering it.
  */
 export function useAlbumGrid({
   genre = "",
   openedSort,
-}: { genre?: string; openedSort?: string } = {}) {
+  recentlyPlayed = false,
+}: { genre?: string; openedSort?: string; recentlyPlayed?: boolean } = {}) {
   const { view, setSort, setShow, setStatus } = useLibraryView(
-    genre ? "genre-albums" : "library-albums",
-    ALBUM_SORTS,
+    genre
+      ? "genre-albums"
+      : recentlyPlayed
+        ? "recently-played-albums"
+        : "library-albums",
+    recentlyPlayed ? RECENTLY_PLAYED_SORTS : ALBUM_SORTS,
     genre ? GENRE_SHOWS : LIBRARY_SHOWS,
     ALBUM_SORTS.find((sort) => sort === openedSort),
   );

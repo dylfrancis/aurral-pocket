@@ -179,7 +179,7 @@ export default function DiscoverScreen() {
   const handleTagPress = useCallback(
     (tag: string) => {
       router.push({
-        pathname: "/(app)/(tabs)/(discover)/tag-results",
+        pathname: "/tag-results",
         params: { q: `#${tag}` },
       });
     },
@@ -215,15 +215,15 @@ export default function DiscoverScreen() {
 
   const handleViewAllRecentlyAdded = useCallback(() => {
     router.push({
-      pathname: "/(app)/(tabs)/(discover)/list/[kind]",
+      pathname: "/list/[kind]",
       params: { kind: "recently-added" },
     });
   }, [router]);
   const handleViewAllRecentReleases = useCallback(() => {
-    router.push("/(app)/(tabs)/(discover)/releases");
+    router.push("/releases");
   }, [router]);
   const handleViewAllNearbyShows = useCallback(() => {
-    router.push("/(app)/(tabs)/(discover)/nearby-shows");
+    router.push("/nearby-shows");
   }, [router]);
   // The tabs share one scroll view, so a tab opened from a View All would
   // open partway down.
@@ -248,7 +248,7 @@ export default function DiscoverScreen() {
   const handleShowRecommendedList = useCallback(
     (filter: RecommendedFilter) => {
       router.push({
-        pathname: "/(app)/(tabs)/(discover)/list/[kind]",
+        pathname: "/list/[kind]",
         params: { kind: "recommended", ...recommendedFilterParams(filter) },
       });
     },

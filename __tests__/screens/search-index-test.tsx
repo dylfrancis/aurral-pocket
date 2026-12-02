@@ -130,6 +130,11 @@ let mockSearchBar: {
   onSearchButtonPress: (e: TextEvent) => void;
 };
 const mockSearchBarCommands = { setText: jest.fn(), blur: jest.fn() };
+// The Settings button reads its place in the stack, which these mocks lack.
+jest.mock("@/hooks/use-is-first-screen", () => ({
+  useIsFirstScreen: () => true,
+}));
+
 jest.mock("expo-router", () => {
   const React = require("react");
   return {

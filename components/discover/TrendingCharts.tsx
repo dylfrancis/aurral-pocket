@@ -63,7 +63,7 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
   const openFullChart = useCallback(() => {
     stopPreviewClip();
     router.push({
-      pathname: "/(app)/(tabs)/(discover)/trending/[chart]",
+      pathname: "/trending/[chart]",
       params: { chart: "songs" },
     });
   }, [router]);
@@ -72,7 +72,7 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
     (genre: TrendingGenre) => {
       stopPreviewClip();
       router.push({
-        pathname: "/(app)/(tabs)/(discover)/trending/[chart]",
+        pathname: "/trending/[chart]",
         params: { chart: String(genre.id), name: genre.name },
       });
     },

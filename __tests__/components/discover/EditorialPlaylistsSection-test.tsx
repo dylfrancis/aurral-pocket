@@ -127,7 +127,7 @@ describe("EditorialPlaylistsSection", () => {
     await fireEvent.press(screen.getByLabelText("Open Pop Hits"));
 
     expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/(app)/(tabs)/(discover)/editorial/[provider]/[id]",
+      pathname: "/editorial/[provider]/[id]",
       params: {
         provider: "deezer",
         id: "2",

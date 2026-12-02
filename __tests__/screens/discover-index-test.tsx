@@ -15,6 +15,11 @@ jest.mock("@expo/material-symbols/mic.xml", () => "Mic");
 jest.mock("@expo/material-symbols/radio.xml", () => "Radio");
 
 const mockPush = jest.fn();
+// The Settings button reads its place in the stack, which these mocks lack.
+jest.mock("@/hooks/use-is-first-screen", () => ({
+  useIsFirstScreen: () => true,
+}));
+
 jest.mock("expo-router", () => ({
   Stack: {
     Screen: () => null,
@@ -283,7 +288,7 @@ describe("DiscoverScreen tabs", () => {
     await fireEvent.press(screen.getByTestId("tab-recommended"));
 
     expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/(app)/(tabs)/(discover)/list/[kind]",
+      pathname: "/list/[kind]",
       params: { kind: "recommended", filter: "seed", value: "Slowdive" },
     });
   });

@@ -23,7 +23,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/use-colors";
 
 /** A page section the reader can turn off or move. */
-export type LayoutSection = { id: string; label: string; enabled: boolean };
+export type LayoutSection = {
+  id: string;
+  label: string;
+  enabled: boolean;
+  /** Always on: it can move but not be turned off. */
+  locked?: boolean;
+};
+
+const DEFAULT_HOW_TO =
+  "Toggle sections on or off. Hold and drag a row to reorder.";
 
 type EditorProps<Section extends LayoutSection> = {
   sections: Section[];
@@ -32,6 +41,15 @@ type EditorProps<Section extends LayoutSection> = {
   onSave: (next: Section[]) => Promise<void>;
   /** A sentence before the how-to, saying where the layout applies. */
   scope?: string;
+  /** Replaces the default how-to above the rows. */
+  howTo?: string;
+  /**
+   * How many can be on at once. At the limit, a row that's off can't be
+   * turned on.
+   */
+  maxEnabled?: number;
+  /** A line under the rows, above Save. */
+  footnote?: string;
 };
 
 /**
@@ -43,6 +61,9 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
   defaults,
   onSave,
   scope,
+  howTo = DEFAULT_HOW_TO,
+  maxEnabled,
+  footnote,
 }: EditorProps<Section>) {
   const colors = useColors();
   const router = useRouter();
@@ -60,6 +81,9 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
   const [draft, setDraft] = useState<Section[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const shown = draft ?? sections;
+  const atLimit =
+    maxEnabled !== undefined &&
+    shown.filter((section) => section.enabled).length >= maxEnabled;
 
   const handleReset = useCallback(() => {
     setDraft(defaults.map((section) => ({ ...section })));
@@ -103,6 +127,7 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
     ({ item }: ListRenderItemInfo<Section>) => (
       <Row
         section={item}
+        switchDisabled={!!item.locked || (atLimit && !item.enabled)}
         onToggle={handleToggle}
         textColor={colors.text}
         subtleColor={colors.subtle}
@@ -113,6 +138,7 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
       />
     ),
     [
+      atLimit,
       colors.brand,
       colors.separator,
       colors.subtle,
@@ -140,12 +166,20 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
           variant="caption"
           style={[styles.intro, { color: colors.subtle }]}
         >
-          {scope ? `${scope} ` : ""}Toggle sections on or off. Hold and drag a
-          row to reorder.
+          {scope ? `${scope} ` : ""}
+          {howTo}
         </Text>
       }
       ListFooterComponent={
         <View style={styles.footer}>
+          {footnote ? (
+            <Text
+              variant="caption"
+              style={[styles.footnote, { color: colors.subtle }]}
+            >
+              {footnote}
+            </Text>
+          ) : null}
           <Button title="Save" onPress={handleSave} loading={isSaving} />
           <Button
             title="Reset to Default"
@@ -162,6 +196,7 @@ const keyExtractor = (section: LayoutSection) => section.id;
 
 type RowProps = {
   section: LayoutSection;
+  switchDisabled: boolean;
   onToggle: (id: string) => void;
   textColor: string;
   subtleColor: string;
@@ -173,6 +208,7 @@ type RowProps = {
 
 const Row = memo(function Row({
   section,
+  switchDisabled,
   onToggle,
   textColor,
   subtleColor,
@@ -188,7 +224,7 @@ const Row = memo(function Row({
       onLongPress={drag}
       delayLongPress={200}
       style={[styles.row, { borderColor: separatorColor }]}
-      accessibilityLabel={`${section.label}, ${section.enabled ? "enabled" : "disabled"}`}
+      accessibilityLabel={`${section.label}, ${section.locked ? "always on" : section.enabled ? "enabled" : "disabled"}`}
     >
       <AppIcon name="reorder" size={22} color={subtleColor} />
       <Text
@@ -202,6 +238,7 @@ const Row = memo(function Row({
       <Switch
         key={`section-${section.id}-${section.enabled}`}
         value={section.enabled}
+        disabled={switchDisabled}
         onValueChange={() => onToggle(section.id)}
         trackColor={{ false: switchTrackOff, true: switchTrackOn }}
         thumbColor={switchThumb}
@@ -234,5 +271,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     paddingTop: 20,
+  },
+  footnote: {
+    alignSelf: "stretch",
+    paddingBottom: 14,
   },
 });
