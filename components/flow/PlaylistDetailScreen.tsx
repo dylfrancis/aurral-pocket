@@ -360,7 +360,7 @@ function PlaylistPage({
                 accessibilityLabel={`Edit ${playlist.name}`}
                 onPress={() =>
                   router.push({
-                    pathname: "/(app)/(tabs)/(library)/playlist-edit",
+                    pathname: "/playlist-edit",
                     params: { id: playlist.id },
                   })
                 }

@@ -32,6 +32,7 @@ import {
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useOpenPlaylist } from "@/hooks/flow/use-open-playlist";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
+import { useTabRootHref } from "@/hooks/use-tab-bar";
 import {
   activityArtistMbid,
   albumRequestLibraryId,
@@ -62,13 +63,15 @@ const LIST_PADDING_VERTICAL = 12;
 
 type ActivityListProps = {
   view: ActivityView;
+  /** Shows another view. The Activity tab replaces the screen with it. */
+  onSwitchView?: (view: ActivityView) => void;
 };
 
 /**
- * One view of Aurral's activity. Each view is its own screen, so its status
- * and cause filters are its own.
+ * One view of Aurral's activity. Each view gets a list of its own, so its
+ * status and cause filters are its own.
  */
-export function ActivityList({ view }: ActivityListProps) {
+export function ActivityList({ view, onSwitchView }: ActivityListProps) {
   const router = useRouter();
   const openArtist = useOpenArtist();
   const colors = useColors();
@@ -76,6 +79,7 @@ export function ActivityList({ view }: ActivityListProps) {
   const isAdmin = user?.role === "admin";
   const hasPermission = useHasPermission();
   const openPlaylist = useOpenPlaylist();
+  const tabRootHref = useTabRootHref();
   const actionsSheet = useSheet();
   const [selected, setSelected] = useState<ActivityItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<ActivityStatus | null>(null);
@@ -251,7 +255,8 @@ export function ActivityList({ view }: ActivityListProps) {
                 : entry.label,
             })),
             view,
-            (id) => router.replace(`/${id}`),
+            (id) =>
+              onSwitchView ? onSwitchView(id) : router.replace(`/${id}`),
           )}
         </Stack.Toolbar.Menu>
         {isQueue && (isAdmin || cancelable > 0) ? (
@@ -310,7 +315,7 @@ export function ActivityList({ view }: ActivityListProps) {
               actionLabel={showDiscoverAction ? "Start Discovering" : undefined}
               onAction={
                 showDiscoverAction
-                  ? () => router.navigate("/(app)/(tabs)/(discover)")
+                  ? () => router.navigate(tabRootHref("discover"))
                   : undefined
               }
             />

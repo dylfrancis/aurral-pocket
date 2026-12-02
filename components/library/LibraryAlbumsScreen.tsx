@@ -43,12 +43,15 @@ import type { Album } from "@/lib/types/library";
 export function LibraryAlbumsScreen({
   genre,
   openedSort,
+  recentlyPlayed,
 }: {
   genre?: string;
   /** The sort a Library home rail opened the list on. */
   openedSort?: string;
+  /** The Recently Played tab: its own sort and filters, latest play first. */
+  recentlyPlayed?: boolean;
 }) {
-  const grid = useAlbumGrid({ genre, openedSort });
+  const grid = useAlbumGrid({ genre, openedSort, recentlyPlayed });
   const router = useRouter();
   const isOffline = useIsOffline();
   const canShowSaved = !genre;

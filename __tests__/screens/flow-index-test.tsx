@@ -6,6 +6,11 @@ jest.mock("@expo/material-symbols/add.xml", () => "Add");
 jest.mock("@expo/material-symbols/tune.xml", () => "Tune");
 jest.mock("@expo/material-symbols/graphic_eq.xml", () => "GraphicEq");
 
+// The Settings button reads its place in the stack, which these mocks lack.
+jest.mock("@/hooks/use-is-first-screen", () => ({
+  useIsFirstScreen: () => true,
+}));
+
 const mockPush = jest.fn();
 jest.mock("expo-router", () => {
   const React = require("react");
@@ -112,8 +117,8 @@ describe("FlowScreen permission gate", () => {
 
     await render(<FlowScreen />);
 
-    // The whole point of the gate: NativeTabs mounts this screen at launch even
-    // when the tab is hidden, so a permissionless user must not reach the API.
+    // The whole point of the gate: a link can open this screen for an account
+    // without access, which must not reach the API.
     expect(mockUseFlowStatusSuspense).not.toHaveBeenCalled();
   });
 
@@ -186,7 +191,7 @@ describe("FlowScreen list", () => {
     await fireEvent.press(getByText("Create Flow"));
 
     expect(getByText("No flows yet")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/(app)/(tabs)/(flow)/flow-edit");
+    expect(mockPush).toHaveBeenCalledWith("/flow-edit");
   });
 });
 
@@ -197,7 +202,7 @@ describe("FlowScreen new flow menu", () => {
     const { getByText } = await render(<FlowScreen />);
     await fireEvent.press(getByText("Custom Flow"));
 
-    expect(mockPush).toHaveBeenCalledWith("/(app)/(tabs)/(flow)/flow-edit");
+    expect(mockPush).toHaveBeenCalledWith("/flow-edit");
   });
 
   it("creates a flow from a template and opens it", async () => {

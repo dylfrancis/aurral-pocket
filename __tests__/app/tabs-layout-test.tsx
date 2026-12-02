@@ -1,0 +1,115 @@
+const mockUser = { id: 1 };
+jest.mock("@/contexts/auth-context", () => ({
+  useAuth: () => ({ isUserResolved: true, user: mockUser }),
+}));
+
+jest.mock("@/hooks/auth/use-has-permission", () => ({
+  useHasPermission: () => () => true,
+}));
+
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => "dark",
+}));
+
+jest.mock("@/lib/player/player", () => ({
+  useHasQueue: () => false,
+}));
+
+// Android's tab icons load Material Symbols by name, which needs the native
+// module.
+jest.mock("expo-symbols", () => ({
+  unstable_getMaterialSymbolSourceAsync: () => new Promise(() => {}),
+}));
+
+// Draws with Reanimated, which renderRouter's own mock can't run. Nothing is
+// queued here, so it never shows.
+jest.mock("@/components/player/MiniPlayerAccessory", () => ({
+  MiniPlayerAccessory: () => null,
+}));
+
+import React from "react";
+import { View } from "react-native";
+import { Stack } from "expo-router";
+import { renderRouter, waitFor } from "expo-router/testing-library";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import TabsLayout from "@/app/(app)/(tabs)/_layout";
+import type { TabBarEntry, TabId } from "@/lib/tab-bar";
+
+const Where = () => <View />;
+
+const StackLayout = () => <Stack screenOptions={{ headerShown: false }} />;
+
+const TREE = {
+  "(app)/_layout": StackLayout,
+  "(app)/(tabs)/_layout": TabsLayout,
+  "(app)/(tabs)/(discover)/_layout": StackLayout,
+  "(app)/(tabs)/(discover)/index": Where,
+  "(app)/(tabs)/(library)/_layout": StackLayout,
+  "(app)/(tabs)/(library)/index": Where,
+  "(app)/(tabs)/(library)/genres": Where,
+  "(app)/(tabs)/(flow)/_layout": StackLayout,
+  "(app)/(tabs)/(flow)/index": Where,
+  "(app)/(tabs)/(activity)/_layout": StackLayout,
+  "(app)/(tabs)/(activity)/queue": Where,
+  "(app)/(tabs)/(favorites)/_layout": StackLayout,
+  "(app)/(tabs)/(favorites)/index": Where,
+  "(app)/(tabs)/(search)/_layout": StackLayout,
+  "(app)/(tabs)/(search)/index": Where,
+};
+
+function storeBar(on: TabId[]) {
+  const entries: TabBarEntry[] = [
+    ...on.map((id) => ({ id, enabled: true })),
+    ...(["discover", "library", "flow", "activity", "favorites"] as const)
+      .filter((id) => !on.includes(id))
+      .map((id) => ({ id, enabled: false })),
+  ];
+  return AsyncStorage.setItem(`tabBar:${mockUser.id}`, JSON.stringify(entries));
+}
+
+/** Opens the app at `url` and reads where it is. */
+async function open(url: string) {
+  const app = await renderRouter(TREE, { initialUrl: url });
+  return () => app.getSegments().join("/");
+}
+
+// The bar is kept for the session per account, so each test signs in as a
+// new one.
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  mockUser.id += 1;
+});
+
+it("opens on Discover with the default bar", async () => {
+  const where = await open("/");
+
+  await waitFor(() => expect(where()).toBe("(app)/(tabs)/(discover)"));
+});
+
+it("opens on the bar's first tab when Discover has moved along", async () => {
+  await storeBar(["favorites", "discover", "library"]);
+  const where = await open("/");
+
+  await waitFor(() => expect(where()).toBe("(app)/(tabs)/(favorites)"));
+});
+
+it("opens on the bar's first tab when Discover is left out", async () => {
+  await storeBar(["favorites", "library"]);
+  const where = await open("/");
+
+  await waitFor(() => expect(where()).toBe("(app)/(tabs)/(favorites)"));
+});
+
+it("opens Activity on its Queue when it leads the bar", async () => {
+  await storeBar(["activity", "discover", "library"]);
+  const where = await open("/");
+
+  await waitFor(() => expect(where()).toBe("(app)/(tabs)/(activity)/queue"));
+});
+
+it("stays where a link opened the app", async () => {
+  await storeBar(["favorites", "discover", "library"]);
+  const where = await open("/genres");
+
+  await waitFor(() => expect(where()).toBe("(app)/(tabs)/(library)/genres"));
+});

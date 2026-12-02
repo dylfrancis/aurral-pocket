@@ -564,7 +564,7 @@ describe("FlowDetailScreen", () => {
     await fireEvent.press(screen.getByLabelText("Edit Chill"));
 
     expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/(app)/(tabs)/(flow)/flow-edit",
+      pathname: "/flow-edit",
       params: { id: "flow-1" },
     });
   });

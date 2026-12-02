@@ -92,6 +92,8 @@ import Stars from "@expo/material-symbols/stars.xml";
 import StopCircle from "@expo/material-symbols/stop_circle.xml";
 import SwapVert from "@expo/material-symbols/swap_vert.xml";
 import Sync from "@expo/material-symbols/sync.xml";
+import Update from "@expo/material-symbols/update.xml";
+import BottomNavigation from "@expo/material-symbols/bottom_navigation.xml";
 import TextFields from "@expo/material-symbols/text_fields.xml";
 import ThumbDown from "@expo/material-symbols/thumb_down.xml";
 import ThumbUp from "@expo/material-symbols/thumb_up.xml";
@@ -180,6 +182,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   viewGrid: GridView,
   viewList: ViewList,
   account: AccountCircle,
+  activity: Update,
   album: Album,
   allArtists: Public,
   appearance: Contrast,
@@ -208,6 +211,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   sourceCode: Code,
   star: Star,
   storage: HardDrive,
+  tabBar: BottomNavigation,
   alphabetical: SortByAlpha,
   mostPlayed: BarChart,
   newest: Event,

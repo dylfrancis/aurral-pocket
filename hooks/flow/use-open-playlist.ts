@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation, useRouter } from "expo-router";
+import { useTabRootHref } from "@/hooks/use-tab-bar";
 import { flowKeys } from "@/lib/query-keys";
 import type { FlowStatusSnapshot } from "@/lib/types/flow";
 import { flowStatusQueryOptions } from "./use-flow-status";
@@ -22,6 +23,7 @@ export function useOpenPlaylist() {
   const router = useRouter();
   const navigation = useNavigation();
   const queryClient = useQueryClient();
+  const tabRootHref = useTabRootHref();
 
   return useCallback(
     async (id: string) => {
@@ -46,10 +48,10 @@ export function useOpenPlaylist() {
       // the screen twice.
       router.navigate(
         isFlow(status, id)
-          ? "/(app)/(tabs)/(flow)"
+          ? tabRootHref("flow")
           : "/(app)/(tabs)/(library)/playlists",
       );
     },
-    [router, navigation, queryClient],
+    [router, navigation, queryClient, tabRootHref],
   );
 }

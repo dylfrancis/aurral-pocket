@@ -13,6 +13,7 @@ import {
 } from "@/components/library/LibrarySearchResults";
 import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
+import { LIBRARY_ROW_ROUTES, useTabBarLayout } from "@/hooks/use-tab-bar";
 import { preloadLibraryViews } from "@/hooks/library/use-library-view";
 import {
   readShuffleSongs,
@@ -26,6 +27,7 @@ import { nativeIcon } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 import { useIsOffline } from "@/lib/offline/network";
+import { TAB_LABELS, libraryRowTabs, type LibraryRowTab } from "@/lib/tab-bar";
 
 type Category = {
   icon: IconKey;
@@ -54,6 +56,13 @@ const CATEGORIES: Category[] = [
   { icon: "saveOffline", label: "Offline", route: "/offline" },
 ];
 
+/** A tab left out of the bar opens from a row at the top. */
+const TAB_ROW_ICONS = {
+  discover: "discover",
+  flow: "flow",
+  activity: "activity",
+} as const satisfies Record<LibraryRowTab, IconKey>;
+
 const ICON_SIZE = 22;
 const LIBRARY_SHUFFLE = songListContext("Library");
 
@@ -61,10 +70,18 @@ export default function LibraryScreen() {
   const router = useRouter();
   const colors = useColors();
   const hasPermission = useHasPermission();
-  const categories = CATEGORIES.filter(
-    (category) =>
-      !category.requiresPlaylistAccess || hasPermission("accessPlaylists"),
-  );
+  const canAccessPlaylists = hasPermission("accessPlaylists");
+  const { entries: tabBar } = useTabBarLayout();
+  const categories = [
+    ...libraryRowTabs(tabBar, canAccessPlaylists).map((id): Category => ({
+      icon: TAB_ROW_ICONS[id],
+      label: TAB_LABELS[id],
+      route: LIBRARY_ROW_ROUTES[id],
+    })),
+    ...CATEGORIES.filter(
+      (category) => !category.requiresPlaylistAccess || canAccessPlaylists,
+    ),
+  ];
   useEffect(preloadLibraryViews, []);
   const isOffline = useIsOffline();
 

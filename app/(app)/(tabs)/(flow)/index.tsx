@@ -19,10 +19,8 @@ import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useColors } from "@/hooks/use-colors";
 
 /**
- * NativeTabs mounts every tab's screen at launch — `hidden` on a Trigger only
- * blanks the tab bar item, it does not stop the screen from rendering. Without
- * this guard, a user without `accessPlaylists` still fetches `/playlists/status` on
- * cold launch and takes a 403 for a tab they cannot even see.
+ * Without `accessPlaylists`, `/playlists/status` answers 403, and a link can
+ * still open this screen, so it guards its own read.
  */
 export default function FlowScreen() {
   return (
@@ -62,10 +60,7 @@ function FlowScreenContent() {
     [flowStats, router, setEnabled],
   );
 
-  const openCreateFlow = useCallback(
-    () => router.push("/(app)/(tabs)/(flow)/flow-edit"),
-    [router],
-  );
+  const openCreateFlow = useCallback(() => router.push("/flow-edit"), [router]);
 
   const { data: templates } = useFlowTemplates();
   const createFromTemplate = useCreateFlowFromTemplate();

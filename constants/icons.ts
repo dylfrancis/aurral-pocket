@@ -111,6 +111,7 @@ export const ICONS = {
 
   // Things
   account: { ios: "person.crop.circle", android: "account_circle" },
+  activity: { ios: "clock.arrow.circlepath", android: "update" },
   album: { ios: "square.stack", android: "album" },
   allArtists: { ios: "globe", android: "public" },
   appearance: { ios: "circle.lefthalf.filled", android: "contrast" },
@@ -142,6 +143,7 @@ export const ICONS = {
   },
   star: { ios: "star", android: "star" },
   storage: { ios: "internaldrive", android: "hard_drive" },
+  tabBar: { ios: "dock.rectangle", android: "bottom_navigation" },
 
   // Sorts
   alphabetical: { ios: "textformat.abc", android: "sort_by_alpha" },

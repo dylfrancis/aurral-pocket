@@ -76,7 +76,7 @@ export function useOpenEditorialPlaylist() {
   return useCallback(
     (playlist: EditorialPlaylistSummary) => {
       router.push({
-        pathname: "/(app)/(tabs)/(discover)/editorial/[provider]/[id]",
+        pathname: "/editorial/[provider]/[id]",
         params: {
           provider: playlist.provider,
           id: playlist.id,
@@ -96,7 +96,7 @@ export function useOpenEditorialCategory() {
   return useCallback(
     (category: Pick<EditorialCategory, "id" | "group" | "name">) => {
       router.push({
-        pathname: "/(app)/(tabs)/(discover)/browse/[group]",
+        pathname: "/browse/[group]",
         params: {
           group: category.group,
           category: category.id,

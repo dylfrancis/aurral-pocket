@@ -152,13 +152,13 @@ describe("EditorialShelf", () => {
     expect(mockPush.mock.calls).toEqual([
       [
         {
-          pathname: "/(app)/(tabs)/(discover)/browse/[group]",
+          pathname: "/browse/[group]",
           params: { group: "genre", category: "genre-152", name: "Rock" },
         },
       ],
       [
         {
-          pathname: "/(app)/(tabs)/(discover)/browse/[group]",
+          pathname: "/browse/[group]",
           params: { group: "genre", category: "genre-132", name: "Pop" },
         },
       ],

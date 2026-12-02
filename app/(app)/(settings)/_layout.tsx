@@ -65,6 +65,7 @@ export default function SettingsLayout() {
         name="settings/appearance"
         options={{ title: "Appearance" }}
       />
+      <Stack.Screen name="settings/tab-bar" options={{ title: "Tab Bar" }} />
       <Stack.Screen name="settings/discover" options={{ title: "Discover" }} />
       <Stack.Screen
         name="settings/artist-page"

@@ -18,6 +18,7 @@ const ICONS = {
   listening: nativeIcon("headphones"),
   playback: nativeIcon("storage"),
   appearance: nativeIcon("appearance"),
+  tabBar: nativeIcon("tabBar"),
   discover: nativeIcon("discover"),
   artistPage: nativeIcon("artist"),
   flows: nativeIcon("flow"),
@@ -82,6 +83,12 @@ export function SettingsScreen() {
               value: APPEARANCE_LABELS[preference],
               opensPage: true,
               onPress: () => router.push("/settings/appearance"),
+            })}
+            {row({
+              icon: ICONS.tabBar,
+              label: "Tab Bar",
+              opensPage: true,
+              onPress: () => router.push("/settings/tab-bar"),
             })}
             {row({
               icon: ICONS.discover,
