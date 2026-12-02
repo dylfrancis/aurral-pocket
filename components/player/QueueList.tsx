@@ -27,6 +27,12 @@ import ReorderableList, {
   useReorderableDrag,
   type ReorderableListReorderEvent,
 } from "react-native-reorderable-list";
+import {
+  playerTrackSong,
+  SongMarks,
+  songMarksLabel,
+  useSongMarks,
+} from "@/components/library/SongMarks";
 import { PlayerArtwork } from "@/components/player/PlayerArtwork";
 import { usePlayerColors } from "@/components/player/player-colors";
 import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
@@ -355,6 +361,8 @@ const QueueTrackRow = memo(function QueueTrackRow({
   // Offline, a track the phone hasn't saved is passed over, so it shows as
   // unavailable rather than as next.
   const unavailable = !useCanPlayNow(item.id);
+  const song = useMemo(() => playerTrackSong(item), [item]);
+  const marks = useSongMarks(song, item.id);
 
   const actions: RowMenuAction[] = [
     {
@@ -413,7 +421,7 @@ const QueueTrackRow = memo(function QueueTrackRow({
             onLongPress={open ? close : drag}
             delayLongPress={200}
             accessibilityRole="button"
-            accessibilityLabel={`Play ${item.title} by ${item.artist}`}
+            accessibilityLabel={`Play ${item.title} by ${item.artist}${songMarksLabel(marks)}`}
             accessibilityState={{ disabled: unavailable }}
             style={({ pressed }) => [
               styles.upNextPlay,
@@ -434,13 +442,21 @@ const QueueTrackRow = memo(function QueueTrackRow({
               >
                 {item.title}
               </Text>
-              <Text
-                variant="caption"
-                numberOfLines={1}
-                style={{ color: colors.subtle }}
-              >
-                {item.artist}
-              </Text>
+              <View style={styles.captionLine}>
+                <SongMarks
+                  {...marks}
+                  heartColor={colors.brand}
+                  savedColor={colors.subtle}
+                  decorative
+                />
+                <Text
+                  variant="caption"
+                  numberOfLines={1}
+                  style={[styles.caption, { color: colors.subtle }]}
+                >
+                  {item.artist}
+                </Text>
+              </View>
             </View>
           </Pressable>
           <RowMenu
@@ -537,6 +553,14 @@ const styles = StyleSheet.create({
   upNextMeta: {
     flex: 1,
     gap: 2,
+  },
+  captionLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  caption: {
+    flexShrink: 1,
   },
   handle: {
     width: 36,

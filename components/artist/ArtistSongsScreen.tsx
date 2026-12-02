@@ -139,6 +139,10 @@ export function ArtistSongsScreen() {
       renderListItem={(song) => (
         <SongRow
           track={song}
+          // A filter to favorites or to the phone's songs would put the same
+          // mark on every row.
+          markFavorite={show !== "favorites"}
+          markSaved={show !== "saved"}
           onPress={() => void playSongs(items, song)}
           onOpenActions={() =>
             trackActions.open(song, albumTrackContext(song, queryClient))

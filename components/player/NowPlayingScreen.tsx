@@ -65,6 +65,9 @@ import type {
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
 import { MarqueeText } from "@/components/ui/MarqueeText";
+import { SongMarks } from "@/components/library/SongMarks";
+import { useIsTrackCached } from "@/lib/offline/audio-cache";
+import { useIsTrackSaved } from "@/lib/offline/saved-library";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
@@ -165,6 +168,11 @@ export function NowPlayingScreen() {
   const [lyricsOpen, setLyricsOpen] = useLyricsOpen();
   const lyrics = useTrackLyrics(track);
   const details = useLibraryTrackDetails(track);
+  // The player takes a saved copy over a cached one, so a saved song shows
+  // only ↓ and the cache is named only when it's what plays.
+  const isSaved = useIsTrackSaved(track?.id ?? "");
+  const isCached = useIsTrackCached(track?.id ?? "");
+  const fileSource = isSaved ? "saved" : isCached ? "cached" : null;
   // Left on, the lyrics panel gives way to the art for a track without lyrics
   // and comes back for the next one that has them.
   const showLyrics = lyricsOpen && lyrics.available;
@@ -397,7 +405,7 @@ export function NowPlayingScreen() {
   };
 
   const fileQuality = track
-    ? describeFileQuality(track.audioFormat, details.bitrateKbps)
+    ? describeFileQuality(track.audioFormat, details.bitrateKbps, fileSource)
     : null;
 
   const favorite =
@@ -542,14 +550,28 @@ export function NowPlayingScreen() {
                       <Skeleton width={96} height={13} borderRadius={4} />
                     </View>
                   ) : (
-                    <Text
-                      variant="caption"
-                      numberOfLines={1}
-                      style={[styles.fileQuality, { color: colors.subtle }]}
+                    <View
+                      style={styles.fileQualityLine}
+                      accessible={!!fileQuality}
                       accessibilityLabel={fileQuality?.spoken}
                     >
-                      {fileQuality?.shown}
-                    </Text>
+                      <SongMarks
+                        favorite={false}
+                        saved={!!fileQuality?.saved}
+                        savedColor={colors.subtle}
+                        decorative
+                      />
+                      <Text
+                        variant="caption"
+                        numberOfLines={1}
+                        style={[
+                          styles.fileQualityText,
+                          { color: colors.subtle },
+                        ]}
+                      >
+                        {fileQuality?.shown}
+                      </Text>
+                    </View>
                   )}
                   <View style={[styles.actionSlot, styles.actionSlotEnd]}>
                     {menuActions.length +
@@ -720,16 +742,29 @@ export function NowPlayingScreen() {
   );
 }
 
+/**
+ * Where the file plays from, then its format and bitrate. A saved copy shows
+ * as ↓ beside the words, so only the spoken line names it.
+ */
 function describeFileQuality(
   audioFormat: string | null | undefined,
   bitrateKbps: number | null,
+  source: "saved" | "cached" | null,
 ) {
-  if (!audioFormat && !bitrateKbps) return null;
+  if (!audioFormat && !bitrateKbps && !source) return null;
   const rate = bitrateKbps ? `${bitrateKbps} kbps` : null;
   const spokenRate = bitrateKbps ? `${bitrateKbps} kilobits per second` : null;
+  const cached = source === "cached" ? "Cached" : null;
+  const spokenSource =
+    source === "saved"
+      ? "Saved offline"
+      : source === "cached"
+        ? "Cached"
+        : null;
   return {
-    shown: [audioFormat, rate].filter(Boolean).join(" · "),
-    spoken: [audioFormat, spokenRate].filter(Boolean).join(", "),
+    saved: source === "saved",
+    shown: [cached, audioFormat, rate].filter(Boolean).join(" · "),
+    spoken: [spokenSource, audioFormat, spokenRate].filter(Boolean).join(", "),
   };
 }
 
@@ -1099,6 +1134,16 @@ const styles = StyleSheet.create({
   fileQuality: {
     flex: 1,
     textAlign: "center",
+  },
+  fileQualityLine: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  fileQualityText: {
+    flexShrink: 1,
   },
   fileQualityPending: {
     flex: 1,

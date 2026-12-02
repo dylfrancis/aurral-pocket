@@ -53,6 +53,14 @@ jest.mock("@/lib/api/library", () => ({
   getActiveLibraryDownloads: jest.fn(() =>
     Promise.resolve({ albums: [], artists: [], tracks: [] }),
   ),
+  getLibraryFavorites: jest.fn(() =>
+    Promise.resolve({
+      artists: [],
+      albums: [],
+      tracks: [],
+      playlistSongIds: [],
+    }),
+  ),
   requestTrackDownload: jest.fn(),
 }));
 
@@ -213,7 +221,11 @@ import {
   updateSharedPlaylist,
 } from "@/lib/api/flow";
 import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { getAlbumCover, requestTrackDownload } from "@/lib/api/library";
+import {
+  getAlbumCover,
+  getLibraryFavorites,
+  requestTrackDownload,
+} from "@/lib/api/library";
 import {
   playItemsNext,
   playQueueFrom,
@@ -383,6 +395,19 @@ describe("PlaylistDetailScreen", () => {
       kind: "shared-song",
       key: "pl-1:a",
     });
+  });
+
+  it("hearts only the tracks starred as this playlist's songs", async () => {
+    (getLibraryFavorites as jest.Mock).mockResolvedValueOnce({
+      artists: [],
+      albums: [],
+      tracks: [],
+      playlistSongIds: ["shared-song:pl-1:c"],
+    });
+    await open();
+
+    expect(await screen.findByLabelText("Favorite")).toBeTruthy();
+    expect(screen.getAllByLabelText("Favorite")).toHaveLength(1);
   });
 
   it("claims no ready count when the server sent no stats", async () => {

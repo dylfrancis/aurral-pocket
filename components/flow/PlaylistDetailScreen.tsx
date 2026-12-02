@@ -305,6 +305,7 @@ function PlaylistPage({
     <>
       <CollectionPage
         title={playlist.name}
+        collection={collection}
         jobs={jobs}
         jobsLoading={jobsLoading}
         searchPlaceholder="Search this playlist"

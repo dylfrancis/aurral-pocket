@@ -62,6 +62,8 @@ export default function LibrarySongsScreen() {
       renderListItem={(song) => (
         <SongRow
           track={song}
+          // Showing only favorites, every row would carry the heart.
+          markFavorite={show !== "favorites"}
           onPress={() => void playSongs(list.items, song)}
           onOpenActions={() =>
             trackActions.open(song, albumTrackContext(song, queryClient))

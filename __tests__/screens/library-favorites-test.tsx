@@ -181,6 +181,16 @@ function answerFavorites(
   mockGet.mockImplementation((url: string, config?: { params?: Params }) => {
     const params = config?.params ?? {};
     const kind = params.kind as Kind;
+    // The unpaged read a song's sheet takes Add or Remove from.
+    if (url === "/library/favorites") {
+      const tracks = FAVORITE_PAGES.tracks.tracks as { identityKey: string }[];
+      return Promise.resolve({
+        data: {
+          songIds: tracks.map((track) => `song:${track.identityKey}`),
+          library: { tracks },
+        },
+      });
+    }
     if (url !== "/library") return Promise.resolve({ data: {} });
     if (params.favorite !== "true") {
       return Promise.resolve({ data: libraryPage(kind) });
@@ -729,6 +739,27 @@ describe("favorites screen", () => {
       ids: ["song:recording:first-song"],
       starred: false,
     });
+  });
+
+  it("offers to remove a song starred elsewhere since the hearts last read the favorites", async () => {
+    const client = makeClient();
+    // As in the app, where a read stays fresh for five minutes.
+    client.setQueryDefaults(libraryKeys.favorites(), {
+      staleTime: 5 * 60 * 1000,
+    });
+    client.setQueryData(libraryKeys.favorites(), {
+      artists: [],
+      albums: [],
+      tracks: [],
+      playlistSongIds: [],
+    });
+    await openFavorites("/favorites", client);
+
+    await fireEvent.press(
+      await screen.findByLabelText("More actions for First Song"),
+    );
+
+    expect(await screen.findByText("Remove from Favorites")).toBeTruthy();
   });
 
   it("removes an album from the list before the server answers", async () => {

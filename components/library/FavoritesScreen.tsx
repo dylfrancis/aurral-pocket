@@ -1,4 +1,10 @@
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 import {
   RefreshControl,
   StyleSheet,
@@ -67,7 +73,9 @@ import { savedAlbumRoute } from "@/lib/offline/saved-routes";
 import {
   retryFavorites,
   useFavoritesStatus,
+  useSavedTrackIds,
 } from "@/lib/offline/saved-library";
+import { libraryKeys } from "@/lib/query-keys";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
@@ -187,7 +195,17 @@ function ServerFavorites({
   const router = useRouter();
   const itemActions = useItemActions();
   const colors = useColors();
+  const queryClient = useQueryClient();
   const { data: favorites, refetch } = useLibraryFavorites(sort, artistId);
+  // These lists reread on open. The hearts' unpaged read, which a song's sheet
+  // also goes by, can be minutes older, so it rereads with them.
+  useEffect(() => {
+    void queryClient.invalidateQueries({
+      queryKey: libraryKeys.favorites(),
+      exact: true,
+      refetchType: "all",
+    });
+  }, [queryClient]);
   const { refreshing, onRefresh } = usePullToRefresh(
     refetch,
     "Couldn't refresh favorites",
@@ -329,6 +347,15 @@ function FavoritesList({
   );
   const handleSearchCancel = useCallback(() => setSearchQuery(""), []);
   const saveStatus = useFavoritesStatus();
+  const savedIds = useSavedTrackIds();
+  // A list from the phone, or Favorites saved whole, is all on the phone, as
+  // its toolbar says. A song starred since the save last looked isn't yet.
+  // One artist's favorites have no save in the toolbar.
+  const holdsEverySong =
+    canSave &&
+    saveStatus?.state === "saved" &&
+    favorites.tracks.every((track) => savedIds.has(String(track.id)));
+  const markSaved = canUnfavorite && !holdsEverySong;
   const { choose: chooseSave } = useFavoritesSaveChoice();
   const saveLine = canSave ? progressLine(saveStatus) : null;
   // Only these, so the toolbar isn't rebuilt with every file saved.
@@ -429,6 +456,9 @@ function FavoritesList({
         return (
           <SongRow
             track={track}
+            // Every song here is a favorite.
+            markFavorite={false}
+            markSaved={markSaved}
             onPress={() =>
               void play([track], track, albumTrackContext(track, queryClient))
             }

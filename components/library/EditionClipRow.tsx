@@ -82,25 +82,28 @@ export const EditionClipRow = React.memo(function EditionClipRow({
         />
       }
       title={track.title}
+      // Grey, as a Library track with no file is.
+      titleStyle={{ color: colors.subtle }}
       popular={track.popular}
       active={isPlaying}
       trailing={
         <>
-          <AddToLibraryButton song={libraryRequest} title={track.title} />
           {isLoading ? (
             <ActivityIndicator size="small" color={colors.subtle} />
-          ) : (
+          ) : hasClip ? (
             <AppIcon
-              name={!hasClip ? "missing" : isPlaying ? "pauseClip" : "playClip"}
+              name={isPlaying ? "pauseClip" : "playClip"}
               size={16}
               color={tint}
             />
-          )}
+          ) : null}
+          <AddToLibraryButton song={libraryRequest} title={track.title} />
         </>
       }
       onMenuPress={openActions}
       onLongPress={openActions}
-      // It sits among Library tracks, so its icon lines up with theirs.
+      // It sits among Library tracks, so its Add to Library and ⋯ line up
+      // with theirs.
       holdMenuSpace
       onPress={hasClip ? onPress : undefined}
       accessibilityRole={hasClip ? "button" : undefined}

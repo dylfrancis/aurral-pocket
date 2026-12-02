@@ -1,6 +1,7 @@
 import {
   queryOptions,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -23,6 +24,7 @@ import { invalidateFilteredLists } from "@/hooks/library/library-lists";
 import { albumsOfPages } from "@/hooks/library/use-library-albums-all";
 import { songsOfPages } from "@/hooks/library/use-song-list";
 import { serverSort } from "@/lib/library-sorts";
+import { useIsOffline } from "@/lib/offline/network";
 import { libraryKeys } from "@/lib/query-keys";
 import type {
   Artist,
@@ -150,24 +152,96 @@ export function useIsFavoriteTrack(
     queryFn: getLibraryFavorites,
     enabled: favorite !== null,
     select: (favorites) =>
-      favorite !== null && isFavoriteTrack(favorites, favorite, trackMbid),
+      favorite !== null && isFavoriteSong(favorites, { favorite, trackMbid }),
   });
 }
 
-function isFavoriteTrack(
+/**
+ * A song in a list, by whichever ids its row has. A queued Library song can
+ * have no favorite key, but its stream path names its track.
+ */
+export type FavoriteSongRef = {
+  favorite?: TrackFavorite | null;
+  libraryTrackId?: string | null;
+  /** Finds a Library favorite from a flow or playlist row. */
+  trackMbid?: string | null;
+  /** Not reread when a favorite changes, so it stands in until the read arrives. */
+  favoriteInList?: boolean;
+};
+
+/**
+ * Whether a song is a favorite. A toggle still in flight answers first, then
+ * the read the player's heart uses, then the list's own copy. Undefined when
+ * none of them knows.
+ */
+export function useIsFavoriteSong(
+  song: FavoriteSongRef | null,
+): boolean | undefined {
+  // Offline, a read would fail and be retried by every row that mounts.
+  const offline = useIsOffline();
+  const pendingToggle = useMutationState({
+    filters: { mutationKey: libraryKeys.favorites(), status: "pending" },
+    select: (mutation) => mutation.state.variables as ToggleFavorite,
+  }).findLast(
+    (toggle) =>
+      toggle.kind === song?.favorite?.kind && toggle.key === song.favorite.key,
+  );
+  const { data } = useQuery({
+    queryKey: libraryKeys.favorites(),
+    queryFn: getLibraryFavorites,
+    enabled: !offline && (!!song?.favorite || !!song?.libraryTrackId),
+    select: (favorites) => !!song && isFavoriteSong(favorites, song),
+  });
+  return pendingToggle?.starred ?? data ?? song?.favoriteInList;
+}
+
+type FavoriteIndex = {
+  identityKeys: ReadonlySet<string>;
+  trackIds: ReadonlySet<string>;
+  availableMbids: ReadonlySet<string>;
+  playlistSongIds: ReadonlySet<string>;
+};
+
+/** One index per read, so each row's lookup is a set check. */
+const favoriteIndexes = new WeakMap<LibraryFavorites, FavoriteIndex>();
+
+function favoriteIndex(favorites: LibraryFavorites): FavoriteIndex {
+  const cached = favoriteIndexes.get(favorites);
+  if (cached) return cached;
+  const index: FavoriteIndex = {
+    identityKeys: new Set(
+      favorites.tracks.flatMap((track) =>
+        track.identityKey ? [track.identityKey] : [],
+      ),
+    ),
+    // A song starred here has no id until the reread, only its key.
+    trackIds: new Set(
+      favorites.tracks.flatMap((track) =>
+        track.id == null ? [] : [String(track.id)],
+      ),
+    ),
+    availableMbids: new Set(
+      favorites.tracks.flatMap((track) =>
+        track.available && track.mbid ? [track.mbid] : [],
+      ),
+    ),
+    playlistSongIds: new Set(favorites.playlistSongIds),
+  };
+  favoriteIndexes.set(favorites, index);
+  return index;
+}
+
+function isFavoriteSong(
   favorites: LibraryFavorites,
-  { kind, key }: TrackFavorite,
-  trackMbid: string | null,
+  { favorite, libraryTrackId, trackMbid }: FavoriteSongRef,
 ) {
-  if (kind === "song") {
-    return favorites.tracks.some((track) => track.identityKey === key);
-  }
+  const index = favoriteIndex(favorites);
+  if (libraryTrackId && index.trackIds.has(libraryTrackId)) return true;
+  if (!favorite) return false;
+  if (favorite.kind === "song") return index.identityKeys.has(favorite.key);
   return (
-    favorites.playlistSongIds.includes(favoriteEntityId(kind, key)) ||
-    (!!trackMbid &&
-      favorites.tracks.some(
-        (track) => track.available && track.mbid === trackMbid,
-      ))
+    index.playlistSongIds.has(favoriteEntityId(favorite.kind, favorite.key)) ||
+    (!!trackMbid && index.availableMbids.has(trackMbid))
   );
 }
 
@@ -194,6 +268,28 @@ function withoutFavorite(
   };
 }
 
+/**
+ * The unpaged read with a song just starred, by its key alone. Rows look a
+ * song up by that key, and the reread brings the rest of it.
+ */
+function withSongStarred(
+  favorites: LibraryFavorites,
+  kind: FavoriteKind,
+  key: string,
+): LibraryFavorites {
+  if (kind === "song") {
+    if (favorites.tracks.some((track) => track.identityKey === key)) {
+      return favorites;
+    }
+    const starred = { identityKey: key } as LibraryFavorites["tracks"][number];
+    return { ...favorites, tracks: [...favorites.tracks, starred] };
+  }
+  if (kind !== "flow-song" && kind !== "shared-song") return favorites;
+  const id = favoriteEntityId(kind, key);
+  if (favorites.playlistSongIds.includes(id)) return favorites;
+  return { ...favorites, playlistSongIds: [...favorites.playlistSongIds, id] };
+}
+
 export type ToggleFavorite = {
   kind: FavoriteKind;
   key: string;
@@ -201,9 +297,9 @@ export type ToggleFavorite = {
 };
 
 /**
- * A removal leaves every cached favorites read at once, since rereading them
- * is slow. Favorites-only Library lists reread too; other cached lists keep a
- * stale `userFavorite`, which they don't read.
+ * A removal leaves every cached favorites read at once, and a star joins the
+ * unpaged read: the reread is slow, and waits on any other toggle in flight.
+ * Favorites-only lists reread too; the rest keep a stale `userFavorite`.
  */
 export function useToggleFavorite() {
   const queryClient = useQueryClient();
@@ -226,6 +322,11 @@ export function useToggleFavorite() {
             withoutFavorite(favorites, kind, key),
           );
         }
+      } else {
+        // Only the unpaged read: the screen's lists need the whole row.
+        queryClient.setQueryData<LibraryFavorites>(favoritesKey, (favorites) =>
+          favorites ? withSongStarred(favorites, kind, key) : favorites,
+        );
       }
       return { previousReads };
     },

@@ -266,6 +266,17 @@ export type PlaybackCollection = {
   recordHistory?: boolean;
 };
 
+/** A flow or playlist song is starred under its collection and job ids. */
+export function jobFavorite(
+  jobId: string,
+  collection: Pick<PlaybackCollection, "kind" | "id">,
+): TrackFavorite {
+  return {
+    kind: collection.kind === "flow" ? "flow-song" : "shared-song",
+    key: `${collection.id}:${jobId}`,
+  };
+}
+
 /**
  * A saved job has no file yet: its stream path redirects to a 30-second Deezer
  * preview.
@@ -304,10 +315,7 @@ export function jobToPlayerTrack(
     trackMbid: job.trackMbid,
     artistMbid: job.artistMbid,
     albumMbid: job.albumMbid,
-    favorite: {
-      kind: collection.kind === "flow" ? "flow-song" : "shared-song",
-      key: `${collection.id}:${job.id}`,
-    },
+    favorite: jobFavorite(job.id, collection),
     audioFormat: audioFormatLabel(job.qualityFormat, job.streamFormat),
     bitrateKbps: job.qualityBitrateKbps ?? null,
     ...(job.status === "saved" ? { isPreview: true } : {}),
