@@ -452,3 +452,10 @@ jest.mock("expo-symbols", () => {
   SymbolView.displayName = "MockSymbolView";
   return { SymbolView };
 });
+
+// A song row's swipe to queue needs a real gesture system, which Jest doesn't
+// have, so it's checked on a device. The row renders as itself, and the swipe's
+// own logic is tested in use-swipe-to-queue-test.
+jest.mock("@/components/library/SwipeToQueue", () => ({
+  SwipeToQueue: ({ children }: { children: unknown }) => children,
+}));

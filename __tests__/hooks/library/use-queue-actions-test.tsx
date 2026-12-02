@@ -11,8 +11,10 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 jest.mock("@/lib/player/player", () => ({
+  addItemsToQueue: jest.fn(),
   addToQueue: jest.fn(),
   playAlbumFromTrack: jest.fn(),
+  playItemsNext: jest.fn(),
   playNextInQueue: jest.fn(),
 }));
 
@@ -20,10 +22,13 @@ import { act, renderHook } from "@testing-library/react-native";
 import * as Burnt from "burnt";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
 import {
+  addItemsToQueue,
   addToQueue,
   playAlbumFromTrack,
+  playItemsNext,
   playNextInQueue,
 } from "@/lib/player/player";
+import type { PlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
 const mockAddToQueue = addToQueue as jest.MockedFunction<typeof addToQueue>;
@@ -143,6 +148,58 @@ describe("addToQueue", () => {
       expect.objectContaining({ title: "Nothing to add", preset: "error" }),
     );
   });
+});
+
+describe("queueSong", () => {
+  const ITEM = { id: "saved-9", title: "Nude" } as PlayerTrack;
+
+  it.each([
+    {
+      song: "a Library track",
+      target: { track: TRACK, album: ALBUM },
+      place: "next",
+      edit: playNextInQueue,
+      songs: [TRACK],
+    },
+    {
+      song: "a Library track",
+      target: { track: TRACK, album: ALBUM },
+      place: "last",
+      edit: addToQueue,
+      songs: [TRACK],
+    },
+    {
+      song: "a song in the player's shape",
+      target: { item: ITEM, album: ALBUM },
+      place: "next",
+      edit: playItemsNext,
+      songs: [ITEM],
+    },
+    {
+      song: "a song in the player's shape",
+      target: { item: ITEM, album: ALBUM },
+      place: "last",
+      edit: addItemsToQueue,
+      songs: [ITEM],
+    },
+  ] as const)(
+    "puts $song $place in the queue",
+    async ({ target, place, edit, songs }) => {
+      (edit as jest.Mock).mockResolvedValue(1);
+      const { result } = await renderHook(() => useQueueActions());
+
+      await act(async () => {
+        await result.current.queueSong(target, place);
+      });
+
+      expect(edit).toHaveBeenCalledWith(songs, ALBUM);
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: place === "next" ? "Playing next" : "Added to queue",
+        }),
+      );
+    },
+  );
 });
 
 describe("playAlbum", () => {

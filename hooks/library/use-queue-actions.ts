@@ -13,6 +13,12 @@ import { canPlayNow } from "@/lib/offline/saved-library";
 import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
+export type QueuePlace = "next" | "last";
+
+export type QueueSong =
+  | { track: Track; album: PlayerAlbumContext }
+  | { item: PlayerTrack; album: PlayerAlbumContext };
+
 /**
  * The queue and album-level play actions, with their user feedback. Every
  * action says what happened: a queue edit confirms itself with a toast, and
@@ -41,6 +47,20 @@ export function useQueueActions() {
     (items: PlayerTrack[], album: PlayerAlbumContext) =>
       confirmQueued(addItemsToQueue(items, album), "Added to queue"),
     [],
+  );
+
+  const queueSong = useCallback(
+    (song: QueueSong, place: QueuePlace) => {
+      if ("item" in song) {
+        return place === "next"
+          ? playNextItems([song.item], song.album)
+          : addItemsLast([song.item], song.album);
+      }
+      return place === "next"
+        ? playNext([song.track], song.album)
+        : addLast([song.track], song.album);
+    },
+    [addItemsLast, addLast, playNext, playNextItems],
   );
 
   // Play means in order, so it turns shuffle off for the new queue.
@@ -89,6 +109,7 @@ export function useQueueActions() {
     addToQueue: addLast,
     playItemsNext: playNextItems,
     addItemsToQueue: addItemsLast,
+    queueSong,
     playAlbum,
     shuffleAlbum,
   };

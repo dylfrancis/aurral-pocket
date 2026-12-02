@@ -49,6 +49,8 @@ import {
   albumTrackContext,
 } from "@/hooks/library/album-track-context";
 import { usePlayTrack } from "@/hooks/library/use-play-track";
+import { useQueueActions } from "@/hooks/library/use-queue-actions";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import {
   readAlbumsSongs,
   songListContext,
@@ -319,7 +321,9 @@ function FavoritesList({
   const colors = useColors();
   const toggleFavorite = useToggleFavorite();
   const trackActions = useTrackActions({ showArtist });
+  const queue = useQueueActions();
   const play = usePlayTrack();
+  useBackSwipeStrip();
   const {
     playSongs,
     readAndPlay,
@@ -464,6 +468,12 @@ function FavoritesList({
             }
             onOpenActions={() =>
               trackActions.open(track, albumTrackContext(track, queryClient))
+            }
+            onQueue={(place) =>
+              void queue.queueSong(
+                { track, album: albumTrackContext(track, queryClient) },
+                place,
+              )
             }
           />
         );

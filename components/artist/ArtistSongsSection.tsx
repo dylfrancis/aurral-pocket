@@ -11,6 +11,7 @@ import type { PillRowItem } from "@/components/ui/pill-row";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { ShowAllLink } from "@/components/ui/ShowAllLink";
 import { Text } from "@/components/ui/Text";
+import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 
 const ROWS_BEFORE_SHOW_ALL = 5;
 
@@ -28,6 +29,7 @@ type ArtistSongsSectionProps<Id extends string> = {
   isPlaying: boolean;
   onPlayFrom: (index: number) => void;
   onOpenActions: (index: number) => void;
+  onQueue: (index: number, place: QueuePlace) => void;
   onShowAll: () => void;
   /** The filter's menu button, at the header's end. */
   filter?: ReactNode;
@@ -47,6 +49,7 @@ export function ArtistSongsSection<Id extends string>({
   isPlaying,
   onPlayFrom,
   onOpenActions,
+  onQueue,
   onShowAll,
   filter,
   emptyMessage,
@@ -101,6 +104,7 @@ export function ArtistSongsSection<Id extends string>({
             onPlayFrom(index);
           }}
           onOpenActions={() => onOpenActions(index)}
+          onQueue={(place) => onQueue(index, place)}
         />
       ))}
       {songs.length > ROWS_BEFORE_SHOW_ALL ? (

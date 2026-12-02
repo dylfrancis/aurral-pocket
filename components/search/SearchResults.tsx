@@ -30,6 +30,7 @@ import { useLibraryAlbumLookup } from "@/hooks/search/use-library-album-lookup";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
 import type { SearchResultsData } from "@/hooks/search/use-search-results";
 import { useSearchSongActions } from "@/hooks/search/use-search-song-actions";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { releaseYear } from "@/lib/date-time";
@@ -108,6 +109,7 @@ export function SearchResults({
   const openArtist = useOpenArtist();
   const hasPermission = useHasPermission();
   const songActions = useSearchSongActions();
+  useBackSwipeStrip();
   const trimmedQuery = query.trim();
 
   const {
@@ -211,12 +213,14 @@ export function SearchResults({
         track={result.track}
         onPress={() => void songActions.play(result.track)}
         onOpenActions={() => songActions.openActions(result.track)}
+        onQueue={(place) => songActions.queue(result.track, place)}
       />
     ) : (
       <SearchCatalogSongRow
         key={result.key}
         song={result.song}
         onOpenActions={() => songActions.openCatalogActions(result.song)}
+        onQueue={(place) => songActions.queueCatalog(result.song, place)}
       />
     );
 

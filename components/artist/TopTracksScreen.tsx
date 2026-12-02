@@ -11,6 +11,7 @@ import { useArtistTopTracks } from "@/hooks/library/use-artist-top-tracks";
 import { useShownTopTracks } from "@/hooks/library/use-artist-song-views";
 import { useTopTracksPlayback } from "@/hooks/library/use-top-tracks-playback";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
 import type { TopTrack } from "@/lib/top-tracks";
 
@@ -36,8 +37,16 @@ export function TopTracksScreen() {
     ARTIST_SONGS_SHOW_OPTIONS.find((option) => option.value === show)?.value ??
       "everything",
   );
-  const { itemIds, currentId, isPlaying, playFrom, openActions, actions } =
-    useTopTracksPlayback(topTracks, artistName, mbid);
+  const {
+    itemIds,
+    currentId,
+    isPlaying,
+    playFrom,
+    openActions,
+    queueAt,
+    actions,
+  } = useTopTracksPlayback(topTracks, artistName, mbid);
+  useBackSwipeStrip();
 
   const renderItem = useCallback(
     ({ item, index }: { item: TopTrack; index: number }) => (
@@ -52,6 +61,7 @@ export function TopTracksScreen() {
           playFrom(index);
         }}
         onOpenActions={() => openActions(index)}
+        onQueue={(place) => queueAt(index, place)}
       />
     ),
     [
@@ -61,6 +71,7 @@ export function TopTracksScreen() {
       isPlaying,
       playFrom,
       openActions,
+      queueAt,
       artistName,
       mbid,
     ],

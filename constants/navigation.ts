@@ -138,6 +138,12 @@ export function opaqueHeaderOptions(colors: ThemeColors) {
     : {};
 }
 
+/**
+ * How far in from the left of a page of song rows a swipe still goes back.
+ * The rows take swipes that start further in, to queue their songs.
+ */
+export const BACK_SWIPE_STRIP = 48;
+
 /** A detail page that draws its own title in its content. */
 export const DETAIL_SCREEN_OPTIONS = {
   headerTitle: "",

@@ -105,6 +105,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useArtistPhotoHeight } from "@/hooks/use-artist-photo-height";
 import { useColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
@@ -144,6 +145,7 @@ export function ArtistDetailLayout({
   const sidePadding = useSidePadding();
   const queryClient = useQueryClient();
   const router = useRouter();
+  useBackSwipeStrip();
 
   // Every read that goes through the metadata server needs the MBID.
   const mbid = isValidMbid(artistRef) ? artistRef : undefined;
@@ -531,6 +533,7 @@ export function ArtistDetailLayout({
         isPlaying={songs.isPlaying}
         onPlayFrom={songs.playFrom}
         onOpenActions={songs.openActions}
+        onQueue={songs.queueAt}
         onShowAll={songs.showAll}
         filter={
           songs.show ? (

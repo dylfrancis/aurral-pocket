@@ -66,7 +66,11 @@ import { useToggleFavorite } from "@/hooks/library/use-library-favorites";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
 import { usePlayTrack } from "@/hooks/library/use-play-track";
-import { useQueueActions } from "@/hooks/library/use-queue-actions";
+import {
+  useQueueActions,
+  type QueuePlace,
+} from "@/hooks/library/use-queue-actions";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useCoverTint } from "@/hooks/player/use-cover-color";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
@@ -214,7 +218,9 @@ export function AlbumDetailScreen() {
   );
 
   const play = usePlayTrack();
-  const { playNext, addToQueue, playAlbum, shuffleAlbum } = useQueueActions();
+  const { playNext, addToQueue, playAlbum, shuffleAlbum, queueSong } =
+    useQueueActions();
+  useBackSwipeStrip();
   const startRadio = useStartRadio();
   const pluginActions = usePluginActions(
     "album",
@@ -235,24 +241,32 @@ export function AlbumDetailScreen() {
     }),
     [artistName, artistMbid, title, albumMbid, album?.releaseDate],
   );
+  const clipItem = useCallback(
+    (track: EditionTrack) =>
+      editionClipItem(track, {
+        artistName,
+        albumTitle: title,
+        artwork: artworkUrl,
+        artistMbid,
+      }),
+    [artistName, title, artworkUrl, artistMbid],
+  );
   const openClipActions = useCallback(
     (track: EditionTrack, libraryRequest: LibraryRequest) =>
-      openTrackItem(
-        editionClipItem(track, {
-          artistName,
-          albumTitle: title,
-          artwork: artworkUrl,
-          artistMbid,
-        }),
-        playContext,
-        {
-          title: track.title,
-          // A clip is only a cut of the song, not a file to keep.
-          canSaveOffline: false,
-          libraryRequest,
-        },
-      ),
-    [openTrackItem, artistName, title, artworkUrl, artistMbid, playContext],
+      openTrackItem(clipItem(track), playContext, {
+        title: track.title,
+        // A clip is only a cut of the song, not a file to keep.
+        canSaveOffline: false,
+        libraryRequest,
+      }),
+    [openTrackItem, clipItem, playContext],
+  );
+  const queueClip = useCallback(
+    (track: EditionTrack, place: QueuePlace) => {
+      const item = clipItem(track);
+      if (item) void queueSong({ item, album: playContext }, place);
+    },
+    [clipItem, queueSong, playContext],
   );
   const toggleFavorite = useToggleFavorite();
   // Shows the tap at once. A refused toggle falls back to the album's own flag.
@@ -559,6 +573,9 @@ export function AlbumDetailScreen() {
         onPress={() => void play(listTracks, track, playContext)}
         onLongPress={openActions}
         onMenuPress={openActions}
+        onQueue={(place) =>
+          void queueSong({ track, album: playContext }, place)
+        }
       />
     );
   };
@@ -854,6 +871,7 @@ export function AlbumDetailScreen() {
                       libraryTrack={row.libraryTrack}
                       artwork={artworkUrl}
                       onOpenActions={openClipActions}
+                      onQueue={queueClip}
                     />
                   )}
                 </Fragment>
@@ -880,6 +898,7 @@ export function AlbumDetailScreen() {
                     album={requestAlbum}
                     artwork={artworkUrl}
                     onOpenActions={openClipActions}
+                    onQueue={queueClip}
                   />
                 )}
               </Fragment>

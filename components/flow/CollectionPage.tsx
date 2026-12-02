@@ -20,6 +20,8 @@ import { Text } from "@/components/ui/Text";
 import { PlaylistTrackRow } from "./PlaylistTrackRow";
 import { searchBarColors } from "@/constants/navigation";
 import { IS_IOS } from "@/constants/platform";
+import type { QueuePlace } from "@/hooks/library/use-queue-actions";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import {
   isPlayableJob,
   type PlaybackCollection,
@@ -56,6 +58,8 @@ type Props = {
   onTrackMenuPress: (job: FlowJob) => void;
   /** False leaves the row without ⋯, for a track whose sheet would be empty. */
   hasTrackMenu: (job: FlowJob) => boolean;
+  /** A playable track's row swipes to queue it. */
+  onQueueTrack: (job: FlowJob, place: QueuePlace) => void;
   /** Rows show ↓ for tracks on the phone. */
   markSavedTracks?: boolean;
   /** Rows offer Add to Library for tracks the Library doesn't have. */
@@ -74,10 +78,12 @@ export function CollectionPage({
   onPlayTrack,
   onTrackMenuPress,
   hasTrackMenu,
+  onQueueTrack,
   markSavedTracks = false,
   offerLibraryAdd = false,
 }: Props) {
   const colors = useColors();
+  useBackSwipeStrip();
   const insets = useSafeAreaInsets();
   // See AlbumDetailScreen: only iOS scrolls under its translucent header.
   const headerHeight = useHeaderHeight();
@@ -121,6 +127,7 @@ export function CollectionPage({
         highestNumber={jobs.length}
         onPress={isPlayableJob(job) ? () => onPlayTrack(job.id) : undefined}
         onMenuPress={hasTrackMenu(job) ? onTrackMenuPress : undefined}
+        onQueue={isPlayableJob(job) ? onQueueTrack : undefined}
         markSaved={markSavedTracks}
         offerLibraryAdd={offerLibraryAdd}
       />
@@ -131,6 +138,7 @@ export function CollectionPage({
       onPlayTrack,
       onTrackMenuPress,
       hasTrackMenu,
+      onQueueTrack,
       markSavedTracks,
       offerLibraryAdd,
     ],

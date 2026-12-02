@@ -5,11 +5,13 @@ import {
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { PreviewTag } from "@/components/ui/PreviewTag";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
+import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useColors } from "@/hooks/use-colors";
 import { previewTrackRequest } from "@/lib/library-downloads";
 import type { TopTrack } from "@/lib/top-tracks";
@@ -28,6 +30,7 @@ export type ArtistSong = {
   isPreview: boolean;
   /** A song the Library doesn't have, which the row offers to add. */
   libraryRequest: LibraryRequest | null;
+  queueable: boolean;
 };
 
 export function topTrackSong(
@@ -41,6 +44,7 @@ export function topTrackSong(
     coverUrl: library?.artworkUrl ?? preview.artworkUrl,
     albumMbid: library?.albumMbid ?? "",
     isPreview: !library,
+    queueable: !!library || !!preview.preview_url,
     libraryRequest: library
       ? null
       : { request: previewTrackRequest(preview, artist) },
@@ -55,6 +59,7 @@ export function librarySong(track: AlbumTrack): ArtistSong {
     coverUrl: track.album?.coverUrl,
     albumMbid: track.album?.mbid ?? "",
     isPreview: false,
+    queueable: !!track.streamPath,
     libraryRequest: null,
   };
 }
@@ -68,7 +73,12 @@ type ArtistSongRowProps = {
   isPlaying: boolean;
   onPress: () => void;
   onOpenActions: () => void;
+  /** From a swipe on the row. Omitted, the row doesn't swipe. */
+  onQueue?: (place: QueuePlace) => void;
 };
+
+/** The side padding the artist page and Top Tracks give these rows. */
+const LIST_MARGIN = 16;
 
 export const ArtistSongRow = React.memo(function ArtistSongRow({
   song,
@@ -78,57 +88,64 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
   isPlaying,
   onPress,
   onOpenActions,
+  onQueue,
 }: ArtistSongRowProps) {
   const colors = useColors();
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        song.isPreview ? `${song.title}, preview` : song.title
-      }
-      onPress={onPress}
-      onLongPress={onOpenActions}
-      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+    <SwipeToQueue
+      rowKey={song.key}
+      onQueue={song.queueable ? onQueue : undefined}
+      bleed={LIST_MARGIN}
     >
-      <TrackIndexSlot
-        number={number}
-        highestNumber={highestNumber}
-        isCurrent={isCurrent}
-        isPlaying={isPlaying}
-      />
-      <CoverArtImage
-        type="album"
-        mbid={song.albumMbid}
-        coverUrl={song.coverUrl}
-        size={COVER_SIZE}
-        borderRadius={4}
-      />
-      <View style={styles.meta}>
-        <View style={styles.titleLine}>
-          <Text
-            variant="body"
-            numberOfLines={1}
-            style={[
-              styles.title,
-              { color: isCurrent ? colors.brandStrong : colors.text },
-            ]}
-          >
-            {song.title}
-          </Text>
-          {song.isPreview ? <PreviewTag /> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          song.isPreview ? `${song.title}, preview` : song.title
+        }
+        onPress={onPress}
+        onLongPress={onOpenActions}
+        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+      >
+        <TrackIndexSlot
+          number={number}
+          highestNumber={highestNumber}
+          isCurrent={isCurrent}
+          isPlaying={isPlaying}
+        />
+        <CoverArtImage
+          type="album"
+          mbid={song.albumMbid}
+          coverUrl={song.coverUrl}
+          size={COVER_SIZE}
+          borderRadius={4}
+        />
+        <View style={styles.meta}>
+          <View style={styles.titleLine}>
+            <Text
+              variant="body"
+              numberOfLines={1}
+              style={[
+                styles.title,
+                { color: isCurrent ? colors.brandStrong : colors.text },
+              ]}
+            >
+              {song.title}
+            </Text>
+            {song.isPreview ? <PreviewTag /> : null}
+          </View>
+          {song.album ? (
+            <Text variant="caption" numberOfLines={1}>
+              {song.album}
+            </Text>
+          ) : null}
         </View>
-        {song.album ? (
-          <Text variant="caption" numberOfLines={1}>
-            {song.album}
-          </Text>
+        {song.libraryRequest ? (
+          <AddToLibraryButton song={song.libraryRequest} title={song.title} />
         ) : null}
-      </View>
-      {song.libraryRequest ? (
-        <AddToLibraryButton song={song.libraryRequest} title={song.title} />
-      ) : null}
-      <TrackMenuButton trackName={song.title} onPress={onOpenActions} />
-    </Pressable>
+        <TrackMenuButton trackName={song.title} onPress={onOpenActions} />
+      </Pressable>
+    </SwipeToQueue>
   );
 });
 

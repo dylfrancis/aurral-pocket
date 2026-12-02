@@ -238,7 +238,7 @@ function TrackActionsContent({
     libraryTrackId ? { trackIds: [libraryTrackId] } : null,
   );
   const deletableId = useDeletableTrackId(track, item, deleteTrack.canDelete);
-  const canQueue = !!item || !!track;
+  const queueTarget = item ? { item, album } : track ? { track, album } : null;
   const saveAction =
     options.canSaveOffline === false ? null : songSave.actionFor(playerTrack);
   const title = item?.title ?? options.title ?? track?.trackName ?? "";
@@ -247,14 +247,6 @@ function TrackActionsContent({
     : track?.hasFile
       ? track.quality
       : null;
-  const playNext = () =>
-    item
-      ? queue.playItemsNext([item], album)
-      : track && queue.playNext([track], album);
-  const addToQueue = () =>
-    item
-      ? queue.addItemsToQueue([item], album)
-      : track && queue.addToQueue([track], album);
   const radioSeed = playerTrack ? radioSeedFor([playerTrack]) : null;
   // A preview is only a cut of the song, so its station doesn't start with it.
   const startTrackRadio =
@@ -324,17 +316,21 @@ function TrackActionsContent({
             </View>
           )}
         </View>
-        {canQueue ? (
+        {queueTarget ? (
           <>
             <SheetAction
               icon="playNext"
               label="Play Next"
-              onPress={closeThen(() => void playNext())}
+              onPress={closeThen(
+                () => void queue.queueSong(queueTarget, "next"),
+              )}
             />
             <SheetAction
               icon="addToQueue"
               label="Add to Queue"
-              onPress={closeThen(() => void addToQueue())}
+              onPress={closeThen(
+                () => void queue.queueSong(queueTarget, "last"),
+              )}
             />
             {startTrackRadio && (
               <SheetAction
