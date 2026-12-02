@@ -1010,6 +1010,280 @@ describe("a playlist saved with Keep Updated", () => {
   });
 });
 
+describe("the Offline Saves quality", () => {
+  const flac = (id: string) => track(id, { bitrateKbps: 900 });
+  const copy = (id: string) => `${DIRECTORY}/${id}_aac-192.aac`;
+  const copyUrl = (id: string) =>
+    `${SERVER}/api/library/stream/12/${id}?format=aac&maxBitRate=192&token=token-1`;
+
+  function saveAt(format: "aac" | null, kbps = 192) {
+    const settings = require("@/lib/player/playback-settings");
+    const { transcoding } = settings.getPlaybackSettings();
+    settings.setPlaybackSettings({
+      transcoding: {
+        ...transcoding,
+        offline: { format, kbps, losslessOnly: false },
+      },
+    });
+  }
+
+  /** Saves the album at the original quality, then turns on AAC 192. */
+  async function savedThenAac(ids: string[]) {
+    start();
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", ids.map(flac));
+    saveAt("aac");
+    await settle();
+  }
+
+  it("saves Aurral's conversion, which plays from the phone as its own format", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    saveAt("aac");
+    lib.saveAlbum({ ref: "12", route, tracks: [flac("71")] });
+    await settle();
+
+    expect(fs.downloads[0]).toMatchObject({
+      url: copyUrl("71"),
+      destination: copy("71"),
+    });
+    fs.downloads[0].finish(200);
+    await settle();
+    expect(lib.savedFilePath("71")).toBe(
+      "/documents/saved-offline/71_aac-192.aac",
+    );
+    expect(lib.savedTranscode("71")).toEqual({ format: "aac", kbps: 192 });
+  });
+
+  it("never saves the original when Aurral can't convert the song", async () => {
+    jest.useFakeTimers();
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+    };
+    start();
+    lib.setSavedLibraryUser(1);
+    saveAt("aac");
+    lib.saveAlbum({ ref: "12", route, tracks: [flac("71")] });
+    await flush();
+
+    for (let round = 0; round < 3; round++) {
+      fs.downloads.at(-1)?.fail("HTTP 500");
+      await flush();
+      await jest.advanceTimersByTimeAsync(2_100);
+      await flush();
+    }
+
+    expect(fs.downloads.map((download) => download.url)).toEqual([
+      copyUrl("71"),
+      copyUrl("71"),
+      copyUrl("71"),
+    ]);
+    expect((await lib.savedStatuses())[0]).toMatchObject({
+      state: "incomplete",
+      failed: 1,
+    });
+  });
+
+  it("leaves songs already saved as they are until they're saved again", async () => {
+    await savedThenAac(["71", "72"]);
+
+    expect(fs.downloads.filter((download) => !download.cancelled)).toEqual([]);
+    expect(await lib.countSavedAtOtherQuality()).toBe(2);
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+  });
+
+  it("saves them again, each playing from its old copy until the new one is whole", async () => {
+    await savedThenAac(["71"]);
+    const changed: string[][] = [];
+    lib.onSavedFilesChange((ids) => changed.push(ids));
+
+    await lib.saveAgainAtCurrentQuality();
+    await settle();
+    const resave = fs.downloads.at(-1)!;
+    expect(resave).toMatchObject({
+      url: copyUrl("71"),
+      destination: copy("71"),
+    });
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+
+    resave.finish(200);
+    await settle();
+    expect(lib.savedFilePath("71")).toBe(
+      "/documents/saved-offline/71_aac-192.aac",
+    );
+    expect(fs.fakeFileExists(`${DIRECTORY}/71.flac`)).toBe(false);
+    expect(changed).toEqual([["71"]]);
+    expect(await lib.countSavedAtOtherQuality()).toBe(0);
+  });
+
+  it("keeps the playing song's old copy until the player moves on", async () => {
+    await savedThenAac(["71"]);
+    lib.setPlayingTrack("71");
+
+    await lib.saveAgainAtCurrentQuality();
+    await settle();
+    fs.downloads.at(-1)!.finish(200);
+    await settle();
+
+    expect(fs.fakeFileExists(`${DIRECTORY}/71.flac`)).toBe(true);
+    expect(lib.isSavedFilePath("71", "/documents/saved-offline/71.flac")).toBe(
+      true,
+    );
+    const changed: string[][] = [];
+    lib.onSavedFilesChange((ids) => changed.push(ids));
+
+    lib.setPlayingTrack("72");
+
+    expect(fs.fakeFileExists(`${DIRECTORY}/71.flac`)).toBe(false);
+    // The player's entry for 71 still names the old copy.
+    expect(changed).toEqual([["71"]]);
+  });
+
+  it("keeps the old copy when a song can't be saved again", async () => {
+    await savedThenAac(["71"]);
+
+    await lib.saveAgainAtCurrentQuality();
+    await settle();
+    fs.downloads.at(-1)!.fail("HTTP 404");
+    await settle();
+
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+    expect((await lib.savedStatuses())[0].state).toBe("saved");
+    // Tried once, not again on its own.
+    expect(fs.downloads).toHaveLength(1);
+  });
+
+  it("starts a song still saving over at a new quality, and stops saving songs again", async () => {
+    await savedThenAac(["71"]);
+    await lib.saveAgainAtCurrentQuality();
+    lib.saveAlbum({ ref: "13", route, tracks: [flac("81")] });
+    await settle();
+    expect(fs.downloads.map((download) => download.url).sort()).toEqual([
+      copyUrl("71"),
+      `${SERVER}/api/library/stream/12/81?format=aac&maxBitRate=192&token=token-1`,
+    ]);
+
+    saveAt(null);
+    await settle();
+
+    const going = fs.downloads.filter((download) => !download.cancelled);
+    expect(going.map((download) => download.url)).toEqual([
+      `${SERVER}/api/library/stream/12/81?token=token-1`,
+    ]);
+    going[0].finish(1_000);
+    await settle();
+    expect(fs.downloads.filter((download) => !download.cancelled)).toHaveLength(
+      1,
+    );
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+  });
+
+  it("keeps saving songs again through a bitrate change that still keeps the original", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    saveAt("aac");
+    await saveAndFinish("12", [flac("71")]);
+    saveAt(null);
+    await lib.saveAgainAtCurrentQuality();
+    await settle();
+    const resave = fs.downloads.at(-1)!;
+    expect(resave.url).toBe(`${SERVER}/api/library/stream/12/71?token=token-1`);
+
+    saveAt(null, 256);
+    await settle();
+
+    expect(resave.cancelled).toBe(false);
+    resave.finish(1_000);
+    await settle();
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+  });
+
+  (IS_ANDROID ? it : it.skip)(
+    "on Android, takes back from the last run only a download at the quality saves keep now",
+    async () => {
+      const waiting = (id: string) => ({
+        streamPath: `/library/stream/12/${id}`,
+        name: `${id}.flac`,
+        expectedBytes: 1_000,
+        bytes: null,
+        failed: false,
+      });
+      start({
+        record: {
+          version: 1,
+          items: [
+            {
+              kind: "album",
+              id: "12",
+              userId: 1,
+              savedAt: 1,
+              route,
+              tracks: [flac("71"), flac("72")],
+            },
+          ],
+          files: { "71": waiting("71"), "72": waiting("72") },
+        },
+      });
+      await storage.setItem(
+        "playback_settings",
+        JSON.stringify({
+          transcoding: {
+            offline: { format: "aac", kbps: 192, losslessOnly: false },
+          },
+        }),
+      );
+      systemDownloads.leftover(`${DIRECTORY}/71.flac`, "successful", {
+        bytes: 1_000,
+      });
+      systemDownloads.leftover(copy("72"), "successful", { bytes: 200 });
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      expect(lib.savedFilePath("72")).toBe(
+        "/documents/saved-offline/72_aac-192.aac",
+      );
+      expect(lib.savedFilePath("71")).toBeNull();
+      expect(fs.downloads.map((download) => download.destination)).toEqual([
+        copy("71"),
+      ]);
+    },
+  );
+
+  it("finds a save from before songs kept their source at the quality it has", async () => {
+    start({
+      record: {
+        version: 1,
+        items: [
+          {
+            kind: "album",
+            id: "12",
+            userId: 1,
+            savedAt: 1,
+            route,
+            tracks: [flac("71")],
+          },
+        ],
+        files: {
+          "71": {
+            streamPath: "/library/stream/12/71",
+            name: "71.flac",
+            expectedBytes: 1_000,
+            bytes: 1_000,
+            failed: false,
+          },
+        },
+      },
+      files: { "71.flac": 1_000 },
+    });
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(await lib.countSavedAtOtherQuality()).toBe(0);
+    saveAt("aac");
+    expect(await lib.countSavedAtOtherQuality()).toBe(1);
+  });
+});
+
 describe("forgetting everything", () => {
   it("deletes every account's files and the record", async () => {
     start();

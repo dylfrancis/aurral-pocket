@@ -51,9 +51,13 @@ import {
 } from "@/lib/offline/network";
 import {
   canPlayNow,
+  isSavedFilePath,
+  onSavedFilesChange,
   savedFilePath,
   savedLibraryReady,
   savedLoudness,
+  savedTranscode,
+  setPlayingTrack,
 } from "@/lib/offline/saved-library";
 import {
   askLoudness,
@@ -589,9 +593,25 @@ async function replaceAndPlay(
 /** A track saved offline or fetched ahead plays from its file. */
 function localFilePath(item: PlayerTrack): string | null {
   const profile = transcodeFor(item);
-  const saved =
-    !profile?.required || isOffline() ? savedFilePath(item.id) : null;
-  return saved ?? cachedFilePath(item.id, profile);
+  return savedCopyOf(item, profile) ?? cachedFilePath(item.id, profile);
+}
+
+/**
+ * The saved file a track plays from, or null when it streams instead, as for
+ * a smaller copy with Always Play Saved Copies off.
+ */
+function savedCopyOf(
+  item: PlayerTrack,
+  profile: PrefetchTrack["transcode"],
+): string | null {
+  const path = savedFilePath(item.id);
+  if (!path || isOffline()) return path;
+  const copyQuality = savedTranscode(item.id);
+  if (!copyQuality) return profile?.required ? null : path;
+  return queueTranscoding.playSavedCopies ||
+    (profile !== undefined && profile.kbps <= copyQuality.kbps)
+    ? path
+    : null;
 }
 
 /**
@@ -1662,7 +1682,10 @@ function setDisplayedTrack(track: PlayerTrack | null): void {
   if (track === displayedTrack) return;
   const moved = entryIdOf(track) !== entryIdOf(displayedTrack);
   displayedTrack = track;
-  if (moved) levelFromTheTop();
+  if (moved) {
+    levelFromTheTop();
+    setPlayingTrack(track?.id ?? null);
+  }
   refreshQueueSnapshot();
   displayedTrackListeners.forEach((listener) => listener());
 }
@@ -1778,14 +1801,10 @@ function updatePrefetchWindow(): void {
   );
 }
 
-/** Saved tracks are on the phone already, and a clip has no file to fetch. */
+/** A track that plays its saved copy needs no fetch, and a clip has no file. */
 function toPrefetchTrack(item: PlayerTrack): PrefetchTrack | null {
   const transcode = transcodeFor(item);
-  if (
-    !item.streamPath ||
-    (!transcode?.required && savedFilePath(item.id) !== null)
-  )
-    return null;
+  if (!item.streamPath || savedCopyOf(item, transcode) !== null) return null;
   return {
     id: item.id,
     streamPath: item.streamPath,
@@ -2287,6 +2306,7 @@ function wireEngineEvents(): void {
   });
   onMeteredChange(refreshTranscoding);
   onCachedFilesChange(followCachedFiles);
+  onSavedFilesChange(followCachedFiles);
   // Read early, so an offline start knows which tracks are on the phone.
   void audioCacheReady();
   let autoplayOn = getPlaybackSettings().autoplay;
@@ -2474,15 +2494,25 @@ function wireEngineEvents(): void {
  */
 function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
   const url = engineUrl || localFilePath(queued);
-  const converted = url ? cachedTranscode(queued.id, url) : undefined;
+  const converted = url
+    ? (cachedTranscode(queued.id, url) ?? savedTranscode(queued.id, url))
+    : undefined;
+  // Online, Always Play Saved Copies off can pass a saved copy over. One
+  // the engine already has stays named until the track ends.
+  const shown =
+    savedFilePath(queued.id) !== null &&
+    savedCopyOf(queued, transcodeFor(queued)) === null &&
+    !(url && isSavedFilePath(queued.id, url))
+      ? { ...queued, savedCopyUnused: true as const }
+      : queued;
   if (converted) {
     return {
-      ...queued,
+      ...shown,
       audioFormat: TRANSCODE_OUTPUT[converted.format].label,
       bitrateKbps: converted.kbps,
     };
   }
-  if (url || !transcodeFor(queued)) return queued;
+  if (url || !transcodeFor(queued)) return shown;
   return skippedForConversion.has(
     `${currentPlaylistId}:${queueEntryId(queued)}`,
   )
@@ -2503,7 +2533,8 @@ function showSourceOf(engineTrack: TrackItem): void {
     shown.audioFormat !== displayedTrack.audioFormat ||
     shown.bitrateKbps !== displayedTrack.bitrateKbps ||
     shown.converting !== displayedTrack.converting ||
-    shown.conversionFailed !== displayedTrack.conversionFailed
+    shown.conversionFailed !== displayedTrack.conversionFailed ||
+    shown.savedCopyUnused !== displayedTrack.savedCopyUnused
   ) {
     setDisplayedTrack(shown);
   }
@@ -2897,7 +2928,8 @@ function refreshTranscoding(): void {
   const run = lastPlay.then(async () => {
     const qualityOf = (item: PlayerTrack) => {
       const request = transcodeFor(item);
-      return request ? transcodeKey(request) : null;
+      const saved = savedCopyOf(item, request) !== null;
+      return `${request ? transcodeKey(request) : ""}:${saved}`;
     };
     const before = queueOrder.map(qualityOf);
     readQueueQuality();

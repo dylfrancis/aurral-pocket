@@ -78,6 +78,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { discHeadings, discOf, discTitles } from "@/lib/album-discs";
 import { formatAlbumTrackCount } from "@/lib/album-status";
 import { formatBytes, saveStatusLine } from "@/lib/offline/format";
+import { usePlaybackSettings } from "@/lib/player/playback-settings";
+import { estimatedSaveBytes } from "@/lib/player/transcoding";
 import { useIsOffline } from "@/lib/offline/network";
 import { canPlayNow, saveAlbum } from "@/lib/offline/saved-library";
 import { setAlbumEdition } from "@/lib/api/library";
@@ -161,6 +163,7 @@ export function AlbumDetailScreen() {
   const queryClient = useQueryClient();
   const hasPermission = useHasPermission();
   const params = useLocalSearchParams<AlbumRouteParams>();
+  const saveQuality = usePlaybackSettings().transcoding.offline;
 
   const { data: album, isPending: albumLoading } = useLibraryAlbum(params.ref);
   const { data: tracks, isLoading: tracksLoading } = useLibraryTracks(
@@ -416,10 +419,10 @@ export function AlbumDetailScreen() {
     [placedRows, savedTracks],
   );
   const showTracksLoading = (tracksLoading || placesPending) && !savedTracks;
-  // Before saving, the files' size on the server.
+  // Before saving, what the files would take at the Offline Saves quality.
   const albumBytes = albumTracks
     .filter((track) => track.streamPath)
-    .reduce((sum, track) => sum + (track.size > 0 ? track.size : 0), 0);
+    .reduce((sum, track) => sum + estimatedSaveBytes(track, saveQuality), 0);
   const saveLine = saveStatusLine(saveOffline.status);
   // Aurral drops a deleted song from the album's count, so the rows the page
   // lists count too, as on the web: a delete reads 11/12, not 11/11.

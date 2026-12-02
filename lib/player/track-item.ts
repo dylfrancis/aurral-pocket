@@ -58,6 +58,11 @@ export type PlayerTrack = PlayerClip & {
    * there. A tap on play tries it again.
    */
   conversionFailed?: true;
+  /**
+   * On the track shown while it streams although it's saved offline, as
+   * Always Play Saved Copies off does for a smaller saved copy.
+   */
+  savedCopyUnused?: true;
   /** A saved playlist job may only have a short remote preview. */
   isPreview?: boolean;
   recordHistory?: boolean;

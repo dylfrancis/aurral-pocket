@@ -9,7 +9,7 @@ import {
 import { getFlowStreamPath } from "@/lib/api/flow";
 import { getStreamLoudness } from "@/lib/api/loudness";
 import { getLyrics } from "@/lib/api/lyrics";
-import { flacCopyUrl } from "@/lib/api/transcoding";
+import { flacCopyUrl, transcodedUrl } from "@/lib/api/transcoding";
 import { cachedFilePath, useIsTrackCached } from "@/lib/offline/audio-cache";
 import {
   MAX_ATTEMPTS,
@@ -45,7 +45,15 @@ import {
   onPlaybackSettingsChange,
   playbackSettingsReady,
 } from "@/lib/player/playback-settings";
-import { needsFlacCopy } from "@/lib/player/transcoding";
+import {
+  needsFlacCopy,
+  saveQualityKey,
+  saveTranscodeFor,
+  TRANSCODE_OUTPUT,
+  transcodeKey,
+  type TranscodeProfile,
+  type TranscodeRequest,
+} from "@/lib/player/transcoding";
 import {
   toSavedTrack,
   upgradeStreamPath,
@@ -83,6 +91,11 @@ import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
  *
  * With Save Lyrics Offline on, each saved song's lyrics are kept beside it
  * once its file is saved, and they go with the file.
+ *
+ * A file is saved at the Offline Saves quality of the moment it starts: the
+ * original, or a smaller copy Aurral converts. A change of quality leaves the
+ * files already on the phone as they are, unless they're saved again; each
+ * then plays from its old copy until the new one is whole.
  */
 
 export type SavedKind = "album" | "playlist" | "song";
@@ -181,26 +194,55 @@ export type TrackSave =
   /** On the phone only as part of a saved album or playlist. */
   | { kind: "held"; by: string };
 
-/** One audio file, shared by every item that holds its track. */
-type SavedFile = {
-  streamPath: string;
+/** The file on the server, which the copy on the phone is made from. */
+type FileSource = {
+  /** What the original is called on the phone. */
   name: string;
-  /** The server's size for the file. Zero when it didn't say. */
+  /** The server's size for it. Zero when it didn't say. */
+  bytes: number;
+  /** As the player names it, such as "FLAC". */
+  format: string | null;
+  kbps: number | null;
+};
+
+/**
+ * A file as one quality keeps it. Its name says which, so a new copy can sit
+ * beside the one it replaces.
+ */
+type FileVersion = {
+  name: string;
+  /** The size it should come to. Zero when that isn't known. */
   expectedBytes: number;
+  /** Saved as Aurral's FLAC copy, for an original the phone can't decode. */
+  flacCopy?: true;
+  /** Saved as a conversion at this quality. */
+  transcode?: TranscodeRequest;
+};
+
+/** One audio file, shared by every item that holds its track. */
+type SavedFile = FileVersion & {
+  streamPath: string;
+  source: FileSource;
   /** The size on disk. Null until the file is saved. */
   bytes: number | null;
   /** The server refused or lost the file. Try Again clears it. */
   failed: boolean;
+  /**
+   * Saved again at the Offline Saves quality. The copy on the phone plays
+   * until the new one is whole.
+   */
+  resave?: true;
   /** Aurral's measurement in LUFS, for levelling the file offline. */
   loudness?: number;
-  /** Saved as Aurral's FLAC copy, for an original the phone can't decode. */
-  flacCopy?: true;
   /**
    * Whether the song's lyrics are kept on the phone, or Aurral had none when
    * last asked. Absent until it's asked, once the file is saved.
    */
   lyrics?: LyricsMark;
 };
+
+/** A file as the record keeps it. One saved before files kept a source has none. */
+type StoredFile = Omit<SavedFile, "source"> & { source?: FileSource };
 
 type LyricsMark =
   | { found: true; checkedAt: number }
@@ -262,6 +304,8 @@ let snapshot: Snapshot = {
 };
 /** The signed-in account's tracks with a file on disk. */
 let savedTrackIds = new Set<string>();
+/** The name of each of those files, to tell the player which ones changed. */
+let savedNames = new Map<string, string>();
 let loaded: Promise<void> | null = null;
 /** The account named last, applied once the record is read. */
 let requestedUserId: number | null = null;
@@ -275,6 +319,8 @@ const inFlight = new Map<
     cancelled: boolean;
     /** What Android's DownloadManager was told; null for any other downloader. */
     allowMetered: boolean | null;
+    /** The file it saves to, which names its quality. */
+    name: string;
   }
 >();
 /** Set while a file waits out a lost connection or a busy server. */
@@ -301,8 +347,15 @@ let lyricsRetry: ReturnType<typeof setTimeout> | null = null;
 let lyricsFailures = 0;
 /** Save Lyrics Offline as last followed. Null until it's read. */
 let lyricsSettingOn: boolean | null = null;
+/** Offline Saves as last followed. Null until it's read. */
+let followedSaveQuality: TranscodeProfile | null = null;
+/** The player's current track, whose file stays until it moves on. */
+let playingTrackId: string | null = null;
+/** Copies a new one replaced while the player was on them, by track id. */
+const retired = new Map<string, FileVersion>();
 const listeners = new Set<() => void>();
 const refusedListeners = new Set<() => void>();
+const fileListeners = new Set<(trackIds: string[]) => void>();
 
 function audioDirectory(): Directory {
   return new Directory(Paths.document, "saved-offline");
@@ -349,8 +402,18 @@ function commit(next: Partial<Snapshot>, { persist = true } = {}): void {
       .flatMap(trackIdsOf)
       .filter((id) => snapshot.files[id]?.bytes != null),
   );
+  const before = savedNames;
+  savedNames = new Map(
+    [...savedTrackIds].map((id) => [id, snapshot.files[id].name]),
+  );
   if (persist) write();
   listeners.forEach((listener) => listener());
+  const changed = [...new Set([...before.keys(), ...savedNames.keys()])].filter(
+    (id) => before.get(id) !== savedNames.get(id),
+  );
+  if (changed.length > 0) {
+    fileListeners.forEach((listener) => listener(changed));
+  }
 }
 
 function write(): void {
@@ -374,7 +437,9 @@ function load(): Promise<void> {
     commit(
       {
         items,
-        files: reconcileLyrics(reconcile(withFlacCopies(items, files))),
+        files: reconcileLyrics(
+          reconcile(withFlacCopies(withSources(items, files))),
+        ),
         favorites,
         userId: requestedUserId,
       },
@@ -403,13 +468,15 @@ function load(): Promise<void> {
         if (download.allowMetered === !allowMetered) cancelSave(trackId);
       }
       followLyricsSetting(next.saveLyrics);
+      followSaveQuality(next.transcoding.offline);
     });
     // The listener hears only changes, so the setting as read is followed once.
-    void playbackSettingsReady().then(() =>
-      followLyricsSetting(getPlaybackSettings().saveLyrics),
-    );
+    await playbackSettingsReady();
+    followLyricsSetting(getPlaybackSettings().saveLyrics);
+    followedSaveQuality ??= getPlaybackSettings().transcoding.offline;
     // Android carries on downloads an earlier run handed it. A file still
-    // waiting takes its download back; the rest go.
+    // waiting takes its download back; the rest go. Which copy a file waits
+    // for depends on Offline Saves, so that's read first.
     await takeSystemDownloads((destination) =>
       waitingDestinations(snapshot.items).has(destination),
     );
@@ -420,38 +487,62 @@ function load(): Promise<void> {
 function waitingDestinations(items: SavedItem[]): Set<string> {
   const destinations = new Set<string>();
   for (const id of items.flatMap(trackIdsOf)) {
+    // Where its download goes at the quality of the moment. One an earlier
+    // run started at another quality isn't taken back.
     const file = snapshot.files[id];
-    if (file && file.bytes === null && !file.failed) {
-      destinations.add(fileFor(file.name).uri);
+    if (file && (file.bytes === null ? !file.failed : file.resave)) {
+      destinations.add(fileFor(wantedVersion(id, file).name).uri);
     }
   }
   return destinations;
 }
 
 /**
+ * A record from before files kept their source takes it from the save that
+ * holds the file.
+ */
+function withSources(
+  items: SavedItem[],
+  files: Record<string, StoredFile>,
+): Record<string, SavedFile> {
+  const sources = new Map<string, FileSource>();
+  for (const item of items) {
+    for (const [id, file] of Object.entries(filesOf(item))) {
+      if (!sources.has(id)) sources.set(id, file.source);
+    }
+  }
+  const result: Record<string, SavedFile> = {};
+  for (const [id, file] of Object.entries(files)) {
+    const source = file.source ??
+      sources.get(id) ?? {
+        name: file.name,
+        bytes: file.expectedBytes,
+        format: null,
+        kbps: null,
+      };
+    result[id] = { ...file, source };
+  }
+  return result;
+}
+
+/**
  * Android saved ALAC originals, which it can't play, before it saved Aurral's
- * FLAC copy. Each is saved again as the copy, and reconcile deletes the
- * original.
+ * FLAC copy. Each is saved again, and reconcile deletes the original.
  */
 function withFlacCopies(
-  items: SavedItem[],
   files: Record<string, SavedFile>,
 ): Record<string, SavedFile> {
   let result = files;
-  for (const item of items) {
-    for (const [id, wanted] of Object.entries(filesOf(item))) {
-      const file = result[id];
-      if (!file || file.flacCopy || !wanted.flacCopy) continue;
-      if (result === files) result = { ...files };
-      result[id] = {
-        ...file,
-        name: wanted.name,
-        expectedBytes: 0,
-        bytes: null,
-        failed: false,
-        flacCopy: true,
-      };
+  for (const [id, file] of Object.entries(files)) {
+    if (file.flacCopy || file.transcode || !needsFlacCopy(file.source.format)) {
+      continue;
     }
+    if (result === files) result = { ...files };
+    result[id] = {
+      ...withVersion(file, flacCopyVersion(id)),
+      bytes: null,
+      failed: false,
+    };
   }
   return result;
 }
@@ -655,13 +746,12 @@ function albumFiles(tracks: Track[]): Record<string, SavedFile> {
   const files: Record<string, SavedFile> = {};
   for (const track of tracks) {
     if (!track.streamPath) continue;
-    files[track.id] = newFile(
-      track.id,
-      track.streamPath,
-      track.streamFormat,
-      track.quality,
-      track.size > 0 ? track.size : 0,
-    );
+    files[track.id] = newFile(track.id, track.streamPath, {
+      extension: track.streamFormat,
+      format: track.quality,
+      bytes: track.size,
+      kbps: track.bitrateKbps,
+    });
   }
   return files;
 }
@@ -669,38 +759,103 @@ function albumFiles(tracks: Track[]): Record<string, SavedFile> {
 function jobFiles(jobs: FlowJob[]): Record<string, SavedFile> {
   const files: Record<string, SavedFile> = {};
   for (const job of jobs) {
-    files[job.id] = newFile(
-      job.id,
-      getFlowStreamPath(job.id),
-      job.streamFormat,
-      job.qualityFormat,
-    );
+    files[job.id] = newFile(job.id, getFlowStreamPath(job.id), {
+      extension: job.streamFormat,
+      format: job.qualityFormat,
+      kbps: job.qualityBitrateKbps,
+    });
   }
   return files;
 }
 
 function songFile(track: SavedTrack): SavedFile {
-  return newFile(track.id, track.streamPath, null, track.audioFormat);
+  return newFile(track.id, track.streamPath, {
+    format: track.audioFormat,
+    kbps: track.bitrateKbps,
+  });
 }
 
+/** `format` is a scanner's codec name or a label the player gave. */
 function newFile(
   id: string,
   streamPath: string,
-  extension: string | null | undefined,
-  format: string | null | undefined,
-  expectedBytes = 0,
+  original: {
+    extension?: string | null;
+    format?: string | null;
+    bytes?: number;
+    kbps?: number | null;
+  },
 ): SavedFile {
-  const file = { streamPath, bytes: null, failed: false };
-  if (!needsFlacCopy(audioFormatLabel(format, extension))) {
-    return { ...file, name: fileName(id, extension, format), expectedBytes };
-  }
-  // The original's size says nothing about the copy's.
-  return {
-    ...file,
-    name: fileName(id, "flac", null),
-    expectedBytes: 0,
-    flacCopy: true,
+  const { extension, format, bytes = 0, kbps } = original;
+  const source: FileSource = {
+    name: fileName(id, extension, format),
+    bytes: bytes > 0 ? bytes : 0,
+    format: audioFormatLabel(format, extension),
+    kbps: kbps && kbps > 0 ? kbps : null,
   };
+  // Settled again when its download starts, as Offline Saves may change.
+  const version = versionFor(id, source, offlineQuality());
+  return { streamPath, source, bytes: null, failed: false, ...version };
+}
+
+function offlineQuality(): TranscodeProfile {
+  return getPlaybackSettings().transcoding.offline;
+}
+
+/** The copy of a file that this quality keeps. */
+function versionFor(
+  id: string,
+  source: FileSource,
+  quality: TranscodeProfile,
+): FileVersion {
+  const transcode = saveTranscodeFor(quality, {
+    audioFormat: source.format,
+    bitrateKbps: source.kbps,
+  });
+  if (transcode) {
+    return {
+      name: fileName(
+        `${id}_${transcodeKey(transcode)}`,
+        TRANSCODE_OUTPUT[transcode.format].extension,
+        null,
+      ),
+      expectedBytes: 0,
+      transcode,
+    };
+  }
+  if (needsFlacCopy(source.format)) return flacCopyVersion(id);
+  return { name: source.name, expectedBytes: source.bytes };
+}
+
+/** The original's size says nothing about the copy's. */
+function flacCopyVersion(id: string): FileVersion {
+  return { name: fileName(id, "flac", null), expectedBytes: 0, flacCopy: true };
+}
+
+/** The copy of a file that Offline Saves keeps now. */
+function wantedVersion(id: string, file: SavedFile): FileVersion {
+  return versionFor(id, file.source, offlineQuality());
+}
+
+/** The file as it is in `version`, not saved again. */
+function withVersion(file: SavedFile, version: FileVersion): SavedFile {
+  const {
+    flacCopy: _flacCopy,
+    transcode: _transcode,
+    ...rest
+  } = withoutResave(file);
+  return {
+    ...rest,
+    name: version.name,
+    expectedBytes: version.expectedBytes,
+    ...(version.flacCopy ? { flacCopy: true } : {}),
+    ...(version.transcode ? { transcode: version.transcode } : {}),
+  };
+}
+
+function withoutResave(file: SavedFile): SavedFile {
+  const { resave: _resave, ...rest } = file;
+  return rest;
 }
 
 function albumItem(
@@ -833,6 +988,8 @@ function dropUnheldFiles(
     const destination = fileFor(file.name);
     dropped.add(destination.uri);
     deleteQuietly(destination);
+    if (file.resave) dropped.add(fileFor(wantedVersion(id, file).name).uri);
+    deleteRetired(id);
     deleteLyricsFile(id);
     attempts.delete(id);
     lyricsAttempts.delete(id);
@@ -1165,6 +1322,7 @@ export function forgetSavedLibrary(): Promise<void> {
     .then(() => {
       cancelSaves();
       forgetSystemDownloads();
+      retired.clear();
       attempts.clear();
       unseenFavorites.clear();
       forgetLyrics();
@@ -1194,11 +1352,26 @@ function cancelSaves(): void {
   for (const trackId of [...inFlight.keys()]) cancelSave(trackId);
 }
 
+/** Files not yet on the phone, then ones saved again once none is left. */
 function nextToSave(): [string, SavedFile] | null {
-  for (const item of itemsOf(snapshot)) {
+  const items = itemsOf(snapshot);
+  for (const item of items) {
     for (const id of trackIdsOf(item)) {
       const file = snapshot.files[id];
       if (file && file.bytes === null && !file.failed && !inFlight.has(id)) {
+        return [id, file];
+      }
+    }
+  }
+  for (const item of items) {
+    for (const id of trackIdsOf(item)) {
+      const file = snapshot.files[id];
+      if (
+        file?.resave &&
+        file.bytes !== null &&
+        !inFlight.has(id) &&
+        wantedVersion(id, file).name !== file.name
+      ) {
         return [id, file];
       }
     }
@@ -1297,10 +1470,11 @@ async function saveWaitingFiles(): Promise<void> {
   void saveWaitingLyrics();
 }
 
-function urlFor(file: SavedFile): string | null {
-  return file.flacCopy
-    ? flacCopyUrl(file.streamPath)
-    : buildAuthenticatedUrl(file.streamPath);
+function urlFor(streamPath: string, version: FileVersion): string | null {
+  if (version.transcode) return transcodedUrl(streamPath, version.transcode);
+  return version.flacCopy
+    ? flacCopyUrl(streamPath)
+    : buildAuthenticatedUrl(streamPath);
 }
 
 /** Either stops every save or puts this file in flight before its first await. */
@@ -1309,17 +1483,23 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     commit({ blocked: "network" }, { persist: false });
     return;
   }
-  const url = urlFor(file);
+  const version = wantedVersion(trackId, file);
+  const url = urlFor(file.streamPath, version);
   if (!url) {
     commit({ blocked: "session" }, { persist: false });
     return;
   }
+  // A file still to come takes the quality of the moment it starts.
+  if (file.bytes === null && version.name !== file.name) {
+    replaceFile(trackId, withVersion(file, version));
+  }
 
-  const destination = fileFor(file.name);
+  const destination = fileFor(version.name);
   const download = {
     cancel: () => {},
     cancelled: false,
     allowMetered: null as boolean | null,
+    name: version.name,
   };
   inFlight.set(trackId, download);
   let task: SaveTask | null = null;
@@ -1332,13 +1512,20 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     const saved = await task.downloadAsync();
     if (!saved) return;
     // A cancel can land after the file is whole, as when a batch finished
-    // with the phone locked. The file goes only if no save holds it now.
-    if (!snapshot.files[trackId]) {
-      deleteQuietly(destination);
+    // with the phone locked. The file goes only if no save still wants it.
+    const current = snapshot.files[trackId];
+    const replaces = current?.bytes != null && current.name !== version.name;
+    if (!current || (current.bytes !== null && !(current.resave && replaces))) {
+      if (current?.name !== version.name) deleteQuietly(destination);
       return;
     }
     attempts.delete(trackId);
-    setFile(trackId, { bytes: saved.size || file.expectedBytes });
+    replaceFile(trackId, {
+      ...withVersion(current, version),
+      bytes: saved.size || version.expectedBytes,
+      failed: false,
+    });
+    if (replaces) retire(trackId, current);
     if (
       getPlaybackSettings().levelLoudTracks &&
       snapshot.files[trackId]?.loudness === undefined
@@ -1348,7 +1535,8 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
   } catch (error) {
     // Pocket's own downloader on Android writes straight into the
     // destination, as does a move in from DownloadManager, so a failure can
-    // leave part of the file behind.
+    // leave part of the file behind. A copy saved again goes to a name of its
+    // own, so the one it replaces is never the destination.
     deleteQuietly(destination);
     if (download.cancelled) return;
     await afterFailure(trackId, url, httpStatusOf(error));
@@ -1385,7 +1573,10 @@ async function afterFailure(
   // a try.
   if (status === 401) {
     const file = snapshot.files[trackId];
-    if (snapshot.blocked === "session" || (file && urlFor(file) !== url)) {
+    if (
+      snapshot.blocked === "session" ||
+      (file && urlFor(file.streamPath, wantedVersion(trackId, file)) !== url)
+    ) {
       return;
     }
   }
@@ -1413,7 +1604,156 @@ async function afterFailure(
     await retryWait;
     return;
   }
-  setFile(trackId, { failed: true });
+  const file = snapshot.files[trackId];
+  if (file?.bytes == null) {
+    setFile(trackId, { failed: true });
+    return;
+  }
+  // A copy that can't be saved again leaves the one on the phone as it is.
+  attempts.delete(trackId);
+  if (file.resave) replaceFile(trackId, withoutResave(file));
+}
+
+/**
+ * The copy a new one replaced. The player's current track keeps it until the
+ * player moves on: deleting a file mid-play breaks a seek.
+ */
+function retire(trackId: string, old: FileVersion): void {
+  deleteRetired(trackId);
+  if (trackId === playingTrackId) {
+    retired.set(trackId, {
+      name: old.name,
+      expectedBytes: old.expectedBytes,
+      ...(old.transcode ? { transcode: old.transcode } : {}),
+    });
+    return;
+  }
+  deleteQuietly(fileFor(old.name));
+}
+
+function deleteRetired(trackId: string): void {
+  const old = retired.get(trackId);
+  if (!old) return;
+  retired.delete(trackId);
+  // Removed and saved again, the track can be back at that copy.
+  if (snapshot.files[trackId]?.name !== old.name) {
+    deleteQuietly(fileFor(old.name));
+  }
+}
+
+/**
+ * The player's current track. A copy replaced while it plays stays until the
+ * player moves on to another track.
+ */
+export function setPlayingTrack(trackId: string | null): void {
+  playingTrackId = trackId;
+  const moved = [...retired.keys()].filter((id) => id !== trackId);
+  moved.forEach(deleteRetired);
+  // The player's entry for the track it left still names the old copy.
+  if (moved.length > 0) {
+    fileListeners.forEach((listener) => listener(moved));
+  }
+}
+
+/** Hear which tracks' saved files came, went or changed. Returns unsubscribe. */
+export function onSavedFilesChange(
+  listener: (trackIds: string[]) => void,
+): () => void {
+  fileListeners.add(listener);
+  return function unsubscribe(): void {
+    fileListeners.delete(listener);
+  };
+}
+
+/**
+ * The quality a saved copy was converted to, for the file the player is on.
+ * Undefined for the original, the FLAC copy, or a path that isn't saved.
+ */
+export function savedTranscode(
+  trackId: string,
+  path?: string,
+): TranscodeRequest | undefined {
+  const file = snapshot.files[trackId];
+  if (!file || !savedTrackIds.has(trackId)) return undefined;
+  if (path === undefined || path === enginePath(fileFor(file.name))) {
+    return file.transcode;
+  }
+  const old = retired.get(trackId);
+  return old && path === enginePath(fileFor(old.name))
+    ? old.transcode
+    : undefined;
+}
+
+/** Whether `path` is the track's saved file, or the copy one replaced. */
+export function isSavedFilePath(trackId: string, path: string): boolean {
+  const file = snapshot.files[trackId];
+  if (!file || !savedTrackIds.has(trackId)) return false;
+  const old = retired.get(trackId);
+  return (
+    path === enginePath(fileFor(file.name)) ||
+    (old !== undefined && path === enginePath(fileFor(old.name)))
+  );
+}
+
+/** Follows a change of Offline Saves: nothing is saved again until asked. */
+function followSaveQuality(quality: TranscodeProfile): void {
+  const was = followedSaveQuality;
+  if (was === null || saveQualityKey(was) === saveQualityKey(quality)) return;
+  followedSaveQuality = quality;
+  let files: Record<string, SavedFile> | null = null;
+  for (const [id, file] of Object.entries(snapshot.files)) {
+    if (!file.resave) continue;
+    files ??= { ...snapshot.files };
+    files[id] = withoutResave(file);
+  }
+  if (files) commit({ files });
+  // A file saving again stops with the rest. One not yet on the phone starts
+  // again at the new quality.
+  for (const [trackId, download] of [...inFlight]) {
+    const file = snapshot.files[trackId];
+    if (
+      file &&
+      (file.bytes !== null ||
+        download.name !== wantedVersion(trackId, file).name)
+    ) {
+      cancelSave(trackId);
+    }
+  }
+}
+
+function savedAtOtherQuality(): string[] {
+  const ids = new Set(itemsOf(snapshot).flatMap(trackIdsOf));
+  return [...ids].filter((id) => {
+    const file = snapshot.files[id];
+    return file?.bytes != null && wantedVersion(id, file).name !== file.name;
+  });
+}
+
+/**
+ * How many songs the signed-in account has on the phone at another quality
+ * than Offline Saves keeps now.
+ */
+export async function countSavedAtOtherQuality(): Promise<number> {
+  await Promise.all([savedLibraryReady(), playbackSettingsReady()]);
+  return savedAtOtherQuality().length;
+}
+
+/**
+ * Saves the signed-in account's songs again at the Offline Saves quality,
+ * after any new saves. Each plays from its copy until the new one is whole.
+ */
+export function saveAgainAtCurrentQuality(): Promise<void> {
+  return Promise.all([load(), playbackSettingsReady()]).then(() => {
+    const ids = savedAtOtherQuality();
+    if (ids.length === 0) return;
+    const files = { ...snapshot.files };
+    for (const id of ids) {
+      files[id] = { ...files[id], resave: true };
+      attempts.delete(id);
+    }
+    commit({ files });
+    void saveWaitingFiles();
+  });
 }
 
 /** Starts a request in the background; a failure leaves the file unmeasured. */
@@ -1689,7 +2029,12 @@ function forgetLyrics(): void {
 function setFile(trackId: string, change: Partial<SavedFile>): void {
   const file = snapshot.files[trackId];
   if (!file) return;
-  commit({ files: { ...snapshot.files, [trackId]: { ...file, ...change } } });
+  replaceFile(trackId, { ...file, ...change });
+}
+
+function replaceFile(trackId: string, file: SavedFile): void {
+  if (!snapshot.files[trackId]) return;
+  commit({ files: { ...snapshot.files, [trackId]: file } });
 }
 
 function statusOf(state: Snapshot, item: SavedItem): SaveStatus {
@@ -1920,7 +2265,7 @@ function statusesOf(state: Snapshot): SaveStatus[] {
 
 function parseRecord(raw: string | null): {
   items: SavedItem[];
-  files: Record<string, SavedFile>;
+  files: Record<string, StoredFile>;
   favorites: Record<string, FavoritesSaveMode>;
 } {
   const empty = { items: [], files: {}, favorites: {} };
@@ -1932,16 +2277,19 @@ function parseRecord(raw: string | null): {
     const items = Array.isArray(parsed.items)
       ? parsed.items.filter(isSavedItem).map(upgradeItem)
       : [];
-    const files: Record<string, SavedFile> = {};
+    const files: Record<string, StoredFile> = {};
     if (isRecord(parsed.files)) {
       for (const [id, file] of Object.entries(parsed.files)) {
         if (isSavedFile(file)) {
-          const { loudness, lyrics, ...rest } = file;
+          const { loudness, lyrics, source, transcode, resave, ...rest } = file;
           files[id] = {
             ...rest,
             streamPath: upgradeStreamPath(file.streamPath),
             ...(Number.isFinite(loudness) ? { loudness } : {}),
             ...(isLyricsMark(lyrics) ? { lyrics } : {}),
+            ...(isFileSource(source) ? { source } : {}),
+            ...(isTranscode(transcode) ? { transcode } : {}),
+            ...(resave === true ? { resave } : {}),
           };
         }
       }
@@ -2031,7 +2379,26 @@ function isLyricsMark(value: unknown): value is LyricsMark {
   );
 }
 
-function isSavedFile(value: unknown): value is SavedFile {
+function isFileSource(value: unknown): value is FileSource {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    typeof value.bytes === "number" &&
+    (value.format === null || typeof value.format === "string") &&
+    (value.kbps === null || typeof value.kbps === "number")
+  );
+}
+
+function isTranscode(value: unknown): value is TranscodeRequest {
+  return (
+    isRecord(value) &&
+    typeof value.format === "string" &&
+    Object.hasOwn(TRANSCODE_OUTPUT, value.format) &&
+    typeof value.kbps === "number"
+  );
+}
+
+function isSavedFile(value: unknown): value is StoredFile {
   return (
     isRecord(value) &&
     typeof value.streamPath === "string" &&

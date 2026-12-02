@@ -1,7 +1,9 @@
 import { FieldGroup, Host } from "@expo/ui";
+import { Alert } from "react-native";
 import {
   formatAt,
   formatValue,
+  SAVE_FORMAT_CHOICES,
   TRANSCODE_BITRATE_CHOICES,
   TRANSCODE_FORMAT_CHOICES,
 } from "@/components/settings/playback";
@@ -12,27 +14,38 @@ import {
 } from "@/components/settings/SettingsRows";
 import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
 import {
+  countSavedAtOtherQuality,
+  saveAgainAtCurrentQuality,
+} from "@/lib/offline/saved-library";
+import {
   getPlaybackSettings,
   setPlaybackSettings,
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
-import type { TranscodeProfile } from "@/lib/player/transcoding";
+import {
+  saveQualityKey,
+  type TranscodeProfile,
+} from "@/lib/player/transcoding";
+
+/** The streaming profiles, by network, and the one offline saves keep. */
+export type TranscodingProfileName = "cellular" | "wifi" | "offline";
 
 export function TranscodingProfileScreen({
-  network,
+  profileName,
 }: {
-  network: "cellular" | "wifi";
+  profileName: TranscodingProfileName;
 }) {
   const row = useSettingsRow();
-  const profile = usePlaybackSettings().transcoding[network];
+  const transcoding = usePlaybackSettings().transcoding;
+  const profile = transcoding[profileName];
+  const offline = profileName === "offline";
   const update = (change: Partial<TranscodeProfile>) => {
-    const { transcoding } = getPlaybackSettings();
-    setPlaybackSettings({
-      transcoding: {
-        ...transcoding,
-        [network]: { ...transcoding[network], ...change },
-      },
-    });
+    const { transcoding: current } = getPlaybackSettings();
+    const next = { ...current[profileName], ...change };
+    setPlaybackSettings({ transcoding: { ...current, [profileName]: next } });
+    if (offline && saveQualityKey(current.offline) !== saveQualityKey(next)) {
+      askToSaveAgain();
+    }
   };
 
   return (
@@ -44,7 +57,9 @@ export function TranscodingProfileScreen({
             trailing: (
               <SettingsPicker
                 accessibilityLabel="Transcode Format"
-                options={TRANSCODE_FORMAT_CHOICES}
+                options={
+                  offline ? SAVE_FORMAT_CHOICES : TRANSCODE_FORMAT_CHOICES
+                }
                 value={formatValue(profile.format)}
                 onChange={(value) => update({ format: formatAt(value) })}
               />
@@ -72,12 +87,60 @@ export function TranscodingProfileScreen({
           })}
           <FieldGroup.SectionFooter>
             <SettingsNote>
-              Changes apply from the next track. If the server can’t convert a
-              track, Pocket uses the original stream.
+              {offline
+                ? "Songs you save from now on are kept at this quality. Songs already on your phone stay as they are unless you save them again. If Aurral can’t convert a song, it isn’t saved."
+                : "Changes apply from the next track. If the server can’t convert a track, Pocket uses the original stream."}
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
+        {offline ? (
+          <FieldGroup.Section key="saved-copies">
+            {row({
+              label: "Always Play Saved Copies",
+              trailing: (
+                <SettingsSwitch
+                  value={transcoding.playSavedCopies}
+                  onChange={(playSavedCopies) =>
+                    setPlaybackSettings({
+                      transcoding: {
+                        ...getPlaybackSettings().transcoding,
+                        playSavedCopies,
+                      },
+                    })
+                  }
+                />
+              ),
+            })}
+            <FieldGroup.SectionFooter>
+              <SettingsNote>
+                A saved song plays from your phone, even online. With this off,
+                a song saved at a lower quality streams when your Cellular or
+                Wi-Fi setting asks for more.
+              </SettingsNote>
+            </FieldGroup.SectionFooter>
+          </FieldGroup.Section>
+        ) : null}
       </FieldGroup>
     </Host>
   );
+}
+
+/** Offers to save the songs on the phone again at the new quality. */
+function askToSaveAgain(): void {
+  void countSavedAtOtherQuality().then((count) => {
+    if (count === 0) return;
+    Alert.alert(
+      count === 1 ? "Save 1 Song Again?" : `Save ${count} Songs Again?`,
+      count === 1
+        ? "A song on your phone was saved at another quality. Save it again at this one? It plays from its current copy until the new one is saved."
+        : "These songs on your phone were saved at another quality. Save them again at this one? Each plays from its current copy until its new one is saved.",
+      [
+        { text: "Only New Saves", style: "cancel" },
+        {
+          text: "Save Again",
+          onPress: () => void saveAgainAtCurrentQuality(),
+        },
+      ],
+    );
+  });
 }

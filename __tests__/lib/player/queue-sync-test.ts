@@ -49,6 +49,10 @@ jest.mock("@/lib/offline/saved-library", () => ({
   savedLoudness: () => undefined,
   canPlayNow: () => true,
   savedLibraryReady: () => Promise.resolve(),
+  savedTranscode: () => undefined,
+  isSavedFilePath: () => false,
+  onSavedFilesChange: () => () => {},
+  setPlayingTrack: () => {},
 }));
 jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => false,

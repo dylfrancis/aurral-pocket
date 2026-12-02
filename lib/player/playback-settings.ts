@@ -178,7 +178,9 @@ function parseTranscoding(raw: unknown): TranscodingSettings {
   return {
     cellular: parseProfile(value.cellular),
     wifi: parseProfile(value.wifi),
+    offline: parseProfile(value.offline),
     preferLosslessOnWifi: value.preferLosslessOnWifi === true,
+    playSavedCopies: value.playSavedCopies !== false,
     fallbackFormat: parseFormat(value.fallbackFormat),
   };
 }
