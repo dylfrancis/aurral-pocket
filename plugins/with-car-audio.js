@@ -10,8 +10,8 @@ const {
 
 /**
  * Declares the app to CarPlay and Android Auto; the audio engine draws both.
- * The CarPlay audio entitlement needs CARPLAY_AUDIO_ENTITLEMENT=1: until Apple
- * grants it to the App ID, a device build signed with it fails.
+ * A device build signs only for an App ID with CarPlay audio turned on, which
+ * needs Apple's approval; Simulator builds don't check it.
  */
 
 const CARPLAY_ROLE = "CPTemplateApplicationSceneSessionRoleApplication";
@@ -94,12 +94,10 @@ const withCarAudio = (config) => {
     return cfg;
   });
 
-  if (process.env.CARPLAY_AUDIO_ENTITLEMENT === "1") {
-    config = withEntitlementsPlist(config, (cfg) => {
-      cfg.modResults[CARPLAY_AUDIO_ENTITLEMENT] = true;
-      return cfg;
-    });
-  }
+  config = withEntitlementsPlist(config, (cfg) => {
+    cfg.modResults[CARPLAY_AUDIO_ENTITLEMENT] = true;
+    return cfg;
+  });
 
   config = withAndroidManifest(config, (cfg) => {
     cfg.modResults = addAndroidAutoEntries(cfg.modResults);
