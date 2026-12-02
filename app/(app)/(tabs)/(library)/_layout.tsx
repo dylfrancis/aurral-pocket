@@ -1,14 +1,12 @@
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
 import {
-  DETAIL_SCREEN_OPTIONS,
-  FULL_BLEED_SCREEN_OPTIONS,
+  artistScreens,
+  flowScreens,
+  playlistScreens,
+} from "@/components/navigation/tab-screens";
+import {
   SEARCH_PLACEHOLDERS,
-  artistListScreenOptions,
-  TOP_TRACKS_SCREEN_OPTIONS,
-  artistFavoritesScreenOptions,
-  artistSongsScreenOptions,
   layoutSearchBar,
-  opaqueHeaderOptions,
   stackScreenOptions,
 } from "@/constants/navigation";
 import { Stack } from "expo-router";
@@ -102,45 +100,9 @@ export default function LibraryLayout() {
             headerBackButtonDisplayMode: "minimal",
           }}
         />
-        <Stack.Screen name="playlist/[id]" options={DETAIL_SCREEN_OPTIONS} />
-        <Stack.Screen name="flow/[id]" options={DETAIL_SCREEN_OPTIONS} />
-        <Stack.Screen
-          name="playlist-edit"
-          options={{
-            title: "Edit Playlist",
-            headerBackButtonDisplayMode: "minimal",
-            // The screen draws Cancel there.
-            headerBackVisible: false,
-            presentation: "card",
-            ...opaqueHeaderOptions(colors),
-          }}
-        />
-        <Stack.Screen
-          name="artist/[mbid]"
-          options={FULL_BLEED_SCREEN_OPTIONS}
-        />
-        <Stack.Screen name="album/[ref]" options={FULL_BLEED_SCREEN_OPTIONS} />
-        <Stack.Screen name="release/[mbid]" options={DETAIL_SCREEN_OPTIONS} />
-        <Stack.Screen
-          name="artist/albums"
-          options={artistListScreenOptions("albums", colors)}
-        />
-        <Stack.Screen
-          name="artist/releases"
-          options={artistListScreenOptions("releases", colors)}
-        />
-        <Stack.Screen
-          name="artist/top-tracks"
-          options={TOP_TRACKS_SCREEN_OPTIONS}
-        />
-        <Stack.Screen
-          name="artist/songs"
-          options={artistSongsScreenOptions(colors)}
-        />
-        <Stack.Screen
-          name="artist/favorites"
-          options={artistFavoritesScreenOptions(colors)}
-        />
+        {playlistScreens(colors)}
+        {flowScreens()}
+        {artistScreens(colors)}
         <Stack.Screen
           name="blocklist"
           options={{

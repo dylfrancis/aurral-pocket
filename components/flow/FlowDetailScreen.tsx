@@ -383,7 +383,7 @@ function FlowPage({
                 accessibilityLabel={`Edit ${flow.name}`}
                 onPress={() =>
                   router.push({
-                    pathname: "/(app)/(tabs)/(flow)/flow-edit",
+                    pathname: "/flow-edit",
                     params: { id: flow.id },
                   })
                 }

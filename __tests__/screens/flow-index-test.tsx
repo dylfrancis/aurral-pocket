@@ -186,7 +186,7 @@ describe("FlowScreen list", () => {
     await fireEvent.press(getByText("Create Flow"));
 
     expect(getByText("No flows yet")).toBeTruthy();
-    expect(mockPush).toHaveBeenCalledWith("/(app)/(tabs)/(flow)/flow-edit");
+    expect(mockPush).toHaveBeenCalledWith("/flow-edit");
   });
 });
 
@@ -197,7 +197,7 @@ describe("FlowScreen new flow menu", () => {
     const { getByText } = await render(<FlowScreen />);
     await fireEvent.press(getByText("Custom Flow"));
 
-    expect(mockPush).toHaveBeenCalledWith("/(app)/(tabs)/(flow)/flow-edit");
+    expect(mockPush).toHaveBeenCalledWith("/flow-edit");
   });
 
   it("creates a flow from a template and opens it", async () => {

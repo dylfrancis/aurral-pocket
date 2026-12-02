@@ -97,7 +97,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
                     text: "Edit Playlist",
                     onPress: () =>
                       router.push({
-                        pathname: "/(app)/(tabs)/(library)/playlist-edit",
+                        pathname: "/playlist-edit",
                         params: { id: playlist.id },
                       }),
                   },

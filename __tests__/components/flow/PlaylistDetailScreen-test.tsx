@@ -718,7 +718,7 @@ describe("PlaylistDetailScreen", () => {
     await fireEvent.press(screen.getByLabelText("Edit Road Trip"));
 
     expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/(app)/(tabs)/(library)/playlist-edit",
+      pathname: "/playlist-edit",
       params: { id: "pl-1" },
     });
   });
@@ -930,7 +930,7 @@ describe("PlaylistDetailScreen", () => {
         );
         await confirmAlert("Edit Playlist");
         expect(mockPush).toHaveBeenCalledWith({
-          pathname: "/(app)/(tabs)/(library)/playlist-edit",
+          pathname: "/playlist-edit",
           params: { id: "pl-1" },
         });
       });

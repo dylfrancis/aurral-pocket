@@ -1,0 +1,173 @@
+import { Stack } from "expo-router";
+import {
+  DETAIL_SCREEN_OPTIONS,
+  FULL_BLEED_SCREEN_OPTIONS,
+  TOP_TRACKS_SCREEN_OPTIONS,
+  artistFavoritesScreenOptions,
+  artistListScreenOptions,
+  artistSongsScreenOptions,
+  opaqueHeaderOptions,
+} from "@/constants/navigation";
+
+// Bare paths resolve inside the current tab, so every tab that can reach a
+// page declares it.
+
+type ScreenColors = { background: string; text: string; subtle: string };
+
+/** An album, an artist and every page the artist page opens. */
+export function artistScreens(colors: ScreenColors) {
+  return [
+    <Stack.Screen
+      key="artist/[mbid]"
+      name="artist/[mbid]"
+      options={FULL_BLEED_SCREEN_OPTIONS}
+    />,
+    <Stack.Screen
+      key="album/[ref]"
+      name="album/[ref]"
+      options={FULL_BLEED_SCREEN_OPTIONS}
+    />,
+    <Stack.Screen
+      key="release/[mbid]"
+      name="release/[mbid]"
+      options={DETAIL_SCREEN_OPTIONS}
+    />,
+    <Stack.Screen
+      key="artist/albums"
+      name="artist/albums"
+      options={artistListScreenOptions("albums", colors)}
+    />,
+    <Stack.Screen
+      key="artist/releases"
+      name="artist/releases"
+      options={artistListScreenOptions("releases", colors)}
+    />,
+    <Stack.Screen
+      key="artist/top-tracks"
+      name="artist/top-tracks"
+      options={TOP_TRACKS_SCREEN_OPTIONS}
+    />,
+    <Stack.Screen
+      key="artist/songs"
+      name="artist/songs"
+      options={artistSongsScreenOptions(colors)}
+    />,
+    <Stack.Screen
+      key="artist/favorites"
+      name="artist/favorites"
+      options={artistFavoritesScreenOptions(colors)}
+    />,
+  ];
+}
+
+/** A playlist's page and its editor, which opens in the same tab. */
+export function playlistScreens(colors: ScreenColors) {
+  return [
+    <Stack.Screen
+      key="playlist/[id]"
+      name="playlist/[id]"
+      options={DETAIL_SCREEN_OPTIONS}
+    />,
+    <Stack.Screen
+      key="playlist-edit"
+      name="playlist-edit"
+      options={{
+        title: "Edit Playlist",
+        headerBackButtonDisplayMode: "minimal",
+        // The screen draws Cancel there.
+        headerBackVisible: false,
+        presentation: "card",
+        ...opaqueHeaderOptions(colors),
+      }}
+    />,
+  ];
+}
+
+/** A flow's page and its editor, which opens in the same tab. */
+export function flowScreens() {
+  return [
+    <Stack.Screen
+      key="flow/[id]"
+      name="flow/[id]"
+      options={DETAIL_SCREEN_OPTIONS}
+    />,
+    <Stack.Screen
+      key="flow-edit"
+      name="flow-edit"
+      options={{
+        title: "Flow",
+        headerBackButtonDisplayMode: "minimal",
+        presentation: "card",
+      }}
+    />,
+  ];
+}
+
+/** The pages Discover's first screen opens, in its tab or under Library. */
+export function discoverScreens() {
+  return [
+    <Stack.Screen
+      key="list/[kind]"
+      name="list/[kind]"
+      options={{
+        headerLargeTitleEnabled: false,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    />,
+    <Stack.Screen
+      key="editorial/[provider]/[id]"
+      name="editorial/[provider]/[id]"
+      options={DETAIL_SCREEN_OPTIONS}
+    />,
+    <Stack.Screen
+      key="browse/[group]"
+      name="browse/[group]"
+      options={({ route }) => ({
+        title: (route.params as { name?: string })?.name ?? "Playlists",
+        headerLargeTitleEnabled: false,
+        headerBackButtonDisplayMode: "minimal",
+      })}
+    />,
+    <Stack.Screen
+      key="trending/[chart]"
+      name="trending/[chart]"
+      options={({ route }) => {
+        const { chart, name } = (route.params ?? {}) as {
+          chart?: string;
+          name?: string;
+        };
+        return {
+          title: chart === "songs" ? "Top Songs" : name ? `Top ${name}` : "",
+          headerLargeTitleEnabled: true,
+          headerBackButtonDisplayMode: "minimal",
+        };
+      }}
+    />,
+    <Stack.Screen
+      key="tag-results"
+      name="tag-results"
+      options={({ route }) => ({
+        title: (route.params as { q?: string })?.q ?? "Results",
+        headerBackButtonDisplayMode: "minimal",
+      })}
+    />,
+    <Stack.Screen
+      key="releases"
+      name="releases"
+      options={{
+        title: "Releases",
+        headerLargeTitleEnabled: false,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    />,
+    <Stack.Screen
+      key="nearby-shows"
+      name="nearby-shows"
+      options={{
+        title: "Shows Near You",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    />,
+  ];
+}

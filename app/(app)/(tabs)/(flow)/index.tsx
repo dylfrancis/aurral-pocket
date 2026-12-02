@@ -62,10 +62,7 @@ function FlowScreenContent() {
     [flowStats, router, setEnabled],
   );
 
-  const openCreateFlow = useCallback(
-    () => router.push("/(app)/(tabs)/(flow)/flow-edit"),
-    [router],
-  );
+  const openCreateFlow = useCallback(() => router.push("/flow-edit"), [router]);
 
   const { data: templates } = useFlowTemplates();
   const createFromTemplate = useCreateFlowFromTemplate();
