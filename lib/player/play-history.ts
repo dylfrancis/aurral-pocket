@@ -1,5 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { recordPlayEvent, sendNowPlaying } from "@/lib/api/play-events";
+import { onForeground } from "@/lib/foreground";
+import { onNetworkChange } from "@/lib/offline/network";
 import {
   onPlaybackStateChange,
   onProgress,
@@ -9,6 +11,7 @@ import type { PlaybackProgress } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import type { NowPlayingInput, PlayEventInput } from "@/lib/types/play-events";
 import { AppStorage } from "@/lib/storage";
+import { onBackOnTailnet } from "@/lib/tailscale";
 
 /**
  * Play history: what pocket tells Aurral it played.
@@ -85,9 +88,10 @@ let reportingUserId: number | null = null;
 let stopReporting: (() => void) | null = null;
 
 /**
- * Start reporting an account's plays, sending what it held over first. Call
- * once the session token and user are in place, and again when the account
- * changes. Returns a function that stops reporting.
+ * Start reporting an account's plays, sending what it held over first and
+ * again whenever the server may be back in reach. Call once the session token
+ * and user are in place, and again when the account changes. Returns a
+ * function that stops reporting.
  *
  * One start replaces the one before: Siri can start reporting before any
  * screen does, and two reporters would send each play twice.
@@ -109,6 +113,14 @@ export function startPlayHistory(userId: number): () => void {
     const event = toPlayEvent(progress);
     if (event) enqueue(event, userId);
   });
+  const stopNetwork = onNetworkChange((offline) => {
+    if (!offline) flushSoon(userId);
+  });
+  // iOS can suspend the app once the music stops, so it can miss the
+  // connection coming back.
+  const stopForeground = onForeground(() => flushSoon(userId));
+  // The phone can be online but off the tailnet until Tailscale signs in again.
+  const stopTailnet = onBackOnTailnet(() => flushSoon(userId));
   flushSoon(userId);
 
   const stop = (): void => {
@@ -123,6 +135,9 @@ export function startPlayHistory(userId: number): () => void {
     stopStarted();
     stopState();
     stopProgress();
+    stopNetwork();
+    stopForeground();
+    stopTailnet();
   };
   stopReporting = stop;
   return stop;

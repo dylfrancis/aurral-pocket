@@ -15,6 +15,23 @@ jest.mock("@/lib/player/player", () => ({
   onTrackStarted: jest.fn(() => () => {}),
 }));
 
+const mockNetworkListeners = new Set<(offline: boolean) => void>();
+jest.mock("@/lib/offline/network", () => ({
+  onNetworkChange: (listener: (offline: boolean) => void) => {
+    mockNetworkListeners.add(listener);
+    return () => mockNetworkListeners.delete(listener);
+  },
+}));
+
+const mockTailnetListeners = new Set<() => void>();
+jest.mock("@/lib/tailscale", () => ({
+  onBackOnTailnet: (listener: () => void) => {
+    mockTailnetListeners.add(listener);
+    return () => mockTailnetListeners.delete(listener);
+  },
+}));
+
+import { AppState, type AppStateStatus } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ApiError } from "@/lib/api/client";
 import { recordPlayEvent, sendNowPlaying } from "@/lib/api/play-events";
@@ -108,6 +125,17 @@ function sentTrackIds(): string[] {
   return mockRecord.mock.calls.map(([event]) => event.trackId);
 }
 
+const appStateListeners = new Set<(state: AppStateStatus) => void>();
+
+function changeConnection(offline: boolean): void {
+  mockNetworkListeners.forEach((listener) => listener(offline));
+}
+
+function returnToForeground(): void {
+  appStateListeners.forEach((listener) => listener("background"));
+  appStateListeners.forEach((listener) => listener("active"));
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   stored = null;
@@ -123,6 +151,12 @@ beforeEach(() => {
   mockRecord.mockResolvedValue(null);
   mockNowPlaying.mockResolvedValue(undefined);
   jest.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+  jest
+    .spyOn(AppState, "addEventListener")
+    .mockImplementation((_type, listener) => {
+      appStateListeners.add(listener);
+      return { remove: () => appStateListeners.delete(listener) };
+    });
 });
 
 afterEach(() => {
@@ -494,6 +528,54 @@ describe("startPlayHistory", () => {
     expect(outbox()).toEqual([expect.objectContaining({ trackId: "77" })]);
   });
 
+  it("sends a play held offline once the connection comes back", async () => {
+    mockRecord.mockRejectedValueOnce(new ApiError(0, "Network request failed"));
+    const { listen } = start();
+    listen(0, 100);
+    await settle();
+
+    changeConnection(true);
+    await settle();
+    expect(mockRecord).toHaveBeenCalledTimes(1);
+
+    changeConnection(false);
+    await settle();
+    expect(mockRecord).toHaveBeenCalledTimes(2);
+    expect(outbox()).toEqual([]);
+  });
+
+  // iOS can suspend the app once the music stops, so it can miss the
+  // connection coming back.
+  it("sends a play held offline when the app returns to the foreground", async () => {
+    mockRecord.mockRejectedValueOnce(new ApiError(0, "Network request failed"));
+    const { listen } = start();
+    listen(0, 100);
+    await settle();
+
+    returnToForeground();
+    await settle();
+
+    expect(mockRecord).toHaveBeenCalledTimes(2);
+    expect(outbox()).toEqual([]);
+  });
+
+  // The gateway answers 502 while Tailscale needs signing in again, though the
+  // phone is online the whole time.
+  it("sends a play held off the tailnet once it is back on", async () => {
+    mockRecord.mockRejectedValueOnce(
+      new ApiError(502, "Tailscale needs signing in"),
+    );
+    const { listen } = start();
+    listen(0, 100);
+    await settle();
+
+    mockTailnetListeners.forEach((listener) => listener());
+    await settle();
+
+    expect(mockRecord).toHaveBeenCalledTimes(2);
+    expect(outbox()).toEqual([]);
+  });
+
   it("sends what the last run held over, oldest first", async () => {
     stored = JSON.stringify([
       { ...held("1", ACCOUNT_A), playedAt: 1 },
@@ -645,6 +727,9 @@ describe("startPlayHistory", () => {
     expect(stopProgress).toHaveBeenCalled();
     expect(stopStarted).toHaveBeenCalled();
     expect(stopState).toHaveBeenCalled();
+    expect(mockNetworkListeners.size).toBe(0);
+    expect(appStateListeners.size).toBe(0);
+    expect(mockTailnetListeners.size).toBe(0);
   });
 });
 
