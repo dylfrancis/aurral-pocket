@@ -274,6 +274,7 @@ import {
   forgetSavedLibrary,
   setSavedLibraryUser,
 } from "@/lib/offline/saved-library";
+import { forgetAudioCache } from "@/lib/offline/audio-cache";
 import { downloads } from "@/test-support/expo-file-system";
 import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
@@ -582,6 +583,43 @@ describe("NowPlayingScreen", () => {
 
     expect(getByText("FLAC · 1042 kbps")).toBeTruthy();
     expect(getByLabelText("FLAC, 1042 kilobits per second")).toBeTruthy();
+  });
+
+  it("names the cache before the format of a song fetched ahead", async () => {
+    try {
+      const { findByText, queryByText } = await renderPlaying();
+      await act(async () => {
+        engine.stateChange("playing", undefined);
+      });
+      expect(queryByText(/^Cached/)).toBeNull();
+
+      await act(async () => {
+        downloads
+          .filter((download) => download.destination.includes("/prefetch/"))
+          .forEach((download) => download.finish(1_000));
+        for (let i = 0; i < 10; i++) {
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+      });
+      await act(async () => {
+        engine.trackChange(
+          {
+            id: "2",
+            title: "Kid A",
+            artist: "Radiohead",
+            album: "Kid A",
+            duration: 0,
+            url: "https://test.example/2",
+            artwork: null,
+          },
+          "skip",
+        );
+      });
+
+      expect(await findByText("Cached · FLAC · 1042 kbps")).toBeTruthy();
+    } finally {
+      await forgetAudioCache();
+    }
   });
 
   it("holds a placeholder where the format goes while the track converts", async () => {
@@ -1580,6 +1618,17 @@ describe("NowPlayingScreen lyrics", () => {
       await fireEvent.press(await screen.findByLabelText("Lyrics"));
       return screen;
     }
+
+    it("marks it as on the phone in its file's line", async () => {
+      await savePlaying();
+
+      const { findByLabelText } = await renderPlaying();
+      await playTrack(albumTracks[0]);
+
+      expect(
+        await findByLabelText("Saved offline, FLAC, 1042 kilobits per second"),
+      ).toBeTruthy();
+    });
 
     it("shows its lyrics from the phone when the server can't be reached", async () => {
       mockGetLyrics.mockResolvedValue(syncedLyrics);
