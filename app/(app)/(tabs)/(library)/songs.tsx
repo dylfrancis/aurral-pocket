@@ -17,7 +17,9 @@ import { SEARCH_PLACEHOLDERS } from "@/constants/navigation";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
 import type { LibraryShow } from "@/hooks/library/use-library-view";
 import { usePlaySongs } from "@/hooks/library/use-play-songs";
+import { useQueueActions } from "@/hooks/library/use-queue-actions";
 import { useSongList } from "@/hooks/library/use-song-list";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 
 const SHOW_OPTIONS: MenuOption<LibraryShow>[] = [
   { key: "all", label: "All Songs" },
@@ -29,7 +31,9 @@ export default function LibrarySongsScreen() {
   const list = useSongList();
   const queryClient = useQueryClient();
   const trackActions = useTrackActions();
+  const queue = useQueueActions();
   const playSongs = usePlaySongs();
+  useBackSwipeStrip();
 
   const { show, setShow, status, setStatus } = list;
   const filterSections = useMemo(
@@ -67,6 +71,12 @@ export default function LibrarySongsScreen() {
           onPress={() => void playSongs(list.items, song)}
           onOpenActions={() =>
             trackActions.open(song, albumTrackContext(song, queryClient))
+          }
+          onQueue={(place) =>
+            void queue.queueSong(
+              { track: song, album: albumTrackContext(song, queryClient) },
+              place,
+            )
           }
         />
       )}

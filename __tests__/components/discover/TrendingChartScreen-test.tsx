@@ -36,7 +36,7 @@ jest.mock("@/components/ui/Skeleton", () => ({ Skeleton: () => null }));
 let mockParams: Record<string, string>;
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
-  useNavigation: () => ({ isFocused: () => true }),
+  useNavigation: () => ({ isFocused: () => true, setOptions: jest.fn() }),
   useRouter: () => ({ push: jest.fn(), navigate: jest.fn() }),
   Stack: { Screen: () => null },
 }));

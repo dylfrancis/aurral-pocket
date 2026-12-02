@@ -3,9 +3,11 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Text } from "@/components/ui/Text";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
+import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { editorialTrackRequest } from "@/lib/library-downloads";
 import type { EditorialTrack, TrendingMovement } from "@/lib/types/search";
 import { ChartRank } from "./ChartRank";
@@ -32,6 +34,8 @@ type Props = {
   onOpenActions?: (item: EditorialTrackItem) => void;
   /** Offers Add to Library on a song the Library doesn't have. */
   offerLibraryAdd?: boolean;
+  /** From a swipe on the row. Omitted, the row doesn't swipe. */
+  onQueue?: (item: EditorialTrackItem, place: QueuePlace) => void;
 };
 
 /** A plain View, so a screen reader can reach each of the row's actions. */
@@ -48,6 +52,7 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
   movement,
   onOpenActions,
   offerLibraryAdd = false,
+  onQueue,
 }: Props) {
   const colors = useColors();
   const { track } = item;
@@ -64,96 +69,111 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
     !!track.preview_url || !!track.owned || (!!libraryRequest && canAddSongs);
 
   return (
-    <View style={[styles.row, { borderBottomColor: colors.separator }]}>
-      {rank !== undefined ? (
-        <ChartRank position={rank} movement={movement} />
-      ) : null}
-      <View style={styles.playSlot}>
-        {track.preview_url || track.owned ? (
-          <Pressable
-            onPress={() => onTogglePreview(item)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`${isPlaying ? "Pause" : track.owned ? "Play" : "Preview"} ${track.trackName}`}
-            style={({ pressed }) => [
-              styles.playButton,
-              {
-                backgroundColor: isPlaying ? colors.brand : colors.separator,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            {isLoading ? (
-              <ActivityIndicator size="small" color={colors.text} />
-            ) : (
-              <AppIcon
-                name={isPlaying ? "pause" : "play"}
-                size={14}
-                color={isPlaying ? colors.buttonPrimaryText : colors.text}
-                style={isPlaying ? undefined : styles.playIcon}
-              />
-            )}
-          </Pressable>
+    <SwipeToQueue
+      rowKey={item.id}
+      onQueue={
+        onQueue && (track.preview_url || track.owned)
+          ? (place) => onQueue(item, place)
+          : undefined
+      }
+    >
+      <View style={[styles.row, { borderBottomColor: colors.separator }]}>
+        {rank !== undefined ? (
+          <ChartRank position={rank} movement={movement} />
         ) : null}
-      </View>
-      <CoverArtImage
-        type="album"
-        mbid=""
-        coverUrl={track.artworkUrl}
-        size={COVER_SIZE}
-        borderRadius={6}
-      />
-      <View style={styles.body}>
-        <Text
-          variant="body"
-          numberOfLines={1}
-          style={isPlaying ? { color: colors.brand } : undefined}
-        >
-          {track.trackName}
-        </Text>
-        <View style={styles.links}>
-          <TrackLink
-            label={track.artistName}
-            accessibilityLabel={`Open artist ${track.artistName}`}
-            onPress={() => onOpenArtist(item)}
-          />
-          {track.albumName ? (
-            <>
-              <Text variant="caption"> · </Text>
-              <TrackLink
-                label={track.albumName}
-                accessibilityLabel={`Open album ${track.albumName}`}
-                onPress={() => onOpenAlbum(item)}
-              />
-            </>
+        <View style={styles.playSlot}>
+          {track.preview_url || track.owned ? (
+            <Pressable
+              onPress={() => onTogglePreview(item)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`${isPlaying ? "Pause" : track.owned ? "Play" : "Preview"} ${track.trackName}`}
+              style={({ pressed }) => [
+                styles.playButton,
+                {
+                  backgroundColor: isPlaying ? colors.brand : colors.separator,
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={colors.text} />
+              ) : (
+                <AppIcon
+                  name={isPlaying ? "pause" : "play"}
+                  size={14}
+                  color={isPlaying ? colors.buttonPrimaryText : colors.text}
+                  style={isPlaying ? undefined : styles.playIcon}
+                />
+              )}
+            </Pressable>
           ) : null}
         </View>
-        {isPlaying ? (
-          <View
-            style={[styles.progressBar, { backgroundColor: colors.separator }]}
+        <CoverArtImage
+          type="album"
+          mbid=""
+          coverUrl={track.artworkUrl}
+          size={COVER_SIZE}
+          borderRadius={6}
+        />
+        <View style={styles.body}>
+          <Text
+            variant="body"
+            numberOfLines={1}
+            style={isPlaying ? { color: colors.brand } : undefined}
           >
+            {track.trackName}
+          </Text>
+          <View style={styles.links}>
+            <TrackLink
+              label={track.artistName}
+              accessibilityLabel={`Open artist ${track.artistName}`}
+              onPress={() => onOpenArtist(item)}
+            />
+            {track.albumName ? (
+              <>
+                <Text variant="caption"> · </Text>
+                <TrackLink
+                  label={track.albumName}
+                  accessibilityLabel={`Open album ${track.albumName}`}
+                  onPress={() => onOpenAlbum(item)}
+                />
+              </>
+            ) : null}
+          </View>
+          {isPlaying ? (
             <View
               style={[
-                styles.progressFill,
-                { width: `${progress * 100}%`, backgroundColor: colors.brand },
+                styles.progressBar,
+                { backgroundColor: colors.separator },
               ]}
-            />
-          </View>
+            >
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${progress * 100}%`,
+                    backgroundColor: colors.brand,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
+        </View>
+        {isLookingUpLink ? (
+          <ActivityIndicator size="small" color={colors.subtle} />
+        ) : null}
+        {libraryRequest ? (
+          <AddToLibraryButton song={libraryRequest} title={track.trackName} />
+        ) : null}
+        {onOpenActions && hasActions ? (
+          <TrackMenuButton
+            trackName={track.trackName}
+            onPress={() => onOpenActions(item)}
+          />
         ) : null}
       </View>
-      {isLookingUpLink ? (
-        <ActivityIndicator size="small" color={colors.subtle} />
-      ) : null}
-      {libraryRequest ? (
-        <AddToLibraryButton song={libraryRequest} title={track.trackName} />
-      ) : null}
-      {onOpenActions && hasActions ? (
-        <TrackMenuButton
-          trackName={track.trackName}
-          onPress={() => onOpenActions(item)}
-        />
-      ) : null}
-    </View>
+    </SwipeToQueue>
   );
 });
 

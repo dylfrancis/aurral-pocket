@@ -1,5 +1,6 @@
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
+  useNavigation: () => ({ setOptions: jest.fn() }),
   useRouter: () => ({ push: mockPush }),
 }));
 

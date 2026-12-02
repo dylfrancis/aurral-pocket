@@ -1,5 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useTrackActions } from "@/components/library/TrackActionsSheet";
+import {
+  useQueueActions,
+  type QueuePlace,
+} from "@/hooks/library/use-queue-actions";
 import { useStartQueue } from "@/hooks/player/use-start-queue";
 import {
   togglePlayback,
@@ -112,5 +116,17 @@ export function useTopTracksPlayback(
     [topTracks, openItem, artistName, mbid, context],
   );
 
-  return { ...playback, openActions, actions };
+  const { queueSong } = useQueueActions();
+  const queueAt = useCallback(
+    (index: number, place: QueuePlace) => {
+      const topTrack = topTracks[index];
+      const item =
+        topTrack &&
+        topTrackItem(topTrack, { name: artistName, mbid: mbid ?? "" });
+      if (item) void queueSong({ item, album: context }, place);
+    },
+    [topTracks, artistName, mbid, queueSong, context],
+  );
+
+  return { ...playback, openActions, queueAt, actions };
 }

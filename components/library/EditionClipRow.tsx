@@ -6,10 +6,12 @@ import {
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
+import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import type { EditionTrack } from "@/hooks/library/use-edition-tracks";
+import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useColors } from "@/hooks/use-colors";
 import {
   editionTrackRequest,
@@ -30,6 +32,7 @@ export const EditionClipRow = React.memo(function EditionClipRow({
   libraryTrack = null,
   artwork,
   onOpenActions,
+  onQueue,
 }: {
   track: EditionTrack;
   /** The list's highest number, which sets how wide the number's slot is. */
@@ -39,6 +42,8 @@ export const EditionClipRow = React.memo(function EditionClipRow({
   libraryTrack?: Track | null;
   artwork: string | null;
   onOpenActions: (track: EditionTrack, song: LibraryRequest) => void;
+  /** From a swipe on the row. Omitted, the row doesn't swipe. */
+  onQueue?: (track: EditionTrack, place: QueuePlace) => void;
 }) {
   const colors = useColors();
   const { playingId, loadingId, toggle } = useAudioPreview();
@@ -72,46 +77,53 @@ export const EditionClipRow = React.memo(function EditionClipRow({
   const tint = isPlaying ? colors.brand : colors.subtle;
 
   return (
-    <AlbumTrackRow
-      leading={
-        <TrackIndexSlot
-          number={track.trackNumber}
-          highestNumber={highestNumber}
-          isCurrent={isPlaying || isLoading}
-          isPlaying={isPlaying}
-        />
+    <SwipeToQueue
+      rowKey={track.id}
+      onQueue={
+        hasClip && onQueue ? (place) => onQueue(track, place) : undefined
       }
-      title={track.title}
-      // Grey, as a Library track with no file is.
-      titleStyle={{ color: colors.subtle }}
-      popular={track.popular}
-      active={isPlaying}
-      trailing={
-        <>
-          {isLoading ? (
-            <ActivityIndicator size="small" color={colors.subtle} />
-          ) : hasClip ? (
-            <AppIcon
-              name={isPlaying ? "pauseClip" : "playClip"}
-              size={16}
-              color={tint}
-            />
-          ) : null}
-          <AddToLibraryButton song={libraryRequest} title={track.title} />
-        </>
-      }
-      onMenuPress={openActions}
-      onLongPress={openActions}
-      // It sits among Library tracks, so its Add to Library and ⋯ line up
-      // with theirs.
-      holdMenuSpace
-      onPress={hasClip ? onPress : undefined}
-      accessibilityRole={hasClip ? "button" : undefined}
-      accessibilityLabel={
-        hasClip
-          ? `${isPlaying ? "Pause" : "Preview"} ${track.title}`
-          : `${track.title}, not in your Library`
-      }
-    />
+    >
+      <AlbumTrackRow
+        leading={
+          <TrackIndexSlot
+            number={track.trackNumber}
+            highestNumber={highestNumber}
+            isCurrent={isPlaying || isLoading}
+            isPlaying={isPlaying}
+          />
+        }
+        title={track.title}
+        // Grey, as a Library track with no file is.
+        titleStyle={{ color: colors.subtle }}
+        popular={track.popular}
+        active={isPlaying}
+        trailing={
+          <>
+            {isLoading ? (
+              <ActivityIndicator size="small" color={colors.subtle} />
+            ) : hasClip ? (
+              <AppIcon
+                name={isPlaying ? "pauseClip" : "playClip"}
+                size={16}
+                color={tint}
+              />
+            ) : null}
+            <AddToLibraryButton song={libraryRequest} title={track.title} />
+          </>
+        }
+        onMenuPress={openActions}
+        onLongPress={openActions}
+        // It sits among Library tracks, so its Add to Library and ⋯ line up
+        // with theirs.
+        holdMenuSpace
+        onPress={hasClip ? onPress : undefined}
+        accessibilityRole={hasClip ? "button" : undefined}
+        accessibilityLabel={
+          hasClip
+            ? `${isPlaying ? "Pause" : "Preview"} ${track.title}`
+            : `${track.title}, not in your Library`
+        }
+      />
+    </SwipeToQueue>
   );
 });

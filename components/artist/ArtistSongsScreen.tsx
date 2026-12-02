@@ -23,6 +23,8 @@ import {
 } from "@/hooks/library/use-artist-song-list";
 import { offeredSort, sortsFor } from "@/hooks/library/use-library-view";
 import { usePlaySongs } from "@/hooks/library/use-play-songs";
+import { useQueueActions } from "@/hooks/library/use-queue-actions";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useSavedTrackIds } from "@/lib/offline/saved-library";
 import type { AlbumTrack } from "@/lib/types/library";
@@ -77,7 +79,9 @@ export function ArtistSongsScreen() {
   const params = useLocalSearchParams<RouteParams>();
   const queryClient = useQueryClient();
   const trackActions = useTrackActions({ showArtist: false });
+  const queue = useQueueActions();
   const playSongs = usePlaySongs();
+  useBackSwipeStrip();
 
   const [show, setShow] = useState<Show>(
     () =>
@@ -146,6 +150,12 @@ export function ArtistSongsScreen() {
           onPress={() => void playSongs(items, song)}
           onOpenActions={() =>
             trackActions.open(song, albumTrackContext(song, queryClient))
+          }
+          onQueue={(place) =>
+            void queue.queueSong(
+              { track: song, album: albumTrackContext(song, queryClient) },
+              place,
+            )
           }
         />
       )}

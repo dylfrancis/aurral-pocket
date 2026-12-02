@@ -5,6 +5,10 @@ import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow
 import { useTrackActions } from "@/components/library/TrackActionsSheet";
 import { useEditorialTrackLinks } from "@/hooks/discover/use-editorial-playlists";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
+import {
+  useQueueActions,
+  type QueuePlace,
+} from "@/hooks/library/use-queue-actions";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
 import {
   editorialClipItem,
@@ -117,25 +121,43 @@ export function usePreviewRows() {
 export function useChartRowActions(chartName: string) {
   const actions = useTrackActions();
   const { openItem } = actions;
+  const { queueSong } = useQueueActions();
   const openRowActions = useCallback(
-    ({ id, track }: EditorialTrackItem) => {
+    (row: EditorialTrackItem) => {
+      const { track } = row;
       const { owned } = track;
-      openItem(
-        owned
-          ? queueTrackToPlayerTrack(owned, track.artworkUrl)
-          : editorialClipItem(id, track),
-        editorialContext({ name: chartName }),
-        {
-          title: track.trackName,
-          // A clip is only a cut of the song, not a file to keep.
-          canSaveOffline: !!owned,
-          libraryRequest: owned
-            ? undefined
-            : { request: editorialTrackRequest(track) },
-        },
-      );
+      openItem(editorialRowItem(row), editorialContext({ name: chartName }), {
+        title: track.trackName,
+        // A clip is only a cut of the song, not a file to keep.
+        canSaveOffline: !!owned,
+        libraryRequest: owned
+          ? undefined
+          : { request: editorialTrackRequest(track) },
+      });
     },
     [openItem, chartName],
   );
-  return { openRowActions, actions };
+  const queueRow = useCallback(
+    (row: EditorialTrackItem, place: QueuePlace) => {
+      const item = editorialRowItem(row);
+      if (item) {
+        void queueSong(
+          { item, album: editorialContext({ name: chartName }) },
+          place,
+        );
+      }
+    },
+    [queueSong, chartName],
+  );
+  return { openRowActions, queueRow, actions };
+}
+
+/**
+ * What a chart or editorial row plays and queues: the Library's song when it
+ * has one, or else the song's clip.
+ */
+export function editorialRowItem({ id, track }: EditorialTrackItem) {
+  return track.owned
+    ? queueTrackToPlayerTrack(track.owned, track.artworkUrl)
+    : editorialClipItem(id, track);
 }

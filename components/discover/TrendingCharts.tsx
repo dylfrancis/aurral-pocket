@@ -176,7 +176,7 @@ const TopSongs = memo(function TopSongs({
   const { playingId, loadingId, progress, togglePreview } =
     usePreviewPlayback();
   const { lookupRowId, openRowArtist, openRowAlbum } = links;
-  const { openRowActions, actions } = useChartRowActions("Top Songs");
+  const { openRowActions, queueRow, actions } = useChartRowActions("Top Songs");
 
   // Kept between player ticks, so EditorialTrackRow's memo holds.
   const items = useMemo(
@@ -222,6 +222,7 @@ const TopSongs = memo(function TopSongs({
             onOpenArtist={openRowArtist}
             onOpenAlbum={openRowAlbum}
             onOpenActions={openRowActions}
+            onQueue={queueRow}
             offerLibraryAdd
           />
         ))}

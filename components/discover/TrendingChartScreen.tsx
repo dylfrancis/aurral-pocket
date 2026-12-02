@@ -21,6 +21,7 @@ import {
   type EditorialTrackItem,
 } from "./EditorialTrackRow";
 import { SaveChartButton } from "./SaveChartButton";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
 
 type RouteParams = {
@@ -135,7 +136,8 @@ function ChartList({
     openRowArtist,
     openRowAlbum,
   } = rows;
-  const { openRowActions, actions } = useChartRowActions(title);
+  const { openRowActions, queueRow, actions } = useChartRowActions(title);
+  useBackSwipeStrip();
 
   const renderItem = useCallback(
     ({ item }: { item: ChartItem }) => (
@@ -151,6 +153,7 @@ function ChartList({
         onOpenArtist={openRowArtist}
         onOpenAlbum={openRowAlbum}
         onOpenActions={openRowActions}
+        onQueue={queueRow}
         offerLibraryAdd
       />
     ),
@@ -163,6 +166,7 @@ function ChartList({
       openRowArtist,
       openRowAlbum,
       openRowActions,
+      queueRow,
     ],
   );
 

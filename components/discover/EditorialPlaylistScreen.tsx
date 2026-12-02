@@ -28,9 +28,17 @@ import {
   useEditorialPlaylist,
 } from "@/hooks/discover/use-editorial-playlists";
 import { usePlaylistDownloads } from "@/hooks/discover/use-playlist-downloads";
-import { rowPlayerId, useRowLinks } from "@/hooks/discover/use-preview-rows";
+import {
+  editorialRowItem,
+  rowPlayerId,
+  useRowLinks,
+} from "@/hooks/discover/use-preview-rows";
 import { useOpenPlaylist } from "@/hooks/flow/use-open-playlist";
 import { stopPreviewClip } from "@/hooks/library/use-audio-preview";
+import {
+  useQueueActions,
+  type QueuePlace,
+} from "@/hooks/library/use-queue-actions";
 import { useStartQueue } from "@/hooks/player/use-start-queue";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -40,11 +48,11 @@ import {
 } from "@/lib/discover/editorial-queue";
 import { formatTrackCount } from "@/lib/discover/format";
 import { playItem, togglePlayback, useCurrentTrack } from "@/lib/player/player";
-import { queueTrackToPlayerTrack } from "@/lib/player/track-item";
 import type { BrowseProvider } from "@/lib/types/search";
 import { BrowseTrackRow } from "./BrowseTrackRow";
 import { EditorialArtwork } from "./EditorialArtwork";
 import type { EditorialTrackItem } from "./EditorialTrackRow";
+import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 
@@ -134,23 +142,35 @@ export function EditorialPlaylistScreen() {
   );
 
   const trackActions = useTrackActions();
+  const name = playlist?.name ?? params.name ?? "";
   const openRowActions = useCallback(
     (item: EditorialTrackItem) => {
-      const { owned } = item.track;
       trackActions.openItem(
-        owned
-          ? queueTrackToPlayerTrack(owned, item.track.artworkUrl)
-          : editorialClipItem(item.id, item.track),
-        editorialContext({ name: playlist?.name ?? params.name ?? "" }),
+        editorialRowItem(item),
+        editorialContext({ name: name }),
         {
           title: item.track.trackName,
           // A clip is only a cut of the song, not a file to keep.
-          canSaveOffline: !!owned,
+          canSaveOffline: !!item.track.owned,
         },
       );
     },
-    [trackActions, playlist?.name, params.name],
+    [trackActions, name],
   );
+  const { queueSong } = useQueueActions();
+  const queueRow = useCallback(
+    (row: EditorialTrackItem, place: QueuePlace) => {
+      const item = editorialRowItem(row);
+      if (item) {
+        void queueSong(
+          { item, album: editorialContext({ name: name }) },
+          place,
+        );
+      }
+    },
+    [queueSong, name],
+  );
+  useBackSwipeStrip();
 
   const downloads = usePlaylistDownloads(trackItems);
   const { downloadOne } = downloads;
@@ -165,6 +185,7 @@ export function EditorialPlaylistScreen() {
         isLookingUpLink={lookupRowId === item.id}
         onPress={handleRowPress}
         onOpenActions={openRowActions}
+        onQueue={queueRow}
         onOpenArtist={openRowArtist}
         onOpenAlbum={openRowAlbum}
         onDownload={canDownload ? downloadOne : undefined}
@@ -176,6 +197,7 @@ export function EditorialPlaylistScreen() {
       lookupRowId,
       handleRowPress,
       openRowActions,
+      queueRow,
       openRowArtist,
       openRowAlbum,
       canDownload,
@@ -183,8 +205,6 @@ export function EditorialPlaylistScreen() {
       downloads.states,
     ],
   );
-
-  const name = playlist?.name ?? params.name ?? "";
 
   const scrollY = useSharedValue(0);
   const scrollHandler = useAnimatedScrollHandler({

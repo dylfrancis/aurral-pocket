@@ -188,6 +188,7 @@ export function LibrarySearchResults({ query }: { query: string }) {
                 track={track}
                 onPress={() => void songActions.play(track)}
                 onOpenActions={() => songActions.openActions(track)}
+                onQueue={(place) => songActions.queue(track, place)}
               />
             ))}
             {section("playlists", "Playlists", playlists, (playlist) => (

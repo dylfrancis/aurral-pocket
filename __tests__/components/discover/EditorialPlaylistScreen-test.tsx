@@ -65,7 +65,10 @@ const mockNavigate = jest.fn();
 jest.mock("expo-router", () => ({
   ...require("@/test-support/expo-router-stack"),
   useLocalSearchParams: () => mockParams,
-  useNavigation: () => ({ isFocused: () => mockFocused }),
+  useNavigation: () => ({
+    isFocused: () => mockFocused,
+    setOptions: jest.fn(),
+  }),
   useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
 }));
 

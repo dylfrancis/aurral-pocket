@@ -17,6 +17,10 @@ import {
 } from "@/hooks/library/use-artist-song-list";
 import { useRememberedListValue } from "@/hooks/library/use-library-view";
 import {
+  useQueueActions,
+  type QueuePlace,
+} from "@/hooks/library/use-queue-actions";
+import {
   useQueuePlayback,
   useTopTracksPlayback,
 } from "@/hooks/library/use-top-tracks-playback";
@@ -199,6 +203,19 @@ export function useArtistSongViews({
     },
     [librarySongs, open, queryClient],
   );
+  const { queueSong } = useQueueActions();
+  const queueLibraryAt = useCallback(
+    (index: number, place: QueuePlace) => {
+      const song = librarySongs?.[index];
+      if (song) {
+        void queueSong(
+          { track: song, album: albumTrackContext(song, queryClient) },
+          place,
+        );
+      }
+    },
+    [librarySongs, queueSong, queryClient],
+  );
 
   const songs = useMemo(
     (): ArtistSong[] =>
@@ -274,6 +291,7 @@ export function useArtistSongViews({
     playFrom: playback.playFrom,
     openActions:
       current === "top" ? topTracksPlayback.openActions : openLibraryActions,
+    queueAt: current === "top" ? topTracksPlayback.queueAt : queueLibraryAt,
     showAll,
     actions: topTracksPlayback.actions,
   };

@@ -2,10 +2,12 @@ import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Text } from "@/components/ui/Text";
 import { useColors } from "@/hooks/use-colors";
+import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import type { EditorialTrackItem } from "./EditorialTrackRow";
 
@@ -26,6 +28,8 @@ type Props = {
   onOpenActions: (item: EditorialTrackItem) => void;
   onOpenArtist: (item: EditorialTrackItem) => void;
   onOpenAlbum: (item: EditorialTrackItem) => void;
+  /** From a swipe on the row. Omitted, the row doesn't swipe. */
+  onQueue?: (item: EditorialTrackItem, place: QueuePlace) => void;
   /** Omit when the listener can't ask for downloads. */
   onDownload?: (item: EditorialTrackItem) => void;
   downloadState?: TrackDownloadState;
@@ -42,6 +46,7 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
   onOpenActions,
   onOpenArtist,
   onOpenAlbum,
+  onQueue,
   onDownload,
   downloadState = "idle",
 }: Props) {
@@ -52,78 +57,85 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
   const { isCurrent, isPlaying } = useTrackPlayback(playerId);
 
   return (
-    <View style={[styles.row, { borderBottomColor: colors.separator }]}>
-      {/* The ↓ and ⋯ sit outside the pressable, so they can't also play. */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          owned ? track.trackName : `${track.trackName}, not in your Library`
-        }
-        onPress={() => onPress(item)}
-        onLongPress={() => onOpenActions(item)}
-        disabled={!playable}
-        style={({ pressed }) => [
-          styles.content,
-          { opacity: owned ? (pressed ? 0.6 : 1) : MISSING_OPACITY },
-        ]}
-      >
-        <TrackIndexSlot
-          number={position}
-          highestNumber={highestNumber}
-          isCurrent={isCurrent}
-          isPlaying={isPlaying}
-        />
-        <CoverArtImage
-          type="album"
-          mbid=""
-          coverUrl={track.owned?.artworkUrl ?? track.artworkUrl}
-          size={COVER_SIZE}
-          borderRadius={4}
-        />
-        <View style={styles.body}>
-          <Text
-            variant="body"
-            numberOfLines={1}
-            style={{ color: isCurrent ? colors.brandStrong : colors.text }}
-          >
-            {track.trackName}
-          </Text>
-          <View style={styles.links}>
-            <TrackLink
-              label={track.artistName}
-              accessibilityLabel={`Open artist ${track.artistName}`}
-              onPress={() => onOpenArtist(item)}
-            />
-            {track.albumName ? (
-              <>
-                <Text variant="caption"> · </Text>
-                <TrackLink
-                  label={track.albumName}
-                  accessibilityLabel={`Open album ${track.albumName}`}
-                  onPress={() => onOpenAlbum(item)}
-                />
-              </>
-            ) : null}
+    <SwipeToQueue
+      rowKey={item.id}
+      onQueue={
+        onQueue && playable ? (place) => onQueue(item, place) : undefined
+      }
+    >
+      <View style={[styles.row, { borderBottomColor: colors.separator }]}>
+        {/* The ↓ and ⋯ sit outside the pressable, so they can't also play. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            owned ? track.trackName : `${track.trackName}, not in your Library`
+          }
+          onPress={() => onPress(item)}
+          onLongPress={() => onOpenActions(item)}
+          disabled={!playable}
+          style={({ pressed }) => [
+            styles.content,
+            { opacity: owned ? (pressed ? 0.6 : 1) : MISSING_OPACITY },
+          ]}
+        >
+          <TrackIndexSlot
+            number={position}
+            highestNumber={highestNumber}
+            isCurrent={isCurrent}
+            isPlaying={isPlaying}
+          />
+          <CoverArtImage
+            type="album"
+            mbid=""
+            coverUrl={track.owned?.artworkUrl ?? track.artworkUrl}
+            size={COVER_SIZE}
+            borderRadius={4}
+          />
+          <View style={styles.body}>
+            <Text
+              variant="body"
+              numberOfLines={1}
+              style={{ color: isCurrent ? colors.brandStrong : colors.text }}
+            >
+              {track.trackName}
+            </Text>
+            <View style={styles.links}>
+              <TrackLink
+                label={track.artistName}
+                accessibilityLabel={`Open artist ${track.artistName}`}
+                onPress={() => onOpenArtist(item)}
+              />
+              {track.albumName ? (
+                <>
+                  <Text variant="caption"> · </Text>
+                  <TrackLink
+                    label={track.albumName}
+                    accessibilityLabel={`Open album ${track.albumName}`}
+                    onPress={() => onOpenAlbum(item)}
+                  />
+                </>
+              ) : null}
+            </View>
           </View>
-        </View>
-        {isLookingUpLink ? (
-          <ActivityIndicator size="small" color={colors.subtle} />
+          {isLookingUpLink ? (
+            <ActivityIndicator size="small" color={colors.subtle} />
+          ) : null}
+        </Pressable>
+        {!owned && onDownload ? (
+          <DownloadButton
+            trackName={track.trackName}
+            state={downloadState}
+            onPress={() => onDownload(item)}
+          />
         ) : null}
-      </Pressable>
-      {!owned && onDownload ? (
-        <DownloadButton
-          trackName={track.trackName}
-          state={downloadState}
-          onPress={() => onDownload(item)}
-        />
-      ) : null}
-      <View style={styles.menu}>
-        <TrackMenuButton
-          trackName={track.trackName}
-          onPress={() => onOpenActions(item)}
-        />
+        <View style={styles.menu}>
+          <TrackMenuButton
+            trackName={track.trackName}
+            onPress={() => onOpenActions(item)}
+          />
+        </View>
       </View>
-    </View>
+    </SwipeToQueue>
   );
 });
 

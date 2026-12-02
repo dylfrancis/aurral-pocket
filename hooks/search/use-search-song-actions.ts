@@ -2,6 +2,10 @@ import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrackActions } from "@/components/library/TrackActionsSheet";
 import { playOrExplain } from "@/hooks/library/use-play-track";
+import {
+  useQueueActions,
+  type QueuePlace,
+} from "@/hooks/library/use-queue-actions";
 import { cachedAlbumCover } from "@/hooks/player/queue-covers";
 import { playQueueFrom } from "@/lib/player/player";
 import {
@@ -62,10 +66,29 @@ export function useSearchSongActions() {
     [openItem],
   );
 
+  const { queueSong } = useQueueActions();
+  const queue = useCallback(
+    (track: LibrarySearchTrack, place: QueuePlace) => {
+      const { item, album } = playerItem(track);
+      if (item) void queueSong({ item, album }, place);
+    },
+    [playerItem, queueSong],
+  );
+  const queueCatalog = useCallback(
+    (song: CatalogSong, place: QueuePlace) => {
+      const item = catalogSongClip(song);
+      if (item)
+        void queueSong({ item, album: catalogSongContext(song) }, place);
+    },
+    [queueSong],
+  );
+
   return {
     play,
     openActions,
     openCatalogActions,
+    queue,
+    queueCatalog,
     actionsTarget: target,
     closeActions: close,
   };

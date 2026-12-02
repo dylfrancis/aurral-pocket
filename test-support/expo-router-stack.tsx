@@ -75,3 +75,8 @@ export const Stack = {
     Badge: () => null,
   }),
 };
+
+/** With no navigator, a screen's own options go nowhere. */
+export function useNavigation() {
+  return { setOptions: () => {} };
+}

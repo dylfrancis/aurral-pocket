@@ -336,6 +336,7 @@ function FlowPage({
         }
         onPlayTrack={playFrom}
         onTrackMenuPress={trackActions.openJob}
+        onQueueTrack={trackActions.queueJob}
         hasTrackMenu={trackActions.hasTrackMenu}
         header={
           <>
