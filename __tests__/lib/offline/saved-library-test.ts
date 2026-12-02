@@ -36,6 +36,13 @@ let renderHook: typeof Testing.renderHook;
 let act: typeof Testing.act;
 let cleanup: typeof Testing.cleanup | null = null;
 
+// The first load compiles the store's whole module graph, which on a busy CI
+// runner outlasts a test's 5 s timeout. Later loads reuse the compiled code.
+beforeAll(() => {
+  require("@/lib/offline/saved-library");
+  require("@testing-library/react-native/pure");
+}, 60_000);
+
 afterEach(async () => {
   jest.useRealTimers();
   await cleanup?.();
