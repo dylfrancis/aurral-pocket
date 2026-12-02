@@ -61,6 +61,8 @@ describe("playback settings", () => {
     const transcoding = {
       ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
       cellular: { format: "mp3", kbps: 192, losslessOnly: true },
+      offline: { format: "aac", kbps: 256, losslessOnly: false },
+      playSavedCopies: false,
     } as const;
     settings.setPlaybackSettings({
       cacheBytes: 5_000_000_000,
@@ -99,12 +101,19 @@ describe("playback settings", () => {
   });
 
   it("fall back to the default for a value no longer offered, or not yet stored", async () => {
+    const wifi = { format: "aac", kbps: 192, losslessOnly: false };
     await start(
-      JSON.stringify({ prefetchAhead: 7, queueLimit: 100, cacheBytes: 3 }),
+      JSON.stringify({
+        prefetchAhead: 7,
+        queueLimit: 100,
+        cacheBytes: 3,
+        transcoding: { wifi },
+      }),
     );
 
-    // A record from before Autoplay, levelling, the lyrics screen and saved
-    // lyrics existed turns them on, as for a new install.
+    // A record from before Autoplay, levelling, the lyrics screen, saved
+    // lyrics and Offline Saves existed turns them on, or keeps saves at the
+    // original, as for a new install.
     expect(settings.getPlaybackSettings()).toEqual({
       prefetchAhead: 1,
       queueLimit: 100,
@@ -114,7 +123,7 @@ describe("playback settings", () => {
       levelLoudTracks: true,
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
-      transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
+      transcoding: { ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding, wifi },
     });
   });
 });

@@ -102,6 +102,16 @@ export function PlaybackStorageScreen() {
               }),
           })}
           {row({
+            label: "Offline Saves",
+            value: profileSummary(profiles.offline, "Original"),
+            opensPage: true,
+            onPress: () =>
+              router.push({
+                pathname: "/settings/playback/[network]",
+                params: { network: "offline" },
+              }),
+          })}
+          {row({
             label: "Prefer Lossless on Wi-Fi",
             trailing: (
               <SettingsSwitch
@@ -136,8 +146,8 @@ export function PlaybackStorageScreen() {
             <SettingsNote>
               Server Default uses Aurral’s usual streams. The fallback format is
               for files Pocket can’t play directly. Transcoding uses your
-              existing session on supported Aurral servers. Offline saves keep
-              their original quality.
+              existing session on supported Aurral servers. Offline Saves sets
+              the quality of the songs you save to your phone.
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>

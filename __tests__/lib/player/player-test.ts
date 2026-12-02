@@ -13,6 +13,10 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 // Which tracks are on the phone, and whether there's a connection. Online with
 // nothing saved unless a test says otherwise.
 const mockSavedFiles = new Map<string, string>();
+/** Saved copies converted to a smaller quality, by track id. */
+const mockSavedTranscodes = new Map<string, unknown>();
+const mockSavedListeners: ((trackIds: string[]) => void)[] = [];
+const mockSetPlayingTrack = jest.fn();
 const mockSavedLoudness = new Map<string, number>();
 let mockOffline = false;
 let mockSessionRefused = false;
@@ -26,6 +30,17 @@ jest.mock("@/lib/offline/saved-library", () => ({
   canPlayNow: (id: string) =>
     !mockOffline || mockSavedFiles.has(id) || mockCachedFiles.has(id),
   savedLibraryReady: () => Promise.resolve(),
+  savedTranscode: (id: string, path?: string) =>
+    path === undefined || path === mockSavedFiles.get(id)
+      ? mockSavedTranscodes.get(id)
+      : undefined,
+  isSavedFilePath: (id: string, path: string) =>
+    mockSavedFiles.get(id) === path,
+  onSavedFilesChange: (listener: (trackIds: string[]) => void) => {
+    mockSavedListeners.push(listener);
+    return () => {};
+  },
+  setPlayingTrack: (id: string | null) => mockSetPlayingTrack(id),
 }));
 // The cache's files, the windows it's given, and its change listeners.
 const mockCachedFiles = new Map<string, string>();
@@ -813,6 +828,44 @@ describe("playback events", () => {
       progress: manager.subscribeToPlaybackProgressChange.mock.calls[0][0],
       stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
     };
+  });
+
+  it("still names a saved copy the engine plays when Always Play Saved Copies goes off", async () => {
+    const saved = track({
+      id: "71",
+      streamPath: "/library/stream/12/71",
+      bitrateKbps: 900,
+    });
+    const copy = "/files/71_aac-192.aac";
+    mockSavedFiles.set("71", copy);
+    mockSavedTranscodes.set("71", { format: "aac", kbps: 192 });
+    const { result, unmount } = await renderHook(() => useCurrentTrack());
+    try {
+      await act(() => playAlbumFromTrack([saved], saved, album));
+      await act(async () =>
+        setPlaybackSettings({
+          transcoding: {
+            ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+            playSavedCopies: false,
+          },
+        }),
+      );
+
+      // The engine reports the track again, still on the saved copy.
+      await act(async () => {
+        engine.trackChange({ ...clip, id: "71", url: copy }, "skip");
+      });
+
+      expect(result.current).toEqual(
+        expect.objectContaining({ id: "71", audioFormat: "AAC" }),
+      );
+      expect(result.current?.savedCopyUnused).toBeUndefined();
+    } finally {
+      mockSavedFiles.clear();
+      mockSavedTranscodes.clear();
+      await act(async () => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+      await unmount();
+    }
   });
 
   it("selects a new source for later tracks when the connection becomes metered", async () => {
@@ -2195,6 +2248,149 @@ describe("saved tracks", () => {
     ).resolves.toBe(false);
 
     expect(queue.createPlaylist).not.toHaveBeenCalled();
+  });
+
+  describe("saved as a smaller copy", () => {
+    const flacTracks = ["71", "72", "73"].map((id, index) =>
+      track({
+        id,
+        trackNumber: index + 1,
+        streamPath: `/library/stream/12/${id}`,
+        bitrateKbps: 900,
+      }),
+    );
+    const copy = (id: string) => `/files/${id}_aac-192.aac`;
+    const stream = (id: string) =>
+      `https://test.example/api/library/stream/12/${id}?token=test-token-123`;
+    function saveCopy(id: string) {
+      mockSavedFiles.set(id, copy(id));
+      mockSavedTranscodes.set(id, { format: "aac", kbps: 192 });
+    }
+    function useProfiles(
+      change: Partial<typeof DEFAULT_PLAYBACK_SETTINGS.transcoding>,
+    ) {
+      setPlaybackSettings({
+        transcoding: { ...DEFAULT_PLAYBACK_SETTINGS.transcoding, ...change },
+      });
+    }
+    async function queuedUrls() {
+      const [, items] = queue.addTracksToPlaylist.mock.calls[0];
+      return items.map((item: { url: string }) => item.url);
+    }
+
+    afterEach(async () => {
+      await forgetQueue();
+      mockSavedTranscodes.clear();
+      setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS);
+    });
+
+    it("shows the copy's own format while it plays", async () => {
+      saveCopy("71");
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
+      try {
+        await act(() => playAlbumFromTrack(flacTracks, flacTracks[0], album));
+
+        expect(result.current).toEqual(
+          expect.objectContaining({
+            id: "71",
+            audioFormat: "AAC",
+            bitrateKbps: 192,
+          }),
+        );
+        expect(result.current?.savedCopyUnused).toBeUndefined();
+      } finally {
+        await unmount();
+      }
+    });
+
+    it("plays the copy online even when Wi-Fi asks for the original", async () => {
+      saveCopy("72");
+
+      await playAlbumFromTrack(flacTracks, flacTracks[0], album);
+
+      expect(await queuedUrls()).toEqual([
+        stream("71"),
+        copy("72"),
+        stream("73"),
+      ]);
+    });
+
+    it("streams it instead with Always Play Saved Copies off", async () => {
+      useProfiles({ playSavedCopies: false });
+      saveCopy("72");
+
+      await playAlbumFromTrack(flacTracks, flacTracks[0], album);
+
+      expect(await queuedUrls()).toEqual([
+        stream("71"),
+        stream("72"),
+        stream("73"),
+      ]);
+    });
+
+    it("with it off, still plays a copy as good as the profile asks for", async () => {
+      useProfiles({
+        playSavedCopies: false,
+        wifi: { format: "aac", kbps: 128, losslessOnly: false },
+      });
+      saveCopy("71");
+      mockCacheTranscode.mockResolvedValue(null);
+
+      await playAlbumFromTrack(flacTracks, flacTracks[0], album);
+
+      expect((await queuedUrls())[0]).toBe(copy("71"));
+      mockCacheTranscode.mockReset();
+    });
+
+    it("with it off, plays the copy offline", async () => {
+      useProfiles({ playSavedCopies: false });
+      saveCopy("71");
+      mockOffline = true;
+
+      await playAlbumFromTrack(flacTracks, flacTracks[0], album);
+
+      expect(await queuedUrls()).toEqual([copy("71")]);
+    });
+
+    it("doesn't mark the stream as saved when the copy is passed over", async () => {
+      useProfiles({ playSavedCopies: false });
+      saveCopy("71");
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
+      try {
+        await act(() => playAlbumFromTrack(flacTracks, flacTracks[0], album));
+
+        expect(result.current).toEqual(
+          expect.objectContaining({
+            id: "71",
+            audioFormat: "FLAC",
+            savedCopyUnused: true,
+          }),
+        );
+      } finally {
+        await unmount();
+      }
+    });
+
+    it("moves a queued track onto its new saved copy, but not the one playing", async () => {
+      await playAlbumFromTrack(flacTracks, flacTracks[0], album);
+      player.updateTracks.mockClear();
+
+      saveCopy("71");
+      saveCopy("72");
+      mockSavedListeners.forEach((listener) => listener(["71", "72"]));
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(player.updateTracks).toHaveBeenCalledTimes(1);
+      expect(player.updateTracks).toHaveBeenCalledWith([
+        expect.objectContaining({ id: "72", url: copy("72") }),
+      ]);
+    });
+
+    it("tells the saved library which track plays, so its old copy stays", async () => {
+      await playAlbumFromTrack(flacTracks, flacTracks[1], album);
+
+      expect(mockSetPlayingTrack).toHaveBeenLastCalledWith("72");
+    });
   });
 });
 

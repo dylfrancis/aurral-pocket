@@ -169,10 +169,12 @@ export function NowPlayingScreen() {
   const lyrics = useTrackLyrics(track);
   const details = useLibraryTrackDetails(track);
   // The player takes a saved copy over a cached one, so a saved song shows
-  // only ↓ and the cache is named only when it's what plays.
+  // only ↓ and the cache is named only when it's what plays. A saved copy
+  // passed over for the stream isn't named.
   const isSaved = useIsTrackSaved(track?.id ?? "");
   const isCached = useIsTrackCached(track?.id ?? "");
-  const fileSource = isSaved ? "saved" : isCached ? "cached" : null;
+  const fileSource =
+    isSaved && !track?.savedCopyUnused ? "saved" : isCached ? "cached" : null;
   // Left on, the lyrics panel gives way to the art for a track without lyrics
   // and comes back for the next one that has them.
   const showLyrics = lyricsOpen && lyrics.available;

@@ -16,6 +16,10 @@ jest.mock("@/lib/offline/saved-library", () => ({
   savedLoudness: () => undefined,
   canPlayNow: () => !mockOffline,
   savedLibraryReady: () => Promise.resolve(),
+  savedTranscode: () => undefined,
+  isSavedFilePath: () => false,
+  onSavedFilesChange: () => () => {},
+  setPlayingTrack: () => {},
 }));
 const mockCacheTranscode = jest.fn((..._: unknown[]) =>
   Promise.resolve<string | null>(null),

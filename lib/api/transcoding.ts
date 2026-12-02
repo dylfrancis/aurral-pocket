@@ -20,17 +20,23 @@ export function flacCopyUrl(streamPath: string): string | null {
   return buildAuthenticatedUrl(streamPath, { format: "flac" });
 }
 
+export function transcodedUrl(
+  streamPath: string,
+  { format, kbps }: TranscodeRequest,
+): string | null {
+  return buildAuthenticatedUrl(streamPath, { format, maxBitRate: kbps });
+}
+
 export async function fetchTranscodedAudio(
   streamPath: string,
   { format, kbps }: TranscodeRequest,
   signal: AbortSignal,
 ) {
   if (signal.aborted || !STREAM_PATH.test(streamPath)) return null;
-  const params = { format, maxBitRate: kbps };
-  const stream = buildAuthenticatedUrl(streamPath, params);
+  const stream = transcodedUrl(streamPath, { format, kbps });
   if (!stream) return null;
   const isCurrent = () =>
-    !signal.aborted && stream === buildAuthenticatedUrl(streamPath, params);
+    !signal.aborted && stream === transcodedUrl(streamPath, { format, kbps });
 
   const health = await queryClient.fetchQuery({
     queryKey: authKeys.health(getServerUrl()),

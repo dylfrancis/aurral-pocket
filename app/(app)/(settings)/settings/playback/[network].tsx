@@ -4,8 +4,10 @@ import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 
 export default function TranscodingProfileRoute() {
   const { network } = useLocalSearchParams<{ network: string }>();
-  return network === "cellular" || network === "wifi" ? (
-    <TranscodingProfileScreen network={network} />
+  return network === "cellular" ||
+    network === "wifi" ||
+    network === "offline" ? (
+    <TranscodingProfileScreen profileName={network} />
   ) : null;
 }
 

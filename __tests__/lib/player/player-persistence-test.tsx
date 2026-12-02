@@ -24,6 +24,11 @@ jest.mock("@/lib/offline/saved-library", () => ({
   savedLoudness: () => undefined,
   canPlayNow: (id: string) => !mockPhone.offline || mockPhone.saved.has(id),
   savedLibraryReady: () => Promise.resolve(),
+  savedTranscode: () => undefined,
+  isSavedFilePath: (id: string, path: string) =>
+    mockPhone.saved.get(id) === path,
+  onSavedFilesChange: () => () => {},
+  setPlayingTrack: () => {},
 }));
 jest.mock("@/lib/offline/network", () => ({
   isOffline: () => mockPhone.offline,

@@ -35,14 +35,21 @@ export const CACHE_SIZE_CHOICES: SettingsPickerOption[] =
     label: value >= 1e9 ? `${value / 1e9} GB` : `${value / 1e6} MB`,
   }));
 
-export const TRANSCODE_FORMAT_CHOICES: SettingsPickerOption[] = [
-  { value: 0, label: "Server Default" },
-  ...TRANSCODE_FORMATS.flatMap((format, index) =>
-    supportsTranscodeFormat(format)
-      ? [{ value: index + 1, label: TRANSCODE_OUTPUT[format].label }]
-      : [],
-  ),
-];
+function formatChoices(unconvertedLabel: string): SettingsPickerOption[] {
+  return [
+    { value: 0, label: unconvertedLabel },
+    ...TRANSCODE_FORMATS.flatMap((format, index) =>
+      supportsTranscodeFormat(format)
+        ? [{ value: index + 1, label: TRANSCODE_OUTPUT[format].label }]
+        : [],
+    ),
+  ];
+}
+
+export const TRANSCODE_FORMAT_CHOICES = formatChoices("Server Default");
+
+/** Offline saves keep the original file, not a stream. */
+export const SAVE_FORMAT_CHOICES = formatChoices("Original");
 
 export const TRANSCODE_BITRATE_CHOICES: SettingsPickerOption[] =
   TRANSCODE_BITRATES.map((value) => ({
@@ -60,10 +67,13 @@ export function formatAt(value: number): TranscodeFormat | null {
   return TRANSCODE_FORMATS[value - 1] ?? null;
 }
 
-export function profileSummary({ format, kbps }: TranscodeProfile): string {
+export function profileSummary(
+  { format, kbps }: TranscodeProfile,
+  unconvertedLabel = "Server Default",
+): string {
   return format && supportsTranscodeFormat(format)
     ? `${TRANSCODE_OUTPUT[format].label} · ${kbps} kbps`
-    : "Server Default";
+    : unconvertedLabel;
 }
 
 const FAVORITES_SAVES: readonly (FavoritesSaveMode | null)[] = [

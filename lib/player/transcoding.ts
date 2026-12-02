@@ -1,5 +1,7 @@
 import { Platform } from "react-native";
 import { IS_ANDROID } from "@/constants/platform";
+import { audioFormatLabel } from "@/lib/player/audio-format";
+import type { Track } from "@/lib/types/library";
 
 export const TRANSCODE_FORMATS = ["mp3", "aac", "opus"] as const;
 export type TranscodeFormat = (typeof TRANSCODE_FORMATS)[number];
@@ -13,7 +15,14 @@ export type TranscodeProfile = {
 export type TranscodingSettings = {
   cellular: TranscodeProfile;
   wifi: TranscodeProfile;
+  /** What offline saves keep. The original when its format is null. */
+  offline: TranscodeProfile;
   preferLosslessOnWifi: boolean;
+  /**
+   * Online, a song saved at a lower quality plays its saved copy. Off, it
+   * streams when the Cellular or Wi-Fi profile asks for more.
+   */
+  playSavedCopies: boolean;
   fallbackFormat: TranscodeFormat | null;
 };
 export type TranscodeRequest = {
@@ -30,7 +39,9 @@ const DEFAULT_PROFILE: TranscodeProfile = {
 export const DEFAULT_TRANSCODING: TranscodingSettings = {
   cellular: DEFAULT_PROFILE,
   wifi: DEFAULT_PROFILE,
+  offline: DEFAULT_PROFILE,
   preferLosslessOnWifi: false,
+  playSavedCopies: true,
   fallbackFormat: null,
 };
 
@@ -69,12 +80,12 @@ export function needsFlacCopy(audioFormat: string | null | undefined): boolean {
   return IS_ANDROID && audioFormat?.toLowerCase() === "alac";
 }
 
-export function transcodeForSource(
-  settings: TranscodingSettings,
-  metered: boolean,
-  source: { audioFormat?: string | null; bitrateKbps?: number | null },
-): TranscodeRequest | undefined {
-  const profile = metered ? settings.cellular : settings.wifi;
+type AudioSource = {
+  audioFormat?: string | null;
+  bitrateKbps?: number | null;
+};
+
+function sourceKind(source: AudioSource) {
   const format = source.audioFormat?.toLowerCase();
   const lossless =
     format !== undefined &&
@@ -83,6 +94,16 @@ export function transcodeForSource(
     format !== undefined &&
     (["wma", "ape", "wv", "dsf", "dff"].includes(format) ||
       (Platform.OS === "ios" && ["ogg", "vorbis", "opus"].includes(format)));
+  return { lossless, unsupported };
+}
+
+export function transcodeForSource(
+  settings: TranscodingSettings,
+  metered: boolean,
+  source: AudioSource,
+): TranscodeRequest | undefined {
+  const profile = metered ? settings.cellular : settings.wifi;
+  const { lossless, unsupported } = sourceKind(source);
   if (
     unsupported &&
     settings.fallbackFormat &&
@@ -108,6 +129,53 @@ export function transcodeForSource(
     kbps: profile.kbps,
     ...(unsupported ? { required: true } : {}),
   };
+}
+
+/**
+ * The copy an offline save keeps, or undefined for the original. As with
+ * streaming, a playable source no bigger than the bitrate stays as it is.
+ */
+export function saveTranscodeFor(
+  profile: TranscodeProfile,
+  source: AudioSource,
+): TranscodeRequest | undefined {
+  const { lossless, unsupported } = sourceKind(source);
+  if (
+    !profile.format ||
+    !supportsTranscodeFormat(profile.format) ||
+    (profile.losslessOnly && !lossless) ||
+    (source.bitrateKbps && source.bitrateKbps <= profile.kbps && !unsupported)
+  ) {
+    return undefined;
+  }
+  return { format: profile.format, kbps: profile.kbps };
+}
+
+/**
+ * What a profile has offline saves keep. With no format, the bitrate and the
+ * lossless rule change nothing.
+ */
+export function saveQualityKey(profile: TranscodeProfile): string {
+  return profile.format
+    ? `${profile.format}-${profile.kbps}-${profile.losslessOnly}`
+    : "original";
+}
+
+/**
+ * What a track would weigh saved at this quality: the server's size, scaled
+ * to a conversion's bitrate. Zero when the server didn't say.
+ */
+export function estimatedSaveBytes(
+  track: Pick<Track, "size" | "quality" | "streamFormat" | "bitrateKbps">,
+  profile: TranscodeProfile,
+): number {
+  const bytes = track.size > 0 ? track.size : 0;
+  const transcode = saveTranscodeFor(profile, {
+    audioFormat: audioFormatLabel(track.quality, track.streamFormat),
+    bitrateKbps: track.bitrateKbps,
+  });
+  if (!transcode || !track.bitrateKbps || track.bitrateKbps <= 0) return bytes;
+  return Math.round((bytes * transcode.kbps) / track.bitrateKbps);
 }
 
 export function transcodeKey({ format, kbps }: TranscodeRequest): string {

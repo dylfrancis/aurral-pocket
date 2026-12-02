@@ -17,6 +17,8 @@ import {
   type FavoriteSongSave,
   type FavoritesSaveMode,
 } from "@/lib/offline/saved-library";
+import { getPlaybackSettings } from "@/lib/player/playback-settings";
+import { estimatedSaveBytes } from "@/lib/player/transcoding";
 import { toSavedTrack } from "@/lib/player/saved-queue";
 import { libraryTrackFields } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
@@ -150,7 +152,8 @@ function addedLine(
   const songs = lists.tracks.filter((track) => track.streamPath);
   const albums = to === "songs-and-albums" ? lists.albums : [];
   const songIds = new Set(songs.map((track) => track.id));
-  const size = (track: Track) => Math.max(0, track.size);
+  const quality = getPlaybackSettings().transcoding.offline;
+  const size = (track: Track) => estimatedSaveBytes(track, quality);
   const songBytes = songs.reduce((sum, track) => sum + size(track), 0);
   const albumBytes = albums.reduce(
     (sum, album) =>

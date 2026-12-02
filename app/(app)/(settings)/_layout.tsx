@@ -13,6 +13,12 @@ export const unstable_settings = {
   anchor: "settings/index",
 };
 
+const PROFILE_TITLES: Record<string, string> = {
+  cellular: "Cellular Settings",
+  wifi: "Wi-Fi Settings",
+  offline: "Offline Saves",
+};
+
 export default function SettingsLayout() {
   const colors = useColors();
   const sidePadding = useSidePadding();
@@ -50,9 +56,9 @@ export default function SettingsLayout() {
         name="settings/playback/[network]"
         options={({ route }) => ({
           title:
-            (route.params as { network?: string })?.network === "cellular"
-              ? "Cellular Settings"
-              : "Wi-Fi Settings",
+            PROFILE_TITLES[
+              (route.params as { network?: string })?.network ?? ""
+            ] ?? "Wi-Fi Settings",
         })}
       />
       <Stack.Screen

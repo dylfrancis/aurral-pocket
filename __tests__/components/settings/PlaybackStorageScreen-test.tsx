@@ -53,11 +53,16 @@ const mockSetFavoritesSave = jest.fn((_mode: string | null) =>
   Promise.resolve(),
 );
 let mockHasSavedLyrics = false;
+/** Saved songs at another quality than Offline Saves keeps. */
+const mockCountSavedAtOtherQuality = jest.fn(() => Promise.resolve(0));
+const mockSaveAgain = jest.fn(() => Promise.resolve());
 jest.mock("@/lib/offline/saved-library", () => ({
   useSavedBytes: () => 2_400_000_000,
   useFavoritesSave: () => null,
   setFavoritesSave: (mode: string | null) => mockSetFavoritesSave(mode),
   useHasSavedLyrics: () => mockHasSavedLyrics,
+  countSavedAtOtherQuality: () => mockCountSavedAtOtherQuality(),
+  saveAgainAtCurrentQuality: () => mockSaveAgain(),
 }));
 
 import { Alert } from "react-native";
@@ -170,7 +175,7 @@ describe("PlaybackStorageScreen", () => {
   });
 
   it("sets the cellular format, bitrate and lossless rule independently of Wi-Fi", async () => {
-    await render(<TranscodingProfileScreen network="cellular" />);
+    await render(<TranscodingProfileScreen profileName="cellular" />);
     const choose = (menu: string, choice: string) =>
       fireEvent.press(
         within(screen.getByLabelText(menu)).getByLabelText(choice),
@@ -183,6 +188,103 @@ describe("PlaybackStorageScreen", () => {
       ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
       cellular: { format: "aac", kbps: 96, losslessOnly: true },
     });
+  });
+
+  it("opens Offline Saves, which keeps the original until a format is chosen", async () => {
+    await render(<PlaybackStorageScreen />);
+
+    await fireEvent.press(screen.getByText("Offline Saves"));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/settings/playback/[network]",
+      params: { network: "offline" },
+    });
+  });
+
+  it("asks whether to save the songs already on the phone again at a new Offline Saves quality", async () => {
+    mockCountSavedAtOtherQuality.mockResolvedValueOnce(3);
+    await render(<TranscodingProfileScreen profileName="offline" />);
+
+    await act(async () => {
+      fireEvent.press(
+        within(screen.getByLabelText("Transcode Format")).getByLabelText("AAC"),
+      );
+    });
+
+    expect(getPlaybackSettings().transcoding.offline).toEqual({
+      format: "aac",
+      kbps: 128,
+      losslessOnly: false,
+    });
+    const [title, , buttons] = (Alert.alert as jest.Mock).mock.calls[0];
+    expect(title).toBe("Save 3 Songs Again?");
+    expect(mockSaveAgain).not.toHaveBeenCalled();
+    await act(async () =>
+      buttons
+        .find((button: { text: string }) => button.text === "Save Again")
+        .onPress(),
+    );
+    expect(mockSaveAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't ask when the change keeps the original, or nothing saved differs", async () => {
+    await render(<TranscodingProfileScreen profileName="offline" />);
+    const choose = async (menu: string, choice: string) =>
+      act(async () => {
+        fireEvent.press(
+          within(screen.getByLabelText(menu)).getByLabelText(choice),
+        );
+      });
+
+    await choose("Bitrate", "256 kbps");
+    expect(mockCountSavedAtOtherQuality).not.toHaveBeenCalled();
+    await choose("Transcode Format", "AAC");
+    expect(mockCountSavedAtOtherQuality).toHaveBeenCalledTimes(1);
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it("can stream a song saved at a lower quality instead of playing its copy", async () => {
+    await render(<TranscodingProfileScreen profileName="offline" />);
+
+    // Only Transcode Lossless Files, then Always Play Saved Copies.
+    await fireEvent.press(screen.getAllByRole("switch")[1]);
+
+    expect(getPlaybackSettings().transcoding.playSavedCopies).toBe(false);
+  });
+
+  it("sizes favorites to save at the Offline Saves quality", async () => {
+    setPlaybackSettings({
+      transcoding: {
+        ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+        offline: { format: "aac", kbps: 192, losslessOnly: false },
+      },
+    });
+    queryClient.setQueryData(
+      libraryKeys.favoriteLists(serverSort("favorited")),
+      {
+        artists: [],
+        albums: [],
+        tracks: [
+          {
+            id: "1",
+            streamPath: "/library/stream/4/1",
+            size: 90_000_000,
+            quality: "FLAC",
+            streamFormat: "flac",
+            bitrateKbps: 900,
+          },
+        ],
+      },
+    );
+    await render(<PlaybackStorageScreen />);
+
+    await fireEvent.press(
+      within(screen.getByLabelText("Save Favorites")).getByLabelText("Songs"),
+    );
+
+    expect((Alert.alert as jest.Mock).mock.calls[0][1]).toBe(
+      "1 song, about 19 MB. Songs you favorite later are saved too.",
+    );
   });
 
   it("asks before Save Favorites saves, saying how much it adds", async () => {
