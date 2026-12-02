@@ -1,12 +1,11 @@
-import React from "react";
-import { AppIcon } from "@/components/ui/AppIcon";
+import React, { useMemo } from "react";
 import {
   AddToLibraryButton,
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
+import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
-import { SavedTrackMark } from "@/components/offline/SavedMark";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import type { Track } from "@/lib/types/library";
 import { useColors } from "@/hooks/use-colors";
@@ -23,7 +22,7 @@ type TrackRowProps = {
   onMenuPress?: () => void;
   /** Can't play right now: offline, and not saved on the phone. */
   unavailable?: boolean;
-  /** Shows ↓ once the track is on the phone. */
+  /** Shows ↓ before the artist once the track is on the phone. */
   markSaved?: boolean;
   popular?: boolean;
   /** Offered for a track with no file, which the button asks Aurral for. */
@@ -43,7 +42,20 @@ export const TrackRow = React.memo(function TrackRow({
   libraryRequest,
 }: TrackRowProps) {
   const colors = useColors();
-  const { isCurrent, isPlaying } = useTrackPlayback(String(track.id));
+  const trackId = String(track.id);
+  const { isCurrent, isPlaying } = useTrackPlayback(trackId);
+  const song = useMemo(
+    () => ({
+      favorite: track.identityKey
+        ? { kind: "song" as const, key: track.identityKey }
+        : null,
+      libraryTrackId: trackId,
+      favoriteInList: track.userFavorite,
+    }),
+    [track.identityKey, trackId, track.userFavorite],
+  );
+  const marks = useSongMarks(song, markSaved ? trackId : null);
+  const hasMarks = marks.favorite || marks.saved;
 
   return (
     <AlbumTrackRow
@@ -56,21 +68,16 @@ export const TrackRow = React.memo(function TrackRow({
         />
       }
       title={track.trackName}
+      // Owned is the usual case, so only a missing file is marked.
+      titleStyle={track.hasFile ? undefined : { color: colors.subtle }}
       subtitle={artist}
+      subtitleLeading={hasMarks ? <SongMarks {...marks} /> : undefined}
       popular={popular}
       active={isCurrent}
       trailing={
-        <>
-          {markSaved ? <SavedTrackMark trackId={String(track.id)} /> : null}
-          {libraryRequest && !track.hasFile ? (
-            <AddToLibraryButton song={libraryRequest} title={track.trackName} />
-          ) : null}
-          <AppIcon
-            name={track.hasFile ? "done" : "missing"}
-            size={16}
-            color={track.hasFile ? colors.brand : colors.subtle}
-          />
-        </>
+        libraryRequest && !track.hasFile ? (
+          <AddToLibraryButton song={libraryRequest} title={track.trackName} />
+        ) : null
       }
       onMenuPress={onMenuPress}
       onPress={onPress}

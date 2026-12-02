@@ -18,6 +18,7 @@ import {
   useDeleteLibraryTrack,
 } from "@/hooks/library/use-delete-library-track";
 import {
+  useIsFavoriteSong,
   useIsFavoriteTrack,
   useToggleFavorite,
 } from "@/hooks/library/use-library-favorites";
@@ -212,6 +213,21 @@ function TrackActionsContent({
     useLibraryTrackDetails(item?.favorite ? null : item).favorite ??
     item?.favorite ??
     null;
+  // Not every list rereads its own stars when a favorite changes, so the
+  // row's heart and this action both go by the favorites read once it's in.
+  const trackFavorite = track?.identityKey
+    ? { kind: "song" as const, key: track.identityKey }
+    : null;
+  const isTrackFavorite =
+    useIsFavoriteSong(
+      track && trackFavorite
+        ? {
+            favorite: trackFavorite,
+            libraryTrackId: String(track.id),
+            favoriteInList: track.userFavorite,
+          }
+        : null,
+    ) === true;
   const playerTrack = item ?? (track ? toPlayerTrack(track, album) : null);
   // An album's track with no file has no stream path, but is still in the
   // Library.
@@ -339,10 +355,10 @@ function TrackActionsContent({
             onPress={closeThen(() => onAddToPlaylist(playlistTrack))}
           />
         )}
-        {track?.identityKey ? (
+        {trackFavorite ? (
           <FavoriteAction
-            favorite={{ kind: "song", key: track.identityKey }}
-            isFavorite={track.userFavorite === true}
+            favorite={trackFavorite}
+            isFavorite={isTrackFavorite}
             closeThen={closeThen}
           />
         ) : item && itemFavorite ? (

@@ -17,6 +17,11 @@ type MediaRowProps = {
   /** Tints the title while the player is on this row. */
   active?: boolean;
   subtitle?: string;
+  /**
+   * Before the subtitle, on its line, such as a song's ♥ and ↓. Given alone,
+   * it makes that line by itself.
+   */
+  subtitleLeading?: React.ReactNode;
   /** A second caption line under the subtitle. */
   detail?: string;
   trailing?: React.ReactNode;
@@ -44,6 +49,7 @@ export const MediaRow = React.memo(function MediaRow({
   titleAccessory,
   active = false,
   subtitle,
+  subtitleLeading,
   detail,
   trailing,
   onPress,
@@ -104,14 +110,17 @@ export const MediaRow = React.memo(function MediaRow({
           </Text>
           {titleAccessory}
         </View>
-        {!!subtitle && (
-          <Text
-            variant="caption"
-            numberOfLines={1}
-            style={{ color: colors.subtle }}
-          >
-            {subtitle}
-          </Text>
+        {(!!subtitle || !!subtitleLeading) && (
+          <View style={styles.subtitleLine}>
+            {subtitleLeading}
+            <Text
+              variant="caption"
+              numberOfLines={1}
+              style={[styles.subtitle, { color: colors.subtle }]}
+            >
+              {subtitle}
+            </Text>
+          </View>
         )}
         {!!detail && (
           <Text
@@ -153,6 +162,14 @@ const styles = StyleSheet.create({
   },
   title: {
     ...Fonts.medium,
+    flexShrink: 1,
+  },
+  subtitleLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  subtitle: {
     flexShrink: 1,
   },
 });

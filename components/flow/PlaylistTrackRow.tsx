@@ -6,10 +6,11 @@ import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Text } from "@/components/ui/Text";
 import { StatusBadge } from "./StatusBadge";
+import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
-import { SavedTrackMark } from "@/components/offline/SavedMark";
 import { IS_IOS } from "@/constants/platform";
 import { jobLibraryRequest } from "@/lib/library-downloads";
+import { jobFavorite, type PlaybackCollection } from "@/lib/player/track-item";
 import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import type { FlowJob } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -18,13 +19,15 @@ const COVER_SIZE = 44;
 
 type Props = {
   job: FlowJob;
+  /** The flow or playlist the job is in, which its favorite is starred under. */
+  collection: Pick<PlaybackCollection, "kind" | "id">;
   position: number;
   /** The list's highest number, which sets how wide the number's slot is. */
   highestNumber: number;
   onPress?: () => void;
   /** Opens the track's sheet from ⋯ and from a long press. */
   onMenuPress?: (job: FlowJob) => void;
-  /** Shows ↓ once the track is on the phone. */
+  /** Shows ↓ before the artist once the track is on the phone. */
   markSaved?: boolean;
   /** Offers Add to Library on a track the Library doesn't have. */
   offerLibraryAdd?: boolean;
@@ -32,6 +35,7 @@ type Props = {
 
 export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   job,
+  collection,
   position,
   highestNumber,
   onPress,
@@ -49,6 +53,14 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
         : null,
     [offerLibraryAdd, job],
   );
+  const song = useMemo(
+    () => ({
+      favorite: jobFavorite(job.id, collection),
+      trackMbid: job.trackMbid,
+    }),
+    [job.id, job.trackMbid, collection],
+  );
+  const marks = useSongMarks(song, markSaved ? job.id : null);
 
   return (
     <View style={[styles.row, { borderBottomColor: colors.separator }]}>
@@ -88,13 +100,15 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
           >
             {job.trackName}
           </Text>
-          <Text variant="caption" numberOfLines={1}>
-            {job.albumName
-              ? `${job.artistName} · ${job.albumName}`
-              : job.artistName}
-          </Text>
+          <View style={styles.captionLine}>
+            <SongMarks {...marks} />
+            <Text variant="caption" numberOfLines={1} style={styles.caption}>
+              {job.albumName
+                ? `${job.artistName} · ${job.albumName}`
+                : job.artistName}
+            </Text>
+          </View>
         </View>
-        {markSaved ? <SavedTrackMark trackId={job.id} /> : null}
         {job.status !== "done" ? <StatusBadge status={job.status} /> : null}
       </Pressable>
       {/* Outside the pressable too, so adding can't also play the track. */}
@@ -132,6 +146,14 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     gap: 2,
+  },
+  captionLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  caption: {
+    flexShrink: 1,
   },
   // The slot is wider than its glyph, so it overlaps the row's padding to
   // keep the glyph near the edge.

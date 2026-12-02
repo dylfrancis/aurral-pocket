@@ -914,6 +914,22 @@ describe("NowPlayingScreen", () => {
     expect(getByText("Nothing up next.")).toBeTruthy();
   });
 
+  it("hearts an up-next favorite queued without its favorite key, as radio queues one", async () => {
+    mockGetLibraryFavorites.mockResolvedValue(favoritesWith({ id: "3" }));
+    const libraryTracks = albumTracks.map((entry) => ({
+      ...entry,
+      streamPath: `/library/stream/12/${entry.id}`,
+    }));
+    const { getByLabelText, findByLabelText } = await renderScreen();
+    await act(() => playAlbumFromTrack(libraryTracks, libraryTracks[0], album));
+
+    await fireEvent.press(getByLabelText("Queue"));
+
+    expect(
+      await findByLabelText("Play The National Anthem by Radiohead, Favorite"),
+    ).toBeTruthy();
+  });
+
   it("plays a tapped up-next track without rebuilding the queue", async () => {
     const { getByLabelText } = await renderPlaying();
     await fireEvent.press(getByLabelText("Queue"));

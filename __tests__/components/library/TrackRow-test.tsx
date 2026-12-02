@@ -29,18 +29,49 @@ jest.mock("@/lib/player/player", () => ({
   usePlaybackState: jest.fn(() => "stopped"),
 }));
 
+jest.mock("@/lib/api/library", () => ({
+  ...jest.requireActual("@/lib/api/library"),
+  getLibraryFavorites: jest.fn(),
+}));
+
 import React from "react";
-import { render, fireEvent } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render as renderWithoutProviders,
+} from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TrackRow } from "@/components/library/TrackRow";
+import { getLibraryFavorites } from "@/lib/api/library";
 import { useCurrentTrack, usePlaybackState } from "@/lib/player/player";
-import type { Track } from "@/lib/types/library";
+import type { LibraryFavorites, Track } from "@/lib/types/library";
 
 const mockCurrentTrack = useCurrentTrack as jest.Mock;
 const mockPlaybackState = usePlaybackState as jest.Mock;
+const mockFavorites = getLibraryFavorites as jest.Mock;
+
+function favoriteSongs(identityKeys: string[]): LibraryFavorites {
+  return {
+    artists: [],
+    albums: [],
+    tracks: identityKeys.map((identityKey) => ({ identityKey }) as never),
+    playlistSongIds: [],
+  };
+}
+
+// A row reads the favorites to mark its heart.
+function render(ui: React.ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  return renderWithoutProviders(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
+  );
+}
 
 beforeEach(() => {
   mockCurrentTrack.mockReturnValue(null);
   mockPlaybackState.mockReturnValue("stopped");
+  mockFavorites.mockReset().mockResolvedValue(favoriteSongs([]));
 });
 
 const TRACK: Track = {
@@ -103,6 +134,48 @@ describe("TrackRow", () => {
     await fireEvent.press(getByText("Weird Fishes"));
 
     expect(onPress).toHaveBeenCalled();
+  });
+});
+
+describe("favorite mark", () => {
+  it("hearts only the album's favorite songs", async () => {
+    mockFavorites.mockResolvedValue(favoriteSongs(["weird-fishes"]));
+
+    const { findByLabelText, getAllByLabelText } = await render(
+      <>
+        <TrackRow
+          highestNumber={12}
+          track={{ ...TRACK, identityKey: "weird-fishes" }}
+          artist="Radiohead"
+        />
+        <TrackRow
+          highestNumber={12}
+          track={{
+            ...TRACK,
+            id: "t-2",
+            trackName: "Reckoner",
+            identityKey: "reckoner",
+          }}
+          artist="Radiohead"
+        />
+      </>,
+    );
+
+    await findByLabelText("Favorite");
+    expect(getAllByLabelText("Favorite")).toHaveLength(1);
+  });
+
+  it("hearts a favorite whose row has no artist line", async () => {
+    mockFavorites.mockResolvedValue(favoriteSongs(["weird-fishes"]));
+
+    const { findByLabelText } = await render(
+      <TrackRow
+        highestNumber={12}
+        track={{ ...TRACK, identityKey: "weird-fishes" }}
+      />,
+    );
+
+    expect(await findByLabelText("Favorite")).toBeTruthy();
   });
 });
 

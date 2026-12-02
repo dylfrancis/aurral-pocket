@@ -193,6 +193,35 @@ describe("TrackActionsSheet", () => {
     expect(mockAlbumTracks).toHaveBeenCalledWith("12");
   });
 
+  it("names a listed song's favorite action from the favorites read, not the list's stale copy", async () => {
+    mockFavorites.mockResolvedValue({
+      artists: [],
+      albums: [],
+      tracks: [{ identityKey: "song:karma-police" }],
+      playlistSongIds: [],
+    });
+    const listedTrack: Track = {
+      ...MISSING_TRACK,
+      id: "77",
+      trackName: "Karma Police",
+      title: "Karma Police",
+      identityKey: "song:karma-police",
+      // Starred since this list was read.
+      userFavorite: false,
+    };
+
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet
+          target={{ track: listedTrack, album: ALBUM }}
+          onClose={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Remove from Favorites")).toBeTruthy();
+  });
+
   it.each([
     {
       source: "an album's track with no file, by its Library id",

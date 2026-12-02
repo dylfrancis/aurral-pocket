@@ -26,6 +26,11 @@ type AlbumTrackRowProps = {
   titleStyle?: StyleProp<TextStyle>;
   /** A second line under the title, such as the track's artist. */
   subtitle?: string;
+  /**
+   * Before the subtitle, on its line, such as a song's ♥ and ↓. Given alone,
+   * it makes that line by itself.
+   */
+  subtitleLeading?: React.ReactNode;
   /** Under the title, such as a clip's progress. */
   below?: React.ReactNode;
   /** After the title, before the ⋯ button. */
@@ -58,6 +63,7 @@ export function AlbumTrackRow({
   active = false,
   titleStyle,
   subtitle,
+  subtitleLeading,
   below,
   trailing,
   onMenuPress,
@@ -87,7 +93,7 @@ export function AlbumTrackRow({
       }
       style={({ pressed }) => [
         styles.row,
-        subtitle ? styles.twoLineRow : null,
+        subtitle || subtitleLeading ? styles.twoLineRow : null,
         { borderBottomColor: colors.separator },
         dimmed ? styles.dimmed : null,
         pressed && interactive ? { opacity: 0.6 } : null,
@@ -116,10 +122,13 @@ export function AlbumTrackRow({
             />
           ) : null}
         </View>
-        {subtitle ? (
-          <Text variant="caption" numberOfLines={1}>
-            {subtitle}
-          </Text>
+        {subtitle || subtitleLeading ? (
+          <View style={styles.subtitleLine}>
+            {subtitleLeading}
+            <Text variant="caption" numberOfLines={1} style={styles.subtitle}>
+              {subtitle}
+            </Text>
+          </View>
         ) : null}
         {below}
       </View>
@@ -160,6 +169,14 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 16,
     lineHeight: 22,
+  },
+  subtitleLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  subtitle: {
+    flexShrink: 1,
   },
   dimmed: {
     opacity: 0.4,

@@ -1,10 +1,6 @@
 import { AppIcon } from "@/components/ui/AppIcon";
 import { libraryTracksRef } from "@/lib/library-read";
-import {
-  useIsSaved,
-  useIsTrackSaved,
-  type SavedKind,
-} from "@/lib/offline/saved-library";
+import { useIsSaved, type SavedKind } from "@/lib/offline/saved-library";
 import { useColors } from "@/hooks/use-colors";
 
 /**
@@ -26,12 +22,6 @@ export function SavedMark({
   if (!saved) return null;
   const mark = <SavedIcon size={size} />;
   return inline ? <>{mark} </> : mark;
-}
-
-/** The ↓ on a track row once the track is on the phone, by whatever save. */
-export function SavedTrackMark({ trackId }: { trackId: string }) {
-  const saved = useIsTrackSaved(trackId);
-  return saved ? <SavedIcon size={16} /> : null;
 }
 
 function SavedIcon({ size }: { size: number }) {
