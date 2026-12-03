@@ -200,6 +200,14 @@ const job = (id: string, trackName: string): FlowJob => ({
   status: "done",
 });
 
+const SYNCING = {
+  provider: "spotify-playlist",
+  externalId: "abc",
+  syncEnabled: true,
+  syncIntervalHours: 24,
+  keepRemovedTracks: true,
+};
+
 const JOBS = [
   job("job-a", "Running Up That Hill"),
   job("job-b", "Cloudbusting"),
@@ -346,22 +354,59 @@ describe("Edit Playlist", () => {
     expect(mockPut).not.toHaveBeenCalled();
   });
 
-  it("offers no moves on an import that keeps syncing", async () => {
-    await open({
-      importSource: {
-        provider: "spotify",
-        externalId: "abc",
-        syncEnabled: true,
-        syncIntervalHours: 24,
-        keepRemovedTracks: true,
-      },
-    });
+  it("offers moves on an import once the owner sets Auto-sync to None, and saves it first", async () => {
+    await open({ importSource: SYNCING });
 
     expect(screen.queryByText("Move to Top")).toBeNull();
     expect(screen.queryByLabelText("Drag Cloudbusting")).toBeNull();
     expect(
-      screen.getByLabelText("Remove (More for Cloudbusting)"),
+      screen.getByText(
+        "Keeps the order from Spotify. Choose None to move songs.",
+      ),
     ).toBeTruthy();
+
+    await press("None");
+    expect(screen.getByLabelText("Drag Cloudbusting")).toBeTruthy();
+    await act(() => mockReorder({ from: 0, to: 2 }));
+    await save();
+
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    // A sync between the two would put Spotify's order back.
+    expect(mockPut.mock.calls).toEqual([
+      [
+        "/playlists/static-playlists/pl-1",
+        { importSource: { syncEnabled: false, syncIntervalHours: 0 } },
+      ],
+      [
+        "/playlists/static-playlists/pl-1/track-order",
+        { jobIds: ["job-b", "job-c", "job-a"] },
+      ],
+    ]);
+  });
+
+  it("saves a new Auto-sync interval on its own", async () => {
+    await open({ importSource: SYNCING });
+
+    await press("Every 6 Hours");
+    await save();
+
+    await waitFor(() =>
+      expect(mockPut).toHaveBeenCalledWith("/playlists/static-playlists/pl-1", {
+        importSource: { syncEnabled: true, syncIntervalHours: 6 },
+      }),
+    );
+  });
+
+  it("leaves Auto-sync to the owner", async () => {
+    mockUser = { id: 9, role: "user" };
+    await open({ importSource: SYNCING });
+
+    expect(
+      screen.getByText(
+        "This playlist syncs from its source, which sets the order.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Auto-sync")).toBeNull();
   });
 
   describe("cover", () => {

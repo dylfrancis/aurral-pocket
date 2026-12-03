@@ -14,39 +14,13 @@ import {
   useSetPlaylistSync,
 } from "@/hooks/flow/use-playlist-settings";
 import { ApiError } from "@/lib/api/client";
-import { canManagePlaylist } from "@/lib/playlists";
+import {
+  canManagePlaylist,
+  SYNC_INTERVALS,
+  syncHoursOf,
+  syncSourceOf,
+} from "@/lib/playlists";
 import type { SharedPlaylist } from "@/lib/types/flow";
-
-/** The web's sync choices. 0 turns syncing off. */
-const SYNC_INTERVALS = [
-  { hours: 0, label: "None" },
-  { hours: 6, label: "Every 6 Hours" },
-  { hours: 12, label: "Every 12 Hours" },
-  { hours: 24, label: "Every 24 Hours" },
-  { hours: 72, label: "Every 3 Days" },
-] as const;
-
-/** Imports Aurral can sync, by provider, as the web names them. */
-const PROVIDER_LABELS: Record<string, string> = {
-  "spotify-playlist": "Spotify",
-  "listenbrainz-playlist": "ListenBrainz",
-  "listenbrainz-createdfor": "ListenBrainz",
-  "lastfm-station": "Last.fm",
-  "youtube-music-playlist": "YouTube Music",
-  "deezer-playlist": "Deezer",
-  "aurral-share": "Aurral share",
-  "aurral-community": "aurral.org",
-  "aurral-discovery": "Aurral",
-  "aurral-mix": "Aurral",
-};
-
-/** Who a sync comes from, or null for a playlist that can't sync. */
-function syncProviderOf(playlist: SharedPlaylist): string | null {
-  const provider = playlist.importSource?.provider;
-  if (!provider) return null;
-  if (provider.startsWith("plugin:")) return playlist.sourceName || "a plugin";
-  return PROVIDER_LABELS[provider] ?? null;
-}
 
 /**
  * The playlist page's ⋯ items beyond Delete: the owner's settings, or Leave
@@ -71,12 +45,9 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
   const editMembers = useEditPlaylistMembers();
   const publicPlaylists = usePublicPlaylists(isOwner).data;
   const isPublic = !!publicPlaylists?.playlistIds.includes(playlist.id);
-  const syncProvider = syncProviderOf(playlist);
-  // A playlist with collaborators can't sync.
-  const canSync = syncProvider !== null && !playlist.members?.length;
-  const syncHours = playlist.importSource?.syncEnabled
-    ? playlist.importSource.syncIntervalHours
-    : 0;
+  const syncSource = syncSourceOf(playlist);
+  const canSync = syncSource !== null;
+  const syncHours = syncHoursOf(playlist);
   const keepRemoved = playlist.importSource?.keepRemovedTracks !== false;
 
   const publish = () =>
@@ -230,7 +201,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
                 })
               }
             >
-              {`Keep Songs ${syncProvider} Removes`}
+              {`Keep Songs ${syncSource} Removes`}
             </Stack.Toolbar.MenuAction>
           ) : null}
           <Stack.Toolbar.MenuAction

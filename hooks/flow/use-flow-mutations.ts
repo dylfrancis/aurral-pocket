@@ -333,6 +333,8 @@ export type PlaylistEdits = {
   order?: string[];
   removed: string[];
   cover?: PlaylistCoverDraft;
+  /** The new Auto-sync interval in hours, 0 for none. Unset when it stays. */
+  syncHours?: number;
 };
 
 /** Says whether an artist cover had no photo, so the server made a simple one. */
@@ -369,8 +371,17 @@ export function useSavePlaylistEdits() {
       order,
       removed,
       cover,
+      syncHours,
     }: PlaylistEdits) => {
-      if (name !== undefined) await updateSharedPlaylist(playlistId, { name });
+      // Auto-sync goes with the name, ahead of the order: a sync between the
+      // two would put the source's order back.
+      const importSource =
+        syncHours === undefined
+          ? undefined
+          : { syncEnabled: syncHours > 0, syncIntervalHours: syncHours };
+      if (name !== undefined || importSource) {
+        await updateSharedPlaylist(playlistId, { name, importSource });
+      }
       if (order) await reorderSharedPlaylistTracks(playlistId, order);
       if (removed.length > 0) {
         await removeSharedPlaylistTracks(playlistId, removed);

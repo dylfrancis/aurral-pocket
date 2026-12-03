@@ -24,6 +24,7 @@ import {
   feelDragIndexChange,
   feelDragStart,
 } from "@/components/ui/drag-haptics";
+import { MenuPicker } from "@/components/ui/MenuPicker";
 import { RowMenu } from "@/components/ui/RowMenu";
 import {
   useRowMenuGate,
@@ -37,7 +38,12 @@ import { PlaylistCoverEditor } from "@/components/flow/PlaylistCoverEditor";
 import { useAuth } from "@/contexts/auth-context";
 import { usePlaylistEditSnapshot, useSavePlaylistEdits } from "@/hooks/flow";
 import { getPlaylistCoverPick } from "@/lib/api/flow";
-import { canManagePlaylist } from "@/lib/playlists";
+import {
+  canManagePlaylist,
+  SYNC_INTERVALS,
+  syncHoursOf,
+  syncSourceOf,
+} from "@/lib/playlists";
 import { flowKeys } from "@/lib/query-keys";
 import { Fonts } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
@@ -140,8 +146,12 @@ function PlaylistEditForm({
   };
 
   const canRename = canManagePlaylist(user, playlist);
+  // Whoever manages an import sets its Auto-sync here too, saved with the rest.
+  const syncSource = canRename ? syncSourceOf(playlist) : null;
+  const savedSyncHours = syncHoursOf(playlist);
+  const [syncHours, setSyncHours] = useState(savedSyncHours);
   // A sync puts the source's order back, so the web doesn't offer reordering.
-  const canReorder = !playlist.importSource?.syncEnabled;
+  const canReorder = syncHours === 0;
   const menuGate = useRowMenuGate();
   const original = useMemo(() => jobs.map(toSong), [jobs]);
   const [name, setName] = useState(playlist.name);
@@ -199,6 +209,7 @@ function PlaylistEditForm({
       .filter((song) => !kept.has(song.jobId))
       .map((song) => song.jobId);
     const renamed = canRename && trimmed !== playlist.name;
+    const resynced = syncHours !== savedSyncHours;
     // A generated cover shows the name, so a rename draws it again.
     const nextCover =
       cover ??
@@ -206,7 +217,13 @@ function PlaylistEditForm({
         ? { kind: "generated" as const, pick: savedPick }
         : null);
 
-    if (!renamed && !reordered && removed.length === 0 && !nextCover) {
+    if (
+      !renamed &&
+      !resynced &&
+      !reordered &&
+      removed.length === 0 &&
+      !nextCover
+    ) {
       router.back();
       return;
     }
@@ -217,6 +234,7 @@ function PlaylistEditForm({
         order: reordered ? order : undefined,
         removed,
         cover: nextCover ?? undefined,
+        syncHours: resynced ? syncHours : undefined,
       },
       {
         onSuccess: ({ fallback }) => {
@@ -327,6 +345,32 @@ function PlaylistEditForm({
                 ) : null}
               </Card>
             ) : null}
+            {syncSource ? (
+              <Card bordered style={styles.section}>
+                <View style={styles.syncHead}>
+                  <Text
+                    variant="subtitle"
+                    style={[
+                      styles.sectionTitle,
+                      { color: colors.text, ...Fonts.semiBold },
+                    ]}
+                  >
+                    Auto-sync
+                  </Text>
+                  <MenuPicker
+                    accessibilityLabel="Auto-sync"
+                    value={String(syncHours)}
+                    options={SYNC_OPTIONS}
+                    onChange={(value) => setSyncHours(Number(value))}
+                  />
+                </View>
+                <Text variant="caption" style={{ color: colors.subtle }}>
+                  {syncHours > 0
+                    ? `Keeps the order from ${syncSource}. Choose None to move songs.`
+                    : `New songs from ${syncSource} won't come in.`}
+                </Text>
+              </Card>
+            ) : null}
             <View style={styles.songsHead}>
               <Text
                 variant="subtitle"
@@ -339,11 +383,15 @@ function PlaylistEditForm({
               </Text>
               <Text variant="caption">{count}</Text>
             </View>
-            <Text variant="caption" style={{ color: colors.subtle }}>
-              {canReorder
-                ? "Hold a song and drag it to move it."
-                : "This playlist syncs from its source, which sets the order."}
-            </Text>
+            {canReorder ? (
+              <Text variant="caption" style={{ color: colors.subtle }}>
+                Hold a song and drag it to move it.
+              </Text>
+            ) : syncSource ? null : (
+              <Text variant="caption" style={{ color: colors.subtle }}>
+                This playlist syncs from its source, which sets the order.
+              </Text>
+            )}
           </View>
         }
         ListEmptyComponent={
@@ -385,6 +433,11 @@ function CancelToolbar() {
 }
 
 const keyExtractor = (song: Song) => song.jobId;
+
+const SYNC_OPTIONS = SYNC_INTERVALS.map(({ hours, label }) => ({
+  value: String(hours),
+  label,
+}));
 
 type SongRowProps = {
   song: Song;
@@ -498,6 +551,12 @@ const SongRow = memo(function SongRow({
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
+  },
+  syncHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
   },
   header: {
     gap: 16,
