@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.0...v0.18.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **offline:** draw only the visible rows on the Offline screen ([#538](https://github.com/dylfrancis/aurral-pocket/issues/538)) ([#541](https://github.com/dylfrancis/aurral-pocket/issues/541)) ([10e126f](https://github.com/dylfrancis/aurral-pocket/commit/10e126fa734a42f4a82ffd4549584701f6478693))
+* **player:** treat Wi-Fi in Low Data Mode as cellular on iOS ([#540](https://github.com/dylfrancis/aurral-pocket/issues/540)) ([#543](https://github.com/dylfrancis/aurral-pocket/issues/543)) ([d3339af](https://github.com/dylfrancis/aurral-pocket/commit/d3339af55f0f93ba5b2b9485fe29b8b051770a00))
+
 ## [0.18.0](https://github.com/dylfrancis/aurral-pocket/compare/v0.17.1...v0.18.0) (2026-12-02)
 
 
