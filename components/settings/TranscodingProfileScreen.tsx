@@ -37,7 +37,7 @@ const CELLULAR_NETWORKS = IS_IOS
   : "Wi-Fi networks marked as metered count as cellular.";
 
 const STREAMING_NOTE =
-  "Changes apply from the next track. If the server can’t convert a track, Pocket uses the original stream.";
+  "Changes apply from the next track. If Aurral can’t convert a track, Pocket tries again, then skips it.";
 
 export function TranscodingProfileScreen({
   profileName,
