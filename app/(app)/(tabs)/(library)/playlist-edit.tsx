@@ -25,6 +25,11 @@ import {
   feelDragStart,
 } from "@/components/ui/drag-haptics";
 import { RowMenu } from "@/components/ui/RowMenu";
+import {
+  useRowMenuGate,
+  useRowMenuReady,
+  type RowMenuGate,
+} from "@/components/ui/row-menu-gate";
 import { SaveToolbar } from "@/components/ui/SaveToolbar";
 import type { RowMenuAction } from "@/components/ui/row-menu";
 import { MovePositionSheet } from "@/components/flow/MovePositionSheet";
@@ -56,6 +61,16 @@ type Song = {
  * 139pt with the home indicator, measured on an iPhone.
  */
 const TAB_BARS_OVER_LIST = 105;
+
+/**
+ * Each row mounts native views, and by default the list keeps about ten
+ * screens of rows mounted on each side, which an 800-song import fills.
+ */
+const LIST_WINDOW = {
+  windowSize: 5,
+  initialNumToRender: 14,
+  maxToRenderPerBatch: 8,
+};
 
 /** A generated cover redraws its title, so it waits for typing to pause. */
 const PREVIEW_DELAY_MS = 300;
@@ -127,6 +142,7 @@ function PlaylistEditForm({
   const canRename = canManagePlaylist(user, playlist);
   // A sync puts the source's order back, so the web doesn't offer reordering.
   const canReorder = !playlist.importSource?.syncEnabled;
+  const menuGate = useRowMenuGate();
   const original = useMemo(() => jobs.map(toSong), [jobs]);
   const [name, setName] = useState(playlist.name);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -226,6 +242,7 @@ function PlaylistEditForm({
         isFirst={index === 0}
         isLast={index === count - 1}
         canReorder={canReorder}
+        menuGate={menuGate}
         onMoveTo={moveTo}
         onAskPosition={setMoving}
         onRemove={remove}
@@ -237,6 +254,7 @@ function PlaylistEditForm({
     [
       count,
       canReorder,
+      menuGate,
       moveTo,
       remove,
       colors.text,
@@ -250,12 +268,15 @@ function PlaylistEditForm({
       <CancelToolbar />
       <SaveToolbar disabled={save.isPending} onPress={handleSave} />
       <ReorderableList
+        {...LIST_WINDOW}
         data={songs}
         onReorder={handleReorder}
         onDragStart={feelDragStart}
         onIndexChange={feelDragIndexChange}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        onViewableItemsChanged={menuGate.onViewableItemsChanged}
+        viewabilityConfig={menuGate.viewabilityConfig}
         // Under the tab bar at the end. react-native-screens would turn
         // "never" into this anyway, for the first scroll view under a tab.
         contentInsetAdjustmentBehavior="automatic"
@@ -370,6 +391,7 @@ type SongRowProps = {
   isFirst: boolean;
   isLast: boolean;
   canReorder: boolean;
+  menuGate: RowMenuGate;
   onMoveTo: (jobId: string, position: number) => void;
   onAskPosition: (song: Song) => void;
   onRemove: (jobId: string) => void;
@@ -383,6 +405,7 @@ const SongRow = memo(function SongRow({
   isFirst,
   isLast,
   canReorder,
+  menuGate,
   onMoveTo,
   onAskPosition,
   onRemove,
@@ -391,6 +414,7 @@ const SongRow = memo(function SongRow({
   separatorColor,
 }: SongRowProps) {
   const drag = useReorderableDrag();
+  const menu = useRowMenuReady(menuGate, song.jobId);
   const subtitle = song.albumName
     ? `${song.artistName} · ${song.albumName}`
     : song.artistName;
@@ -430,14 +454,16 @@ const SongRow = memo(function SongRow({
     },
   ];
 
+  // Its parts are separate, so VoiceOver and TalkBack reach the menu and the
+  // handle as well as the song.
   return (
-    <Pressable
-      onLongPress={canReorder ? drag : undefined}
-      delayLongPress={200}
-      style={[styles.row, { borderColor: separatorColor }]}
-      accessibilityLabel={`${song.trackName}, ${subtitle}`}
-    >
-      <View style={styles.rowBody}>
+    <View style={[styles.row, { borderColor: separatorColor }]}>
+      <Pressable
+        onLongPress={canReorder ? drag : undefined}
+        delayLongPress={200}
+        style={styles.rowBody}
+        accessibilityLabel={`${song.trackName}, ${subtitle}`}
+      >
         <Text
           variant="body"
           numberOfLines={1}
@@ -448,10 +474,12 @@ const SongRow = memo(function SongRow({
         <Text variant="caption" numberOfLines={1}>
           {subtitle}
         </Text>
-      </View>
+      </Pressable>
       <RowMenu
         accessibilityLabel={`More for ${song.trackName}`}
         actions={actions}
+        ready={menu.ready}
+        onPressBeforeReady={menu.mountNow}
       />
       {canReorder ? (
         <Pressable
@@ -463,7 +491,7 @@ const SongRow = memo(function SongRow({
           <AppIcon name="reorder" size={24} color={subtleColor} />
         </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   );
 });
 
@@ -496,10 +524,15 @@ const styles = StyleSheet.create({
     gap: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  // Over the row's padding too, so a hold anywhere left of the menu drags.
   rowBody: {
     flex: 1,
+    alignSelf: "stretch",
+    justifyContent: "center",
     gap: 2,
     paddingRight: 4,
+    marginVertical: -8,
+    paddingVertical: 8,
   },
   handle: {
     width: 36,

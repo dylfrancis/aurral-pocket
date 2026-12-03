@@ -68,16 +68,25 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 // The list's drag runs on Reanimated, which Jest can't. The stand-in lists the
-// rows and hands out the reorder its drag would report.
+// rows and hands out the reorder its drag would report. Jest lays nothing out,
+// so it also hands out the callback the list reports the rows on screen with.
 let mockReorder: (event: { from: number; to: number }) => void;
 let mockDrag: { start: () => void; changeIndex: () => void };
+let mockRowsOnScreen: (info: { viewableItems: { key: string }[] }) => void;
 jest.mock("react-native-reorderable-list", () => {
   const { FlatList } = require("react-native");
   return {
     __esModule: true,
-    default: ({ onReorder, onDragStart, onIndexChange, ...props }: any) => {
+    default: ({
+      onReorder,
+      onDragStart,
+      onIndexChange,
+      onViewableItemsChanged,
+      ...props
+    }: any) => {
       mockReorder = onReorder;
       mockDrag = { start: onDragStart, changeIndex: onIndexChange };
+      mockRowsOnScreen = onViewableItemsChanged;
       return <FlatList {...props} />;
     },
     reorderItems: jest.requireActual(
@@ -197,7 +206,8 @@ const JOBS = [
   job("job-c", "Hounds of Love"),
 ];
 
-async function open(playlist: Partial<SharedPlaylist> = {}) {
+/** The screen as it first draws, before the list reports rows on screen. */
+async function show(playlist: Partial<SharedPlaylist> = {}) {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity, staleTime: Infinity },
@@ -214,6 +224,16 @@ async function open(playlist: Partial<SharedPlaylist> = {}) {
       <PlaylistEditScreen />
     </QueryClientProvider>,
   );
+}
+
+async function open(playlist: Partial<SharedPlaylist> = {}) {
+  await show(playlist);
+  // Each row's menu mounts once the list has kept still with the row on
+  // screen. All three fit.
+  await act(() =>
+    mockRowsOnScreen({ viewableItems: JOBS.map((job) => ({ key: job.id })) }),
+  );
+  await screen.findByLabelText(`Remove (More for ${JOBS.at(-1)!.trackName})`);
 }
 
 const press = (label: string) => fireEvent.press(screen.getByLabelText(label));
@@ -256,6 +276,15 @@ describe("Edit Playlist", () => {
       "/playlists/static-playlists/pl-1/track-removals",
       { jobIds: ["job-b"] },
     );
+  });
+
+  it("readies a song's menu at once when its ⋯ is pressed before the list settles", async () => {
+    await show();
+
+    await press("More for Cloudbusting");
+    expect(
+      screen.getByLabelText("Remove (More for Cloudbusting)"),
+    ).toBeTruthy();
   });
 
   it("taps when a song is picked up, and ticks at each place it passes", async () => {
