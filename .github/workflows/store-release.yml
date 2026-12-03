@@ -1,22 +1,30 @@
 name: Store Release
 
-# Builds each release on GitHub's runners and sends it to testers:
+# Builds the app on GitHub's runners and sends it to testers:
 #
 #   v1.3.0         Play closed testing (alpha) and the "Aurral Beta Users"
-#                  TestFlight group, which waits on Apple's beta review
+#                  TestFlight group
+#   nightly        main, each night a feature or fix was merged since the last
+#                  nightly, as the version release-please will release next:
+#                  the "nightly" closed track on Play and the "Aurral Beta
+#                  Nightly" TestFlight group, which testers join on their own
+#                  through the track's Google Group and the group's public link
 #   v1.3.0-test.1  Play internal testing and TestFlight's internal testers
 #
-# `eas build --local` reads the signing keys from EAS but runs here, so
-# releases use no EAS build credit. GitHub's standard runners are free for
-# public repos.
+# `eas build --local` reads the signing keys from EAS but runs here, so builds
+# use no EAS build credit. GitHub's standard runners are free for public repos.
 on:
   release:
     types: [published]
+  schedule:
+    # 2:17 AM Eastern in winter, 3:17 AM in summer. Off the hour, when
+    # GitHub's scheduler is busiest.
+    - cron: "17 7 * * *"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build, such as v0.19.0"
-        required: true
+        description: "Release tag to build, such as v0.19.0. Leave empty for a nightly."
+        required: false
       submit:
         description: "Send the builds to Google Play and TestFlight"
         type: boolean
@@ -26,15 +34,76 @@ permissions:
   contents: read
 
 env:
-  TAG: ${{ github.event.release.tag_name || inputs.tag }}
-  TEST_BUILD: ${{ contains(github.event.release.tag_name || inputs.tag, '-test') }}
-  SUBMIT: ${{ github.event_name == 'release' || inputs.submit }}
+  SUBMIT: ${{ github.event_name != 'workflow_dispatch' || inputs.submit }}
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      ref: ${{ steps.plan.outputs.ref }}
+      app-version: ${{ steps.plan.outputs.app-version }}
+      changelog: ${{ steps.plan.outputs.changelog }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Plan the build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ -n "$TAG" ]]; then
+            if [[ "$TAG" == *-test* ]]; then channel="test"; else channel="stable"; fi
+            ref="$(git rev-parse "$TAG^{commit}")"
+            changelog="$(gh release view "$TAG" --json body --jq .body)"
+          else
+            channel=nightly
+            ref="$(git rev-parse HEAD)"
+            # app.json holds the last release until release-please cuts the
+            # next, so nightlies take the version from its open release PR.
+            title="$(gh pr list --label "autorelease: pending" --json title --jq '.[0].title // ""')"
+            version="${title##* }"
+            app_version="$version-nightly.$(date -u +%Y%m%d)"
+            # Notes start at the last nightly, or at the last release if that
+            # came after it.
+            base="$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-test*')"
+            if last="$(git rev-parse -q --verify 'refs/tags/nightly^{commit}')" &&
+              git merge-base --is-ancestor "$base" "$last"; then
+              base="$last"
+            fi
+            changelog="$(git log --no-merges --format=%s "$base..HEAD" | node scripts/nightly-changelog.mjs)"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || -z "$changelog" ]]; then
+              echo "No feature or fix merged since $base, so no nightly tonight."
+              channel=none
+            fi
+          fi
+          echo "Channel: $channel, commit: $ref, version: ${app_version:-from app.json}"
+          delimiter="EOF_$(openssl rand -hex 8)"
+          {
+            echo "channel=$channel"
+            echo "ref=$ref"
+            echo "app-version=${app_version:-}"
+            echo "changelog<<$delimiter"
+            echo "$changelog"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
   android:
     name: Android
+    needs: plan
+    if: needs.plan.outputs.channel != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+      APP_VERSION: ${{ needs.plan.outputs.app-version }}
     steps:
       # Room for Gradle, the NDK and the second node_modules the local build
       # installs; the image ships toolchains this build never uses.
@@ -43,7 +112,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.plan.outputs.ref }}
 
       - uses: actions/setup-java@v6
         with:
@@ -86,50 +155,57 @@ jobs:
           # The heap EAS's servers give Gradle. Without it Gradle gets the
           # 2 GB in prebuild's gradle.properties, and R8 needs more.
           GRADLE_OPTS: '-Dorg.gradle.jvmargs="-XX:MaxMetaspaceSize=1g -Xmx4g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false'
-          PROFILE: ${{ env.TEST_BUILD == 'true' && 'test' || 'production' }}
+          PROFILE: ${{ needs.plan.outputs.channel == 'test' && 'test' || 'production' }}
         run: |
           eas build --local --non-interactive --platform android \
             --profile "$PROFILE" --output "$RUNNER_TEMP/app.aab"
 
       - name: Write What's new
-        if: env.SUBMIT == 'true' && env.TEST_BUILD != 'true'
+        if: env.SUBMIT == 'true' && env.CHANNEL != 'test'
         env:
-          GH_TOKEN: ${{ github.token }}
+          CHANGELOG: ${{ needs.plan.outputs.changelog }}
         run: |
           notes="$RUNNER_TEMP/play-metadata/en-US/changelogs/default.txt"
           mkdir -p "$(dirname "$notes")"
-          gh release view "$TAG" --json body --jq .body |
-            node scripts/release-notes.mjs play > "$notes"
+          printf '%s\n' "$CHANGELOG" | node scripts/release-notes.mjs play > "$notes"
           cat "$notes"
 
       # EAS Submit sends free-plan projects to internal testing only, so
       # fastlane uploads with a Play service account key instead. Test builds
-      # go to internal testing without notes.
+      # go to internal testing without notes. The nightly track needs its own
+      # Google Group: Play gives someone in two tracks whichever build number
+      # is higher, so sharing alpha's group would send every alpha tester the
+      # nightlies.
       - name: Send to Google Play
         if: env.SUBMIT == 'true'
         env:
           SUPPLY_JSON_KEY_DATA: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ needs.plan.outputs.channel == 'nightly' && 'nightly' || 'alpha' }}
         run: |
           upload=(fastlane supply --package_name com.aurral.aurralpocket
             --aab "$RUNNER_TEMP/app.aab" --release_status completed --skip_upload_apk true
             --skip_upload_metadata true --skip_upload_images true --skip_upload_screenshots true)
-          if [[ "$TEST_BUILD" == "true" ]]; then
+          if [[ "$CHANNEL" == "test" ]]; then
             "${upload[@]}" --track internal --skip_upload_changelogs true
           else
-            "${upload[@]}" --track alpha --metadata_path "$RUNNER_TEMP/play-metadata"
+            "${upload[@]}" --track "$TRACK" --metadata_path "$RUNNER_TEMP/play-metadata"
           fi
 
   ios:
     name: iOS
+    needs: plan
+    if: needs.plan.outputs.channel != 'none'
     runs-on: xcode-27
     timeout-minutes: 180
     env:
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+      APP_VERSION: ${{ needs.plan.outputs.app-version }}
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.plan.outputs.ref }}
 
       # The Xcode EAS built 0.18.1 with, pinned so an image update can't
       # change it under a release.
@@ -153,17 +229,17 @@ jobs:
       - name: Build
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          PROFILE: ${{ env.TEST_BUILD == 'true' && 'test' || 'production' }}
+          PROFILE: ${{ needs.plan.outputs.channel == 'test' && 'test' || 'production' }}
         run: |
           eas build --local --non-interactive --platform ios \
             --profile "$PROFILE" --output "$RUNNER_TEMP/app.ipa"
 
       - name: Write What to Test
-        if: env.SUBMIT == 'true' && env.TEST_BUILD != 'true'
+        if: env.SUBMIT == 'true' && env.CHANNEL != 'test'
         env:
-          GH_TOKEN: ${{ github.token }}
+          CHANGELOG: ${{ needs.plan.outputs.changelog }}
         run: |
-          gh release view "$TAG" --json body --jq .body |
+          printf '%s\n' "$CHANGELOG" |
             node scripts/release-notes.mjs testflight > "$RUNNER_TEMP/what-to-test.txt"
           cat "$RUNNER_TEMP/what-to-test.txt"
 
@@ -176,14 +252,35 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          GROUP: ${{ needs.plan.outputs.channel == 'nightly' && 'Aurral Beta Nightly' || 'Aurral Beta Users' }}
         run: |
           jq -n --arg id "$ASC_API_KEY_ID" --arg issuer "$ASC_API_ISSUER_ID" --arg key "$ASC_API_KEY_P8" \
             '{key_id: $id, issuer_id: $issuer, key: $key, in_house: false}' > "$RUNNER_TEMP/asc-api-key.json"
           upload=(fastlane pilot upload --ipa "$RUNNER_TEMP/app.ipa"
             --api_key_path "$RUNNER_TEMP/asc-api-key.json" --apple_id 6761888587)
-          if [[ "$TEST_BUILD" == "true" ]]; then
+          if [[ "$CHANNEL" == "test" ]]; then
             "${upload[@]}" --skip_waiting_for_build_processing true
           else
-            "${upload[@]}" --distribute_external true --groups "Aurral Beta Users" \
+            "${upload[@]}" --distribute_external true --groups "$GROUP" \
               --changelog "$(cat "$RUNNER_TEMP/what-to-test.txt")"
           fi
+
+  # Moves the nightly tag to the commit just sent, where the next nightly's
+  # notes start. A night that fails on either platform leaves it, so the next
+  # nightly lists those changes again.
+  mark-nightly:
+    name: Mark the nightly
+    needs: [plan, android, ios]
+    if: needs.plan.outputs.channel == 'nightly' && (github.event_name != 'workflow_dispatch' || inputs.submit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+
+      - name: Move the nightly tag
+        run: |
+          git tag -f nightly
+          git push -f origin refs/tags/nightly
