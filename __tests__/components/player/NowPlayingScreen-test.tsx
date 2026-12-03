@@ -92,12 +92,27 @@ jest.mock("react-native-gesture-handler", () => {
 // The queue's drag runs on Reanimated as well. The stand-in lists the rows and
 // hands out the reorder a drag would report.
 let mockReorder: (event: { from: number; to: number }) => void;
+// Jest lays nothing out, so the list's stand-in reports every row on screen
+// when asked, as the list does once it has drawn them.
+let mockRowsOnScreen: () => void;
 jest.mock("react-native-reorderable-list", () => {
   const { FlatList } = require("react-native");
   return {
     __esModule: true,
-    default: ({ onReorder, onDragStart, onIndexChange, ...props }: any) => {
+    default: ({
+      onReorder,
+      onDragStart,
+      onIndexChange,
+      onViewableItemsChanged,
+      ...props
+    }: any) => {
       mockReorder = onReorder;
+      mockRowsOnScreen = () =>
+        onViewableItemsChanged({
+          viewableItems: props.data.map((row: unknown, index: number) => ({
+            key: props.keyExtractor(row, index),
+          })),
+        });
       return <FlatList {...props} />;
     },
     reorderItems: jest.requireActual(
@@ -1009,11 +1024,15 @@ describe("NowPlayingScreen", () => {
     { action: "Move to End", song: "Kid A" },
   ])("moves a song with $action from its menu", async ({ action, song }) => {
     await act(() => setShuffle(false));
-    const { getByLabelText, getAllByLabelText } = await renderPlaying();
+    const { getByLabelText, findByLabelText, getAllByLabelText } =
+      await renderPlaying();
     await fireEvent.press(getByLabelText("Queue"));
+    // The rows' menus mount once the list has kept still.
+    await act(() => mockRowsOnScreen());
+    const item = await findByLabelText(`${action} (More for ${song})`);
 
     await act(async () => {
-      fireEvent.press(getByLabelText(`${action} (More for ${song})`));
+      fireEvent.press(item);
     });
 
     expect(upNextLabels(getAllByLabelText)).toEqual([
@@ -1027,6 +1046,8 @@ describe("NowPlayingScreen", () => {
     const { getByLabelText, getByText, queryByLabelText } =
       await renderPlaying();
     await fireEvent.press(getByLabelText("Queue"));
+    // Before the list has kept still, a press on ⋯ mounts its menu at once.
+    await fireEvent.press(getByLabelText("More for Kid A"));
 
     await act(async () => {
       fireEvent.press(getByLabelText("Remove from Queue (More for Kid A)"));

@@ -14,6 +14,17 @@ const MENUS_PER_FRAME = 2;
 export type RowMenuGate = ReturnType<typeof createRowMenuGate>;
 
 /**
+ * For a list whose rows hold native menus. By default it keeps about ten
+ * screens of rows mounted on each side, which an 800-song import or queue
+ * fills.
+ */
+export const LIST_WINDOW = {
+  windowSize: 5,
+  initialNumToRender: 14,
+  maxToRenderPerBatch: 8,
+};
+
+/**
  * Holds back each row's native ⋯ menu (see RowMenu's `ready`) until the row
  * has come to rest on screen. The list passes `onViewableItemsChanged` and
  * `viewabilityConfig`, and each row reads `useRowMenuReady` by its list key.
