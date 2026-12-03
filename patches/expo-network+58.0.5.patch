@@ -12,16 +12,16 @@ index 5e51327..d815950 100644
        return result
      } catch (e: Exception) {
 diff --git a/node_modules/expo-network/ios/NetworkModule.swift b/node_modules/expo-network/ios/NetworkModule.swift
-index ce150f7..526c5cc 100644
+index ce150f7..84c8724 100644
 --- a/node_modules/expo-network/ios/NetworkModule.swift
 +++ b/node_modules/expo-network/ios/NetworkModule.swift
 @@ -159,6 +159,9 @@ public final class NetworkModule: Module {
        "type": currentNetworkType.description,
        "isConnected": isConnected,
        "isInternetReachable": isConnected,
-+      // Cellular or a hotspot, even through a VPN, which reports its type as
-+      // unknown.
-+      "isMetered": currentPath?.isExpensive ?? false,
++      // Cellular, a hotspot or a network in Low Data Mode, even through a VPN,
++      // which reports its type as unknown.
++      "isMetered": currentPath.map { $0.isExpensive || $0.isConstrained } ?? false,
      ]
    }
  }
