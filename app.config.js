@@ -40,16 +40,44 @@ function resolveShazamToken() {
   }
 }
 
+// Store builds run in .github/workflows/store-release.yml, which gives each one
+// its own BUILD_NUMBER. Without it a store build would carry build number 1,
+// which the stores reject, so it fails here instead of at the upload.
+const NUMBERED_PROFILES = ["production", "test", "github-apk"];
+
+function applyBuildNumber(config) {
+  const buildNumber = process.env.BUILD_NUMBER;
+  const profile = process.env.EAS_BUILD_PROFILE;
+  if (!buildNumber) {
+    if (NUMBERED_PROFILES.includes(profile)) {
+      throw new Error(
+        `The ${profile} profile needs BUILD_NUMBER, which the GitHub Actions release workflows set`,
+      );
+    }
+    return;
+  }
+  if (!/^[1-9]\d*$/.test(buildNumber)) {
+    throw new Error(
+      `BUILD_NUMBER must be a positive integer, not "${buildNumber}"`,
+    );
+  }
+  config.ios = { ...config.ios, buildNumber };
+  config.android = { ...config.android, versionCode: Number(buildNumber) };
+}
+
 module.exports = ({ config }) => {
   // release-please bumps app.json's version, and on the `test` track that's a
-  // prerelease string like "0.10.0-test". iOS CFBundleShortVersionString only
-  // accepts one-to-three dot-separated integers, so strip any prerelease/build
-  // suffix for the native marketing version. The full string is preserved in
-  // `extra.fullVersion` so the About screen can still show "-test" on QA builds.
-  const fullVersion = config.version;
-  if (typeof config.version === "string") {
-    config.version = config.version.split("-")[0];
+  // prerelease string like "0.10.0-test". Nightly builds pass APP_VERSION, such
+  // as "0.19.0-nightly.20261204", since app.json still holds the last release.
+  // iOS CFBundleShortVersionString only accepts one-to-three dot-separated
+  // integers, so strip any prerelease/build suffix for the native marketing
+  // version. The full string is preserved in `extra.fullVersion` so the About
+  // screen can still show "-test" or "-nightly" on QA builds.
+  const fullVersion = process.env.APP_VERSION || config.version;
+  if (typeof fullVersion === "string") {
+    config.version = fullVersion.split("-")[0];
   }
+  applyBuildNumber(config);
 
   config.extra = {
     ...(config.extra ?? {}),

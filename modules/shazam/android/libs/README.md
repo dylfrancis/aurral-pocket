@@ -28,11 +28,13 @@ OkHttp, Retrofit) explicitly — bump those there if a new SDK version needs it.
 
 ## Install it (EAS / CI)
 
-The same script runs automatically as the `eas-build-pre-install` hook **on the
-EAS build server** (after `eas build` uploads the project — so it works whether
-the build is triggered locally or from GitHub Actions). The `.aar` is ~2.8 MB,
-which exceeds the EAS file-variable limit (32 KiB), so host it privately and let
-the hook fetch it.
+The same script runs automatically as the `eas-build-pre-install` hook, on an
+EAS build server or in `eas build --local`. Releases build locally on GitHub's
+runners (`.github/workflows/store-release.yml`), which read the variables below
+from GitHub secrets: EAS secret variables never leave EAS's servers. Cloud
+builds (`eas build` without `--local`) still read the EAS copies. The `.aar` is
+~2.8 MB, which exceeds the EAS file-variable limit (32 KiB), so host it
+privately and let the hook fetch it.
 
 Recommended: a **release asset in a private GitHub repo**, fetched with a token.
 
@@ -49,6 +51,14 @@ eas env:create --name SHAZAM_AAR_URL \
 
 eas env:create --name SHAZAM_AAR_TOKEN --value "github_pat_…" \
   --environment production --environment preview --visibility secret
+```
+
+Add the same values as GitHub secrets for the release builds:
+
+```bash
+gh secret set SHAZAM_AAR_URL
+gh secret set SHAZAM_AAR_TOKEN
+gh secret set SHAZAM_AAR_SHA256
 ```
 
 The hook downloads the bare `.aar` (use a `.zip` URL only if you host the Apple
