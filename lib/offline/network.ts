@@ -20,8 +20,9 @@ function isOfflineState(state: Network.NetworkState): boolean {
 
 /**
  * Pocket's patch of expo-network adds `isMetered`, the platform's own flag for
- * cellular data and hotspots. A VPN hides the type on iOS, so the type is only
- * the fallback for a build without the patch.
+ * cellular data, hotspots and the Wi-Fi networks a person marks as limited:
+ * metered on Android, Low Data Mode on iOS. A VPN hides the type on iOS, so
+ * the type is only the fallback for a build without the patch.
  */
 function isMeteredState(state: Network.NetworkState): boolean {
   if (isOfflineState(state)) return false;
@@ -58,7 +59,7 @@ export function isOffline(): boolean {
   return offline;
 }
 
-/** On cellular data or a hotspot, which Wi-Fi Only waits out. */
+/** On cellular data, a hotspot or a limited Wi-Fi, which Wi-Fi Only waits out. */
 export function isMetered(): boolean {
   void watch();
   return metered;

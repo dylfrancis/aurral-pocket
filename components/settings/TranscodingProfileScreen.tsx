@@ -13,6 +13,7 @@ import {
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
+import { IS_IOS } from "@/constants/platform";
 import {
   countSavedAtOtherQuality,
   saveAgainAtCurrentQuality,
@@ -29,6 +30,14 @@ import {
 
 /** The streaming profiles, by network, and the one offline saves keep. */
 export type TranscodingProfileName = "cellular" | "wifi" | "offline";
+
+/** The Wi-Fi networks that the phone itself marks as costly. */
+const CELLULAR_NETWORKS = IS_IOS
+  ? "Personal Hotspots and Wi-Fi networks in Low Data Mode count as cellular."
+  : "Wi-Fi networks marked as metered count as cellular.";
+
+const STREAMING_NOTE =
+  "Changes apply from the next track. If Aurral can’t convert a track, Pocket tries again, then skips it.";
 
 export function TranscodingProfileScreen({
   profileName,
@@ -89,7 +98,9 @@ export function TranscodingProfileScreen({
             <SettingsNote>
               {offline
                 ? "Songs you save from now on are kept at this quality. Songs already on your phone stay as they are unless you save them again. If Aurral can’t convert a song, it isn’t saved."
-                : "Changes apply from the next track. If the server can’t convert a track, Pocket uses the original stream."}
+                : profileName === "cellular"
+                  ? `${CELLULAR_NETWORKS} ${STREAMING_NOTE}`
+                  : STREAMING_NOTE}
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
