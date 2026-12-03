@@ -27,6 +27,7 @@ import {
 import { MenuPicker } from "@/components/ui/MenuPicker";
 import { RowMenu } from "@/components/ui/RowMenu";
 import {
+  LIST_WINDOW,
   useRowMenuGate,
   useRowMenuReady,
   type RowMenuGate,
@@ -67,16 +68,6 @@ type Song = {
  * 139pt with the home indicator, measured on an iPhone.
  */
 const TAB_BARS_OVER_LIST = 105;
-
-/**
- * Each row mounts native views, and by default the list keeps about ten
- * screens of rows mounted on each side, which an 800-song import fills.
- */
-const LIST_WINDOW = {
-  windowSize: 5,
-  initialNumToRender: 14,
-  maxToRenderPerBatch: 8,
-};
 
 /** A generated cover redraws its title, so it waits for typing to pause. */
 const PREVIEW_DELAY_MS = 300;

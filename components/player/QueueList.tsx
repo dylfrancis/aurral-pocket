@@ -41,6 +41,12 @@ import {
   feelDragStart,
 } from "@/components/ui/drag-haptics";
 import { RowMenu } from "@/components/ui/RowMenu";
+import {
+  LIST_WINDOW,
+  useRowMenuGate,
+  useRowMenuReady,
+  type RowMenuGate,
+} from "@/components/ui/row-menu-gate";
 import type { RowMenuAction } from "@/components/ui/row-menu";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -105,6 +111,7 @@ export function QueueList() {
   }, [draft, upNext, removing]);
   const rows = useMemo(() => rowsOf(shown), [shown]);
   const upNextCount = shown.queued.length;
+  const menuGate = useRowMenuGate();
   // The row actions read the list as last shown, so they stay the same from
   // render to render, and a change re-renders only the rows it touches.
   const latest = useRef({ upNext, shown });
@@ -189,13 +196,14 @@ export function QueueList() {
           underAutoplay={row.underAutoplay}
           firstOfSide={row.firstOfSide}
           lastOfSide={row.lastOfSide}
+          menuGate={menuGate}
           onPlayNext={playNext}
           onMoveToEnd={moveToEnd}
           onRemove={remove}
         />
       );
     },
-    [playNext, moveToEnd, remove],
+    [menuGate, playNext, moveToEnd, remove],
   );
 
   // A sideways swipe on a row is the row's, to remove it, so the list's own
@@ -225,9 +233,12 @@ export function QueueList() {
           itself against a container still settling and leaves a gap above
           the first row until the first scroll. */}
       <ReorderableList
+        {...LIST_WINDOW}
         data={rows}
         renderItem={renderRow}
         keyExtractor={queueRowKey}
+        onViewableItemsChanged={menuGate.onViewableItemsChanged}
+        viewabilityConfig={menuGate.viewabilityConfig}
         onReorder={onReorder}
         onDragStart={feelDragStart}
         onIndexChange={feelDragIndexChange}
@@ -333,6 +344,7 @@ function AutoplayHeading() {
 }
 
 type QueueTrackRowProps = Omit<Extract<QueueRow, { kind: "track" }>, "kind"> & {
+  menuGate: RowMenuGate;
   onPlayNext: (item: PlayerTrack) => void;
   onMoveToEnd: (item: PlayerTrack) => void;
   onRemove: (item: PlayerTrack) => void;
@@ -343,12 +355,15 @@ const QueueTrackRow = memo(function QueueTrackRow({
   underAutoplay,
   firstOfSide,
   lastOfSide,
+  menuGate,
   onPlayNext,
   onMoveToEnd,
   onRemove,
 }: QueueTrackRowProps) {
   const colors = usePlayerColors();
   const drag = useReorderableDrag();
+  // Under the row's list key, which is how the list reports it on screen.
+  const menu = useRowMenuReady(menuGate, queueEntryId(item));
   const lifted = useIsActive();
   const removeThis = useCallback(() => onRemove(item), [onRemove, item]);
   // A held row drifting sideways is still being dragged.
@@ -463,6 +478,8 @@ const QueueTrackRow = memo(function QueueTrackRow({
             accessibilityLabel={`More for ${item.title}`}
             actions={actions}
             triggerColor={colors.subtle}
+            ready={menu.ready}
+            onPressBeforeReady={menu.mountNow}
           />
           <Pressable
             onPressIn={open ? close : drag}
