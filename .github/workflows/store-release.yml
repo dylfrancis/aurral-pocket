@@ -1,0 +1,180 @@
+name: Store Release
+
+# Builds each release on GitHub's runners and sends it to testers:
+#
+#   v1.3.0         Play closed testing (alpha) and the "Aurral Beta Users"
+#                  TestFlight group, which waits on Apple's beta review
+#   v1.3.0-test.1  Play internal testing and TestFlight's internal testers
+#
+# `eas build --local` still reads the signing keys and build numbers from EAS,
+# but runs here, so releases use no EAS build credit. GitHub's standard runners
+# are free for public repos.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build, such as v0.19.0"
+        required: true
+      submit:
+        description: "Send the builds to Google Play and TestFlight"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  TEST_BUILD: ${{ contains(github.event.release.tag_name || inputs.tag, '-test') }}
+  SUBMIT: ${{ github.event_name == 'release' || inputs.submit }}
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # Room for Gradle, the NDK and the second node_modules the local build
+      # installs; the image ships toolchains this build never uses.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install EAS CLI
+        run: npm install -g eas-cli
+
+      # The EAS copies of these are secret variables, which only EAS's own
+      # servers can read, so a local build mints the token here.
+      - name: Mint the Shazam developer token
+        env:
+          SHAZAM_KEY_ID: ${{ secrets.SHAZAM_KEY_ID }}
+          SHAZAM_TEAM_ID: ${{ secrets.SHAZAM_TEAM_ID }}
+          SHAZAM_PRIVATE_KEY: ${{ secrets.SHAZAM_PRIVATE_KEY }}
+        run: |
+          token="$(node scripts/mint-shazam-token.mjs)"
+          echo "::add-mask::$token"
+          echo "SHAZAM_DEVELOPER_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SHAZAM_AAR_URL: ${{ secrets.SHAZAM_AAR_URL }}
+          SHAZAM_AAR_TOKEN: ${{ secrets.SHAZAM_AAR_TOKEN }}
+          SHAZAM_AAR_SHA256: ${{ secrets.SHAZAM_AAR_SHA256 }}
+          # The heap EAS's servers give Gradle. Without it Gradle gets the
+          # 2 GB in prebuild's gradle.properties, and R8 needs more.
+          GRADLE_OPTS: '-Dorg.gradle.jvmargs="-XX:MaxMetaspaceSize=1g -Xmx4g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false'
+          PROFILE: ${{ env.TEST_BUILD == 'true' && 'test' || 'production' }}
+        run: |
+          eas build --local --non-interactive --platform android \
+            --profile "$PROFILE" --output "$RUNNER_TEMP/app.aab"
+
+      - name: Write What's new
+        if: env.SUBMIT == 'true' && env.TEST_BUILD != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$RUNNER_TEMP/play-metadata/en-US/changelogs/default.txt"
+          mkdir -p "$(dirname "$notes")"
+          gh release view "$TAG" --json body --jq .body |
+            node scripts/release-notes.mjs play > "$notes"
+          cat "$notes"
+
+      # EAS Submit sends free-plan projects to internal testing only, so
+      # fastlane uploads with a Play service account key instead. Test builds
+      # go to internal testing without notes.
+      - name: Send to Google Play
+        if: env.SUBMIT == 'true'
+        env:
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          upload=(fastlane supply --package_name com.aurral.aurralpocket
+            --aab "$RUNNER_TEMP/app.aab" --release_status completed --skip_upload_apk true
+            --skip_upload_metadata true --skip_upload_images true --skip_upload_screenshots true)
+          if [[ "$TEST_BUILD" == "true" ]]; then
+            "${upload[@]}" --track internal --skip_upload_changelogs true
+          else
+            "${upload[@]}" --track alpha --metadata_path "$RUNNER_TEMP/play-metadata"
+          fi
+
+  ios:
+    name: iOS
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      # The Xcode EAS built 0.18.1 with, pinned so an image update can't
+      # change it under a release.
+      - name: Use Xcode 27.1
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install EAS CLI
+        run: npm install -g eas-cli
+
+      - name: Build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: ${{ env.TEST_BUILD == 'true' && 'test' || 'production' }}
+        run: |
+          eas build --local --non-interactive --platform ios \
+            --profile "$PROFILE" --output "$RUNNER_TEMP/app.ipa"
+
+      - name: Write What to Test
+        if: env.SUBMIT == 'true' && env.TEST_BUILD != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --json body --jq .body |
+            node scripts/release-notes.mjs testflight > "$RUNNER_TEMP/what-to-test.txt"
+          cat "$RUNNER_TEMP/what-to-test.txt"
+
+      # EAS Submit only adds builds to internal TestFlight groups, so fastlane
+      # uploads with an App Store Connect API key instead. The internal group
+      # sees every build, so test builds only need uploading.
+      - name: Send to TestFlight
+        if: env.SUBMIT == 'true'
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          jq -n --arg id "$ASC_API_KEY_ID" --arg issuer "$ASC_API_ISSUER_ID" --arg key "$ASC_API_KEY_P8" \
+            '{key_id: $id, issuer_id: $issuer, key: $key, in_house: false}' > "$RUNNER_TEMP/asc-api-key.json"
+          upload=(fastlane pilot upload --ipa "$RUNNER_TEMP/app.ipa"
+            --api_key_path "$RUNNER_TEMP/asc-api-key.json" --apple_id 6761888587)
+          if [[ "$TEST_BUILD" == "true" ]]; then
+            "${upload[@]}" --skip_waiting_for_build_processing true
+          else
+            "${upload[@]}" --distribute_external true --groups "Aurral Beta Users" \
+              --changelog "$(cat "$RUNNER_TEMP/what-to-test.txt")"
+          fi
