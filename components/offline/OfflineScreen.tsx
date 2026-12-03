@@ -1,9 +1,12 @@
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useMemo } from "react";
+import { StyleSheet, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import { useItemActions } from "@/components/actions/item-actions-context";
 import { savedAlbumTarget } from "@/components/actions/targets";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { EmptyState } from "@/components/library/EmptyState";
+import { NO_SCROLL_ANCHOR } from "@/components/library/ReleaseGrid";
 import {
   TrackActionsSheet,
   useTrackActions,
@@ -34,27 +37,34 @@ import { toPlayableTrack, type SavedTrack } from "@/lib/player/saved-queue";
 import {
   useSavedBytes,
   useSavedItems,
+  type SavedAlbum,
+  type SavedPlaylist,
+  type SavedSong,
   type SaveStatus,
 } from "@/lib/offline/saved-library";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
 
+type OfflineRow =
+  | { type: "header"; title: string }
+  | { type: "album"; save: SaveStatus; album: SavedAlbum }
+  | { type: "playlist"; save: SaveStatus; playlist: SavedPlaylist }
+  | { type: "song"; save: SaveStatus; song: SavedSong };
+
 /**
  * Library › Offline: what's saved on the phone. It reads only the phone's own
  * record, so it opens with no connection, and each row opens a page that
  * plays from the saved files.
+ *
+ * Only the rows on screen are drawn: Favorites can save a thousand songs
+ * here, and each file saved redraws the list.
  */
 export function OfflineScreen() {
   const colors = useColors();
   const router = useRouter();
   const itemActions = useItemActions();
   const saves = useSavedItems();
-  const albums = saves.filter((save) => save.item.kind === "album");
-  const playlists = saves.filter((save) => save.item.kind === "playlist");
-  const songs = saves.flatMap((save) =>
-    save.item.kind === "song" ? [{ save, song: save.item }] : [],
-  );
-  const savedSongs = songs.map(({ song }) => song);
+  const { rows, savedSongs } = useMemo(() => offlineRows(saves), [saves]);
   // A song saved on its own and with its album is on the phone once.
   const totalBytes = useSavedBytes();
   const playSongs = usePlaySavedSongs();
@@ -74,113 +84,174 @@ export function OfflineScreen() {
   };
   useBackSwipeStrip();
 
-  const openSave = ({ item }: SaveStatus) => {
-    if (item.kind === "album") {
-      router.push(savedAlbumRoute(item));
-    } else {
-      router.push({ pathname: "/playlist/[id]", params: { id: item.id } });
+  const renderRow = ({ item: row }: { item: OfflineRow }) => {
+    switch (row.type) {
+      case "header":
+        return (
+          <Text
+            variant="caption"
+            style={[styles.sectionTitle, { color: colors.subtle }]}
+          >
+            {row.title.toUpperCase()}
+          </Text>
+        );
+      case "album": {
+        const { save, album } = row;
+        return (
+          <MediaRow
+            imageType="album"
+            mbid={album.route.albumMbid}
+            coverUrl={album.route.coverUrl || undefined}
+            title={album.route.title}
+            subtitle={subtitleOf(save, album.route.artistName)}
+            onPress={() => router.push(savedAlbumRoute(album))}
+            onLongPress={() => itemActions.openAlbum(savedAlbumTarget(album))}
+          />
+        );
+      }
+      case "playlist": {
+        const { save, playlist } = row;
+        return (
+          <MediaRow
+            imageType="album"
+            coverUrl={getFlowArtworkPath(
+              playlist.playlist.id,
+              playlist.playlist.artworkRevision,
+            )}
+            title={playlist.playlist.name}
+            subtitle={subtitleOf(
+              save,
+              `${save.total} track${save.total === 1 ? "" : "s"}`,
+            )}
+            onPress={() =>
+              router.push({
+                pathname: "/playlist/[id]",
+                params: { id: playlist.id },
+              })
+            }
+          />
+        );
+      }
+      case "song": {
+        const { save, song } = row;
+        return (
+          <SwipeToQueue
+            rowKey={song.id}
+            onQueue={(place) => queueSavedSong(song.track, place)}
+          >
+            <MediaRow
+              image={<SongArtwork track={song.track} />}
+              title={song.track.title}
+              subtitle={subtitleOf(save, song.track.artist)}
+              showChevron={false}
+              trailing={
+                <TrackMenuButton
+                  trackName={song.track.title}
+                  onPress={() => openSongActions(song.track)}
+                />
+              }
+              onPress={() => void playSongs(savedSongs, song.id)}
+              onLongPress={() => openSongActions(song.track)}
+            />
+          </SwipeToQueue>
+        );
+      }
     }
   };
 
-  if (saves.length === 0) {
-    return (
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.empty}
-      >
-        <EmptyState
-          icon="saveOffline"
-          message="Albums, playlists and songs you save show up here, and play without a connection."
-        />
-      </ScrollView>
-    );
-  }
-
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
-      <ListPlayRow
-        title="Offline"
-        onPlay={() => playEverything(false)}
-        onShuffle={() => playEverything(true)}
+    <>
+      <FlashList
+        data={rows}
+        renderItem={renderRow}
+        keyExtractor={rowKey}
+        getItemType={(row) => row.type}
+        // Saves are listed newest first, so a new one would land above the
+        // row FlashList keeps in place, out of sight.
+        maintainVisibleContentPosition={NO_SCROLL_ANCHOR}
+        contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={
+          rows.length > 0 ? (
+            <>
+              <ListPlayRow
+                title="Offline"
+                onPlay={() => playEverything(false)}
+                onShuffle={() => playEverything(true)}
+              />
+              <Text
+                variant="caption"
+                style={[styles.total, { color: colors.subtle }]}
+              >
+                {`${formatBytes(totalBytes)} on this phone`}
+              </Text>
+            </>
+          ) : null
+        }
+        ListEmptyComponent={
+          // Not stretched and centered: iOS adds the header's and tab bar's
+          // insets on top, which left it low and scrolling.
+          <View style={styles.empty}>
+            <EmptyState
+              icon="saveOffline"
+              message="Albums, playlists and songs you save show up here, and play without a connection."
+            />
+          </View>
+        }
       />
-      <Text variant="caption" style={[styles.total, { color: colors.subtle }]}>
-        {`${formatBytes(totalBytes)} on this phone`}
-      </Text>
-      {albums.length > 0 ? (
-        <Section title="Albums">
-          {albums.map((save) =>
-            save.item.kind === "album" ? (
-              <MediaRow
-                key={save.item.id}
-                imageType="album"
-                mbid={save.item.route.albumMbid}
-                coverUrl={save.item.route.coverUrl || undefined}
-                title={save.item.route.title}
-                subtitle={subtitleOf(save, save.item.route.artistName)}
-                onPress={() => openSave(save)}
-                onLongPress={() =>
-                  save.item.kind === "album" &&
-                  itemActions.openAlbum(savedAlbumTarget(save.item))
-                }
-              />
-            ) : null,
-          )}
-        </Section>
-      ) : null}
-      {playlists.length > 0 ? (
-        <Section title="Playlists">
-          {playlists.map((save) =>
-            save.item.kind === "playlist" ? (
-              <MediaRow
-                key={save.item.id}
-                imageType="album"
-                coverUrl={getFlowArtworkPath(
-                  save.item.playlist.id,
-                  save.item.playlist.artworkRevision,
-                )}
-                title={save.item.playlist.name}
-                subtitle={subtitleOf(
-                  save,
-                  `${save.total} track${save.total === 1 ? "" : "s"}`,
-                )}
-                onPress={() => openSave(save)}
-              />
-            ) : null,
-          )}
-        </Section>
-      ) : null}
-      {songs.length > 0 ? (
-        <Section title="Songs">
-          {songs.map(({ save, song }) => (
-            <SwipeToQueue
-              key={song.id}
-              rowKey={song.id}
-              onQueue={(place) => queueSavedSong(song.track, place)}
-            >
-              <MediaRow
-                image={<SongArtwork track={song.track} />}
-                title={song.track.title}
-                subtitle={subtitleOf(save, song.track.artist)}
-                showChevron={false}
-                trailing={
-                  <TrackMenuButton
-                    trackName={song.track.title}
-                    onPress={() => openSongActions(song.track)}
-                  />
-                }
-                onPress={() => void playSongs(savedSongs, song.id)}
-                onLongPress={() => openSongActions(song.track)}
-              />
-            </SwipeToQueue>
-          ))}
-        </Section>
-      ) : null}
       <TrackActionsSheet
         target={trackActions.target}
         onClose={trackActions.close}
       />
-    </ScrollView>
+    </>
   );
+}
+
+/** Albums, then playlists, then songs, each under its heading when it has any. */
+function offlineRows(saves: SaveStatus[]): {
+  rows: OfflineRow[];
+  savedSongs: SavedSong[];
+} {
+  const albums: OfflineRow[] = [];
+  const playlists: OfflineRow[] = [];
+  const songs: OfflineRow[] = [];
+  const savedSongs: SavedSong[] = [];
+  for (const save of saves) {
+    const { item } = save;
+    if (item.kind === "album") {
+      albums.push({ type: "album", save, album: item });
+    } else if (item.kind === "playlist") {
+      playlists.push({ type: "playlist", save, playlist: item });
+    } else {
+      songs.push({ type: "song", save, song: item });
+      savedSongs.push(item);
+    }
+  }
+  const section = (title: string, sectionRows: OfflineRow[]): OfflineRow[] =>
+    sectionRows.length > 0
+      ? [{ type: "header", title }, ...sectionRows]
+      : sectionRows;
+  return {
+    rows: [
+      ...section("Albums", albums),
+      ...section("Playlists", playlists),
+      ...section("Songs", songs),
+    ],
+    savedSongs,
+  };
+}
+
+/** An album, a playlist and a song can share an id. */
+function rowKey(row: OfflineRow): string {
+  switch (row.type) {
+    case "header":
+      return `header:${row.title}`;
+    case "album":
+      return `album:${row.album.id}`;
+    case "playlist":
+      return `playlist:${row.playlist.id}`;
+    case "song":
+      return `song:${row.song.id}`;
+  }
 }
 
 /**
@@ -217,33 +288,10 @@ function subtitleOf(save: SaveStatus, lead: string): string {
   return [lead, formatBytes(save.bytes)].filter(Boolean).join(" · ");
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  const colors = useColors();
-  return (
-    <View style={styles.section}>
-      <Text
-        variant="caption"
-        style={[styles.sectionTitle, { color: colors.subtle }]}
-      >
-        {title.toUpperCase()}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
 /** MediaRow's album thumbnail. */
 const SONG_ART_SIZE = 56;
 
 const styles = StyleSheet.create({
-  // Not stretched and centered: iOS adds the header's and tab bar's insets on
-  // top, which left it low and scrolling.
   empty: {
     paddingTop: 60,
     paddingHorizontal: 24,
@@ -252,11 +300,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
   },
-  section: {
-    paddingTop: 16,
-  },
   sectionTitle: {
     paddingHorizontal: 16,
+    paddingTop: 16,
     paddingBottom: 6,
     ...Fonts.medium,
   },

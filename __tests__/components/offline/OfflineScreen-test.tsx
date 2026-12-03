@@ -4,6 +4,11 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
+jest.mock("@shopify/flash-list", () => {
+  const { FlatList } = require("react-native");
+  return { FlashList: FlatList };
+});
+
 jest.mock("@/components/library/CoverArtImage", () => ({
   CoverArtImage: () => null,
 }));
