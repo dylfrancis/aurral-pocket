@@ -68,16 +68,25 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 // The list's drag runs on Reanimated, which Jest can't. The stand-in lists the
-// rows and hands out the reorder its drag would report.
+// rows and hands out the reorder its drag would report. Jest lays nothing out,
+// so it also hands out the callback the list reports the rows on screen with.
 let mockReorder: (event: { from: number; to: number }) => void;
 let mockDrag: { start: () => void; changeIndex: () => void };
+let mockRowsOnScreen: (info: { viewableItems: { key: string }[] }) => void;
 jest.mock("react-native-reorderable-list", () => {
   const { FlatList } = require("react-native");
   return {
     __esModule: true,
-    default: ({ onReorder, onDragStart, onIndexChange, ...props }: any) => {
+    default: ({
+      onReorder,
+      onDragStart,
+      onIndexChange,
+      onViewableItemsChanged,
+      ...props
+    }: any) => {
       mockReorder = onReorder;
       mockDrag = { start: onDragStart, changeIndex: onIndexChange };
+      mockRowsOnScreen = onViewableItemsChanged;
       return <FlatList {...props} />;
     },
     reorderItems: jest.requireActual(
@@ -191,13 +200,22 @@ const job = (id: string, trackName: string): FlowJob => ({
   status: "done",
 });
 
+const SYNCING = {
+  provider: "spotify-playlist",
+  externalId: "abc",
+  syncEnabled: true,
+  syncIntervalHours: 24,
+  keepRemovedTracks: true,
+};
+
 const JOBS = [
   job("job-a", "Running Up That Hill"),
   job("job-b", "Cloudbusting"),
   job("job-c", "Hounds of Love"),
 ];
 
-async function open(playlist: Partial<SharedPlaylist> = {}) {
+/** The screen as it first draws, before the list reports rows on screen. */
+async function show(playlist: Partial<SharedPlaylist> = {}) {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity, staleTime: Infinity },
@@ -214,6 +232,16 @@ async function open(playlist: Partial<SharedPlaylist> = {}) {
       <PlaylistEditScreen />
     </QueryClientProvider>,
   );
+}
+
+async function open(playlist: Partial<SharedPlaylist> = {}) {
+  await show(playlist);
+  // Each row's menu mounts once the list has kept still with the row on
+  // screen. All three fit.
+  await act(() =>
+    mockRowsOnScreen({ viewableItems: JOBS.map((job) => ({ key: job.id })) }),
+  );
+  await screen.findByLabelText(`Remove (More for ${JOBS.at(-1)!.trackName})`);
 }
 
 const press = (label: string) => fireEvent.press(screen.getByLabelText(label));
@@ -256,6 +284,15 @@ describe("Edit Playlist", () => {
       "/playlists/static-playlists/pl-1/track-removals",
       { jobIds: ["job-b"] },
     );
+  });
+
+  it("readies a song's menu at once when its ⋯ is pressed before the list settles", async () => {
+    await show();
+
+    await press("More for Cloudbusting");
+    expect(
+      screen.getByLabelText("Remove (More for Cloudbusting)"),
+    ).toBeTruthy();
   });
 
   it("taps when a song is picked up, and ticks at each place it passes", async () => {
@@ -317,22 +354,59 @@ describe("Edit Playlist", () => {
     expect(mockPut).not.toHaveBeenCalled();
   });
 
-  it("offers no moves on an import that keeps syncing", async () => {
-    await open({
-      importSource: {
-        provider: "spotify",
-        externalId: "abc",
-        syncEnabled: true,
-        syncIntervalHours: 24,
-        keepRemovedTracks: true,
-      },
-    });
+  it("offers moves on an import once the owner sets Auto-sync to None, and saves it first", async () => {
+    await open({ importSource: SYNCING });
 
     expect(screen.queryByText("Move to Top")).toBeNull();
     expect(screen.queryByLabelText("Drag Cloudbusting")).toBeNull();
     expect(
-      screen.getByLabelText("Remove (More for Cloudbusting)"),
+      screen.getByText(
+        "Keeps the order from Spotify. Choose None to move songs.",
+      ),
     ).toBeTruthy();
+
+    await press("None");
+    expect(screen.getByLabelText("Drag Cloudbusting")).toBeTruthy();
+    await act(() => mockReorder({ from: 0, to: 2 }));
+    await save();
+
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    // A sync between the two would put Spotify's order back.
+    expect(mockPut.mock.calls).toEqual([
+      [
+        "/playlists/static-playlists/pl-1",
+        { importSource: { syncEnabled: false, syncIntervalHours: 0 } },
+      ],
+      [
+        "/playlists/static-playlists/pl-1/track-order",
+        { jobIds: ["job-b", "job-c", "job-a"] },
+      ],
+    ]);
+  });
+
+  it("saves a new Auto-sync interval on its own", async () => {
+    await open({ importSource: SYNCING });
+
+    await press("Every 6 Hours");
+    await save();
+
+    await waitFor(() =>
+      expect(mockPut).toHaveBeenCalledWith("/playlists/static-playlists/pl-1", {
+        importSource: { syncEnabled: true, syncIntervalHours: 6 },
+      }),
+    );
+  });
+
+  it("leaves Auto-sync to the owner", async () => {
+    mockUser = { id: 9, role: "user" };
+    await open({ importSource: SYNCING });
+
+    expect(
+      screen.getByText(
+        "This playlist syncs from its source, which sets the order.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Auto-sync")).toBeNull();
   });
 
   describe("cover", () => {

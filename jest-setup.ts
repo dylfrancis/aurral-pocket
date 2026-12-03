@@ -90,26 +90,37 @@ jest.mock("@/components/player/TrackMenu", () => {
 });
 
 // A row's ⋯ menu is native too. Each action stands in as a plain button named
-// for the action and the menu, as in "Remove (More for Roads)".
+// for the action and the menu, as in "Remove (More for Roads)". A menu that
+// isn't ready yet is only its button, named for the menu.
 jest.mock("@/components/ui/RowMenu", () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
   const React = require("react");
   const { Pressable, Text } = require("react-native");
   /* eslint-enable @typescript-eslint/no-require-imports */
   return {
-    RowMenu: ({ accessibilityLabel, actions }: any) =>
-      actions.map((action: any) =>
-        React.createElement(
-          Pressable,
-          {
-            key: action.key,
-            accessibilityLabel: `${action.label} (${accessibilityLabel})`,
-            accessibilityState: { disabled: !!action.disabled },
-            onPress: action.disabled ? undefined : action.onPress,
-          },
-          React.createElement(Text, null, action.label),
-        ),
-      ),
+    RowMenu: ({
+      accessibilityLabel,
+      actions,
+      ready = true,
+      onPressBeforeReady,
+    }: any) =>
+      ready
+        ? actions.map((action: any) =>
+            React.createElement(
+              Pressable,
+              {
+                key: action.key,
+                accessibilityLabel: `${action.label} (${accessibilityLabel})`,
+                accessibilityState: { disabled: !!action.disabled },
+                onPress: action.disabled ? undefined : action.onPress,
+              },
+              React.createElement(Text, null, action.label),
+            ),
+          )
+        : React.createElement(Pressable, {
+            accessibilityLabel,
+            onPress: onPressBeforeReady,
+          }),
   };
 });
 
