@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 18.4.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -20,7 +20,6 @@
       "environment": "preview"
     },
     "production": {
-      "autoIncrement": true,
       "environment": "production"
     },
     "test": {

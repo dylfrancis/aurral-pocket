@@ -63,6 +63,12 @@ jobs:
           echo "::add-mask::$token"
           echo "SHAZAM_DEVELOPER_TOKEN=$token" >> "$GITHUB_ENV"
 
+      # New for every run and every re-run, and higher than any earlier one,
+      # so each APK updates over the last. It counts this workflow's runs, not
+      # the store builds', since the APK never goes to a store.
+      - name: Number the build
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
+
       # Built here with EAS's upload key, so Obtainium users keep updating
       # over the APKs EAS's servers built before.
       - name: Build the APK

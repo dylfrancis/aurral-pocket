@@ -6,9 +6,9 @@ name: Store Release
 #                  TestFlight group, which waits on Apple's beta review
 #   v1.3.0-test.1  Play internal testing and TestFlight's internal testers
 #
-# `eas build --local` still reads the signing keys and build numbers from EAS,
-# but runs here, so releases use no EAS build credit. GitHub's standard runners
-# are free for public repos.
+# `eas build --local` reads the signing keys from EAS but runs here, so
+# releases use no EAS build credit. GitHub's standard runners are free for
+# public repos.
 on:
   release:
     types: [published]
@@ -71,6 +71,11 @@ jobs:
           token="$(node scripts/mint-shazam-token.mjs)"
           echo "::add-mask::$token"
           echo "SHAZAM_DEVELOPER_TOKEN=$token" >> "$GITHUB_ENV"
+
+      # New for every run and every re-run, and higher than any earlier one,
+      # so no two uploads share a build number. iOS uses the same number.
+      - name: Number the build
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
 
       - name: Build
         env:
@@ -140,6 +145,10 @@ jobs:
 
       - name: Install EAS CLI
         run: npm install -g eas-cli
+
+      # The same number as the Android build of this run; see there.
+      - name: Number the build
+        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
 
       - name: Build
         env:
