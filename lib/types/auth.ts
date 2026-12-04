@@ -40,7 +40,7 @@ export type ServerFeature =
   | "streamFlac"
   | "streamMp4"
   // Reviewed, not adopted: pocket has no Friends, Blends, Community, playlist
-  // collaborator or device pairing screens.
+  // collaborator or device pairing screens, and no friends' Libraries.
   | "communityPlaylists"
   | "friends"
   | "playlistMembers"
@@ -48,7 +48,15 @@ export type ServerFeature =
   | "localPeople"
   | "friendProfiles"
   | "friendBlends"
-  | "pairing";
+  | "pairing"
+  | "friendLibraries"
+  // Reviewed, not adopted: pocket's artist page asks for mode=core, which still
+  // lists every release, and Activity works out its own cancel, retry and review.
+  | "artistReleaseArchive"
+  | "activityActions"
+  // Reviewed, not adopted: only Aurral Desktop uses these.
+  | "desktopApp"
+  | "desktopHubSignIn";
 
 /** The app contract a server implements, from `GET /health/bootstrap`. */
 export type ApiContract = {

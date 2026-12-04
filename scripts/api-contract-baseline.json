@@ -1,5 +1,5 @@
 {
-  "aurralVersion": "3.2.0",
+  "aurralVersion": "3.3.0",
   "shapes": {
     "GET /auth/me": {
       "expiresAt": "number",
@@ -134,27 +134,11 @@
         "enabled": "boolean",
         "reason": "string"
       },
-      "matcher": {
-        "available": "boolean",
-        "checked": "boolean",
-        "error": "null",
-        "policyVersion": "string"
-      },
       "metadataConfigured": "boolean",
-      "metadataProviders": {
-        "metadata": {
-          "activeBaseUrl": "string",
-          "configuredProvider": "string",
-          "lastCheckedAt": "null",
-          "lastFailureAt": "null",
-          "lastFailureReason": "string",
-          "lastSuccessAt": "null"
-        }
-      },
-      "musicbrainzConfigured": "boolean",
       "newsConfigured": "boolean",
       "oidcEnabled": "boolean",
       "oidcLogoutUrl": "null",
+      "oidcOnly": "boolean",
       "onboardingRequired": "boolean",
       "prowlarrConfigured": "boolean",
       "proxyAuthEnabled": "boolean",
@@ -178,6 +162,10 @@
         },
         "role": "string",
         "username": "string"
+      },
+      "wrapped": {
+        "preview": "boolean",
+        "year": "number"
       },
       "ytdlpConfigured": "boolean"
     },
