@@ -165,6 +165,11 @@ describe("a conversion streamed as Aurral makes it", () => {
       "its FLAC copy",
       `${serverUrl}/api${libraryPath}?format=flac&token=${session}`,
     ],
+    // It seeks by byte range, like the original.
+    [
+      "its MP4 copy",
+      `${serverUrl}/api${libraryPath}?format=mp4&token=${session}`,
+    ],
     ["a file", "/caches/77_transcoded_aac-128.aac"],
     [
       "another server",

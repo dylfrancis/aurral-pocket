@@ -80,7 +80,9 @@ jest.mock("@/lib/offline/network", () => ({
 
 import { act, renderHook } from "@testing-library/react-native";
 import { fetch } from "expo/fetch";
-import { IS_ANDROID } from "@/constants/platform";
+import { IS_ANDROID, IS_IOS } from "@/constants/platform";
+import { queryClient } from "@/lib/query-client";
+import { authKeys } from "@/lib/query-keys";
 import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
 import {
   addToQueue,
@@ -280,6 +282,54 @@ describe("playAlbumFromTrack", () => {
       expect.objectContaining({ id: "73", url: stream("73", false) }),
     ]);
   });
+
+  it.each([
+    ["lists", true],
+    ["doesn't list", false],
+  ])(
+    "streams originals as Aurral's MP4 copies on iOS when the server %s streamMp4",
+    async (_, listed) => {
+      const health = authKeys.health("https://test.example");
+      queryClient.setQueryData(health, {
+        api: { version: 2, features: listed ? ["streamMp4"] : [] },
+      });
+      try {
+        await playAlbumFromTrack(
+          [
+            track({
+              id: "71",
+              streamPath: "/library/stream/12/71",
+              quality: "FLAC",
+              streamFormat: "flac",
+            }),
+            track({
+              id: "72",
+              streamPath: "/library/stream/12/72",
+              quality: "MPEG 1 Layer 3",
+              streamFormat: "mp3",
+            }),
+          ],
+          track({ id: "71" }),
+          album,
+        );
+      } finally {
+        queryClient.removeQueries({ queryKey: health });
+      }
+
+      // A FLAC's copy seeks exactly, and any other file comes back as stored.
+      const copies = IS_IOS && listed;
+      const url = (id: string) =>
+        `https://test.example/api/library/stream/12/${id}?` +
+        `${copies ? "format=mp4&" : ""}token=test-token-123`;
+      const [, queued] = queue.addTracksToPlaylist.mock.calls[0];
+      expect(queued.map(({ id, url }) => [id, url])).toEqual([
+        ["71", url("71")],
+        ["72", url("72")],
+      ]);
+      // It seeks by byte range, not by restarting like a conversion.
+      expect(queued[0].extraPayload?.pocketSeeksByTimeOffset).toBeUndefined();
+    },
+  );
 
   it("keeps tracks without a file out of the queue", async () => {
     const albumTracks = [

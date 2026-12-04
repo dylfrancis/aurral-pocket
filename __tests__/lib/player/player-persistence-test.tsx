@@ -78,6 +78,7 @@ jest.mock("react-native-nitro-player/src/hooks/callbackManager", () => ({
 }));
 
 import { renderHook } from "@testing-library/react-native";
+import { IS_IOS } from "@/constants/platform";
 import type { Track } from "@/lib/types/library";
 
 // Required, not imported: an import hoists above the doubles above, and the
@@ -794,6 +795,37 @@ describe("restoring the queue", () => {
 
     expect(mockQueue.loadPlaylist).toHaveBeenCalledWith("playlist-1", 0);
     expect(mockPlayer.seek).not.toHaveBeenCalled();
+  });
+
+  it("streams a restored queue as Aurral's MP4 copies on iOS once the server lists them", async () => {
+    mockStorage.getItem.mockResolvedValue(savedRecord());
+    mockFetch.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("/health/bootstrap")
+          ? {
+              status: 200,
+              ok: true,
+              text: () =>
+                Promise.resolve(
+                  JSON.stringify({
+                    api: { version: 2, features: ["streamMp4"] },
+                  }),
+                ),
+            }
+          : { status: 206 },
+      ),
+    );
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+
+    expect(queuedTracks().map(({ url }) => url)).toEqual(
+      ["71", "72", "73"].map(
+        (id) =>
+          `${STREAM_ROOT}/library/stream/12/${id}?` +
+          `${IS_IOS ? "format=mp4&" : ""}token=restored-token`,
+      ),
+    );
   });
 
   it("offline, keeps the whole queue, plays saved tracks from their files, and moves on to one from a track that isn't saved", async () => {

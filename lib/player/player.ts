@@ -81,7 +81,9 @@ import {
   conversionOfUrl,
   conversionStreamUrl,
   flacCopyUrl,
+  mp4CopyUrl,
 } from "@/lib/api/transcoding";
+import { fetchServerHealth, serverListsFeature } from "@/lib/api/health";
 import { limitQueue } from "@/lib/player/queue-limit";
 import { getLibraryRadio } from "@/lib/api/radio";
 import {
@@ -133,10 +135,16 @@ let configureOnce: Promise<void> | null = null;
 let lastPlay: Promise<void> = Promise.resolve();
 let queueTranscoding: TranscodingSettings = DEFAULT_TRANSCODING;
 let queueMetered = false;
+/**
+ * Whether originals stream as Aurral's MP4 copies, read with the rest so a
+ * queue's URLs never change under the engine.
+ */
+let queueStreamsMp4 = false;
 
 function readQueueQuality() {
   queueTranscoding = getPlaybackSettings().transcoding;
   queueMetered = isMetered();
+  queueStreamsMp4 = IS_IOS && serverListsFeature("streamMp4");
 }
 
 /**
@@ -645,10 +653,11 @@ function toEngineTrack(item: PlayerTrack): TrackItem {
 
 /** What the engine streams when no file on the phone has the track. */
 function streamUrlOf(item: PlayerTrack): string {
-  if (!item.streamPath || item.isPreview || !needsFlacCopy(item.audioFormat)) {
-    return item.url;
+  if (!item.streamPath || item.isPreview) return item.url;
+  if (needsFlacCopy(item.audioFormat)) {
+    return flacCopyUrl(item.streamPath) ?? item.url;
   }
-  return flacCopyUrl(item.streamPath) ?? item.url;
+  return (queueStreamsMp4 && mp4CopyUrl(item.streamPath)) || item.url;
 }
 
 function transcodeFor(item: PlayerTrack): PrefetchTrack["transcode"] {
@@ -2055,6 +2064,8 @@ export function restoreSavedQueue(): Promise<boolean> {
 
 async function restoreNow(): Promise<boolean> {
   if (queueOrder.length > 0) return false;
+  // Asked now, so the features a queue reads are known by its first play.
+  if (!isOffline()) void fetchServerHealth().catch(() => {});
 
   // Nothing is queued, so every engine playlist is a leftover: an earlier
   // process's, or one a sign-out could not delete. This runs at every launch
@@ -2074,11 +2085,11 @@ async function restoreNow(): Promise<boolean> {
     networkKnown(),
     playbackSettingsReady(),
   ]);
-  readQueueQuality();
   const items = await restorableTracks(
     saved,
     (id) => savedFilePath(id) !== null || cachedFilePath(id) !== null,
   );
+  readQueueQuality();
   if (items.length === 0) {
     await clearSavedQueue();
     return false;

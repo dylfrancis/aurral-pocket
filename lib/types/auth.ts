@@ -38,6 +38,7 @@ export type ServerFeature =
   | "streamTranscoding"
   | "oidcAppRedirect"
   | "streamFlac"
+  | "streamMp4"
   // Reviewed, not adopted: pocket has no Friends, Blends, Community, playlist
   // collaborator or device pairing screens.
   | "communityPlaylists"

@@ -4,14 +4,12 @@ import {
   customHeadersFor,
   getServerUrl,
 } from "@/lib/api/client";
-import { getServerHealth } from "@/lib/api/health";
+import { fetchServerHealth } from "@/lib/api/health";
 import {
   TRANSCODE_FORMATS,
   TRANSCODE_OUTPUT,
   type TranscodeRequest,
 } from "@/lib/player/transcoding";
-import { queryClient } from "@/lib/query-client";
-import { authKeys } from "@/lib/query-keys";
 
 // These are the routes covered by the streamTranscoding app capability.
 const STREAM_PATH =
@@ -19,6 +17,14 @@ const STREAM_PATH =
 
 export function flacCopyUrl(streamPath: string): string | null {
   return buildAuthenticatedUrl(streamPath, { format: "flac" });
+}
+
+/**
+ * Aurral's MP4 copy of a FLAC, or any other file as stored. AVFoundation seeks
+ * it exactly, where it guesses a streamed FLAC's seek offsets from the bitrate.
+ */
+export function mp4CopyUrl(streamPath: string): string | null {
+  return buildAuthenticatedUrl(streamPath, { format: "mp4" });
 }
 
 export function transcodedUrl(
@@ -66,12 +72,7 @@ export async function fetchTranscodedAudio(
   const isCurrent = () =>
     !signal.aborted && stream === transcodedUrl(streamPath, { format, kbps });
 
-  const health = await queryClient.fetchQuery({
-    queryKey: authKeys.health(getServerUrl()),
-    queryFn: getServerHealth,
-    staleTime: 60_000,
-    retry: false,
-  });
+  const health = await fetchServerHealth();
   // An older server silently ignores transcoding parameters.
   if (!isCurrent() || !health.api?.features.includes("streamTranscoding")) {
     return null;
