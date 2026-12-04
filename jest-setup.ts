@@ -394,13 +394,6 @@ jest.mock("expo-file-system", () =>
   require("@/test-support/expo-file-system"),
 );
 
-// The review preview's player isn't linked under Jest. A test drives each
-// player by hand through test-support/expo-audio.
-jest.mock("expo-audio", () =>
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("@/test-support/expo-audio"),
-);
-
 // Online unless a test says otherwise.
 jest.mock("expo-network", () => ({
   getNetworkStateAsync: jest.fn(() =>
