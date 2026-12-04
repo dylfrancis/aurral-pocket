@@ -71,6 +71,7 @@ const mockManager = {
   subscribeToTrackChange: jest.fn(() => () => {}),
   subscribeToPlaybackState: jest.fn(() => () => {}),
   subscribeToPlaybackProgressChange: jest.fn(() => () => {}),
+  subscribeToSeek: jest.fn(() => () => {}),
   subscribeToNotificationButtonPress: jest.fn(() => () => {}),
 };
 jest.mock("react-native-nitro-player/src/hooks/callbackManager", () => ({
@@ -78,6 +79,7 @@ jest.mock("react-native-nitro-player/src/hooks/callbackManager", () => ({
 }));
 
 import { renderHook } from "@testing-library/react-native";
+import { IS_IOS } from "@/constants/platform";
 import type { Track } from "@/lib/types/library";
 
 // Required, not imported: an import hoists above the doubles above, and the
@@ -162,7 +164,7 @@ function lastSavedQueue(): Record<string, unknown> {
 }
 
 function engineTrack(id: string) {
-  return { id, title: "", artist: "", album: "", duration: 0 };
+  return { id, title: "", artist: "", album: "", duration: 0, url: "" };
 }
 
 /** A playlist the engine holds, as its playlist list reports it. */
@@ -258,6 +260,7 @@ describe("what a restored player shows", () => {
       artist: "Radiohead",
       album: "Kid A",
       duration: 0,
+      url: "",
     });
 
     const { result } = await renderHook(() => facade.useProgress());
@@ -423,6 +426,7 @@ describe("saving the queue", () => {
       artist: "",
       album: "",
       duration: 0,
+      url: "",
     });
     for (let second = 1; second <= 6; second++) {
       engine.progress(second, 300);
@@ -442,6 +446,7 @@ describe("saving the queue", () => {
       artist: "",
       album: "",
       duration: 0,
+      url: "",
     });
     engine.progress(42, 300);
 
@@ -462,6 +467,7 @@ describe("saving the queue", () => {
       artist: "",
       album: "",
       duration: 0,
+      url: "",
     });
     engine.progress(96, 300);
 
@@ -668,7 +674,7 @@ describe("restoring the queue", () => {
     );
   });
 
-  it("keeps a track's favorite, album page and quality through a restart", async () => {
+  it("keeps a track's favorite, album page, quality and length through a restart", async () => {
     mockStorage.getItem.mockResolvedValue(
       JSON.stringify({
         ...JSON.parse(savedRecord()),
@@ -679,6 +685,7 @@ describe("restoring the queue", () => {
           albumRef: "canonical-album-12",
           audioFormat: "FLAC",
           bitrateKbps: 1042,
+          duration: 252,
         })),
       }),
     );
@@ -694,6 +701,7 @@ describe("restoring the queue", () => {
         albumRef: "canonical-album-12",
         audioFormat: "FLAC",
         bitrateKbps: 1042,
+        duration: 252,
       }),
     );
   });
@@ -788,6 +796,37 @@ describe("restoring the queue", () => {
 
     expect(mockQueue.loadPlaylist).toHaveBeenCalledWith("playlist-1", 0);
     expect(mockPlayer.seek).not.toHaveBeenCalled();
+  });
+
+  it("streams a restored queue as Aurral's MP4 copies on iOS once the server lists them", async () => {
+    mockStorage.getItem.mockResolvedValue(savedRecord());
+    mockFetch.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("/health/bootstrap")
+          ? {
+              status: 200,
+              ok: true,
+              text: () =>
+                Promise.resolve(
+                  JSON.stringify({
+                    api: { version: 2, features: ["streamMp4"] },
+                  }),
+                ),
+            }
+          : { status: 206 },
+      ),
+    );
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+
+    expect(queuedTracks().map(({ url }) => url)).toEqual(
+      ["71", "72", "73"].map(
+        (id) =>
+          `${STREAM_ROOT}/library/stream/12/${id}?` +
+          `${IS_IOS ? "format=mp4&" : ""}token=restored-token`,
+      ),
+    );
   });
 
   it("offline, keeps the whole queue, plays saved tracks from their files, and moves on to one from a track that isn't saved", async () => {

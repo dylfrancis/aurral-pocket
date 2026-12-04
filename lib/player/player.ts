@@ -31,13 +31,11 @@ import {
 import {
   audioCacheReady,
   cancelTranscodes,
-  cacheTranscodedTrack,
   cachedFilePath,
   cachedTranscode,
+  checkConversion,
   markPlayed,
   onCachedFilesChange,
-  conversionCancelled,
-  conversionTooBig,
   sessionRefused,
   setPrefetchWindow,
   type PrefetchTrack,
@@ -79,7 +77,13 @@ import {
   transcodeKey,
   type TranscodingSettings,
 } from "@/lib/player/transcoding";
-import { flacCopyUrl } from "@/lib/api/transcoding";
+import {
+  conversionOfUrl,
+  conversionStreamUrl,
+  flacCopyUrl,
+  mp4CopyUrl,
+} from "@/lib/api/transcoding";
+import { fetchServerHealth, serverListsFeature } from "@/lib/api/health";
 import { limitQueue } from "@/lib/player/queue-limit";
 import { getLibraryRadio } from "@/lib/api/radio";
 import {
@@ -131,10 +135,16 @@ let configureOnce: Promise<void> | null = null;
 let lastPlay: Promise<void> = Promise.resolve();
 let queueTranscoding: TranscodingSettings = DEFAULT_TRANSCODING;
 let queueMetered = false;
+/**
+ * Whether originals stream as Aurral's MP4 copies, read with the rest so a
+ * queue's URLs never change under the engine.
+ */
+let queueStreamsMp4 = false;
 
 function readQueueQuality() {
   queueTranscoding = getPlaybackSettings().transcoding;
   queueMetered = isMetered();
+  queueStreamsMp4 = IS_IOS && serverListsFeature("streamMp4");
 }
 
 /**
@@ -168,6 +178,22 @@ let lastTrackChange: { count: number; entryId: string | null } = {
 };
 /** Engine asks already being answered, by playlist and queue entry. */
 const resolvingEntries = new Set<string>();
+/** Failed conversion streams waiting on Aurral, by playlist and queue entry. */
+const recoveringEntries = new Set<string>();
+/**
+ * The conversion stream the engine holds, and for which queue entry. It holds
+ * one only while that entry plays, so it never loads one early beside a fetch.
+ */
+let streamed: { entryId: string; url: string } | null = null;
+/**
+ * Seconds a track plays on from where it started, restarted or was moved to
+ * before it counts as playing, which ends a run of failures.
+ */
+const PLAYED_ON_SECONDS = 10;
+/** Where the current track last started, restarted or was moved to. */
+let playingFrom: { entryId: string; position: number } | null = null;
+/** Restarts of the current track's failed stream since it last played on. */
+let streamRestarts = 0;
 /**
  * Tracks moved past since one last got its source, by playlist and queue
  * entry, so a queue that can't be converted at all stops after one pass.
@@ -186,8 +212,6 @@ const CONVERSION_RETRY_MS = 1_000;
 const SESSION_WAIT_POLLS = 60;
 /** Tracks in a row whose conversion gave up before the player pauses. */
 const CONVERSION_FAILURES_IN_A_ROW = 3;
-/** How long a new queue waits on its first track's conversion. */
-const START_CONVERSION_WAIT_MS = 30_000;
 /**
  * Counts the plays the listener starts here. The engine reports playing only
  * after a play starts, and a check for another device's queue must not take
@@ -574,7 +598,7 @@ async function replaceAndPlay(
   const startIndex = items.findIndex((item) => item.id === startId);
   setDisplayedTrack(items[startIndex] ? shownTrack(items[startIndex]) : null);
   refreshQueueSnapshot();
-  const starting = await startingEngineTrack(items[startIndex]);
+  const starting = startingEngineTrack(items[startIndex]);
   showSourceOf(starting);
   await PlayerQueue.addTracksToPlaylist(
     playlistId,
@@ -629,10 +653,11 @@ function toEngineTrack(item: PlayerTrack): TrackItem {
 
 /** What the engine streams when no file on the phone has the track. */
 function streamUrlOf(item: PlayerTrack): string {
-  if (!item.streamPath || item.isPreview || !needsFlacCopy(item.audioFormat)) {
-    return item.url;
+  if (!item.streamPath || item.isPreview) return item.url;
+  if (needsFlacCopy(item.audioFormat)) {
+    return flacCopyUrl(item.streamPath) ?? item.url;
   }
-  return flacCopyUrl(item.streamPath) ?? item.url;
+  return (queueStreamsMp4 && mp4CopyUrl(item.streamPath)) || item.url;
 }
 
 function transcodeFor(item: PlayerTrack): PrefetchTrack["transcode"] {
@@ -640,59 +665,73 @@ function transcodeFor(item: PlayerTrack): PrefetchTrack["transcode"] {
   return transcodeForSource(queueTranscoding, queueMetered, item);
 }
 
+/** The track streaming its conversion, or null when it can't stream one now. */
+function conversionStreamOf(item: PlayerTrack): TrackItem | null {
+  const transcode = transcodeFor(item);
+  if (
+    !item.streamPath ||
+    !transcode ||
+    isOffline() ||
+    sessionRefused() ||
+    localFilePath(item)
+  ) {
+    return null;
+  }
+  const url = conversionStreamUrl(item.streamPath, transcode);
+  return url ? engineTrackWithUrl(item, url) : null;
+}
+
+/** A source that's ready, or a try at one. */
+type ConversionStep<T> = { ready: T } | { attempt: () => Promise<T | null> };
+
 /**
- * A track's file, or its stream when it needs no conversion, or the
- * conversion it waits on, offline too. Never the original when the profile
- * asks for a conversion: that would ignore the profile, and one the phone
- * can't decode wouldn't play.
+ * A track's file, its stream, or its conversion's stream. Offline or without
+ * a session the conversion waits: the original would ignore the profile.
  */
-function sourceOf(
-  item: PlayerTrack,
-): { ready: TrackItem } | { convert: () => Promise<string | null> } {
+function sourceOf(item: PlayerTrack): ConversionStep<TrackItem> {
   const local = localFilePath(item);
   if (local) return { ready: engineTrackWithUrl(item, local) };
-  const transcode = transcodeFor(item);
-  const { streamPath } = item;
-  if (!streamPath || !transcode) {
+  if (!item.streamPath || !transcodeFor(item)) {
     return {
       ready: engineTrackWithUrl(item, streamUrlOf(withCurrentToken(item))),
     };
   }
-  return {
-    convert: () => cacheTranscodedTrack(item.id, streamPath, transcode),
-  };
+  const stream = conversionStreamOf(item);
+  return stream ? { ready: stream } : { attempt: () => Promise.resolve(null) };
 }
 
 /**
- * The first track of a queue being built. Its conversion is waited on for
- * no more than START_CONVERSION_WAIT_MS, so the next play isn't held up.
- * Without it the track waits for its source, and the engine asks for that
- * once the queue loads.
+ * The first track of a queue being built. One whose conversion waits, as
+ * offline, asks for its source once the queue loads.
  */
-async function startingEngineTrack(item: PlayerTrack): Promise<TrackItem> {
+function startingEngineTrack(item: PlayerTrack): TrackItem {
   const source = sourceOf(item);
-  if ("ready" in source) return source.ready;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const converted = await Promise.race([
-    source.convert(),
-    new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), START_CONVERSION_WAIT_MS);
-    }),
-  ]).finally(() => clearTimeout(timer));
-  return converted ? engineTrackWithUrl(item, converted) : toEngineTrack(item);
+  const starting = "ready" in source ? source.ready : toEngineTrack(item);
+  streamed = conversionOfUrl(starting.url)
+    ? { entryId: starting.id, url: starting.url }
+    : null;
+  return starting;
 }
 
 /**
- * The track the engine is on and asked about. Its conversion is tried again
- * while `wanted` holds; once that fails the track waits for its source again.
- * Null when every try failed, for the queue to move on. A try counts only
- * when Aurral could have answered it, and not for a restored track waiting
- * paused for a tap on play, which the queue doesn't move past.
+ * What the engine holds for a queued track, for an update that leaves its
+ * source as it is: the track playing can stream its conversion.
  */
-async function playingEngineTrack(
+function heldEngineTrack(item: PlayerTrack): TrackItem {
+  return streamed?.entryId === queueEntryId(item)
+    ? engineTrackWithUrl(item, streamed.url)
+    : toEngineTrack(item);
+}
+
+/**
+ * Tries `step` with doubling waits while `wanted` holds. Null once every try
+ * failed, for the queue to move on; undefined once the track isn't wanted.
+ */
+async function triedConversion<T>(
   item: PlayerTrack,
   wanted: () => boolean,
-): Promise<TrackItem | null> {
+  step: () => ConversionStep<T>,
+): Promise<T | null | undefined> {
   const entry = queueEntryId(item);
   let failures = 0;
   let heldFailures = 0;
@@ -701,8 +740,8 @@ async function playingEngineTrack(
   let held = false;
   let handedOff = false;
   for (;;) {
-    const source = sourceOf(item);
-    if ("ready" in source) return source.ready;
+    const next = step();
+    if ("ready" in next) return next.ready;
     const heldForTap =
       pendingRestoreSeek?.trackId === entry &&
       !pendingRestoreSeek.resumesPlaying;
@@ -716,9 +755,9 @@ async function playingEngineTrack(
     // for a held track that has had its tries.
     const onSession = sessionRefused() && sessionWaits < SESSION_WAIT_POLLS;
     const idle = onSession || (heldForTap && heldFailures >= CONVERSION_TRIES);
-    const converted = idle ? null : await source.convert();
-    if (converted) return engineTrackWithUrl(item, converted);
-    if (!wanted()) return toEngineTrack(item);
+    const result = idle ? null : await next.attempt();
+    if (result !== null) return result;
+    if (!wanted()) return undefined;
     let delay = CONVERSION_RETRY_MS;
     if (isOffline()) {
       // It can't play offline, so the nearest saved track does, as at a
@@ -730,19 +769,94 @@ async function playingEngineTrack(
     } else if (onSession) {
       sessionWaits++;
     } else if (!idle) {
-      const quality = transcodeFor(item);
-      // Too big for the cache, it would only come out too big again.
-      if (quality && conversionTooBig(item.id, quality)) return null;
-      // Stopped by the app itself, as by Clear Cache, it's tried again soon.
-      if (!quality || !conversionCancelled(item.id, quality)) {
-        if (heldForTap) heldFailures++;
-        else if (++failures >= CONVERSION_TRIES) return null;
-        delay = CONVERSION_RETRY_MS * 2 ** Math.min(backoffs++, 5);
-      }
+      if (heldForTap) heldFailures++;
+      else if (++failures >= CONVERSION_TRIES) return null;
+      delay = CONVERSION_RETRY_MS * 2 ** Math.min(backoffs++, 5);
     }
     await new Promise((resolve) => setTimeout(resolve, delay));
-    if (!wanted()) return toEngineTrack(item);
+    if (!wanted()) return undefined;
   }
+}
+
+/**
+ * The source of the track the engine asked about: null when every try failed,
+ * or its waiting source once the track is no longer wanted.
+ */
+async function playingEngineTrack(
+  item: PlayerTrack,
+  wanted: () => boolean,
+): Promise<TrackItem | null> {
+  const source = await triedConversion(item, wanted, () => sourceOf(item));
+  return source === undefined ? toEngineTrack(item) : source;
+}
+
+/**
+ * The engine gave up on a conversion stream: it restarts where it stopped once
+ * Aurral makes the conversion again, or at once on a play.
+ */
+function recoverConversion(wasPlaying: boolean): void {
+  const playlist = currentPlaylistId;
+  const failed = currentEventTrack;
+  if (!playlist || !failed) return;
+  const entry = queueEntryId(failed);
+  const key = `${playlist}:${entry}`;
+  if (recoveringEntries.has(key)) return;
+  recoveringEntries.add(key);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    recoveringEntries.delete(key);
+  };
+  const moves = lastTrackChange.count;
+  const wanted = () =>
+    playlist === currentPlaylistId && lastTrackChange.count === moves;
+  const run = async () => {
+    const onEngine = (await TrackPlayer.getState()).currentTrack;
+    const quality =
+      onEngine?.id === entry ? conversionOfUrl(onEngine.url) : undefined;
+    const item = queueOrder[entryIndex(entry)];
+    const streamPath = item?.streamPath;
+    if (!quality || !streamPath || !wanted()) return;
+    const restarts = streamRestarts;
+    if (restarts >= CONVERSION_TRIES) {
+      moveOnFrom(item, wanted);
+      return;
+    }
+    // Waiting on Aurral, as for a conversion that hasn't started.
+    showSourceOf(toEngineTrack(item));
+    if (restarts > 0) {
+      const delay = CONVERSION_RETRY_MS * 2 ** Math.min(restarts - 1, 5);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (!wanted()) return;
+    }
+    const back = await triedConversion(item, wanted, () =>
+      playbackState === "playing"
+        ? { ready: false }
+        : {
+            attempt: async () =>
+              (await checkConversion(streamPath, quality)) || null,
+          },
+    );
+    if (back === undefined || !wanted()) return;
+    if (back === null) {
+      moveOnFrom(item, wanted);
+      return;
+    }
+    showSourceOf(heldEngineTrack(item));
+    if (!back) return;
+    const resumes = wasPlaying && playbackState !== "paused";
+    const position = currentPosition();
+    streamRestarts++;
+    playingFrom = { entryId: entry, position };
+    // The restarted stream can fail before these return.
+    release();
+    await TrackPlayer.seek(position);
+    if (resumes) await TrackPlayer.play();
+  };
+  void run()
+    .catch(() => {})
+    .finally(release);
 }
 
 /**
@@ -787,6 +901,21 @@ function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
 }
 
 /**
+ * The engine moved off a track streaming its conversion: the track waits for
+ * its source again, a file once fetched or a stream of its own when it plays.
+ */
+function withdrawStream(entryId: string): void {
+  streamed = null;
+  const run = lastPlay.then(async () => {
+    const item = queueOrder[entryIndex(entryId)];
+    // Unless the engine came back to it, holding its stream again.
+    if (!currentPlaylistId || !item || streamed?.entryId === entryId) return;
+    await TrackPlayer.updateTracks([toEngineTrack(item)]);
+  });
+  lastPlay = run.catch(() => {});
+}
+
+/**
  * Ask for a track's source as the engine would, after a move the engine
  * doesn't ask after.
  */
@@ -823,13 +952,19 @@ async function resolveEngineTracks(tracks: TrackItem[]): Promise<void> {
       moveOnFrom(item, wanted);
       continue;
     }
-    skippedForConversion.clear();
     // A cover can arrive while the track waits.
     const latest = queueOrder[entryIndex(track.id)];
     if (latest && latest !== item) {
       resolved = engineTrackWithUrl(latest, resolved.url);
     }
     if (entryIndex(track.id) >= 0) {
+      if (conversionOfUrl(resolved.url)) {
+        // A move the engine doesn't ask after can get here before its event.
+        if (streamed && streamed.entryId !== track.id) {
+          withdrawStream(streamed.entryId);
+        }
+        streamed = { entryId: track.id, url: resolved.url };
+      }
       await TrackPlayer.updateTracks([resolved]);
       // Replacing the current item's source can leave its track ID unchanged.
       if (playlist === currentPlaylistId) showSourceOf(resolved);
@@ -848,6 +983,9 @@ function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
   const artworkHeaders = artwork ? customHeadersFor(artwork) : {};
   const hasHeaders =
     Object.keys(headers).length > 0 || Object.keys(artworkHeaders).length > 0;
+  // A conversion streams as Aurral makes it, with no byte ranges, so the
+  // engine seeks past what has arrived by asking for it from there.
+  const seeksByTimeOffset = conversionOfUrl(url) !== undefined;
   return {
     id: queueEntryId(item),
     title: item.title,
@@ -856,12 +994,13 @@ function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
     duration: item.duration,
     url,
     artwork,
-    ...(url === "" || hasHeaders
+    ...(url === "" || hasHeaders || seeksByTimeOffset
       ? {
           extraPayload: {
             headers,
             artworkHeaders,
             ...(url === "" ? { pocketDeferredUrl: true } : {}),
+            ...(seeksByTimeOffset ? { pocketSeeksByTimeOffset: true } : {}),
           },
         }
       : {}),
@@ -1118,7 +1257,7 @@ export function setQueuedAlbumCovers(
     mapQueuedTracks(withCover);
     // The URLs are unchanged, so the engine treats this as a metadata edit: the
     // playing track carries on, and the lock screen picks up its new image.
-    await TrackPlayer.updateTracks(updates.map(toEngineTrack));
+    await TrackPlayer.updateTracks(updates.map(heldEngineTrack));
   });
   lastPlay = run.catch(() => {});
   return run;
@@ -1161,7 +1300,7 @@ export async function resume(): Promise<void> {
   const restored = pendingRestoreSeek;
   const waiting = restored && queueOrder[entryIndex(restored.trackId)];
   pendingRestoreSeek =
-    restored && waiting && toEngineTrack(waiting).url === ""
+    restored && waiting && heldEngineTrack(waiting).url === ""
       ? { ...restored, resumesPlaying: true }
       : null;
   if (restored) {
@@ -1172,7 +1311,15 @@ export async function resume(): Promise<void> {
   // left waiting, as at the end of the queue, is asked for here.
   const current =
     displayedTrack && queueOrder[entryIndex(queueEntryId(displayedTrack))];
-  if (current && toEngineTrack(current).url === "") askForSource(current);
+  if (!current) return;
+  if (heldEngineTrack(current).url === "") {
+    askForSource(current);
+  } else if (
+    // The play restarts a stream given up on, so it's converting again.
+    skippedForConversion.delete(`${currentPlaylistId}:${queueEntryId(current)}`)
+  ) {
+    showSourceOf(heldEngineTrack(current));
+  }
 }
 
 /**
@@ -1252,7 +1399,7 @@ export async function seekTo(positionSeconds: number): Promise<void> {
     displayedTrack && queueOrder[entryIndex(queueEntryId(displayedTrack))];
   const entry = current && queueEntryId(current);
   pendingRestoreSeek =
-    current && entry && toEngineTrack(current).url === ""
+    current && entry && heldEngineTrack(current).url === ""
       ? {
           trackId: entry,
           position: positionSeconds,
@@ -1917,6 +2064,8 @@ export function restoreSavedQueue(): Promise<boolean> {
 
 async function restoreNow(): Promise<boolean> {
   if (queueOrder.length > 0) return false;
+  // Asked now, so the features a queue reads are known by its first play.
+  if (!isOffline()) void fetchServerHealth().catch(() => {});
 
   // Nothing is queued, so every engine playlist is a leftover: an earlier
   // process's, or one a sign-out could not delete. This runs at every launch
@@ -1936,11 +2085,11 @@ async function restoreNow(): Promise<boolean> {
     networkKnown(),
     playbackSettingsReady(),
   ]);
-  readQueueQuality();
   const items = await restorableTracks(
     saved,
     (id) => savedFilePath(id) !== null || cachedFilePath(id) !== null,
   );
+  readQueueQuality();
   if (items.length === 0) {
     await clearSavedQueue();
     return false;
@@ -2023,7 +2172,7 @@ async function loadQueueAt(queue: QueueToLoad): Promise<void> {
     refreshQueueSnapshot();
     notifyModesChanged();
 
-    const starting = await startingEngineTrack(current);
+    const starting = startingEngineTrack(current);
     showSourceOf(starting);
     await PlayerQueue.addTracksToPlaylist(
       playlistId,
@@ -2173,7 +2322,7 @@ export function refreshQueueUrls(): Promise<void> {
       currentPlaylistId = playlistId;
       skippedForConversion.clear();
       const currentIndex = entryIndex(entryIdOf(displayedTrack));
-      const starting = await startingEngineTrack(queueOrder[currentIndex]);
+      const starting = startingEngineTrack(queueOrder[currentIndex]);
       showSourceOf(starting);
       await PlayerQueue.addTracksToPlaylist(
         playlistId,
@@ -2205,7 +2354,7 @@ export function refreshQueueUrls(): Promise<void> {
 export function refreshQueueHeaders(): Promise<void> {
   const run = lastPlay.then(async () => {
     if (!currentPlaylistId || queueOrder.length === 0) return;
-    await TrackPlayer.updateTracks(queueOrder.map(toEngineTrack));
+    await TrackPlayer.updateTracks(queueOrder.map(heldEngineTrack));
   });
   lastPlay = run.catch(() => {});
   return run;
@@ -2333,15 +2482,28 @@ function wireEngineEvents(): void {
 
   callbackManager.subscribeToTrackChange(
     function handleTrackChange(engineTrack): void {
+      // A track the engine moves off while it plays, at its end or on a skip,
+      // has played, which ends a run of failed conversions.
+      if (
+        playbackState === "playing" &&
+        engineTrack.id !== lastTrackChange.entryId
+      ) {
+        skippedForConversion.clear();
+      }
       lastTrackChange = {
         count: lastTrackChange.count + 1,
         entryId: engineTrack.id,
       };
-      if (engineTrack.url) skippedForConversion.clear();
       // A car pick is about to become the queue; until then the old one stays.
       if (CAR_TRACK_ID.test(engineTrack.id)) {
         noteCarPick();
         return;
+      }
+      if (streamed && streamed.entryId !== engineTrack.id) {
+        withdrawStream(streamed.entryId);
+      }
+      if (conversionOfUrl(engineTrack.url)) {
+        streamed = { entryId: engineTrack.id, url: engineTrack.url };
       }
       if (carPicksInFlight.size === 0) carPickFrom = null;
       // Offline, a track that would only fail is passed over for the nearest
@@ -2379,6 +2541,11 @@ function wireEngineEvents(): void {
         restored?.position ?? 0,
         started.duration || restored?.duration || 0,
       );
+      playingFrom = {
+        entryId: engineTrack.id,
+        position: restored?.position ?? 0,
+      };
+      streamRestarts = 0;
       setDisplayedTrack(started);
       markPlayed(started.id);
       // A queue rebuilt or restored partway through a track carries on the
@@ -2389,56 +2556,75 @@ function wireEngineEvents(): void {
       if (!restored) topUpQueue();
     },
   );
-  callbackManager.subscribeToPlaybackProgressChange(
-    function handleProgress(position, totalDuration, isManuallySeeked): void {
-      const track = currentEventTrack;
-      // During a rebuild, a report can only come from the stream being replaced.
-      if (!track || restoringQueue) return;
-      // The engine drops a seek sent before the track is ready, and a report
-      // means it is. Skipped, so the scrubber never shows the track at zero.
-      const resuming = pendingRestoreSeek?.resumesPlaying
-        ? pendingRestoreSeek
-        : null;
-      if (resuming?.trackId === queueEntryId(track)) {
-        pendingRestoreSeek = null;
-        if (position < resuming.position - RESUME_TOLERANCE_SECONDS) {
-          void TrackPlayer.seek(resuming.position);
-          return;
-        }
+  callbackManager.subscribeToPlaybackProgressChange(handleProgress);
+  // A player that isn't playing reports no progress, so a seek, such as Back
+  // to the start while paused, is its only word on where it is.
+  callbackManager.subscribeToSeek(function handleSeek(position, totalDuration) {
+    if (playbackState !== "playing")
+      handleProgress(position, totalDuration, true);
+  });
+  function handleProgress(
+    position: number,
+    totalDuration: number,
+    isManuallySeeked?: boolean,
+  ): void {
+    const track = currentEventTrack;
+    // During a rebuild, a report can only come from the stream being replaced.
+    if (!track || restoringQueue) return;
+    // The engine drops a seek sent before the track is ready, and a report
+    // means it is. Skipped, so the scrubber never shows the track at zero.
+    const resuming = pendingRestoreSeek?.resumesPlaying
+      ? pendingRestoreSeek
+      : null;
+    if (resuming?.trackId === queueEntryId(track)) {
+      pendingRestoreSeek = null;
+      if (position < resuming.position - RESUME_TOLERANCE_SECONDS) {
+        void TrackPlayer.seek(resuming.position);
+        return;
       }
-      const seeked = isManuallySeeked === true;
-      // Read before this report replaces the last position.
-      const looped = hasLooped(position, seeked);
-      if (looped) levelFromTheTop();
-      if (
-        playbackState === "playing" &&
-        queueEntryId(track) === entryIdOf(displayedTrack)
-      ) {
-        currentTrackHeard = true;
-      }
-      const progress = { track, position, duration: totalDuration, seeked };
-      lastProgress = progress;
-      if (looped) {
-        trackStartedListeners.forEach((listener) => listener(track));
-      }
-      progressListeners.forEach((listener) => listener(progress));
-      // Whole-second resolution — see progressSnapshot.
-      if (
-        Math.floor(progressSnapshot.position) !== Math.floor(position) ||
-        progressSnapshot.duration !== totalDuration
-      ) {
-        progressSnapshot = { position, duration: totalDuration };
-        progressTickListeners.forEach((listener) => listener());
-      }
-      if (
-        Math.abs(position - lastSavedPosition) >= POSITION_SAVE_INTERVAL_SECONDS
-      ) {
-        persistQueue(position);
-      }
-    },
-  );
+    }
+    const seeked = isManuallySeeked === true;
+    // Read before this report replaces the last position.
+    const looped = hasLooped(position, seeked);
+    if (looped) levelFromTheTop();
+    const entry = queueEntryId(track);
+    if (seeked || looped || playingFrom?.entryId !== entry) {
+      playingFrom = { entryId: entry, position };
+    } else if (position - playingFrom.position >= PLAYED_ON_SECONDS) {
+      // It plays, which ends a run of failed conversions and restarts.
+      skippedForConversion.clear();
+      streamRestarts = 0;
+    }
+    if (
+      playbackState === "playing" &&
+      queueEntryId(track) === entryIdOf(displayedTrack)
+    ) {
+      currentTrackHeard = true;
+    }
+    const progress = { track, position, duration: totalDuration, seeked };
+    lastProgress = progress;
+    if (looped) {
+      trackStartedListeners.forEach((listener) => listener(track));
+    }
+    progressListeners.forEach((listener) => listener(progress));
+    // Whole-second resolution — see progressSnapshot.
+    if (
+      Math.floor(progressSnapshot.position) !== Math.floor(position) ||
+      progressSnapshot.duration !== totalDuration
+    ) {
+      progressSnapshot = { position, duration: totalDuration };
+      progressTickListeners.forEach((listener) => listener());
+    }
+    if (
+      Math.abs(position - lastSavedPosition) >= POSITION_SAVE_INTERVAL_SECONDS
+    ) {
+      persistQueue(position);
+    }
+  }
   callbackManager.subscribeToPlaybackState(
     function handleStateChange(state, reason): void {
+      const wasPlaying =
+        playbackState === "playing" || playbackState === "buffering";
       playbackState = state;
       if (playbackHoldCount > 0 && isPlaybackActive()) {
         void pause().catch(() => {});
@@ -2468,6 +2654,7 @@ function wireEngineEvents(): void {
           return;
         }
         playbackFailedListeners.forEach((listener) => listener());
+        recoverConversion(wasPlaying);
       }
       // The last track has no next track to change onto. Android reports its
       // completion as the engine stopping, reason "end". iOS reports nothing:
@@ -2489,13 +2676,15 @@ function wireEngineEvents(): void {
 
 /**
  * A queued track as it plays from `engineUrl`, or from its file without one:
- * a converted file shows its own format, and a track still waiting for its
- * conversion is marked so, rather than show the original's.
+ * a converted file or stream shows its own format, and a track still waiting
+ * for its conversion is marked so, rather than show the original's.
  */
 function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
   const url = engineUrl || localFilePath(queued);
   const converted = url
-    ? (cachedTranscode(queued.id, url) ?? savedTranscode(queued.id, url))
+    ? (cachedTranscode(queued.id, url) ??
+      savedTranscode(queued.id, url) ??
+      conversionOfUrl(url))
     : undefined;
   // Online, Always Play Saved Copies off can pass a saved copy over. One
   // the engine already has stays named until the track ends.

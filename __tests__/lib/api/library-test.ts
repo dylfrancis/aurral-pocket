@@ -505,6 +505,7 @@ describe("getCanonicalLibraryPage", () => {
                 source: "lidarr",
                 format: "flac",
                 size: 31457280,
+                durationMs: 318_000,
                 quality: { format: "FLAC", bitrate: 1024000 },
                 available: true,
               },
@@ -536,6 +537,7 @@ describe("getCanonicalLibraryPage", () => {
         streamFormat: "flac",
         // The scanner records bits per second.
         bitrateKbps: 1024,
+        durationMs: 318_000,
         sources: ["lidarr"],
         available: true,
         artistName: "Radiohead",
@@ -590,6 +592,7 @@ describe("getCanonicalLibraryPage", () => {
         streamPath: null,
         streamFormat: null,
         bitrateKbps: null,
+        durationMs: null,
         sources: ["lidarr"],
         available: false,
         identityKey: "song:wanted",

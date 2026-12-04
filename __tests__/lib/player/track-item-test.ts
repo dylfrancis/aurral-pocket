@@ -13,11 +13,15 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
   jobToPlayerTrack,
+  queueTrackToPlayerTrack,
+  searchTrackContext,
+  searchTrackToPlayerTrack,
   toPlayerTrack,
   type PlaybackCollection,
 } from "@/lib/player/track-item";
 import type { FlowJob } from "@/lib/types/flow";
-import type { Track } from "@/lib/types/library";
+import type { LibraryQueueTrack, Track } from "@/lib/types/library";
+import type { LibrarySearchTrack } from "@/lib/types/search";
 
 function track(overrides: Partial<Track> = {}): Track {
   return {
@@ -32,6 +36,7 @@ function track(overrides: Partial<Track> = {}): Track {
     streamPath: "/library/canonical-stream/12/77",
     streamFormat: "flac",
     bitrateKbps: 1042,
+    durationMs: 252_000,
     available: true,
     ...overrides,
   };
@@ -59,7 +64,8 @@ describe("toPlayerTrack", () => {
       title: "Everything In Its Right Place",
       artist: "Radiohead",
       album: "Kid A",
-      duration: 0,
+      // A converted stream has no length of its own.
+      duration: 252,
       url: "https://test.example/api/library/canonical-stream/12/77?token=test-token-123",
       // Kept so a restored queue can build a fresh URL for the track.
       streamPath: "/library/canonical-stream/12/77",
@@ -124,6 +130,56 @@ describe("toPlayerTrack", () => {
   });
 });
 
+describe("a radio or search song", () => {
+  const queueTrack: LibraryQueueTrack = {
+    id: "77",
+    title: "Idioteque",
+    artist: "Radiohead",
+    album: "Kid A",
+    streamPath: "/library/stream/12/77",
+    streamFormat: "flac",
+    quality: "FLAC",
+    durationMs: 309_000,
+    artistMbid: null,
+    albumMbid: null,
+    trackMbid: null,
+    libraryTrackId: 77,
+    libraryAlbumId: 12,
+    libraryArtistId: 3,
+    artworkUrl: null,
+    artworkSource: "album",
+  };
+  const searchTrack: LibrarySearchTrack = {
+    id: "77",
+    title: "Idioteque",
+    artistName: "Radiohead",
+    albumTitle: "Kid A",
+    albumMbid: null,
+    libraryAlbumId: "12",
+    trackMbid: null,
+    artistMbid: null,
+    releaseYear: null,
+    durationMs: 309_000,
+    streamPath: "/library/stream/12/77",
+    coverUrl: null,
+  };
+
+  // A converted stream has no length of its own.
+  it.each([
+    ["radio", () => queueTrackToPlayerTrack(queueTrack, null)],
+    [
+      "search",
+      () =>
+        searchTrackToPlayerTrack(
+          searchTrack,
+          searchTrackContext(searchTrack, null),
+        ),
+    ],
+  ])("takes its length from Aurral on %s", (_, build) => {
+    expect(build()?.duration).toBe(309);
+  });
+});
+
 describe("jobToPlayerTrack", () => {
   const job: FlowJob = {
     id: "job-1",
@@ -140,6 +196,7 @@ describe("jobToPlayerTrack", () => {
     qualityBitrateKbps: 256,
     streamFormat: "m4a",
     libraryOwned: false,
+    durationMs: 241_000,
   };
   const playlist: PlaybackCollection = {
     kind: "shared",
@@ -155,7 +212,7 @@ describe("jobToPlayerTrack", () => {
       title: "Alison",
       artist: "Slowdive",
       album: "Souvlaki",
-      duration: 0,
+      duration: 241,
       url: "https://test.example/api/playlists/stream/job-1?token=test-token-123",
       artwork: null,
       streamPath: "/playlists/stream/job-1",

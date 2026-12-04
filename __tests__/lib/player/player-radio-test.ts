@@ -21,15 +21,13 @@ jest.mock("@/lib/offline/saved-library", () => ({
   onSavedFilesChange: () => () => {},
   setPlayingTrack: () => {},
 }));
-const mockCacheTranscode = jest.fn((..._: unknown[]) =>
-  Promise.resolve<string | null>(null),
+const mockCheckConversion = jest.fn((..._: unknown[]) =>
+  Promise.resolve(false),
 );
 jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => false,
-  conversionTooBig: () => false,
-  conversionCancelled: () => false,
   cachedFilePath: () => null,
-  cacheTranscodedTrack: (...args: unknown[]) => mockCacheTranscode(...args),
+  checkConversion: (...args: unknown[]) => mockCheckConversion(...args),
   cachedTranscode: () => undefined,
   cancelTranscodes: () => {},
   audioCacheReady: () => Promise.resolve(),
@@ -244,7 +242,7 @@ describe("starting radio", () => {
     expect(playlistIds).toEqual(["77"]);
   });
 
-  it("keeps the playing track's conversion going when a station starts with nothing", async () => {
+  it("keeps picking up the playing track's failed stream when a station starts with nothing", async () => {
     jest.useFakeTimers({ doNotFake: ["setImmediate"] });
     setPlaybackSettings({
       transcoding: {
@@ -252,11 +250,10 @@ describe("starting radio", () => {
         wifi: { format: "aac", kbps: 192, losslessOnly: false },
       },
     });
-    const converted = (id: string) => `/caches/${id}_transcoded_aac-192.aac`;
-    mockCacheTranscode
-      .mockResolvedValueOnce(converted("71"))
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(converted("72"));
+    const stream = `https://test.example/api/library/stream/12/72?format=aac&maxBitRate=192&token=test-token-123`;
+    mockCheckConversion
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
     try {
       await playAlbumFromTrack(okComputer, okComputer[0], album);
       moveTo("72");
@@ -265,6 +262,25 @@ describe("starting radio", () => {
         0,
       );
       await settle();
+      player.getState.mockResolvedValue({
+        currentTrack: {
+          id: "72",
+          title: "",
+          artist: "",
+          album: "",
+          duration: 0,
+          url: stream,
+        },
+        currentPosition: 0,
+        totalDuration: 0,
+        currentState: "stopped",
+        currentPlaylistId: "playlist-1",
+        currentIndex: 1,
+        currentPlayingType: "playlist",
+      });
+      engine.stateChange("buffering", undefined);
+      engine.stateChange("stopped", "error");
+      await settle();
 
       // Aurral has no station for the seed, so the queue stays as it was.
       await expect(
@@ -272,12 +288,11 @@ describe("starting radio", () => {
       ).resolves.toBe("empty");
       await jest.advanceTimersByTimeAsync(1_000);
 
-      expect(player.updateTracks).toHaveBeenLastCalledWith([
-        expect.objectContaining({ id: "72", url: converted("72") }),
-      ]);
+      expect(mockCheckConversion).toHaveBeenCalledTimes(2);
+      expect(player.seek).toHaveBeenCalledWith(0);
     } finally {
-      mockCacheTranscode.mockReset();
-      mockCacheTranscode.mockResolvedValue(null);
+      mockCheckConversion.mockReset();
+      mockCheckConversion.mockResolvedValue(false);
       jest.useRealTimers();
     }
   });
