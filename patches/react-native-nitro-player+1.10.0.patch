@@ -163,6 +163,70 @@ index 382280c..6ae19fc 100644
              .apply { buildSessionActivity()?.let { setSessionActivity(it) } }
              .build()
  
+diff --git a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift b/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
+index 3724978..28a3f3a 100644
+--- a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
++++ b/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
+@@ -43,6 +43,8 @@ final class CarPlayManager: NSObject {
+     static let barButtonImageSize = CGSize(width: 44, height: 44)
+     static let accessoryImageSize = CGSize(width: 32, height: 32)
+     static let fallbackGridImageSize = CGSize(width: 44, height: 44)
++    /// CarPlay Developer Guide: an audio app's stack holds at most 5 templates, the root among them
++    static let maximumDepth = 5
+   }
+ 
+   private struct PlayerSnapshot {
+@@ -277,9 +279,7 @@ final class CarPlayManager: NSObject {
+   }
+ 
+   private func push(_ template: CPTemplate) {
+-    interfaceController?.pushTemplate(template, animated: true) { pushed, error in
+-      NitroPlayerLogger.log("CarPlay", "🚗 Push \(type(of: template)): \(pushed) \(error.map { "\($0)" } ?? "")")
+-    }
++    pushMakingRoom([template])
+   }
+ 
+   private func presentNowPlaying() {
+@@ -291,17 +291,23 @@ final class CarPlayManager: NSObject {
+       controller.pop(to: nowPlayingTemplate, animated: true, completion: nil)
+       return
+     }
+-    pushOrRestart([nowPlayingTemplate])
++    pushMakingRoom([nowPlayingTemplate])
+   }
+ 
+-  /// Pushes the last of `path`; CarPlay caps how deep the stack goes, so past it the whole path is pushed from the root
+-  private func pushOrRestart(_ path: [CPTemplate]) {
++  /// Pushes the last of `path`, whose other templates are already on top. CarPlay ends the app on a push
++  /// past its depth cap rather than refusing it, so a full stack first drops its top screens, then takes the whole path.
++  private func pushMakingRoom(_ path: [CPTemplate]) {
+     guard let controller = interfaceController, let template = path.last else { return }
+-    controller.pushTemplate(template, animated: true) { [weak self] pushed, error in
+-      guard !pushed, let self, let controller = self.interfaceController else { return }
+-      NitroPlayerLogger.log("CarPlay", "🚗 \(type(of: template)) refused (\(error.map { "\($0)" } ?? "")), pushing from the root")
+-      controller.popToRootTemplate(animated: false) { _, _ in self.pushInOrder(path[...]) }
++    let stack = controller.templates
++    guard stack.count >= Constants.maximumDepth else {
++      controller.pushTemplate(template, animated: true) { pushed, error in
++        NitroPlayerLogger.log("CarPlay", "🚗 Push \(type(of: template)): \(pushed) \(error.map { "\($0)" } ?? "")")
++      }
++      return
+     }
++    let kept = stack[max(0, Constants.maximumDepth - path.count - 1)]
++    NitroPlayerLogger.log("CarPlay", "🚗 \(stack.count) template(s) leave no room for \(type(of: template)), going back to \(type(of: kept))")
++    controller.pop(to: kept, animated: false) { [weak self] _, _ in self?.pushInOrder(path[...]) }
+   }
+ 
+   private func pushInOrder(_ path: ArraySlice<CPTemplate>) {
+@@ -1036,7 +1042,7 @@ final class CarPlayManager: NSObject {
+ extension CarPlayManager: CPNowPlayingTemplateObserver {
+   func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+     NitroPlayerLogger.log("CarPlay", "🚗 Up Next tapped, \(snapshot.queue.count) queued")
+-    pushOrRestart([nowPlayingTemplate, makeTemplate(.list(CarPlayListModel(
++    pushMakingRoom([nowPlayingTemplate, makeTemplate(.list(CarPlayListModel(
+       id: Constants.queueTemplateId, title: nowPlaying?.upNextTitle ?? "Up Next", source: "queue")))])
+   }
+ 
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 index 142fe1a..3b42f48 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
