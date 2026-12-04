@@ -170,6 +170,12 @@ jobs:
           printf '%s\n' "$CHANGELOG" | node scripts/release-notes.mjs play > "$notes"
           cat "$notes"
 
+      # The Ubuntu 26.04 image has no fastlane. This is the version the macOS
+      # image ships for the TestFlight upload.
+      - name: Install fastlane
+        if: env.SUBMIT == 'true'
+        run: sudo gem install fastlane --version 2.242.0 --no-document
+
       # EAS Submit sends free-plan projects to internal testing only, so
       # fastlane uploads with a Play service account key instead. Test builds
       # go to internal testing without notes. The nightly track needs its own
