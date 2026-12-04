@@ -110,6 +110,7 @@ import {
   forgetQueue,
   onTrackStarted,
   playAlbumFromTrack,
+  playInPlaceOfQueue,
   playItem,
   restoreSavedQueue,
   seekTo,
@@ -501,6 +502,32 @@ describe("picking up another device's queue", () => {
 
     expect(result.current?.name).toBe("Aurral web");
     expect(enginePlaylist).toEqual(["71", "72", "73"]);
+  });
+
+  it("lists it without replacing a queue a clip set aside", async () => {
+    startSync();
+    await playAlbumFromTrack(okComputer, okComputer[0], album);
+    await playInPlaceOfQueue({
+      id: "review-job-1",
+      title: "Song",
+      artist: "Artist",
+      album: "",
+      duration: 0,
+      url: "https://test.example/api/playlists/staging-stream/job-1",
+      artwork: null,
+    });
+    engine.stateChange("paused", undefined);
+    await settle();
+    const { result } = await renderHook(() => useOtherDevice());
+
+    mockGetPlayQueue.mockResolvedValue(webQueue());
+    await act(async () => {
+      webSaved(5_000);
+      await settle();
+    });
+
+    expect(result.current?.name).toBe("Aurral web");
+    expect(enginePlaylist).toEqual(["review-job-1"]);
   });
 
   it("drops it once this phone saves over it", async () => {

@@ -115,7 +115,16 @@ export const ActivityRow = React.memo(function ActivityRow({
       style={styles.row}
     >
       {jobId ? (
-        <ReviewPreviewThumb jobId={jobId} filename={item.sourceFilename}>
+        <ReviewPreviewThumb
+          preview={{
+            jobId,
+            filename: item.sourceFilename,
+            title: item.trackName || item.sourceFilename || item.title,
+            artist: item.artistName || "Unknown Artist",
+            album: item.albumName ?? "",
+          }}
+          artistMbid={artistMbid}
+        >
           {artwork}
         </ReviewPreviewThumb>
       ) : (

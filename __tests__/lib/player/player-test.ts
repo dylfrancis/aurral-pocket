@@ -103,16 +103,19 @@ import {
   refreshQueueUrls,
   removeFromQueue,
   removeLibraryTrackFromQueue,
+  playInPlaceOfQueue,
   playItem,
   playQueueFrom,
   playQueueItem,
   resume,
   resumeAfterHold,
+  returnToQueue,
   seekTo,
   setQueuedAlbumCovers,
   setRepeatMode,
   setShuffle,
   useCurrentTrack,
+  usePlayerModes,
   useQueue,
 } from "@/lib/player/player";
 import {
@@ -1256,6 +1259,166 @@ describe("playback events", () => {
 
     expect(started).toEqual(["42"]);
     unsubscribe();
+  });
+
+  describe("a clip in the queue's place", () => {
+    const albumTracks = ["71", "72", "73"].map((id, index) =>
+      track({ id, trackNumber: index + 1, streamPath: `/stream/12/${id}` }),
+    );
+    const review = { ...clip, id: "review-job-1" };
+
+    afterEach(() => forgetQueue());
+
+    async function settle() {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+
+    /** 42 seconds into 72, playing. */
+    async function listenTo72() {
+      await forgetQueue();
+      await playAlbumFromTrack(albumTracks, albumTracks[1], album);
+      engine.trackChange({ ...clip, id: "72" }, "user_action");
+      engine.stateChange("playing", undefined);
+      engine.progress(42, 240, undefined);
+    }
+
+    /** The clip in 72's place, playing. */
+    async function setAside72() {
+      await listenTo72();
+      await playInPlaceOfQueue(review);
+      engine.trackChange(review, "user_action");
+      engine.stateChange("playing", undefined);
+      jest.clearAllMocks();
+    }
+
+    function expectQueueBack() {
+      expect(queue.addTracksToPlaylist).toHaveBeenLastCalledWith("playlist-1", [
+        expect.objectContaining({ id: "71" }),
+        expect.objectContaining({ id: "72" }),
+        expect.objectContaining({ id: "73" }),
+      ]);
+      expect(queue.loadPlaylist).toHaveBeenLastCalledWith("playlist-1", 1);
+      expect(player.seek).toHaveBeenLastCalledWith(42);
+    }
+
+    it.each([
+      ["returnToQueue names it", () => returnToQueue("review-job-1")],
+      ["it ends", () => engine.stateChange("stopped", "end")],
+      ["it fails", () => engine.stateChange("stopped", "error")],
+    ])(
+      "gives the queue back paused where it was when %s",
+      async (_, endClip) => {
+        await setAside72();
+        const { result, unmount } = await renderHook(() => useCurrentTrack());
+
+        await act(async () => {
+          await endClip();
+          await settle();
+        });
+
+        expectQueueBack();
+        expect(player.play).not.toHaveBeenCalled();
+        expect(result.current?.id).toBe("72");
+        await unmount();
+      },
+    );
+
+    it("gives the queue back when the clip fails before the engine has started it", async () => {
+      await listenTo72();
+      player.play.mockImplementationOnce(async () => {
+        engine.trackChange(review, "user_action");
+        engine.stateChange("stopped", "error");
+      });
+
+      await playInPlaceOfQueue(review);
+      await settle();
+
+      expectQueueBack();
+    });
+
+    it("plays the queue on from Next", async () => {
+      await setAside72();
+
+      await next();
+
+      expectQueueBack();
+      expect(player.play).toHaveBeenCalled();
+      expect(player.skipToNext).not.toHaveBeenCalled();
+    });
+
+    it("keeps the queue the first clip set aside when a second takes its place", async () => {
+      await setAside72();
+      await playInPlaceOfQueue({ ...clip, id: "review-job-2" });
+
+      await returnToQueue("review-job-2");
+
+      expectQueueBack();
+    });
+
+    it("lets the queue go once anything else plays", async () => {
+      await setAside72();
+      await playItem(clip);
+      jest.clearAllMocks();
+
+      await returnToQueue("review-job-1");
+      await next();
+
+      expect(queue.createPlaylist).not.toHaveBeenCalled();
+      expect(player.skipToNext).toHaveBeenCalled();
+    });
+
+    it("stops and shows nothing when nothing was queued", async () => {
+      await forgetQueue();
+      await playInPlaceOfQueue(review);
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
+      expect(result.current?.id).toBe("review-job-1");
+
+      await act(() => returnToQueue("review-job-1"));
+
+      expect(player.pause).toHaveBeenCalled();
+      expect(queue.deletePlaylist).toHaveBeenLastCalledWith("playlist-1");
+      expect(result.current).toBeNull();
+      await unmount();
+    });
+
+    it.each([
+      ["before", true],
+      ["while the clip plays", false],
+    ])(
+      "doesn't repeat the clip on a repeat set %s, and the queue takes it",
+      async (_, before) => {
+        await listenTo72();
+        if (before) await setRepeatMode("all");
+        await playInPlaceOfQueue(review);
+        if (!before) await setRepeatMode("all");
+
+        expect(player.setRepeatMode).toHaveBeenLastCalledWith("off");
+        await returnToQueue("review-job-1");
+
+        expect(player.setRepeatMode).toHaveBeenLastCalledWith("Playlist");
+      },
+    );
+
+    it("keeps a shuffle set while the clip plays", async () => {
+      await setAside72();
+      const { result, unmount } = await renderHook(() => usePlayerModes());
+
+      await act(() => setShuffle(true));
+      await act(() => returnToQueue("review-job-1"));
+
+      expect(result.current.shuffle).toBe(true);
+      await unmount();
+    });
+
+    it("isn't paused by a preview surface's pauseClip", async () => {
+      await setAside72();
+
+      await pauseClip();
+
+      expect(player.pause).not.toHaveBeenCalled();
+    });
   });
 
   describe("levelling loud tracks", () => {

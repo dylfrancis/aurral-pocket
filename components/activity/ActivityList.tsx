@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { ActivityRow } from "@/components/activity/ActivityRow";
@@ -56,7 +56,6 @@ import { nativeIcon } from "@/constants/icons";
 import { Radius } from "@/constants/theme";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
-import { stopReviewPreview } from "@/lib/player/review-preview";
 
 const LIST_PADDING_HORIZONTAL = 16;
 const LIST_PADDING_VERTICAL = 12;
@@ -94,9 +93,6 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
   const { data: downloadStatuses } = useActivityDownloadStatuses(items);
   const cancelQueued = useCancelQueuedDownloads();
   const pauseQueue = usePauseQueue();
-
-  // A preview plays for the rows on screen, so leaving them ends it.
-  useFocusEffect(useCallback(() => () => stopReviewPreview(), []));
 
   // Aurral ignores a cause it no longer has queued, so the filter lets it go
   // too, rather than coming back when a new group takes the same key.
