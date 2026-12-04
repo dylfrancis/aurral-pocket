@@ -39,6 +39,24 @@ func (l *logBuffer) String() string {
 	return l.buf.String()
 }
 
+// waitFor returns the logs once they contain want. A request's line is written
+// after its handler returns, and the reverse proxy can flush a short response
+// to the client before that.
+func (l *logBuffer) waitFor(t *testing.T, want string) string {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		logs := l.String()
+		if strings.Contains(logs, want) {
+			return logs
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%q missing from logs: %s", want, logs)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // startGateway serves upstream on loopback the way the app sees it, and returns
 // the loopback server's base URL.
 func startGateway(t *testing.T, upstream http.Handler, dial dialFunc) (string, *loopbackServer, *logBuffer) {
@@ -217,11 +235,8 @@ func TestLogsLeaveOutTheQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if strings.Contains(logs.String(), "secret-session-token") {
-		t.Fatalf("token in logs: %s", logs)
-	}
-	if !strings.Contains(logs.String(), "/api/stream/1") {
-		t.Fatalf("path missing from logs: %s", logs)
+	if got := logs.waitFor(t, "GET /api/stream/1 "); strings.Contains(got, "secret-session-token") {
+		t.Fatalf("token in logs: %s", got)
 	}
 }
 
