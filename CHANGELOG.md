@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.18.2](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.1...v0.18.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **activity:** play review previews through the player ([#558](https://github.com/dylfrancis/aurral-pocket/issues/558)) ([#562](https://github.com/dylfrancis/aurral-pocket/issues/562)) ([6f070fa](https://github.com/dylfrancis/aurral-pocket/commit/6f070faa2fbf6554860bdaac5f6eb8205aae984f))
+* **car:** make room in CarPlay's stack before pushing past its depth limit ([#555](https://github.com/dylfrancis/aurral-pocket/issues/555)) ([f443a6a](https://github.com/dylfrancis/aurral-pocket/commit/f443a6a4093da604bc8c8b55ad922f1e90ef53e6))
+* **player:** mount the queue's row menus only once rows come to rest ([#547](https://github.com/dylfrancis/aurral-pocket/issues/547)) ([#552](https://github.com/dylfrancis/aurral-pocket/issues/552)) ([569f719](https://github.com/dylfrancis/aurral-pocket/commit/569f71971cfcf9e48265626b89b7cb08d44ea9c1))
+* **player:** stream a song's conversion while Aurral makes it ([#549](https://github.com/dylfrancis/aurral-pocket/issues/549)) ([#556](https://github.com/dylfrancis/aurral-pocket/issues/556)) ([4461fd6](https://github.com/dylfrancis/aurral-pocket/commit/4461fd688a3e858b8f6cf25ec90770c73a307872))
+* **playlists:** mount Edit Playlist's row menus only once rows come to rest ([#547](https://github.com/dylfrancis/aurral-pocket/issues/547)) ([#550](https://github.com/dylfrancis/aurral-pocket/issues/550)) ([527de9e](https://github.com/dylfrancis/aurral-pocket/commit/527de9e9d70915c2404f525b7ce89d63f1492bb0))
+
 ## [0.18.1](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.0...v0.18.1) (2026-12-03)
 
 
