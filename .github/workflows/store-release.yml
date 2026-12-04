@@ -3,7 +3,8 @@ name: Store Release
 # Builds the app on GitHub's runners and sends it to testers:
 #
 #   v1.3.0         Play closed testing (alpha) and the "Aurral Beta Users"
-#                  TestFlight group
+#                  TestFlight group, and the nightly track and group below,
+#                  so nightly testers get each release too
 #   nightly        main, each night a feature or fix was merged since the last
 #                  nightly, as the version release-please will release next:
 #                  the "nightly" closed track on Play and the "Aurral Beta
@@ -181,7 +182,8 @@ jobs:
       # go to internal testing without notes. The nightly track needs its own
       # Google Group: Play gives someone in two tracks whichever build number
       # is higher, so sharing alpha's group would send every alpha tester the
-      # nightlies.
+      # nightlies. A release then goes from alpha to the nightly track too,
+      # What's new and all.
       - name: Send to Google Play
         if: env.SUBMIT == 'true'
         env:
@@ -195,6 +197,12 @@ jobs:
             "${upload[@]}" --track internal --skip_upload_changelogs true
           else
             "${upload[@]}" --track "$TRACK" --metadata_path "$RUNNER_TEMP/play-metadata"
+          fi
+          if [[ "$CHANNEL" == "stable" ]]; then
+            fastlane supply --package_name com.aurral.aurralpocket --track alpha \
+              --track_promote_to nightly --version_code "$BUILD_NUMBER" \
+              --skip_upload_aab true --skip_upload_apk true --skip_upload_metadata true \
+              --skip_upload_images true --skip_upload_screenshots true --skip_upload_changelogs true
           fi
 
   ios:
@@ -255,7 +263,7 @@ jobs:
       # build of a version at a time, so pilot only adds the build to its group
       # and testflight-review.mjs submits it. While another build of the
       # version is in review it waits there, and testflight-review.yml sends it
-      # later.
+      # later. A release joins the nightly group too.
       - name: Send to TestFlight
         if: env.SUBMIT == 'true'
         env:
@@ -271,7 +279,9 @@ jobs:
           if [[ "$CHANNEL" == "test" ]]; then
             "${upload[@]}" --skip_waiting_for_build_processing true
           else
-            "${upload[@]}" --distribute_external true --groups "$GROUP" --submit_beta_review false \
+            groups="$GROUP"
+            if [[ "$CHANNEL" == "stable" ]]; then groups+=",Aurral Beta Nightly"; fi
+            "${upload[@]}" --distribute_external true --groups "$groups" --submit_beta_review false \
               --changelog "$(cat "$RUNNER_TEMP/what-to-test.txt")"
             node scripts/testflight-review.mjs "$GROUP" "$BUILD_NUMBER"
           fi
