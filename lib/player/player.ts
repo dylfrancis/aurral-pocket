@@ -2556,62 +2556,71 @@ function wireEngineEvents(): void {
       if (!restored) topUpQueue();
     },
   );
-  callbackManager.subscribeToPlaybackProgressChange(
-    function handleProgress(position, totalDuration, isManuallySeeked): void {
-      const track = currentEventTrack;
-      // During a rebuild, a report can only come from the stream being replaced.
-      if (!track || restoringQueue) return;
-      // The engine drops a seek sent before the track is ready, and a report
-      // means it is. Skipped, so the scrubber never shows the track at zero.
-      const resuming = pendingRestoreSeek?.resumesPlaying
-        ? pendingRestoreSeek
-        : null;
-      if (resuming?.trackId === queueEntryId(track)) {
-        pendingRestoreSeek = null;
-        if (position < resuming.position - RESUME_TOLERANCE_SECONDS) {
-          void TrackPlayer.seek(resuming.position);
-          return;
-        }
+  callbackManager.subscribeToPlaybackProgressChange(handleProgress);
+  // A player that isn't playing reports no progress, so a seek, such as Back
+  // to the start while paused, is its only word on where it is.
+  callbackManager.subscribeToSeek(function handleSeek(position, totalDuration) {
+    if (playbackState !== "playing")
+      handleProgress(position, totalDuration, true);
+  });
+  function handleProgress(
+    position: number,
+    totalDuration: number,
+    isManuallySeeked?: boolean,
+  ): void {
+    const track = currentEventTrack;
+    // During a rebuild, a report can only come from the stream being replaced.
+    if (!track || restoringQueue) return;
+    // The engine drops a seek sent before the track is ready, and a report
+    // means it is. Skipped, so the scrubber never shows the track at zero.
+    const resuming = pendingRestoreSeek?.resumesPlaying
+      ? pendingRestoreSeek
+      : null;
+    if (resuming?.trackId === queueEntryId(track)) {
+      pendingRestoreSeek = null;
+      if (position < resuming.position - RESUME_TOLERANCE_SECONDS) {
+        void TrackPlayer.seek(resuming.position);
+        return;
       }
-      const seeked = isManuallySeeked === true;
-      // Read before this report replaces the last position.
-      const looped = hasLooped(position, seeked);
-      if (looped) levelFromTheTop();
-      const entry = queueEntryId(track);
-      if (seeked || looped || playingFrom?.entryId !== entry) {
-        playingFrom = { entryId: entry, position };
-      } else if (position - playingFrom.position >= PLAYED_ON_SECONDS) {
-        // It plays, which ends a run of failed conversions and restarts.
-        skippedForConversion.clear();
-        streamRestarts = 0;
-      }
-      if (
-        playbackState === "playing" &&
-        queueEntryId(track) === entryIdOf(displayedTrack)
-      ) {
-        currentTrackHeard = true;
-      }
-      const progress = { track, position, duration: totalDuration, seeked };
-      lastProgress = progress;
-      if (looped) {
-        trackStartedListeners.forEach((listener) => listener(track));
-      }
-      progressListeners.forEach((listener) => listener(progress));
-      // Whole-second resolution — see progressSnapshot.
-      if (
-        Math.floor(progressSnapshot.position) !== Math.floor(position) ||
-        progressSnapshot.duration !== totalDuration
-      ) {
-        progressSnapshot = { position, duration: totalDuration };
-        progressTickListeners.forEach((listener) => listener());
-      }
-      if (
-        Math.abs(position - lastSavedPosition) >= POSITION_SAVE_INTERVAL_SECONDS
-      ) {
-        persistQueue(position);
-      }
-    },
-  );
+    }
+    const seeked = isManuallySeeked === true;
+    // Read before this report replaces the last position.
+    const looped = hasLooped(position, seeked);
+    if (looped) levelFromTheTop();
+    const entry = queueEntryId(track);
+    if (seeked || looped || playingFrom?.entryId !== entry) {
+      playingFrom = { entryId: entry, position };
+    } else if (position - playingFrom.position >= PLAYED_ON_SECONDS) {
+      // It plays, which ends a run of failed conversions and restarts.
+      skippedForConversion.clear();
+      streamRestarts = 0;
+    }
+    if (
+      playbackState === "playing" &&
+      queueEntryId(track) === entryIdOf(displayedTrack)
+    ) {
+      currentTrackHeard = true;
+    }
+    const progress = { track, position, duration: totalDuration, seeked };
+    lastProgress = progress;
+    if (looped) {
+      trackStartedListeners.forEach((listener) => listener(track));
+    }
+    progressListeners.forEach((listener) => listener(progress));
+    // Whole-second resolution — see progressSnapshot.
+    if (
+      Math.floor(progressSnapshot.position) !== Math.floor(position) ||
+      progressSnapshot.duration !== totalDuration
+    ) {
+      progressSnapshot = { position, duration: totalDuration };
+      progressTickListeners.forEach((listener) => listener());
+    }
+    if (
+      Math.abs(position - lastSavedPosition) >= POSITION_SAVE_INTERVAL_SECONDS
+    ) {
+      persistQueue(position);
+    }
+  }
   callbackManager.subscribeToPlaybackState(
     function handleStateChange(state, reason): void {
       const wasPlaying =

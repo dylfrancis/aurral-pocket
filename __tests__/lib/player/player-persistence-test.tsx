@@ -71,6 +71,7 @@ const mockManager = {
   subscribeToTrackChange: jest.fn(() => () => {}),
   subscribeToPlaybackState: jest.fn(() => () => {}),
   subscribeToPlaybackProgressChange: jest.fn(() => () => {}),
+  subscribeToSeek: jest.fn(() => () => {}),
   subscribeToNotificationButtonPress: jest.fn(() => () => {}),
 };
 jest.mock("react-native-nitro-player/src/hooks/callbackManager", () => ({

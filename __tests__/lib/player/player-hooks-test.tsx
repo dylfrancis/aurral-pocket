@@ -48,6 +48,7 @@ const clip = {
 let engine: {
   trackChange: Parameters<typeof manager.subscribeToTrackChange>[0];
   progress: Parameters<typeof manager.subscribeToPlaybackProgressChange>[0];
+  seek: Parameters<typeof manager.subscribeToSeek>[0];
   stateChange: Parameters<typeof manager.subscribeToPlaybackState>[0];
 };
 
@@ -57,6 +58,7 @@ beforeAll(() => {
   engine = {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
     progress: manager.subscribeToPlaybackProgressChange.mock.calls[0][0],
+    seek: manager.subscribeToSeek.mock.calls[0][0],
     stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
   };
 });
@@ -191,6 +193,21 @@ describe("useProgress", () => {
     });
 
     expect(result.current.position).toBe(0);
+  });
+
+  it("moves to a seek made while paused, which reports no progress", async () => {
+    const { result } = await renderHook(useProgress);
+    await act(async () => {
+      engine.trackChange({ ...clip, id: "42" }, "user_action");
+      engine.progress(120, 240, false);
+      engine.stateChange("paused", undefined);
+    });
+
+    await act(async () => {
+      engine.seek(0, 240);
+    });
+
+    expect(result.current).toEqual({ position: 0, duration: 240 });
   });
 });
 
