@@ -6,6 +6,7 @@ import {
 } from "@/lib/api/client";
 import { getServerHealth } from "@/lib/api/health";
 import {
+  TRANSCODE_FORMATS,
   TRANSCODE_OUTPUT,
   type TranscodeRequest,
 } from "@/lib/player/transcoding";
@@ -25,6 +26,33 @@ export function transcodedUrl(
   { format, kbps }: TranscodeRequest,
 ): string | null {
   return buildAuthenticatedUrl(streamPath, { format, maxBitRate: kbps });
+}
+
+/** A conversion Aurral streams as it makes it, on a route that makes one. */
+export function conversionStreamUrl(
+  streamPath: string,
+  request: TranscodeRequest,
+): string | null {
+  return STREAM_PATH.test(streamPath)
+    ? transcodedUrl(streamPath, request)
+    : null;
+}
+
+/**
+ * The conversion an Aurral stream URL asks for. Undefined for any other
+ * source, such as the original, its FLAC copy, a file or a clip.
+ */
+export function conversionOfUrl(url: string): TranscodeRequest | undefined {
+  const api = `${getServerUrl()}/api`;
+  if (!url.startsWith(`${api}/`)) return undefined;
+  const [path, query = ""] = url.slice(api.length).split("#")[0].split("?");
+  if (!STREAM_PATH.test(path)) return undefined;
+  const param = (name: string) =>
+    new RegExp(`(?:^|&)${name}=([^&]*)`).exec(query)?.[1];
+  const asked = param("format");
+  const format = TRANSCODE_FORMATS.find((known) => known === asked);
+  const kbps = Number(param("maxBitRate"));
+  return format && kbps > 0 ? { format, kbps } : undefined;
 }
 
 export async function fetchTranscodedAudio(

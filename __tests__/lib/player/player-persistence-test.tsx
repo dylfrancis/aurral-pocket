@@ -162,7 +162,7 @@ function lastSavedQueue(): Record<string, unknown> {
 }
 
 function engineTrack(id: string) {
-  return { id, title: "", artist: "", album: "", duration: 0 };
+  return { id, title: "", artist: "", album: "", duration: 0, url: "" };
 }
 
 /** A playlist the engine holds, as its playlist list reports it. */
@@ -258,6 +258,7 @@ describe("what a restored player shows", () => {
       artist: "Radiohead",
       album: "Kid A",
       duration: 0,
+      url: "",
     });
 
     const { result } = await renderHook(() => facade.useProgress());
@@ -423,6 +424,7 @@ describe("saving the queue", () => {
       artist: "",
       album: "",
       duration: 0,
+      url: "",
     });
     for (let second = 1; second <= 6; second++) {
       engine.progress(second, 300);
@@ -442,6 +444,7 @@ describe("saving the queue", () => {
       artist: "",
       album: "",
       duration: 0,
+      url: "",
     });
     engine.progress(42, 300);
 
@@ -462,6 +465,7 @@ describe("saving the queue", () => {
       artist: "",
       album: "",
       duration: 0,
+      url: "",
     });
     engine.progress(96, 300);
 
@@ -668,7 +672,7 @@ describe("restoring the queue", () => {
     );
   });
 
-  it("keeps a track's favorite, album page and quality through a restart", async () => {
+  it("keeps a track's favorite, album page, quality and length through a restart", async () => {
     mockStorage.getItem.mockResolvedValue(
       JSON.stringify({
         ...JSON.parse(savedRecord()),
@@ -679,6 +683,7 @@ describe("restoring the queue", () => {
           albumRef: "canonical-album-12",
           audioFormat: "FLAC",
           bitrateKbps: 1042,
+          duration: 252,
         })),
       }),
     );
@@ -694,6 +699,7 @@ describe("restoring the queue", () => {
         albumRef: "canonical-album-12",
         audioFormat: "FLAC",
         bitrateKbps: 1042,
+        duration: 252,
       }),
     );
   });

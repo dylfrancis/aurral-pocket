@@ -1,6 +1,10 @@
 import { fetch } from "expo/fetch";
 import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
-import { fetchTranscodedAudio } from "@/lib/api/transcoding";
+import {
+  conversionOfUrl,
+  conversionStreamUrl,
+  fetchTranscodedAudio,
+} from "@/lib/api/transcoding";
 import { queryClient } from "@/lib/query-client";
 import { authKeys } from "@/lib/query-keys";
 import { SecureStorage } from "@/lib/storage";
@@ -135,4 +139,38 @@ it("reports a refused session instead of a failed conversion", async () => {
     "HTTP 401",
   );
   expect(body.cancel).toHaveBeenCalledTimes(1);
+});
+
+describe("a conversion streamed as Aurral makes it", () => {
+  it.each([
+    libraryPath,
+    "/library/file-stream/12/77",
+    "/playlists/stream/job-1",
+  ])("reads back what the stream of %s asks for", (path) => {
+    const url = conversionStreamUrl(path, AAC);
+
+    expect(url).not.toBeNull();
+    expect(conversionOfUrl(url!)).toEqual(AAC);
+  });
+
+  it("isn't asked of a route that doesn't convert", () => {
+    expect(
+      conversionStreamUrl("/library/canonical-stream/12/77", AAC),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["the original", `${serverUrl}/api${libraryPath}?token=${session}`],
+    [
+      "its FLAC copy",
+      `${serverUrl}/api${libraryPath}?format=flac&token=${session}`,
+    ],
+    ["a file", "/caches/77_transcoded_aac-128.aac"],
+    [
+      "another server",
+      `https://elsewhere.example/api${libraryPath}?format=aac&maxBitRate=128`,
+    ],
+  ])("reads no conversion from %s", (_, url) => {
+    expect(conversionOfUrl(url)).toBeUndefined();
+  });
 });

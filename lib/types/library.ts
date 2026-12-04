@@ -153,6 +153,8 @@ export type Track = {
    * scanner recorded one.
    */
   bitrateKbps?: number | null;
+  /** Canonical read path only. The file's length, when the scanner read one. */
+  durationMs?: number | null;
   /** Canonical read path only. The scanners that found this track. */
   sources?: LibrarySource[];
   /** Canonical read path only. True when a readable file exists. */

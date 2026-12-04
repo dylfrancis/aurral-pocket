@@ -89,11 +89,7 @@ let inFlight: {
 } | null = null;
 const transcodes = new Map<
   string,
-  {
-    trackId: string;
-    controller: AbortController;
-    result: Promise<string | null>;
-  }
+  { controller: AbortController; result: Promise<string | null> }
 >();
 const attempts = new Map<string, number>();
 /**
@@ -230,29 +226,12 @@ export function cachedTranscode(
     : undefined;
 }
 
-/**
- * Conversions the app stopped itself, by track and quality, as Clear Cache
- * and moving on do. Their empty result says nothing about Aurral.
- */
-const cancelledJobs = new Set<string>();
-
 function cancelJob(key: string): void {
-  const job = transcodes.get(key);
-  if (!job) return;
-  cancelledJobs.add(key);
-  job.controller.abort();
+  transcodes.get(key)?.controller.abort();
 }
 
 export function cancelTranscodes(): void {
   [...transcodes.keys()].forEach(cancelJob);
-}
-
-/** The app stopped the track's last conversion at this quality itself. */
-export function conversionCancelled(
-  trackId: string,
-  quality: TranscodeRequest,
-): boolean {
-  return cancelledJobs.has(`${trackId}:${transcodeKey(quality)}`);
 }
 
 function matchesQuality(file: CachedFile, quality?: TranscodeRequest): boolean {
@@ -276,21 +255,57 @@ export function cacheTranscodedTrack(
   const pending = transcodes.get(key);
   if (pending) return pending.result;
 
-  cancelledJobs.delete(key);
   const controller = new AbortController();
   const result = writeTranscodedTrack(id, streamPath, quality, controller)
     .catch((error) => {
-      // The session may be gone, as when a fetch ahead is refused. One check
-      // answers every refusal until a new token or the check says go on.
-      if (httpStatusOf(error) === 401 && !refused) {
-        refused = true;
-        refusedListeners.forEach((listener) => listener());
-      }
+      noteRefusal(error);
       return null;
     })
     .finally(() => transcodes.delete(key));
-  transcodes.set(key, { trackId: id, controller, result });
+  transcodes.set(key, { controller, result });
   return result;
+}
+
+/**
+ * The session may be gone, as when a fetch ahead is refused. One check
+ * answers every refusal until a new token or the check says go on.
+ */
+function noteRefusal(error: unknown): void {
+  if (httpStatusOf(error) !== 401 || refused) return;
+  refused = true;
+  refusedListeners.forEach((listener) => listener());
+}
+
+/**
+ * Whether Aurral makes the conversion now, for a player whose stream of it
+ * failed. Only its first bytes are read.
+ */
+export async function checkConversion(
+  streamPath: string,
+  quality: TranscodeRequest,
+): Promise<boolean> {
+  const controller = new AbortController();
+  const stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
+  try {
+    const body = await fetchTranscodedAudio(
+      streamPath,
+      quality,
+      controller.signal,
+    );
+    if (!body) return false;
+    const reader = body.getReader();
+    try {
+      const { value } = await reader.read();
+      return !controller.signal.aborted && (value?.byteLength ?? 0) > 0;
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  } catch (error) {
+    noteRefusal(error);
+    return false;
+  } finally {
+    clearTimeout(stall);
+  }
 }
 
 async function writeTranscodedTrack(
@@ -393,7 +408,9 @@ export function setPrefetchWindow(
   gaveUp.clear();
   if (
     inFlight &&
-    current !== inFlight.trackId &&
+    // A fetch of the playing track goes on, but not its conversion, which the
+    // player streams instead.
+    (current !== inFlight.trackId || inFlight.quality !== undefined) &&
     !upcoming.some(
       (track) =>
         track.id === inFlight?.trackId &&
@@ -404,14 +421,14 @@ export function setPrefetchWindow(
     cancelInFlight();
   }
   // Nothing waits on a conversion for a track the player has moved past, or
-  // at a quality it no longer wants.
+  // at a quality it no longer wants. The playing track streams its own.
   const upcomingKeys = new Set(
     upcoming.flatMap((track) =>
       track.transcode ? [`${track.id}:${transcodeKey(track.transcode)}`] : [],
     ),
   );
-  for (const [key, job] of transcodes) {
-    if (job.trackId !== current && !upcomingKeys.has(key)) cancelJob(key);
+  for (const key of transcodes.keys()) {
+    if (!upcomingKeys.has(key)) cancelJob(key);
   }
   void fetchWanted();
 }
@@ -429,14 +446,6 @@ export function markPlayed(trackId: string): void {
 export function resumePrefetch(): void {
   refused = false;
   void fetchWanted();
-}
-
-/** The track's conversion at this quality came out bigger than the cache. */
-export function conversionTooBig(
-  trackId: string,
-  quality: TranscodeRequest,
-): boolean {
-  return oversized.has(`${trackId}:${transcodeKey(quality)}`);
 }
 
 /**
@@ -510,7 +519,6 @@ export function forgetAudioCache(): Promise<void> {
       gaveUp.clear();
       knownBytes.clear();
       oversized.clear();
-      cancelledJobs.clear();
       const removed = Object.keys(snapshot.files);
       try {
         const directory = cacheDirectory();
@@ -731,9 +739,6 @@ async function afterFailure(
 
 function cancelInFlight(): void {
   if (!inFlight) return;
-  if (inFlight.quality) {
-    cancelledJobs.add(`${inFlight.trackId}:${inFlight.quality}`);
-  }
   inFlight.cancelled = true;
   inFlight.cancel();
 }

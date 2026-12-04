@@ -343,31 +343,9 @@ describe("a conversion", () => {
 
     await expect(path).resolves.toBeNull();
     expect(cache.cachedFilePath("1", request)).toBeNull();
-    // A stall is the server's doing, not the app's.
-    expect(cache.conversionCancelled("1", request)).toBe(false);
   });
 
-  it("marks a conversion it stopped itself, until the next one starts", async () => {
-    start();
-    converting();
-    const stopped = cache.cacheTranscodedTrack(
-      "1",
-      "/library/stream/12/1",
-      request,
-    );
-    await settle();
-    cache.cancelTranscodes();
-
-    await expect(stopped).resolves.toBeNull();
-    expect(cache.conversionCancelled("1", request)).toBe(true);
-
-    converting();
-    void cache.cacheTranscodedTrack("1", "/library/stream/12/1", request);
-    await settle();
-    expect(cache.conversionCancelled("1", request)).toBe(false);
-  });
-
-  it("stops one for a track the player moved past or at a quality it no longer wants", async () => {
+  it("stops one for the track playing, one moved past, or a quality no longer wanted", async () => {
     start();
     const convert = (id: string) =>
       cache.cacheTranscodedTrack(id, `/library/stream/12/${id}`, request);
@@ -377,6 +355,9 @@ describe("a conversion", () => {
     const upNext = convert("3");
     converting();
     const oldQuality = convert("4");
+    // The player streams it instead.
+    converting();
+    const playing = convert("2");
     await settle();
 
     cache.setPrefetchWindow(
@@ -389,6 +370,7 @@ describe("a conversion", () => {
     );
     await expect(passed).resolves.toBeNull();
     await expect(oldQuality).resolves.toBeNull();
+    await expect(playing).resolves.toBeNull();
 
     next.send(100);
     await settle();
@@ -396,6 +378,71 @@ describe("a conversion", () => {
     await expect(upNext).resolves.toBe(
       "/caches/prefetch/3_transcoded_aac-64.aac",
     );
+  });
+
+  describe("checked for a stream that failed", () => {
+    const check = () => cache.checkConversion("/library/stream/12/1", request);
+
+    it("says Aurral makes it once its first bytes come, and reads no more", async () => {
+      start();
+      const cancel = jest.fn(() => Promise.resolve());
+      jest
+        .mocked(require("@/lib/api/transcoding").fetchTranscodedAudio)
+        .mockResolvedValueOnce({
+          getReader: () => ({
+            read: () =>
+              Promise.resolve({ done: false, value: new Uint8Array([1]) }),
+            cancel,
+          }),
+        });
+
+      await expect(check()).resolves.toBe(true);
+      expect(cancel).toHaveBeenCalled();
+    });
+
+    it("says no when the conversion ends before a byte", async () => {
+      start();
+      const body = converting();
+      const checked = check();
+      await settle();
+      body.end();
+
+      await expect(checked).resolves.toBe(false);
+    });
+
+    it("isn't cut short by Clear Cache, which leaves the playing track be", async () => {
+      start();
+      const body = converting();
+      const checked = check();
+      await settle();
+      await cache.clearAudioCache();
+      body.send(100);
+
+      await expect(checked).resolves.toBe(true);
+    });
+
+    it("says no when nothing comes for 30 seconds", async () => {
+      start();
+      converting();
+      const checked = check();
+      await settle();
+      await jest.advanceTimersByTimeAsync(30_000);
+
+      await expect(checked).resolves.toBe(false);
+    });
+
+    it("asks for a session check when the server refuses it", async () => {
+      start();
+      const refused = jest.fn();
+      cache.onPrefetchRefused(refused);
+      jest
+        .mocked(require("@/lib/api/transcoding").fetchTranscodedAudio)
+        .mockRejectedValueOnce(new Error("HTTP 401"));
+
+      await expect(check()).resolves.toBe(false);
+      expect(refused).toHaveBeenCalledTimes(1);
+      expect(cache.sessionRefused()).toBe(true);
+    });
   });
 
   it("asks once for a session check when the server refuses, and fetches the track again after it", async () => {

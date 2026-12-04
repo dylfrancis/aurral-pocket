@@ -193,6 +193,7 @@ function canonicalTrackToTrack(
         : null,
     streamFormat: file?.format ?? null,
     bitrateKbps: bitrate > 0 ? Math.round(bitrate / 1000) : null,
+    durationMs: file?.durationMs ?? null,
     sources: item.sources,
     available: streamable,
     artistName: item.artistName,

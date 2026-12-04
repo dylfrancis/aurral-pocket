@@ -41,6 +41,11 @@ export type SavedTrack = {
   /** Written since the player shows the file's format and bitrate. */
   audioFormat?: string | null;
   bitrateKbps?: number | null;
+  /**
+   * Seconds. Written since a converted song streams with no length of its
+   * own; a queue saved before reads back as 0, unknown.
+   */
+  duration?: number;
   isPreview?: boolean;
   /** Absent on tracks that report their plays. */
   recordHistory?: boolean;
@@ -179,6 +184,9 @@ function parseTrack(raw: unknown): SavedTrack | null {
       typeof raw.bitrateKbps === "number" && raw.bitrateKbps > 0
         ? raw.bitrateKbps
         : null,
+    ...(typeof raw.duration === "number" && raw.duration > 0
+      ? { duration: raw.duration }
+      : {}),
     isPreview: raw.isPreview === true,
     recordHistory: raw.recordHistory !== false,
     autoplay: raw.autoplay === true,
@@ -224,6 +232,7 @@ export function toSavedTrack(
     albumRef: item.albumRef,
     audioFormat: item.audioFormat,
     bitrateKbps: item.bitrateKbps,
+    ...(item.duration > 0 ? { duration: item.duration } : {}),
     isPreview: item.isPreview,
     recordHistory: item.recordHistory,
     autoplay: item.autoplay,
@@ -257,7 +266,7 @@ export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
     title: saved.title,
     artist: saved.artist,
     album: saved.album,
-    duration: 0,
+    duration: saved.duration ?? 0,
     url,
     artwork: saved.artwork,
     streamPath: saved.streamPath,

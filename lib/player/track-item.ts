@@ -120,6 +120,14 @@ export type PlayerAlbumContext = {
 };
 
 /**
+ * A length in seconds, 0 while unknown. A file's length is read from the file
+ * as it plays, but a conversion Aurral streams as it makes it has none.
+ */
+function secondsOf(durationMs: number | null | undefined): number {
+  return durationMs && durationMs > 0 ? durationMs / 1000 : 0;
+}
+
+/**
  * Turn a library track into a playable one. Returns null — meaning "do not
  * start playback", not an error — when the track has no streamPath (Aurral
  * cannot read a file for it) or when the session token is gone.
@@ -149,7 +157,7 @@ export function libraryTrackFields(
     // A compilation's track names its own artist, not "Various Artists".
     artist: track.artistName || album.artistName || "Unknown Artist",
     album: album.albumTitle || "Unknown Album",
-    duration: 0,
+    duration: secondsOf(track.durationMs),
     artwork: album.artworkUrl || null,
     streamPath: track.streamPath,
     coverPath: album.coverPath || null,
@@ -181,7 +189,7 @@ export function queueTrackToPlayerTrack(
     title: track.title,
     artist: track.artist,
     album: track.album,
-    duration: 0,
+    duration: secondsOf(track.durationMs),
     url,
     artwork: artworkUrl,
     streamPath: track.streamPath,
@@ -231,7 +239,7 @@ export function searchTrackToPlayerTrack(
     title: track.title,
     artist: album.artistName || "Unknown Artist",
     album: album.albumTitle || "Unknown Album",
-    duration: 0,
+    duration: secondsOf(track.durationMs),
     url,
     artwork: album.artworkUrl,
     streamPath: track.streamPath,
@@ -312,7 +320,7 @@ export function jobToPlayerTrack(
     // Empty rather than the collection's name, which a play event would then
     // report as the album.
     album: job.albumName ?? "",
-    duration: 0,
+    duration: secondsOf(job.durationMs),
     url,
     artwork: albumCover,
     streamPath,
