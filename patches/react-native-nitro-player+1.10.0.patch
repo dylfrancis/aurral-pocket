@@ -605,7 +605,7 @@ index 38035e0..d6b0019 100644
        // A transcode can read as indefinite too; the app-supplied duration says it's finite.
        let item = self.player?.currentItem
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
-index 142fe1a..4f3319c 100644
+index 142fe1a..d6db6c6 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 @@ -51,6 +51,11 @@ extension TrackPlayerCore {
@@ -620,7 +620,15 @@ index 142fe1a..4f3319c 100644
      // Configure for high-quality audio playback with minimal latency
      if #available(iOS 15.0, *) {
        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
-@@ -126,7 +131,7 @@ extension TrackPlayerCore {
+@@ -119,14 +124,14 @@ extension TrackPlayerCore {
+     // already resumed re-arms recovery with no further `.playing` transition to clear it,
+     // which would leave stall waiting on (no gapless) for the rest of the session. Time is
+     // advancing here, so playback is real.
+-    if player.timeControlStatus == .playing,
++    if audioFlows(player),
+       isRecoveringFromStall || player.automaticallyWaitsToMinimizeStalling {
+       clearStallRecovery()
+       emitStateChange()
      }
  
      let position = reportedPosition(of: currentItem)
@@ -629,6 +637,15 @@ index 142fe1a..4f3319c 100644
      let duration = (rawDuration > 0 && !rawDuration.isNaN && !rawDuration.isInfinite) ? rawDuration : 0.0
  
      // Remember the position so we can resume here if the item has to be recreated.
+@@ -177,7 +182,7 @@ extension TrackPlayerCore {
+           // safe to disable stall waiting for gapless inter-track transitions — doing it
+           // at readyToPlay (header parsed, nothing buffered) starts playback on an empty
+           // buffer, which stalls immediately.
+-          self.clearStallRecovery()
++          if self.audioFlows(player) { self.clearStallRecovery() }
+         } else if player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+           self.intendedToPlay, !self.isCasting, let item = player.currentItem {
+           // Waiting with stall waiting on (preroll, or after a stall) posts no stall
 @@ -211,7 +216,7 @@ extension TrackPlayerCore {
      if currentRepeatMode == .track && !finishedWasRemoved {
        if player?.currentItem == nil || player?.currentItem === finishedItem {
@@ -663,7 +680,21 @@ index 142fe1a..4f3319c 100644
        NitroPlayerLogger.log("TrackPlayerCore", "🎯 Time jumped (seek detected) - position: \(Int(position))s")
        // Every seek lands here, including while waiting with time frozen (when the periodic
        // observer doesn't update it), so a stall recovery resumes at the seek target rather
-@@ -422,6 +434,10 @@ extension TrackPlayerCore {
+@@ -325,6 +337,13 @@ extension TrackPlayerCore {
+     }
+   }
+ 
++  /// Whether audio is really flowing. Just after its item is replaced, AVPlayer can still read
++  /// `.playing` while the new item has nothing loaded, and stall waiting must stay on for it.
++  func audioFlows(_ player: AVPlayer) -> Bool {
++    guard player.timeControlStatus == .playing, let item = player.currentItem else { return false }
++    return item.status == .readyToPlay && !item.loadedTimeRanges.isEmpty
++  }
++
+   /// Clears stall-recovery state once playback is actually flowing: disables stall waiting
+   /// for gapless inter-track transitions and drops the recovery flag. Must be called on
+   /// `playerQueue`.
+@@ -422,6 +441,10 @@ extension TrackPlayerCore {
        NitroPlayerLogger.log("TrackPlayerCore", "⚠️ Current item changed to nil")
        detachMetadataOutput()
        lastCurrentItemTrackId = nil
@@ -674,7 +705,7 @@ index 142fe1a..4f3319c 100644
        // Queue exhausted — handle PLAYLIST repeat
        if currentRepeatMode == .playlist && !currentTracks.isEmpty, let player = self.player {
          NitroPlayerLogger.log("TrackPlayerCore", "🔁 PLAYLIST repeat — rebuilding original queue and restarting")
-@@ -429,7 +445,7 @@ extension TrackPlayerCore {
+@@ -429,7 +452,7 @@ extension TrackPlayerCore {
          upNextQueue.removeAll()
          currentTemporaryType = .none
  
