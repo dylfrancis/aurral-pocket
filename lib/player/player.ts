@@ -116,15 +116,15 @@ import { callbackManager } from "react-native-nitro-player/src/hooks/callbackMan
 /**
  * The player facade — the only module in the app that plays through the audio
  * engine; the car screens use it only to draw. Every sound goes through here,
- * owned tracks and preview clips alike, except a download awaiting review,
- * which plays beside the queue (see review-preview.ts).
+ * owned tracks and preview clips alike.
  * One engine holds one thing, so starting either replaces the other; no
  * coordination between them is needed.
  *
  * The facade keeps one playlist — the queue — and rebuilds it per play.
  * Transport (next, previous, shuffle, repeat) operates on that queue. The
  * only others are Android Auto's shelves (see shelveForCar), whose songs play
- * once a pick hands them to the queue.
+ * once a pick hands them to the queue. A clip can also play in the queue's
+ * place and give it back afterwards (see playInPlaceOfQueue).
  */
 
 /** The name the engine shows for the current playlist. */
@@ -481,9 +481,22 @@ async function deleteEnginePlaylists(): Promise<void> {
  * play against a playlist another call just deleted.
  */
 export function playItem(item: PlayerClip): Promise<void> {
-  // A preview clip is not a library track: it has no ids, and no play of it
-  // is ever reported.
-  const track: PlayerTrack = {
+  const track = clipTrack(item);
+  queueClaims++;
+  const run = lastPlay.then(async () => {
+    await replaceAndPlay([track], track.id, null);
+  });
+  // A failed play must not wedge every later one.
+  lastPlay = run.catch(() => {});
+  return run;
+}
+
+/**
+ * A preview clip is not a library track: it has no ids, and no play of it is
+ * ever reported.
+ */
+function clipTrack(item: PlayerClip): PlayerTrack {
+  return {
     ...item,
     streamPath: null,
     coverPath: null,
@@ -492,13 +505,153 @@ export function playItem(item: PlayerClip): Promise<void> {
     albumMbid: null,
     favorite: null,
   };
+}
+
+/** A queue a clip set aside, with the songs the listener removed from it. */
+type SetAsideQueue = Omit<QueueToLoad, "repeat" | "play"> & {
+  removed: PlayerTrack[];
+};
+
+/**
+ * The clip playing in the queue's place, and the queue it set aside: null when
+ * there was none. Cleared once the queue is back, and by anything else that
+ * replaces the clip, which would have replaced the queue too.
+ */
+let standIn: { clipId: string; queue: SetAsideQueue | null } | null = null;
+/**
+ * The engine doesn't repeat a clip in the queue's place, so the clip ends and
+ * the queue comes back. The controls still show the queue's mode.
+ */
+let repeatHeldOff = false;
+
+/**
+ * Play a clip in the queue's place, as a download awaiting review does. The
+ * queue isn't lost: it comes back paused where it was once the clip ends or
+ * fails, or on returnToQueue or next. A clip in place of another keeps the
+ * queue the first one set aside.
+ */
+export function playInPlaceOfQueue(item: PlayerClip): Promise<void> {
+  const track = clipTrack(item);
   queueClaims++;
   const run = lastPlay.then(async () => {
-    await replaceAndPlay([track], track.id, null);
+    const aside = standIn ? standIn.queue : queueToSetAside();
+    await replaceAndPlay([track], track.id, null, null, aside);
   });
-  // A failed play must not wedge every later one.
   lastPlay = run.catch(() => {});
   return run;
+}
+
+/** The queue as it stands, or null when there's no library queue. */
+function queueToSetAside(): SetAsideQueue | null {
+  const album = queueAlbumContext;
+  const current = queueOrder[entryIndex(entryIdOf(displayedTrack))];
+  if (!album || !current) return null;
+  // A restored queue may not have reached its position on the engine yet.
+  const restored =
+    pendingRestoreSeek?.trackId === queueEntryId(current)
+      ? pendingRestoreSeek
+      : null;
+  return {
+    items: queueOrder,
+    original: originalOrder,
+    current,
+    // A queue that played out starts its last track over, as the button does.
+    position: endedAtQueueEnd ? 0 : (restored?.position ?? currentPosition()),
+    duration: progressSnapshot.duration,
+    album,
+    station: queueStation,
+    shuffle: shuffleOn,
+    removed: removedFromQueue,
+  };
+}
+
+/** The clip playing in the queue's place, or null. */
+export function clipInPlaceOfQueue(): string | null {
+  return standIn?.clipId ?? null;
+}
+
+function standsIn(track: PlayerTrack | null): track is PlayerTrack {
+  return standIn !== null && entryIdOf(track) === standIn.clipId;
+}
+
+/**
+ * Give the queue back from the clip playing in its place, paused where it
+ * was. With none set aside, the player stops and clears. Only while `clipId`,
+ * or with none given any clip, still plays in the queue's place.
+ */
+export function returnToQueue(clipId?: string): Promise<void> {
+  return putQueueBack(clipId, false);
+}
+
+function putQueueBack(
+  clipId: string | undefined,
+  play: boolean,
+): Promise<void> {
+  const run = lastPlay.then(async () => {
+    const from = standIn;
+    if (!from || (clipId !== undefined && from.clipId !== clipId)) return;
+    const aside = from.queue;
+    if (!aside) {
+      await clearPlayer();
+      return;
+    }
+    // A new session may have replaced the token the URLs were built with.
+    const items = aside.items.map(withCurrentToken);
+    const current = items[aside.items.indexOf(aside.current)];
+    try {
+      // In the order it had, under the shuffle the listener has now.
+      await loadQueueAt({
+        ...aside,
+        items,
+        original: aside.original.map(withCurrentToken),
+        current,
+        shuffle: shuffleOn,
+        repeat: repeatMode,
+        play,
+      });
+    } catch (error) {
+      // Kept for another try, unless the queue already came back.
+      if (queueOrder !== items) standIn = from;
+      throw error;
+    }
+    removedFromQueue = aside.removed;
+    if (!currentPlaylistId || shuffleOn === aside.shuffle) return;
+    if (shuffleOn) {
+      await shuffleUpcomingAfter(queueEntryId(current), currentPlaylistId);
+    } else {
+      await restoreOriginalOrder();
+    }
+  });
+  lastPlay = run.catch(() => {});
+  return run;
+}
+
+/** Nothing to give back: the player stops and shows nothing. */
+async function clearPlayer(): Promise<void> {
+  queueClaims++;
+  const playlistId = currentPlaylistId;
+  currentPlaylistId = null;
+  clearQueueState();
+  try {
+    await TrackPlayer.pause();
+  } catch {}
+  if (playlistId) {
+    await PlayerQueue.deletePlaylist(playlistId).catch(() => {});
+  }
+  await followEngineRepeat();
+}
+
+/**
+ * Put the engine's repeat in step: the controls' mode, or off for a clip in
+ * the queue's place.
+ */
+async function followEngineRepeat(): Promise<void> {
+  const holdOff = standIn !== null && repeatMode !== "off";
+  if (holdOff === repeatHeldOff) return;
+  repeatHeldOff = holdOff;
+  await TrackPlayer.setRepeatMode(
+    ENGINE_REPEAT_MODE[holdOff ? "off" : repeatMode],
+  );
 }
 
 /**
@@ -553,12 +706,16 @@ export async function playAlbumFromTrack(
   return true;
 }
 
-/** Returns how many tracks the queue took, after the queue length in Settings. */
+/**
+ * Returns how many tracks the queue took, after the queue length in Settings.
+ * Given `setAside`, the queue is a clip in the place of that queue.
+ */
 async function replaceAndPlay(
   tracks: PlayerTrack[],
   startId: string,
   album: PlayerAlbumContext | null,
   station: RadioStation | null = null,
+  setAside?: SetAsideQueue | null,
 ): Promise<number> {
   listenerPlays++;
   await Promise.all([
@@ -576,6 +733,10 @@ async function replaceAndPlay(
     shuffleOn,
   );
   readQueueQuality();
+  // Known before the engine reports on the clip, which can fail at once.
+  standIn =
+    setAside === undefined ? null : { clipId: startId, queue: setAside };
+  await followEngineRepeat();
 
   if (currentPlaylistId) {
     await PlayerQueue.deletePlaylist(currentPlaylistId);
@@ -1279,10 +1440,11 @@ export async function pause(): Promise<void> {
 /**
  * Pause the engine only while a preview clip holds it — clips are the only
  * queues without an album context. Preview surfaces fire this on blur and
- * on navigation, and album playback must survive those moments.
+ * on navigation, and album playback must survive those moments. So must a
+ * clip in the queue's place, which no preview surface started.
  */
 export async function pauseClip(): Promise<void> {
-  if (queueAlbumContext !== null) return;
+  if (queueAlbumContext !== null || standIn) return;
   await pause();
 }
 
@@ -1387,6 +1549,8 @@ export async function resumeAfterHold(): Promise<void> {
 }
 
 export async function next(): Promise<void> {
+  // Past a clip in the queue's place is the queue, playing on if it played.
+  if (standIn) return putQueueBack(standIn.clipId, isPlaybackActive());
   pendingRestoreSeek = null;
   await TrackPlayer.skipToNext();
 }
@@ -2137,6 +2301,9 @@ type QueueToLoad = {
 async function loadQueueAt(queue: QueueToLoad): Promise<void> {
   const { items, current, position, duration, play } = queue;
   queueClaims++;
+  standIn = null;
+  // The repeat mode below puts the engine back in step.
+  repeatHeldOff = false;
   restoringQueue = true;
   try {
     await configureEngine();
@@ -2228,6 +2395,7 @@ export function takeOverQueue(
     if (idleSince !== undefined) {
       if (isPlaybackActive() || listenerPlays !== idleSince) return "playing";
       if (queueOrder.length > 0 && queueAlbumContext) return "kept";
+      if (standIn?.queue) return "kept";
     }
     await Promise.all([playbackSettingsReady(), networkKnown()]);
     const { queue, original } = limitQueue(
@@ -2367,6 +2535,7 @@ function clearQueueState(): void {
   queueAlbumContext = null;
   queueStation = null;
   removedFromQueue = [];
+  standIn = null;
   pendingRestoreSeek = null;
   endedAtQueueEnd = false;
   resetProgress();
@@ -2402,6 +2571,7 @@ export function forgetQueue(): Promise<void> {
     try {
       await TrackPlayer.pause();
     } catch {}
+    repeatHeldOff = false;
     try {
       await TrackPlayer.setRepeatMode(ENGINE_REPEAT_MODE.off);
     } catch {}
@@ -2645,6 +2815,13 @@ function wireEngineEvents(): void {
       // Other devices pick up from a pause, so it's saved with where it stopped.
       else if (state !== "buffering") persistQueue();
       if (state === "stopped" && reason === "error") {
+        // A clip in the queue's place gives way to the queue.
+        if (standsIn(currentEventTrack)) {
+          const clipId = queueEntryId(currentEventTrack);
+          playbackFailedListeners.forEach((listener) => listener());
+          void returnToQueue(clipId);
+          return;
+        }
         // A streamed track can play out its buffer after the connection goes.
         if (
           currentEventTrack &&
@@ -2667,6 +2844,9 @@ function wireEngineEvents(): void {
         isAtTrackEnd();
       if (!endedNaturally && !endedSilently) return;
       if (!currentEventTrack) return;
+      if (standsIn(currentEventTrack)) {
+        void returnToQueue(queueEntryId(currentEventTrack));
+      }
       currentEventTrack = null;
       lastProgress = null;
       endedAtQueueEnd = true;
@@ -2983,6 +3163,9 @@ const APP_REPEAT_MODE: Record<EngineRepeatMode, RepeatMode> = {
 
 export async function setRepeatMode(mode: RepeatMode): Promise<void> {
   followRepeatMode(mode);
+  // A clip in the queue's place still ends, and the queue takes the mode.
+  if (standIn) return followEngineRepeat();
+  repeatHeldOff = false;
   await TrackPlayer.setRepeatMode(ENGINE_REPEAT_MODE[mode]);
 }
 
@@ -3015,6 +3198,9 @@ function handleCarButton(
     if (isActive !== shuffleOn) void setShuffle(isActive);
   } else if (buttonId === REPEAT_BUTTON && engineMode) {
     followRepeatMode(APP_REPEAT_MODE[engineMode]);
+    // The engine took the mode, which a clip in the queue's place mustn't.
+    repeatHeldOff = false;
+    void followEngineRepeat().catch(() => {});
   } else if (buttonId === REPEAT_BUTTON && isActive !== undefined) {
     void setRepeatMode(isActive ? "all" : "off");
   }
