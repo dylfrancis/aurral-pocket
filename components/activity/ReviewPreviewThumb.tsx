@@ -2,19 +2,21 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { useColors } from "@/hooks/use-colors";
+import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import {
   toggleReviewPreview,
   useReviewPreviewProgress,
   useReviewPreviewStatus,
+  type ReviewPreview,
 } from "@/lib/player/review-preview";
 
 const BADGE_COLOR = "rgba(0, 0, 0, 0.55)";
 const BADGE_ICON_COLOR = "#fff";
 
 type ReviewPreviewThumbProps = {
-  jobId: string;
-  /** The staged file's name, which hints at its format. */
-  filename: string | null;
+  preview: Omit<ReviewPreview, "artwork">;
+  /** The artist whose photo the player shows. */
+  artistMbid: string | null;
   children: ReactNode;
 };
 
@@ -23,11 +25,16 @@ type ReviewPreviewThumbProps = {
  * press stays with the rest of the row.
  */
 export function ReviewPreviewThumb({
-  jobId,
-  filename,
+  preview,
+  artistMbid,
   children,
 }: ReviewPreviewThumbProps) {
-  const status = useReviewPreviewStatus(jobId);
+  const status = useReviewPreviewStatus(preview.jobId);
+  // The row's photo is already loading, so this asks for nothing more.
+  const { url: artwork } = useCoverArtUrl({
+    type: "artist",
+    mbid: artistMbid ?? undefined,
+  });
 
   return (
     <Pressable
@@ -39,7 +46,7 @@ export function ReviewPreviewThumb({
             ? "Stop preview"
             : "Play preview"
       }
-      onPress={() => toggleReviewPreview(jobId, filename)}
+      onPress={() => toggleReviewPreview({ ...preview, artwork }, status)}
       style={styles.thumb}
     >
       {children}
@@ -56,15 +63,15 @@ export function ReviewPreviewThumb({
           )}
         </View>
       </View>
-      {status === "idle" ? null : <PreviewProgress jobId={jobId} />}
+      {status === "idle" ? null : <PreviewProgress />}
     </Pressable>
   );
 }
 
 /** Its own component, so a progress tick repaints only the line. */
-function PreviewProgress({ jobId }: { jobId: string }) {
+function PreviewProgress() {
   const colors = useColors();
-  const progress = useReviewPreviewProgress(jobId);
+  const progress = useReviewPreviewProgress();
   return (
     <View
       style={[styles.track, { backgroundColor: colors.separator }]}

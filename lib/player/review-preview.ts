@@ -1,44 +1,43 @@
-import { useSyncExternalStore } from "react";
 import * as Burnt from "burnt";
-import {
-  createAudioPlayer,
-  type AudioPlayer,
-  type AudioStatus,
-} from "expo-audio";
 import { IS_ANDROID } from "@/constants/platform";
-import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
+import { buildAuthenticatedUrl } from "@/lib/api/client";
 import { getStagingStreamPath } from "@/lib/api/flow";
 import {
-  isPlaybackActive,
-  onPlaybackStateChange,
+  clipInPlaceOfQueue,
+  onPlaybackFailed,
   pause,
+  playInPlaceOfQueue,
+  resume,
+  returnToQueue,
+  useCurrentTrack,
+  usePlaybackState,
+  useProgress,
 } from "@/lib/player/player";
+import { queueEntryId } from "@/lib/player/track-item";
 
 /**
- * Plays a download awaiting review on a player of its own: the engine holds one
- * playlist, so playing there would replace the queue. A preview pauses the song
- * and leaves it paused, and anything the engine starts ends the preview.
+ * Plays a download awaiting review through the player, in the queue's place,
+ * so the mini player and the lock screen show it. The queue comes back paused
+ * where it was once the preview ends, is approved or denied, or is skipped.
  */
 
 export type ReviewPreviewStatus = "idle" | "loading" | "playing" | "paused";
 
-type Preview = {
+/** A download awaiting review, as the player shows it. */
+export type ReviewPreview = {
   jobId: string;
-  player: AudioPlayer;
-  status: Exclude<ReviewPreviewStatus, "idle">;
-  /** From 0 to 1; zero while the length is unknown. */
-  progress: number;
-  hasPlayed: boolean;
-  /** False once the user pauses it, so a buffering pause doesn't spin. */
-  wantsPlay: boolean;
-  unsubscribe: () => void;
+  /** The staged file's name, which hints at its format. */
+  filename: string | null;
+  title: string;
+  artist: string;
+  album: string;
+  artwork: string | null;
 };
 
-let preview: Preview | null = null;
-const listeners = new Set<() => void>();
+const CLIP_PREFIX = "review-";
 
-function notify(): void {
-  listeners.forEach((listener) => listener());
+function clipIdOf(jobId: string): string {
+  return `${CLIP_PREFIX}${jobId}`;
 }
 
 /** Android has no ALAC decoder, so it asks for Aurral's FLAC copy of an .m4a. */
@@ -52,121 +51,65 @@ function previewUrl(jobId: string, filename: string | null): string | null {
   );
 }
 
-function pauseQueue(): void {
-  if (isPlaybackActive()) void pause().catch(() => {});
-}
+let hearingFailures = false;
 
-function onStatus(current: Preview, status: AudioStatus): void {
-  if (preview !== current) return;
-  if (status.error) {
-    stopReviewPreview(current.jobId);
+function hearFailures(): void {
+  if (hearingFailures) return;
+  hearingFailures = true;
+  onPlaybackFailed(() => {
+    if (!clipInPlaceOfQueue()?.startsWith(CLIP_PREFIX)) return;
     Burnt.toast({ title: "Couldn't play this download", preset: "error" });
-    return;
-  }
-  if (status.didJustFinish) {
-    stopReviewPreview(current.jobId);
-    return;
-  }
-  if (status.playing) current.hasPlayed = true;
-  const nextStatus = status.playing
-    ? "playing"
-    : current.wantsPlay && (!current.hasPlayed || status.isBuffering)
-      ? "loading"
-      : "paused";
-  const progress =
-    status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
-  if (nextStatus === current.status && progress === current.progress) return;
-  current.status = nextStatus;
-  current.progress = progress;
-  notify();
+  });
 }
 
-function start(jobId: string, filename: string | null): void {
-  stopReviewPreview();
-  const url = previewUrl(jobId, filename);
+function start(preview: ReviewPreview): void {
+  const url = previewUrl(preview.jobId, preview.filename);
   if (!url) return;
-  pauseQueue();
-  const player = createAudioPlayer({
-    uri: url,
-    headers: customHeadersFor(url),
-  });
-  const current: Preview = {
-    jobId,
-    player,
-    status: "loading",
-    progress: 0,
-    hasPlayed: false,
-    wantsPlay: true,
-    unsubscribe: () => {},
-  };
-  const statusUpdates = player.addListener("playbackStatusUpdate", (status) =>
-    onStatus(current, status),
-  );
-  const stopOnPlay = onPlaybackStateChange((state) => {
-    if (state === "playing") stopReviewPreview(jobId);
-  });
-  current.unsubscribe = () => {
-    statusUpdates.remove();
-    stopOnPlay();
-  };
-  preview = current;
-  notify();
-  player.play();
+  hearFailures();
+  void playInPlaceOfQueue({
+    id: clipIdOf(preview.jobId),
+    title: preview.title,
+    artist: preview.artist,
+    album: preview.album,
+    duration: 0,
+    url,
+    artwork: preview.artwork,
+  }).catch(() => {});
 }
 
 /**
- * Play the download behind `jobId`, or pause or resume it if it's the one
- * previewing. A tap while it loads gives up on it.
+ * Play `preview`'s download, or pause or resume it if it's the one playing.
+ * A tap while it loads gives up on it.
  */
 export function toggleReviewPreview(
-  jobId: string,
-  filename: string | null,
+  preview: ReviewPreview,
+  status: ReviewPreviewStatus,
 ): void {
-  const current = preview;
-  if (current?.jobId !== jobId) {
-    start(jobId, filename);
-    return;
-  }
-  if (current.status === "loading") {
-    stopReviewPreview(jobId);
-    return;
-  }
-  current.wantsPlay = current.status !== "playing";
-  if (current.wantsPlay) {
-    pauseQueue();
-    current.player.play();
-  } else {
-    current.player.pause();
-  }
-  current.status = current.wantsPlay ? "playing" : "paused";
-  notify();
+  if (status === "playing") void pause().catch(() => {});
+  else if (status === "paused") void resume().catch(() => {});
+  else if (status === "loading") stopReviewPreview(preview.jobId);
+  else start(preview);
 }
 
-/** End the preview, or only the one for `jobId` when given. */
-export function stopReviewPreview(jobId?: string): void {
-  const current = preview;
-  if (!current || (jobId !== undefined && current.jobId !== jobId)) return;
-  preview = null;
-  current.unsubscribe();
-  current.player.remove();
-  notify();
+/** End `jobId`'s preview, giving the queue back. */
+export function stopReviewPreview(jobId: string): void {
+  void returnToQueue(clipIdOf(jobId)).catch(() => {});
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/** Re-renders when the status changes, not on progress ticks. */
 export function useReviewPreviewStatus(jobId: string): ReviewPreviewStatus {
-  const get = () => (preview?.jobId === jobId ? preview.status : "idle");
-  return useSyncExternalStore(subscribe, get, get);
+  const current = useCurrentTrack();
+  const state = usePlaybackState();
+  if (!current || queueEntryId(current) !== clipIdOf(jobId)) {
+    return "idle";
+  }
+  if (state === "playing") return "playing";
+  if (state === "paused") return "paused";
+  // Buffering, or shown before the engine has taken it up.
+  return "loading";
 }
 
-/** How far through `jobId`'s preview, from 0 to 1. */
-export function useReviewPreviewProgress(jobId: string): number {
-  const get = () => (preview?.jobId === jobId ? preview.progress : 0);
-  return useSyncExternalStore(subscribe, get, get);
+/** How far through the preview playing, from 0 to 1. */
+export function useReviewPreviewProgress(): number {
+  const { position, duration } = useProgress();
+  return duration > 0 ? Math.min(1, position / duration) : 0;
 }

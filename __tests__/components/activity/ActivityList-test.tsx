@@ -160,14 +160,14 @@ import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { cancelQueuedDownloads } from "@/lib/api/activity";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { getFlowStatus, updateWorkerSettings } from "@/lib/api/flow";
-import { stopReviewPreview } from "@/lib/player/review-preview";
+import { forgetQueue } from "@/lib/player/player";
 import { flowKeys } from "@/lib/query-keys";
 import type {
   ActivityCauseGroup,
   ActivityItem,
   ActivityPage,
 } from "@/lib/types/activity";
-import { audioPlayers, resetFakeAudioPlayers } from "@/test-support/expo-audio";
+import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 
 const mockUseActivityPages = useActivityPages as jest.Mock;
 const mockUseActivityCounts = useActivityCounts as jest.Mock;
@@ -451,17 +451,16 @@ describe("ActivityList", () => {
 
   describe("review previews", () => {
     beforeEach(() => {
-      resetFakeAudioPlayers();
       setBaseUrl("http://server:3001");
       setAuthToken("token");
     });
 
     afterEach(async () => {
-      await act(async () => stopReviewPreview());
+      await act(() => forgetQueue());
       setAuthToken(null);
     });
 
-    it("plays a blocked row's staged file from its artwork, and Approve ends it", async () => {
+    it("plays a blocked row's staged file through the player, and Approve ends it", async () => {
       showPage([
         makeHistoryItem({
           id: "blocked-1",
@@ -481,16 +480,25 @@ describe("ActivityList", () => {
 
       await fireEvent.press(getByLabelText("Play preview"));
 
-      expect(audioPlayers).toHaveLength(1);
-      expect(audioPlayers[0].source).toMatchObject({
-        uri: expect.stringContaining("/playlists/staging-stream/job-1?"),
-      });
+      await waitFor(() =>
+        expect(PlayerQueue.addTracksToPlaylist).toHaveBeenCalledWith(
+          "playlist-1",
+          [
+            expect.objectContaining({
+              id: "review-job-1",
+              url: expect.stringContaining("/playlists/staging-stream/job-1?"),
+            }),
+          ],
+        ),
+      );
       expect(getByLabelText("Stop preview")).toBeTruthy();
       expect(mockPush).not.toHaveBeenCalled();
 
       await fireEvent.press(getByLabelText("Approve download"));
 
-      expect(audioPlayers[0].remove).toHaveBeenCalled();
+      // Nothing was queued, so the player lets the download go.
+      await waitFor(() => expect(getByLabelText("Play preview")).toBeTruthy());
+      expect(TrackPlayer.pause).toHaveBeenCalled();
     });
   });
 

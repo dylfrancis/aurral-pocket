@@ -1,168 +1,140 @@
-type StateListener = (state: string) => void;
+type Listener = () => void;
 
 jest.mock("@/lib/player/player", () => {
-  const stateListeners = new Set<StateListener>();
+  const failureListeners = new Set<Listener>();
   return {
-    isPlaybackActive: jest.fn(() => false),
+    clipInPlaceOfQueue: jest.fn(() => null),
     pause: jest.fn(() => Promise.resolve()),
     resume: jest.fn(() => Promise.resolve()),
-    resumeAfterHold: jest.fn(() => Promise.resolve()),
-    onPlaybackStateChange: jest.fn((listener: StateListener) => {
-      stateListeners.add(listener);
-      return () => stateListeners.delete(listener);
+    playInPlaceOfQueue: jest.fn(() => Promise.resolve()),
+    returnToQueue: jest.fn(() => Promise.resolve()),
+    useCurrentTrack: jest.fn(() => null),
+    usePlaybackState: jest.fn(() => "stopped"),
+    useProgress: jest.fn(() => ({ position: 0, duration: 0 })),
+    onPlaybackFailed: jest.fn((listener: Listener) => {
+      failureListeners.add(listener);
+      return () => failureListeners.delete(listener);
     }),
-    /** Reports an engine state, as the facade's listeners hear it. */
-    emitPlaybackState: (state: string) =>
-      stateListeners.forEach((listener) => listener(state)),
+    /** The engine giving up on a stream, as the facade's listeners hear it. */
+    emitPlaybackFailed: () =>
+      failureListeners.forEach((listener) => listener()),
   };
 });
 
-import { act, renderHook } from "@testing-library/react-native";
+import { renderHook } from "@testing-library/react-native";
 import * as Burnt from "burnt";
 import { IS_ANDROID } from "@/constants/platform";
-import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import * as player from "@/lib/player/player";
 import {
   stopReviewPreview,
   toggleReviewPreview,
   useReviewPreviewStatus,
+  type ReviewPreview,
 } from "@/lib/player/review-preview";
-import { audioPlayers, resetFakeAudioPlayers } from "@/test-support/expo-audio";
 
 const facade = player as jest.Mocked<typeof player> & {
-  emitPlaybackState: (state: string) => void;
+  emitPlaybackFailed: () => void;
 };
 
-function sourceUri(index: number): string {
-  const source = audioPlayers[index].source as { uri: string };
-  return source.uri;
+const preview: ReviewPreview = {
+  jobId: "job-1",
+  filename: "Song.flac",
+  title: "Song",
+  artist: "Artist",
+  album: "Album",
+  artwork: "https://art.example/artist.jpg",
+};
+
+function playedUrl(): string {
+  return facade.playInPlaceOfQueue.mock.lastCall![0].url;
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
-  resetFakeAudioPlayers();
   setBaseUrl("http://server:3001");
   setAuthToken("token");
-  setCustomHeaders({});
-  facade.isPlaybackActive.mockReturnValue(false);
-});
-
-afterEach(async () => {
-  await act(async () => stopReviewPreview());
 });
 
 describe("review preview", () => {
-  it("pauses the playing song and plays the staged file beside the queue", async () => {
-    facade.isPlaybackActive.mockReturnValue(true);
-    setCustomHeaders({ "CF-Access-Client-Id": "id" });
+  it("plays the staged file through the player, in the queue's place", () => {
+    toggleReviewPreview(preview, "idle");
 
-    toggleReviewPreview("job-1", "Song.flac");
-
-    expect(facade.pause).toHaveBeenCalledTimes(1);
-    expect(audioPlayers).toHaveLength(1);
-    expect(audioPlayers[0].source).toEqual({
-      uri: "http://server:3001/api/playlists/staging-stream/job-1?token=token",
-      headers: { "CF-Access-Client-Id": "id" },
+    expect(facade.playInPlaceOfQueue).toHaveBeenCalledWith({
+      id: "review-job-1",
+      title: "Song",
+      artist: "Artist",
+      album: "Album",
+      duration: 0,
+      url: "http://server:3001/api/playlists/staging-stream/job-1?token=token",
+      artwork: "https://art.example/artist.jpg",
     });
-    expect(audioPlayers[0].play).toHaveBeenCalled();
   });
 
-  it("leaves the song paused once the preview ends", async () => {
-    facade.isPlaybackActive.mockReturnValue(true);
-    const { result } = await renderHook(() => useReviewPreviewStatus("job-1"));
+  it("asks for the FLAC copy of an .m4a only on Android", () => {
+    toggleReviewPreview({ ...preview, filename: "Song.m4a" }, "idle");
+    if (IS_ANDROID) {
+      expect(playedUrl()).toContain("format=flac");
+    } else {
+      expect(playedUrl()).not.toContain("format=");
+    }
 
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
-    expect(result.current).toBe("loading");
-    await act(async () =>
-      audioPlayers[0].emit({ isLoaded: true, playing: true }),
-    );
-    expect(result.current).toBe("playing");
-    await act(async () =>
-      audioPlayers[0].emit({ isLoaded: true, didJustFinish: true }),
-    );
-
-    expect(result.current).toBe("idle");
-    expect(audioPlayers[0].remove).toHaveBeenCalled();
-    expect(facade.resume).not.toHaveBeenCalled();
-    expect(facade.resumeAfterHold).not.toHaveBeenCalled();
+    toggleReviewPreview(preview, "idle");
+    expect(playedUrl()).not.toContain("format=");
   });
 
-  it("ends when the player starts anything, the paused song included", async () => {
-    const { result } = await renderHook(() => useReviewPreviewStatus("job-1"));
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
-    await act(async () =>
-      audioPlayers[0].emit({ isLoaded: true, playing: true }),
-    );
+  it("pauses, resumes, and gives the queue back on a tap while loading", () => {
+    toggleReviewPreview(preview, "playing");
+    expect(facade.pause).toHaveBeenCalledTimes(1);
 
-    await act(async () => facade.emitPlaybackState("paused"));
-    expect(result.current).toBe("playing");
-    await act(async () => facade.emitPlaybackState("playing"));
+    toggleReviewPreview(preview, "paused");
+    expect(facade.resume).toHaveBeenCalledTimes(1);
 
-    expect(result.current).toBe("idle");
-    expect(audioPlayers[0].remove).toHaveBeenCalled();
+    toggleReviewPreview(preview, "loading");
+    expect(facade.returnToQueue).toHaveBeenCalledWith("review-job-1");
+    expect(facade.playInPlaceOfQueue).not.toHaveBeenCalled();
   });
 
-  it("pauses, resumes, and gives up on a tap while loading", async () => {
-    const { result } = await renderHook(() => useReviewPreviewStatus("job-1"));
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
-    await act(async () =>
-      audioPlayers[0].emit({ isLoaded: true, playing: true }),
-    );
+  it("gives the queue back from the job it names", () => {
+    stopReviewPreview("job-1");
 
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
-    expect(audioPlayers[0].pause).toHaveBeenCalled();
-    expect(result.current).toBe("paused");
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
-    expect(audioPlayers[0].play).toHaveBeenCalledTimes(2);
-    expect(result.current).toBe("playing");
-
-    await act(async () => toggleReviewPreview("job-2", "Other.flac"));
-    await act(async () => toggleReviewPreview("job-2", "Other.flac"));
-    expect(audioPlayers[1].remove).toHaveBeenCalled();
-    expect(result.current).toBe("idle");
+    expect(facade.returnToQueue).toHaveBeenCalledWith("review-job-1");
   });
 
-  it("plays one preview at a time", async () => {
-    const first = await renderHook(() => useReviewPreviewStatus("job-1"));
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
+  it.each([
+    ["playing", "playing"],
+    ["paused", "paused"],
+    ["buffering", "loading"],
+    ["stopped", "loading"],
+  ] as const)(
+    "reads the player %s on the job's preview as %s",
+    async (state, status) => {
+      facade.useCurrentTrack.mockReturnValue({
+        id: "review-job-1",
+      } as ReturnType<typeof player.useCurrentTrack>);
+      facade.usePlaybackState.mockReturnValue(state);
 
-    await act(async () => toggleReviewPreview("job-2", "Other.flac"));
+      const { result } = await renderHook(() =>
+        useReviewPreviewStatus("job-1"),
+      );
+      const other = await renderHook(() => useReviewPreviewStatus("job-2"));
 
-    expect(audioPlayers[0].remove).toHaveBeenCalled();
-    expect(first.result.current).toBe("idle");
-    expect(sourceUri(1)).toContain("/staging-stream/job-2?");
-  });
+      expect(result.current).toBe(status);
+      expect(other.result.current).toBe("idle");
+    },
+  );
 
-  it("stops only the job it names", async () => {
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
+  it("says so when a download won't play, and only then", () => {
+    toggleReviewPreview(preview, "idle");
 
-    await act(async () => stopReviewPreview("job-2"));
-    expect(audioPlayers[0].remove).not.toHaveBeenCalled();
-    await act(async () => stopReviewPreview("job-1"));
-    expect(audioPlayers[0].remove).toHaveBeenCalled();
-  });
+    facade.clipInPlaceOfQueue.mockReturnValue("preview-9");
+    facade.emitPlaybackFailed();
+    expect(Burnt.toast).not.toHaveBeenCalled();
 
-  it("says so when the file won't play", async () => {
-    const { result } = await renderHook(() => useReviewPreviewStatus("job-1"));
-    await act(async () => toggleReviewPreview("job-1", "Song.flac"));
-
-    await act(async () => audioPlayers[0].emit({ error: "404" }));
-
-    expect(result.current).toBe("idle");
+    facade.clipInPlaceOfQueue.mockReturnValue("review-job-1");
+    facade.emitPlaybackFailed();
     expect(Burnt.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Couldn't play this download" }),
     );
-  });
-
-  it("asks for the FLAC copy of an .m4a only on Android", async () => {
-    await act(async () => toggleReviewPreview("job-1", "Song.m4a"));
-    await act(async () => toggleReviewPreview("job-2", "Song.flac"));
-
-    if (IS_ANDROID) {
-      expect(sourceUri(0)).toContain("format=flac");
-    } else {
-      expect(sourceUri(0)).not.toContain("format=");
-    }
-    expect(sourceUri(1)).not.toContain("format=");
   });
 });
