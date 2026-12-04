@@ -251,7 +251,11 @@ jobs:
 
       # EAS Submit only adds builds to internal TestFlight groups, so fastlane
       # uploads with an App Store Connect API key instead. The internal group
-      # sees every build, so test builds only need uploading.
+      # sees every build, so test builds only need uploading. Apple reviews one
+      # build of a version at a time, so pilot only adds the build to its group
+      # and testflight-review.mjs submits it. While another build of the
+      # version is in review it waits there, and testflight-review.yml sends it
+      # later.
       - name: Send to TestFlight
         if: env.SUBMIT == 'true'
         env:
@@ -267,8 +271,9 @@ jobs:
           if [[ "$CHANNEL" == "test" ]]; then
             "${upload[@]}" --skip_waiting_for_build_processing true
           else
-            "${upload[@]}" --distribute_external true --groups "$GROUP" \
+            "${upload[@]}" --distribute_external true --groups "$GROUP" --submit_beta_review false \
               --changelog "$(cat "$RUNNER_TEMP/what-to-test.txt")"
+            node scripts/testflight-review.mjs "$GROUP" "$BUILD_NUMBER"
           fi
 
   # Moves the nightly tag to the commit just sent, where the next nightly's
