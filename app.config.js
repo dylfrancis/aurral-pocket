@@ -42,8 +42,9 @@ function resolveShazamToken() {
 
 // Store builds run in .github/workflows/store-release.yml, which gives each one
 // its own BUILD_NUMBER. Without it a store build would carry build number 1,
-// which the stores reject, so it fails here instead of at the upload.
-const NUMBERED_PROFILES = ["production", "test", "github-apk"];
+// which Play rejects, as Apple does after a version's first build. So it fails
+// here instead of at the upload.
+const NUMBERED_PROFILES = ["production", "test"];
 
 function applyBuildNumber(config) {
   const buildNumber = process.env.BUILD_NUMBER;
@@ -51,7 +52,7 @@ function applyBuildNumber(config) {
   if (!buildNumber) {
     if (NUMBERED_PROFILES.includes(profile)) {
       throw new Error(
-        `The ${profile} profile needs BUILD_NUMBER, which the GitHub Actions release workflows set`,
+        `The ${profile} profile needs BUILD_NUMBER, which the Store Release workflow sets`,
       );
     }
     return;
