@@ -1,27 +1,27 @@
 import {
   useMutation,
+  useMutationState,
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
+import { applyReviewDecisions } from "@/lib/activity-review";
 import { approveBlockedJob, denyBlockedJob } from "@/lib/api/flow";
 import { activityKeys, flowKeys } from "@/lib/query-keys";
 import type { ActivityPage } from "@/lib/types/activity";
 
-/**
- * Drops the decided job from the cached pages straight away — the row is
- * leaving Review and the Queue either way, so waiting on a refetch just
- * leaves a dead row under the user's finger.
- */
-function useJobDecision(mutationFn: (jobId: string) => Promise<unknown>) {
+const DECISION_KEY = ["activity", "reviewDecision"];
+
+function useJobDecision(
+  statusLabel: string,
+  mutationFn: (jobId: string) => Promise<unknown>,
+) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: DECISION_KEY,
+    meta: { statusLabel },
     mutationFn,
-    onMutate: async (jobId: string) => {
-      await queryClient.cancelQueries({ queryKey: activityKeys.pagesAll() });
-      const prev = queryClient.getQueriesData<InfiniteData<ActivityPage>>({
-        queryKey: activityKeys.pagesAll(),
-      });
+    onSuccess: (_result, jobId) => {
       queryClient.setQueriesData<InfiniteData<ActivityPage>>(
         { queryKey: activityKeys.pagesAll() },
         (data) =>
@@ -29,16 +29,10 @@ function useJobDecision(mutationFn: (jobId: string) => Promise<unknown>) {
             ...data,
             pages: data.pages.map((page) => ({
               ...page,
-              items: page.items.filter((item) => item.jobId !== jobId),
+              items: applyReviewDecisions(page.items, [{ jobId, statusLabel }]),
             })),
           },
       );
-      return { prev };
-    },
-    onError: (_error, _jobId, context) => {
-      for (const [key, data] of context?.prev ?? []) {
-        queryClient.setQueryData(key, data);
-      }
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
@@ -48,10 +42,24 @@ function useJobDecision(mutationFn: (jobId: string) => Promise<unknown>) {
   });
 }
 
+/**
+ * Decisions Aurral hasn't answered yet. Kept out of the cached pages, because
+ * a refetch meanwhile would bring the track back.
+ */
+export function usePendingReviewDecisions() {
+  return useMutationState({
+    filters: { mutationKey: DECISION_KEY, status: "pending" },
+    select: ({ state, meta }) => ({
+      jobId: state.variables as string,
+      statusLabel: meta?.statusLabel as string,
+    }),
+  });
+}
+
 export function useApproveBlockedJob() {
-  return useJobDecision(approveBlockedJob);
+  return useJobDecision("Approving", approveBlockedJob);
 }
 
 export function useDenyBlockedJob() {
-  return useJobDecision(denyBlockedJob);
+  return useJobDecision("Denying", denyBlockedJob);
 }

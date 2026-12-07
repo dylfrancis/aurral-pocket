@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -9,8 +9,10 @@ import {
 } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
+import { usePendingReviewDecisions } from "@/hooks/activity/use-review-job";
 import { usePlaylistStatusPushes } from "@/hooks/flow/use-flow-status";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
+import { applyReviewDecisions } from "@/lib/activity-review";
 import { activityPageFilter, type ActivityView } from "@/lib/activity-views";
 import { getActivityPage } from "@/lib/api/activity";
 import { activityKeys } from "@/lib/query-keys";
@@ -143,8 +145,19 @@ export function useActivityPages(
     void fetchNextPage({ cancelRefetch: false });
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  const decisions = usePendingReviewDecisions();
+  const loadedItems = query.data?.items;
+  const reviewOnly = params.status === "review";
+  const items = useMemo(() => {
+    const decided = applyReviewDecisions(loadedItems ?? [], decisions);
+    // An album leaves with its last decision, as a track's own row does.
+    return reviewOnly
+      ? decided.filter((item) => item.status === "blocked")
+      : decided;
+  }, [loadedItems, decisions, reviewOnly]);
+
   return {
-    items: query.data?.items ?? [],
+    items,
     page: query.data?.first,
     isPending: query.isPending,
     isError: query.isError,

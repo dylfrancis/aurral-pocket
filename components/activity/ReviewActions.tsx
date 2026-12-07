@@ -14,10 +14,6 @@ type ReviewActionsProps = {
   jobId: string;
 };
 
-/**
- * Approve/deny for a blocked download. Both decisions remove the row from
- * Review, so the buttons disable together while either is in flight.
- */
 export function ReviewActions({ jobId }: ReviewActionsProps) {
   const colors = useColors();
   const approve = useApproveBlockedJob();

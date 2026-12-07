@@ -103,8 +103,12 @@ export type ActivityItem = {
   /** Set on track downloads. */
   cause?: ActivityCause | null;
   inQueue: boolean;
-  /** An album download's tracks. */
+  /** The user's right to decide. Tracks already downloaded have it too. */
+  canReview?: boolean;
+  /** An album download's tracks, in album order. */
   children?: ActivityItem[];
+  trackNumber?: number | null;
+  discNumber?: number | null;
   /** An album download's "3 of 10 tracks ready". */
   progressLabel?: string | null;
 };

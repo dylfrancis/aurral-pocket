@@ -83,6 +83,8 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
   const [selected, setSelected] = useState<ActivityItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<ActivityStatus | null>(null);
   const [causeFilter, setCauseFilter] = useState<string | null>(null);
+  // Held here, not in the rows, which the list recycles.
+  const [openAlbumIds, setOpenAlbumIds] = useState<string[]>([]);
 
   const activity = useActivityPages(view, {
     status: statusFilter,
@@ -127,22 +129,32 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
   );
 
   // Playlist links need accessPlaylists: both lists and the lookup behind them
-  // answer 403 without it. A blocked row is skipped because its inline Approve
-  // and Deny sit on the row, and a near miss must not navigate away from the
-  // decision.
-  const canOpenPlaylists = hasPermission("accessPlaylists");
+  // answer 403 without it. A blocked track's row is skipped because its inline
+  // Approve and Deny sit on the row, and a near miss must not navigate away
+  // from the decision.
+  const canAccessPlaylists = hasPermission("accessPlaylists");
   const rowPressHandler = useCallback(
     (item: ActivityItem) => {
+      if (item.children?.length) {
+        return () => {
+          void Haptics.selectionAsync();
+          setOpenAlbumIds((ids) =>
+            ids.includes(item.id)
+              ? ids.filter((id) => id !== item.id)
+              : [...ids, item.id],
+          );
+        };
+      }
       const mbid = activityArtistMbid(item);
       // An artist no longer in the library opens the Browse page, which
       // takes its title from the route.
       if (mbid) return () => openArtist({ mbid, name: item.artistName ?? "" });
-      if (!canOpenPlaylists) return undefined;
+      if (!canAccessPlaylists) return undefined;
       if (item.status === "blocked") return undefined;
       const playlistId = historyPlaylistId(item);
       return playlistId ? () => void openPlaylist(playlistId) : undefined;
     },
-    [openArtist, canOpenPlaylists, openPlaylist],
+    [openArtist, canAccessPlaylists, openPlaylist],
   );
 
   const presentActions = actionsSheet.present;
@@ -160,11 +172,20 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
         item={item}
         downloadEntry={downloadEntryFor(item)}
         hasActions={rowHasActions(item)}
+        canPreview={canAccessPlaylists}
+        showTracks={openAlbumIds.includes(item.id)}
         onPress={rowPressHandler(item)}
         onLongPress={() => handleLongPress(item)}
       />
     ),
-    [downloadEntryFor, rowHasActions, rowPressHandler, handleLongPress],
+    [
+      downloadEntryFor,
+      rowHasActions,
+      canAccessPlaylists,
+      openAlbumIds,
+      rowPressHandler,
+      handleLongPress,
+    ],
   );
 
   // The feed updates while the sheet is open, so it offers what the entry
