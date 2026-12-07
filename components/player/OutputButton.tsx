@@ -1,116 +1,68 @@
-import * as Burnt from "burnt";
 import { Pressable, StyleSheet, View } from "react-native";
 import { OutputIcon } from "@/components/player/OutputIcon";
+import { OutputSheet } from "@/components/player/OutputSheet";
+import { useSheet } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useAudioOutput } from "@/hooks/player/use-audio-output";
-import {
-  OutputPickerView,
-  outputPicker,
-  showOutputPicker,
-  type AudioOutput,
-} from "@/modules/audio-output";
+import { useCastDevices } from "@/hooks/player/use-cast-devices";
+import { useOtherDevice } from "@/lib/player/queue-sync";
 
 type OutputButtonProps = {
   color: string;
-  /** For any output but the phone, as shuffle shows it's on. */
+  /**
+   * For any output but the phone, as shuffle shows it's on, and for the dot
+   * while another device has a queue to pick up.
+   */
   activeColor: string;
 };
 
-const LABEL = "Audio output";
-
 /**
- * Names where the audio plays. A tap opens the system's picker: AirPlay on
- * iOS, the output switcher on Android 11 and later.
+ * Looks for Cast devices before its sheet opens, since that takes a few
+ * seconds.
  */
 export function OutputButton({ color, activeColor }: OutputButtonProps) {
   const output = useAudioOutput();
+  const network = useCastDevices();
+  const otherDevice = useOtherDevice();
+  const sheet = useSheet();
   if (!output) return null;
 
   const tint = output.kind === "phone" ? color : activeColor;
-  const accessibilityValue = { text: output.name };
-
-  if (OutputPickerView) {
-    return (
-      <View style={styles.button}>
-        {/* The picker view on top is what VoiceOver reads and taps. */}
-        <OutputLabel output={output} tint={tint} hidden />
-        <OutputPickerView
-          style={StyleSheet.absoluteFill}
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={LABEL}
-          accessibilityValue={accessibilityValue}
-        />
-      </View>
-    );
-  }
-
-  if (outputPicker === "switcher") {
-    return (
+  return (
+    <View style={styles.button}>
       <Pressable
-        onPress={openSwitcher}
+        onPress={sheet.present}
         accessibilityRole="button"
-        accessibilityLabel={LABEL}
-        accessibilityValue={accessibilityValue}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+        accessibilityLabel="Audio output"
+        accessibilityValue={{ text: output.name }}
+        accessibilityHint={
+          otherDevice
+            ? `${otherDevice.name} has a queue to pick up.`
+            : undefined
+        }
+        style={({ pressed }) => [styles.label, pressed && styles.pressed]}
       >
-        <OutputLabel output={output} tint={tint} />
+        <View>
+          <OutputIcon color={tint} />
+          {otherDevice && (
+            <View
+              testID="pick-up-dot"
+              style={[styles.dot, { backgroundColor: activeColor }]}
+            />
+          )}
+        </View>
+        <Text
+          variant="caption"
+          numberOfLines={1}
+          style={[styles.name, { color: tint }]}
+        >
+          {output.name}
+        </Text>
       </Pressable>
-    );
-  }
-
-  // Android 10 and earlier have no switcher, so the output is only shown.
-  return (
-    <View
-      accessible
-      accessibilityLabel={LABEL}
-      accessibilityValue={accessibilityValue}
-      style={styles.button}
-    >
-      <OutputLabel output={output} tint={tint} />
+      <OutputSheet sheet={sheet} output={output} network={network} />
     </View>
   );
-}
-
-function OutputLabel({
-  output,
-  tint,
-  hidden = false,
-}: {
-  output: AudioOutput;
-  tint: string;
-  hidden?: boolean;
-}) {
-  return (
-    <View
-      style={styles.label}
-      pointerEvents="none"
-      accessibilityElementsHidden={hidden}
-      importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-    >
-      <OutputIcon color={tint} />
-      <Text
-        variant="caption"
-        numberOfLines={1}
-        style={[styles.name, { color: tint }]}
-      >
-        {output.name}
-      </Text>
-    </View>
-  );
-}
-
-function openSwitcher() {
-  const failed = () =>
-    // Android shows a toast's title alone.
-    Burnt.toast({
-      title: "Couldn't open the output switcher",
-      preset: "error",
-    });
-  showOutputPicker().then((shown) => {
-    if (!shown) failed();
-  }, failed);
 }
 
 const styles = StyleSheet.create({
@@ -118,12 +70,20 @@ const styles = StyleSheet.create({
   button: {
     flexShrink: 1,
     height: 44,
-    justifyContent: "center",
   },
   label: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  dot: {
+    position: "absolute",
+    top: -2,
+    right: -3,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   name: {
     ...Fonts.medium,

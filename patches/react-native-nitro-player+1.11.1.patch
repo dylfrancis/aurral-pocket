@@ -1,3 +1,225 @@
+diff --git a/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt b/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt
+index b2a8b8f..a4a68a5 100644
+--- a/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt
++++ b/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt
+@@ -4,6 +4,7 @@ package com.margelo.nitro.nitroplayer.media
+ 
+ import android.app.Activity
+ import android.os.Handler
++import android.os.SystemClock
+ import androidx.media3.cast.CastPlayer
+ import androidx.media3.cast.SessionAvailabilityListener
+ import androidx.media3.common.Player
+@@ -14,6 +15,7 @@ import androidx.mediarouter.media.MediaRouteSelector
+ import androidx.mediarouter.media.MediaRouter
+ import com.google.android.gms.cast.framework.CastContext
+ import com.google.android.gms.cast.framework.CastStateListener
++import com.google.android.gms.cast.framework.media.RemoteMediaClient
+ import com.margelo.nitro.nitroplayer.core.NitroPlayerLogger
+ import com.margelo.nitro.nitroplayer.core.TrackPlayerCore
+ import com.margelo.nitro.nitroplayer.core.notifyCastStateChange
+@@ -54,6 +56,41 @@ class CastSessionController(
+     @Volatile private var cachedState: CastState = CastState.NO_DEVICES_AVAILABLE
+     @Volatile private var cachedDeviceName: String? = null
+ 
++    // ── Play intent across a receiver load (main thread only) ──
++    // A play()/pause() made while a load is in flight goes to the receiver's previous media session and is
++    // lost; the new media starts with the load's autoplay flag. So the last user play/pause during a load is
++    // kept and re-sent once the receiver reports the media session that load created.
++    private var remoteClient: RemoteMediaClient? = null
++    private var loadPending = false
++    private var loadBaseSessionId: Long? = null
++    private var loadStartedAtMs = 0L
++    private var playIntentDuringLoad: Boolean? = null
++
++    private val playIntentListener =
++        object : Player.Listener {
++            override fun onPlayWhenReadyChanged(
++                playWhenReady: Boolean,
++                reason: Int,
++            ) {
++                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && isLoadPending()) {
++                    playIntentDuringLoad = playWhenReady
++                }
++            }
++        }
++
++    private val remoteStatusCallback =
++        object : RemoteMediaClient.Callback() {
++            override fun onStatusUpdated() {
++                if (!isLoadPending()) return
++                val sessionId = currentMediaSessionId() ?: return
++                if (sessionId == loadBaseSessionId) return
++                val intent = playIntentDuringLoad
++                clearPendingLoad()
++                // Re-send even if castPlayer already reports it: the receiver may still be paused.
++                if (intent != null) castPlayer.playWhenReady = intent
++            }
++        }
++
+     private val castStateListener =
+         CastStateListener {
+             val c = core ?: return@CastStateListener
+@@ -103,6 +140,7 @@ class CastSessionController(
+             override fun onCastSessionAvailable() {
+                 mainHandler.post {
+                     refreshCacheOnMain()
++                    bindRemoteClient()
+                     core?.switchToCastPlayer()
+                 }
+             }
+@@ -110,6 +148,7 @@ class CastSessionController(
+             override fun onCastSessionUnavailable() {
+                 mainHandler.post {
+                     refreshCacheOnMain()
++                    unbindRemoteClient()
+                     core?.switchToLocalPlayer()
+                 }
+             }
+@@ -120,10 +159,14 @@ class CastSessionController(
+         this.core = core
+         castPlayer.setSessionAvailabilityListener(sessionAvailabilityListener)
+         castContext.addCastStateListener(castStateListener)
++        castPlayer.addListener(playIntentListener)
+ 
+         // If a session is already live (e.g. resumed on app launch), adopt it.
+         if (castPlayer.isCastSessionAvailable) {
+-            mainHandler.post { core.switchToCastPlayer() }
++            mainHandler.post {
++                bindRemoteClient()
++                core.switchToCastPlayer()
++            }
+         }
+         // Emit the current state so JS reflects reality immediately.
+         mainHandler.post {
+@@ -150,6 +193,57 @@ class CastSessionController(
+     /** Cached value — safe to call from the JS thread. */
+     fun currentDeviceName(): String? = cachedDeviceName
+ 
++    /** Call on the main thread right before sending a receiver load (CastPlayer.setMediaItems). */
++    fun onCastLoadStarting() {
++        loadPending = true
++        loadBaseSessionId = currentMediaSessionId()
++        loadStartedAtMs = SystemClock.elapsedRealtime()
++        playIntentDuringLoad = null
++    }
++
++    // Bounded so a load that never creates a session can't capture later play/pause calls.
++    private fun isLoadPending(): Boolean {
++        if (loadPending && SystemClock.elapsedRealtime() - loadStartedAtMs > LOAD_TIMEOUT_MS) clearPendingLoad()
++        return loadPending
++    }
++
++    // MediaStatus has no public getter for it; toJson() carries the protocol's mediaSessionId field.
++    private fun currentMediaSessionId(): Long? =
++        try {
++            remoteClient
++                ?.mediaStatus
++                ?.toJson()
++                ?.optLong("mediaSessionId", -1L)
++                ?.takeIf { it >= 0 }
++        } catch (_: Exception) {
++            null
++        }
++
++    private fun clearPendingLoad() {
++        loadPending = false
++        loadBaseSessionId = null
++        playIntentDuringLoad = null
++    }
++
++    private fun bindRemoteClient() {
++        val client =
++            try {
++                castContext.sessionManager.currentCastSession?.remoteMediaClient
++            } catch (_: Exception) {
++                null
++            }
++        if (client === remoteClient) return
++        unbindRemoteClient()
++        remoteClient = client
++        client?.registerCallback(remoteStatusCallback)
++    }
++
++    private fun unbindRemoteClient() {
++        remoteClient?.unregisterCallback(remoteStatusCallback)
++        remoteClient = null
++        clearPendingLoad()
++    }
++
+     /** Re-read the live Cast state into the cache. MUST run on the main thread. */
+     private fun refreshCacheOnMain() {
+         cachedState =
+@@ -216,11 +310,17 @@ class CastSessionController(
+         try {
+             castPlayer.setSessionAvailabilityListener(null)
+             castContext.removeCastStateListener(castStateListener)
++            castPlayer.removeListener(playIntentListener)
++            unbindRemoteClient()
+             castPlayer.release()
+         } catch (_: Exception) {
+         }
+     }
+ 
++    private companion object {
++        const val LOAD_TIMEOUT_MS = 15_000L
++    }
++
+     private fun mapCastState(state: Int): CastState =
+         when (state) {
+             GmsCastState.NO_DEVICES_AVAILABLE -> CastState.NO_DEVICES_AVAILABLE
+diff --git a/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt b/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt
+index a3e16c9..122769e 100644
+--- a/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt
++++ b/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt
+@@ -37,6 +37,9 @@ class NitroMediaItemConverter : MediaItemConverter {
+ 
+     /** Best-effort content type the Cast receiver can load; defaults to MP3 audio. */
+     private fun inferMimeType(url: String): String {
++        // Pocket names the type after the URL, since Aurral's stream paths have no extension
++        val named = url.substringAfter("#type=", "")
++        if (named.isNotEmpty()) return named
+         val path = url.substringBefore('?').substringBefore('#').lowercase()
+         return when {
+             path.endsWith(".m3u8") -> "application/x-mpegurl"
+diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
+index 3b00b84..6607a59 100644
+--- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
++++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
+@@ -64,6 +64,7 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
+     val playable = castableUpcoming(castList)
+ 
+     if (playable.isNotEmpty()) {
++        controller.onCastLoadStarting()
+         lastCastWaitTrackId = null
+         val items = playable.map { makeMediaItem(it, mediaIdFor(it)) }
+         // Resume mid-track only when the receiver starts on the locally playing track.
+@@ -104,7 +105,6 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
+     // A live stream's receiver position is just time listened; start it at its default position (the live edge)
+     // on the phone. The receiver reports live streams as buffered with no duration, so that counts as live here.
+     val positionMs = if (isLiveStream(cast) || hasUnknownDuration(cast)) C.TIME_UNSET else cast.currentPosition.coerceAtLeast(0L)
+-    val wasPlaying = cast.playWhenReady
+     val repeat = cast.repeatMode
+ 
+     playerListener?.let { cast.removeListener(it) }
+@@ -131,7 +131,8 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
+         val items = localList.map { makeMediaItem(it, mediaIdFor(it)) }
+         controller.localPlayer.setMediaItems(items, 0, positionMs)
+         controller.localPlayer.repeatMode = repeat
+-        controller.localPlayer.playWhenReady = wasPlaying
++        // Paused: the session may have ended because the phone left the network or the TV went off
++        controller.localPlayer.playWhenReady = false
+         controller.localPlayer.prepare()
+     }
+ 
+@@ -200,6 +201,7 @@ internal fun TrackPlayerCore.setCastUrlsOnQueue(urls: Map<String, String>) {
+         val items = playable.map { makeMediaItem(it, mediaIdFor(it)) }
+         // The deferred hand-off load: it carries the play state the phone had at connect
+         applyPendingCastAutoplay(playable.first().id)
++        controller.onCastLoadStarting()
+         markCastLoadInFlight(CastQueueChange.LOAD)
+         controller.castPlayer.setMediaItems(items, 0, resume)
+         controller.castPlayer.prepare()
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
 index 528432b..db408cb 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
@@ -183,10 +405,41 @@ index 3c9f718..4ef22c3 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-index e0639e4..e92bf6c 100644
+index e0639e4..6e0bb07 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-@@ -329,6 +329,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -36,10 +36,14 @@ internal fun TrackPlayerCore.isTrackCastable(track: TrackItem): Boolean =
+             !track.url.startsWith("file:")
+     }
+ 
++/** The receiver takes 64 KB a message, and media3 sends about 1 KB a track. The queue is topped up as it plays. */
++private const val CAST_QUEUE_SIZE = 25
++
+ /** Receiver-safe run: keeps castable tracks, skips local-only ones, stops at the first track whose URL is pending — receivers auto-skip failed loads instead of waiting like ExoPlayer. */
+ internal fun TrackPlayerCore.castableUpcoming(tracks: List<TrackItem>): List<TrackItem> {
+     val result = ArrayList<TrackItem>(tracks.size)
+     for (track in tracks) {
++        if (result.size == CAST_QUEUE_SIZE) break
+         when {
+             isTrackCastable(track) -> result.add(track)
+             suppliesCastUrls || track.url.isEmpty() -> break
+@@ -110,6 +114,7 @@ internal fun TrackPlayerCore.rebuildQueueAndPlayFromIndex(index: Int) {
+             checkUpcomingTracksForUrls(lookaheadCount)
+             return
+         }
++        castSessionController?.onCastLoadStarting()
+         // Single atomic queueLoad — no separate clear (each queue op is a receiver RPC).
+         val castItems = castTracks.map { makeMediaItem(it, mediaIdFor(it)) }
+         applyPendingCastAutoplay(castTracks.first().id)
+@@ -310,6 +315,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+         }
+         lastCastWaitTrackId = null
+         if (deferred) return
++        castSessionController?.onCastLoadStarting()
+         val castItems = castTracks.map { makeMediaItem(it, mediaIdFor(it)) }
+         applyPendingCastAutoplay(castTracks.first().id)
+         markCastLoadInFlight(CastQueueChange.LOAD)
+@@ -329,6 +335,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
  
  // ── MediaItem construction (member extension to access downloadManager) ────
  
@@ -222,7 +475,7 @@ index e0639e4..e92bf6c 100644
  internal fun TrackPlayerCore.makeMediaItem(
      track: TrackItem,
      customMediaId: String? = null,
-@@ -349,31 +378,15 @@ internal fun TrackPlayerCore.makeMediaItem(
+@@ -349,31 +384,15 @@ internal fun TrackPlayerCore.makeMediaItem(
      }
  
      // The receiver fetches media itself, so local download paths are unplayable there — cast uses the remote URL.
@@ -649,6 +902,19 @@ index 382280c..8e16d6f 100644
              .apply { buildSessionActivity()?.let { setSessionActivity(it) } }
              .build()
  
+diff --git a/node_modules/react-native-nitro-player/android/src/nocast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt b/node_modules/react-native-nitro-player/android/src/nocast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt
+index f9f8f76..72910d5 100644
+--- a/node_modules/react-native-nitro-player/android/src/nocast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt
++++ b/node_modules/react-native-nitro-player/android/src/nocast/java/com/margelo/nitro/nitroplayer/media/CastSessionController.kt
+@@ -25,6 +25,8 @@ class CastSessionController private constructor(
+ 
+     fun currentDeviceName(): String? = null
+ 
++    fun onCastLoadStarting() = Unit
++
+     fun endCurrentSession() = Unit
+ 
+     fun showCastPicker(activity: Activity) = Unit
 diff --git a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift b/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
 index 3724978..28a3f3a 100644
 --- a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
@@ -713,11 +979,399 @@ index 3724978..28a3f3a 100644
        id: Constants.queueTemplateId, title: nowPlaying?.upNextTitle ?? "Up Next", source: "queue")))])
    }
  
+diff --git a/node_modules/react-native-nitro-player/ios/cast/CastQueueReconciler.swift b/node_modules/react-native-nitro-player/ios/cast/CastQueueReconciler.swift
+index 3342ae9..aa86fca 100644
+--- a/node_modules/react-native-nitro-player/ios/cast/CastQueueReconciler.swift
++++ b/node_modules/react-native-nitro-player/ios/cast/CastQueueReconciler.swift
+@@ -52,6 +52,8 @@ final class CastQueueReconciler {
+   private(set) var unverified: Set<CastItemID> = []
+ 
+   private var valid = false
++  /// Learning the items of a queue an earlier run of the app loaded.
++  private(set) var isAdopting = false
+   private var busy: Busy?
+   private var pendingLoad: PendingLoad?
+   private var latest: Desired?
+@@ -61,6 +63,13 @@ final class CastQueueReconciler {
+ 
+   var hasInFlightRequest: Bool { busy != nil }
+ 
++  /// A load is waiting to be sent, or sent and not yet answered by the receiver.
++  var hasUnfinishedLoad: Bool {
++    if case .load = pendingLoad { return true }
++    if let busy, case .load = busy.kind, !busy.completed { return true }
++    return false
++  }
++
+   // MARK: - Inputs
+ 
+   func desired(ids: [String], currentId: String) -> CastQueueEffect {
+@@ -101,6 +110,11 @@ final class CastQueueReconciler {
+   }
+ 
+   func queueObserved(_ ids: [CastItemID]) -> CastQueueEffect {
++    if isAdopting {
++      order = ids
++      unverified = Set(ids.filter { trackOf[$0] == nil })
++      return finishAdoption()
++    }
+     guard var current = busy else {
+       // Another sender changed the queue: reconstruct from the map rather than reloading.
+       if ids.contains(where: { trackOf[$0] == nil }) {
+@@ -141,6 +155,11 @@ final class CastQueueReconciler {
+   }
+ 
+   func verified(_ id: CastItemID, trackId: String) -> CastQueueEffect {
++    if isAdopting {
++      trackOf[id] = trackId
++      unverified.remove(id)
++      return finishAdoption()
++    }
+     guard let known = trackOf[id] else { return .none }
+     unverified.remove(id)
+     guard known != trackId else { return .none }
+@@ -149,7 +168,27 @@ final class CastQueueReconciler {
+     return .recover("id map mismatch")
+   }
+ 
++  func beginAdoption() {
++    sessionEnded()
++    isAdopting = true
++  }
++
++  private func finishAdoption() -> CastQueueEffect {
++    guard !order.isEmpty, unverified.isEmpty else { return .none }
++    isAdopting = false
++    valid = true
++    return latest == nil ? .none : plan()
++  }
++
++  /// The same receiver queue after a break in the connection, whose answers are lost.
++  func sessionResumed() {
++    busy = nil
++    pendingLoad = nil
++    latest = nil
++  }
++
+   func sessionEnded() {
++    isAdopting = false
+     order = []
+     trackOf = [:]
+     unverified = []
+@@ -182,6 +221,7 @@ final class CastQueueReconciler {
+     guard busy == nil else { return .none }
+     if let pending = pendingLoad {
+       pendingLoad = nil
++      isAdopting = false
+       order = []
+       trackOf = [:]
+       unverified = []
+diff --git a/node_modules/react-native-nitro-player/ios/core/CastSessionManager.swift b/node_modules/react-native-nitro-player/ios/core/CastSessionManager.swift
+index 55ef62c..cc32338 100644
+--- a/node_modules/react-native-nitro-player/ios/core/CastSessionManager.swift
++++ b/node_modules/react-native-nitro-player/ios/core/CastSessionManager.swift
+@@ -44,6 +44,11 @@ final class CastSessionManager: NSObject {
+   private var catalog: [String: TrackItem] = [:]
+   private var watchdog: DispatchWorkItem?
+   private static let requestTimeout: TimeInterval = 10
++  // A play()/pause() sent while a load is unanswered reaches the receiver's previous media (or none) and
++  // is lost; the new media starts with the load's autoplay flag. So the last one is kept and applied to the
++  // load: as its autoplay if it hasn't been sent yet, otherwise re-sent once the load completes.
++  private var playIntentDuringLoad: Bool?
++  private var loadRequestId: Int?
+ 
+   /// Track ID playing on the receiver (or expected to, right after a locally-initiated jump).
+   var currentRemoteTrackId: String? {
+@@ -115,7 +120,7 @@ final class CastSessionManager: NSObject {
+ 
+   func configure(receiverApplicationId: String?) {
+     #if canImport(GoogleCast)
+-    DispatchQueue.main.async { [weak self] in
++    onMain { [weak self] in
+       guard let self, !self.isConfigured else { return }
+       self.isConfigured = true
+ 
+@@ -130,6 +135,7 @@ final class CastSessionManager: NSObject {
+       // must begin immediately instead of waiting for a tap on a GCKUICastButton —
+       // otherwise no devices are ever found.
+       options.startDiscoveryAfterFirstTapOnCastButton = false
++      options.physicalVolumeButtonsWillControlDeviceVolume = true
+       GCKCastContext.setSharedInstanceWith(options)
+ 
+       let context = GCKCastContext.sharedInstance()
+@@ -193,13 +199,19 @@ final class CastSessionManager: NSObject {
+ 
+   func play() {
+     #if canImport(GoogleCast)
+-    onMain { self.remoteClient?.play() }
++    onMain {
++      if self.reconciler.hasUnfinishedLoad { self.playIntentDuringLoad = true }
++      self.remoteClient?.play()
++    }
+     #endif
+   }
+ 
+   func pause() {
+     #if canImport(GoogleCast)
+-    onMain { self.remoteClient?.pause() }
++    onMain {
++      if self.reconciler.hasUnfinishedLoad { self.playIntentDuringLoad = false }
++      self.remoteClient?.pause()
++    }
+     #endif
+   }
+ 
+@@ -293,6 +305,23 @@ final class CastSessionManager: NSObject {
+     #endif
+   }
+ 
++  /// Take over the queue an earlier run of the app left playing, without reloading it.
++  func adoptReceiverQueue(tracks: [TrackItem], currentId: String) {
++    #if canImport(GoogleCast)
++    withState {
++      _loadedTracks = tracks
++      _hasLoadedMedia = true
++      _lastCurrentTrackId = currentId
++    }
++    onMain {
++      for track in tracks { self.catalog[track.id] = track }
++      self.reconciler.beginAdoption()
++      guard let client = self.remoteClient else { return }
++      self.remoteMediaClient(client, didUpdate: client.mediaStatus)
++    }
++    #endif
++  }
++
+   // MARK: - Private helpers
+ 
+   private func onMain(_ block: @escaping () -> Void) {
+@@ -324,6 +353,8 @@ final class CastSessionManager: NSObject {
+     infoBuilder.contentType = inferMimeType(urlString)
+     infoBuilder.metadata = metadata
+     infoBuilder.customData = ["trackId": track.id]
++    // A conversion has no length the receiver can read
++    if track.duration > 0 { infoBuilder.streamDuration = track.duration }
+ 
+     let itemBuilder = GCKMediaQueueItemBuilder()
+     itemBuilder.mediaInformation = infoBuilder.build()
+@@ -333,6 +364,8 @@ final class CastSessionManager: NSObject {
+   }
+ 
+   private func inferMimeType(_ url: String) -> String {
++    // Pocket names the type after the URL, since Aurral's stream paths have no extension
++    if let named = url.range(of: "#type=") { return String(url[named.upperBound...]) }
+     let path = url.components(separatedBy: "?").first?.lowercased() ?? url.lowercased()
+     if path.hasSuffix(".m3u8") { return "application/x-mpegurl" }
+     if path.hasSuffix(".mpd") { return "application/dash+xml" }
+@@ -362,7 +395,7 @@ final class CastSessionManager: NSObject {
+   }
+ 
+   private func tickProgress() {
+-    guard let client = remoteClient else { return }
++    guard let client = remoteClient, hasPosition(client.mediaStatus) else { return }
+     let position = client.approximateStreamPosition()
+     let duration = client.mediaStatus?.mediaInformation?.streamDuration ?? 0
+     let safeDuration = (duration.isFinite && duration > 0) ? duration : 0
+@@ -374,14 +407,22 @@ final class CastSessionManager: NSObject {
+     updateNowPlaying(position: position, duration: safeDuration)
+   }
+ 
+-  /// Resolve the track currently playing on the receiver from its custom data.
+-  private func currentRemoteTrack(_ status: GCKMediaStatus?) -> TrackItem? {
++  /// An idle or loading receiver reads as 0, which isn't where playback is.
++  private func hasPosition(_ status: GCKMediaStatus?) -> Bool {
++    guard let state = status?.playerState else { return false }
++    return state == .playing || state == .paused || state == .buffering
++  }
++
++  private func currentRemoteTrackId(_ status: GCKMediaStatus?) -> String? {
+     guard let status else { return nil }
+     let item = status.queueItem(withItemID: status.currentItemID)
+     let info = item?.mediaInformation ?? status.mediaInformation
+-    guard let customData = info?.customData as? [String: Any],
+-          let trackId = customData["trackId"] as? String
+-    else { return nil }
++    return (info?.customData as? [String: Any])?["trackId"] as? String
++  }
++
++  /// Resolve the track currently playing on the receiver from its custom data.
++  private func currentRemoteTrack(_ status: GCKMediaStatus?) -> TrackItem? {
++    guard let trackId = currentRemoteTrackId(status) else { return nil }
+     return withState { _loadedTracks.first { $0.id == trackId } }
+   }
+ 
+@@ -413,6 +454,13 @@ final class CastSessionManager: NSObject {
+     emitCastState()
+   }
+ 
++  /// The core moves playback on its own queue; reported sooner, the app could still read the old side.
++  private func emitCastStateAfterMove() {
++    core?.playerQueue.async { [weak self] in
++      DispatchQueue.main.async { self?.emitCastState() }
++    }
++  }
++
+   /// Refreshes the cache from live Cast state and notifies listeners. Callers must be on the main thread.
+   private func emitCastState() {
+     refreshCacheOnMain()
+@@ -505,7 +553,9 @@ extension CastSessionManager {
+ 
+   private func sendLoad(_ load: CastQueueLoad) {
+     guard let client = remoteClient else { return recover("no client") }
+-    let items = load.tracks.compactMap { makeQueueItem(for: $0, autoplay: load.autoplay) }
++    let autoplay = playIntentDuringLoad ?? load.autoplay
++    playIntentDuringLoad = nil
++    let items = load.tracks.compactMap { makeQueueItem(for: $0, autoplay: autoplay) }
+     guard items.count == load.tracks.count else { return recover("uncastable item") }
+     let options = GCKMediaQueueLoadOptions()
+     options.startIndex = UInt(load.startIndex)
+@@ -515,7 +565,9 @@ extension CastSessionManager {
+     case .playlist: options.repeatMode = .all
+     default: options.repeatMode = .off
+     }
+-    track(client.queueLoad(items, with: options))
++    let request = client.queueLoad(items, with: options)
++    loadRequestId = request.requestID
++    track(request)
+   }
+ 
+   /// Bounds the wait so a lost callback cannot stall the queue.
+@@ -573,7 +625,7 @@ extension CastSessionManager {
+   /// Republish so playerQueue readers see the reconciled order.
+   fileprivate func publishOrder() {
+     let tracks = reconciler.orderedTrackIds.compactMap { catalog[$0] }
+-    guard !tracks.isEmpty else { return }
++    guard !tracks.isEmpty, !reconciler.isAdopting else { return }
+     withState { _loadedTracks = tracks }
+   }
+ }
+@@ -586,15 +638,32 @@ extension CastSessionManager: GCKRequestDelegate {
+     watchdog = nil
+     run(reconciler.requestCompleted(request.requestID))
+     if let client = remoteClient { observeReceiverQueue(client) }
++    // The load has created the receiver's new media: a play/pause made meanwhile can reach it now.
++    if request.requestID == loadRequestId {
++      loadRequestId = nil
++      if let intent = playIntentDuringLoad {
++        playIntentDuringLoad = nil
++        if intent { remoteClient?.play() } else { remoteClient?.pause() }
++      }
++    }
+   }
+ 
+   func request(_ request: GCKRequest, didFailWithError error: GCKError) {
++    clearLoadIntent(request)
+     run(reconciler.requestFailed(request.requestID, reason: "request failed: \(error.code)"))
+   }
+ 
+   func request(_ request: GCKRequest, didAbortWith abortReason: GCKRequestAbortReason) {
++    clearLoadIntent(request)
+     run(reconciler.requestFailed(request.requestID, reason: "request aborted: \(abortReason.rawValue)"))
+   }
++
++  /// A failed load is reloaded by recovery with the core's current play intent, so drop ours.
++  private func clearLoadIntent(_ request: GCKRequest) {
++    guard request.requestID == loadRequestId else { return }
++    loadRequestId = nil
++    playIntentDuringLoad = nil
++  }
+ }
+ 
+ // MARK: - GCKMediaQueueDelegate
+@@ -608,6 +677,7 @@ extension CastSessionManager: GCKMediaQueueDelegate {
+     for index in indexes {
+       verify(queue.item(at: index.uintValue, fetchIfNeeded: false))
+     }
++    if reconciler.isAdopting { sweepVerification(queue) }
+   }
+ }
+ 
+@@ -615,11 +685,11 @@ extension CastSessionManager: GCKMediaQueueDelegate {
+ 
+ extension CastSessionManager: GCKSessionManagerListener {
+   func sessionManager(_ sessionManager: GCKSessionManager, didStart session: GCKSession) {
+-    handleSessionStarted(session)
++    handleSessionStarted(session, resumed: false)
+   }
+ 
+   func sessionManager(_ sessionManager: GCKSessionManager, didResumeSession session: GCKSession) {
+-    handleSessionStarted(session)
++    handleSessionStarted(session, resumed: true)
+   }
+ 
+   func sessionManager(_ sessionManager: GCKSessionManager, willEnd session: GCKSession) {
+@@ -636,6 +706,8 @@ extension CastSessionManager: GCKSessionManagerListener {
+       trackId: currentRemoteTrackId, position: lastKnownRemotePosition)
+     reconciler.sessionEnded()
+     catalog = [:]
++    playIntentDuringLoad = nil
++    loadRequestId = nil
+     withState {
+       _lastCurrentTrackId = nil
+       _loadedTracks = []
+@@ -644,17 +716,24 @@ extension CastSessionManager: GCKSessionManagerListener {
+       _lastEmittedPlaybackState = nil
+     }
+     core?.handleCastDisconnected(snapshot)
+-    emitCastState()
++    emitCastStateAfterMove()
+   }
+ 
+-  private func handleSessionStarted(_ session: GCKSession) {
++  private func handleSessionStarted(_ session: GCKSession, resumed: Bool) {
+     (session as? GCKCastSession)?.remoteMediaClient?.add(self)
+     (session as? GCKCastSession)?.remoteMediaClient?.mediaQueue.add(self)
+-    reconciler.sessionEnded()
+-    catalog = [:]
++    if resumed {
++      reconciler.sessionResumed()
++    } else {
++      reconciler.sessionEnded()
++      catalog = [:]
++    }
++    playIntentDuringLoad = nil
++    loadRequestId = nil
+     startProgressTimer()
+-    core?.handleCastConnected()
+-    emitCastState()
++    core?.handleCastConnected(resumed: resumed)
++    emitCastStateAfterMove()
++    if resumed { remoteClient?.requestStatus() }
+   }
+ }
+ 
+@@ -667,6 +746,21 @@ extension CastSessionManager: GCKRemoteMediaClientListener {
+     let hasMedia = mediaStatus?.mediaInformation != nil
+     let state = mapPlayerState(mediaStatus?.playerState ?? .unknown)
+ 
++    // Checked again on the player queue
++    if core.castAwaitingReceiver {
++      guard mediaStatus != nil else { return }
++      let trackId = currentRemoteTrackId(mediaStatus)
++      core.playerQueue.async {
++        core.adoptReceiver(trackId: trackId, playing: state == .playing || state == .buffering)
++      }
++      return
++    }
++    // A reload starts from here, and after a suspension the last tick is long past
++    let position = client.approximateStreamPosition()
++    if hasPosition(mediaStatus), position.isFinite {
++      withState { _lastKnownRemotePosition = position }
++    }
++
+     // Track change — core state mutations must run on the player queue.
+     if let track = currentRemoteTrack(mediaStatus) {
+       let previousId: String? = withState {
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerCast.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerCast.swift
-index 38035e0..d6b0019 100644
+index 38035e0..e991902 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerCast.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerCast.swift
-@@ -61,7 +61,7 @@ extension TrackPlayerCore {
+@@ -57,11 +57,11 @@ extension TrackPlayerCore {
+   // MARK: - Session lifecycle (called by CastSessionManager)
+ 
+   /// A Cast session became active — transfer current playback to the device.
+-  func handleCastConnected() {
++  func handleCastConnected(resumed: Bool) {
      playerQueue.async { [weak self] in
        guard let self else { return }
        let wasPlaying = (self.player?.rate ?? 0) > 0 || self.intendedToPlay
@@ -726,8 +1380,167 @@ index 38035e0..d6b0019 100644
        // A live stream (indefinite duration) has no position to resume: currentTime is just time listened.
        // A transcode can read as indefinite too; the app-supplied duration says it's finite.
        let item = self.player?.currentItem
+@@ -74,7 +74,8 @@ extension TrackPlayerCore {
+ 
+       // A resumed session (network blip, relaunch with a live session) keeps its Cast URLs instead of asking again
+       if self.isCasting, self.suppliesCastUrls {
+-        self.syncCastQueueAfterCurrent()
++        // A resumed receiver may have moved on; its next status says where it is
++        if !resumed { self.syncCastQueueAfterCurrent() }
+         return
+       }
+ 
+@@ -86,10 +87,38 @@ extension TrackPlayerCore {
+       self.castUrlRequestedAt.removeAll()
+       self.castResume = self.getCurrentTrack().map { (trackId: $0.id, position: position) }
+ 
++      if resumed {
++        // After a relaunch the receiver may still play the queue; loading now would cut it off
++        self.castAwaitingReceiver = true
++        self.playerQueue.asyncAfter(deadline: .now() + Constants.castReceiverWait) { [weak self] in
++          self?.adoptReceiver(trackId: nil, playing: false)
++        }
++        return
++      }
+       self.loadCastQueue(autoplay: wasPlaying, position: position)
+     }
+   }
+ 
++  /// Follow what the receiver of a resumed session plays, if it's in the queue. Otherwise the queue loads as on a
++  /// new session.
++  func adoptReceiver(trackId: String?, playing: Bool) {
++    guard castAwaitingReceiver else { return }
++    castAwaitingReceiver = false
++    guard isCasting else { return }
++    guard let trackId, let index = currentTracks.firstIndex(where: { $0.id == trackId }) else {
++      loadCastQueue(autoplay: intendedToPlay, position: castResume?.position ?? 0)
++      return
++    }
++    playNextStack.removeAll()
++    upNextQueue.removeAll()
++    currentTemporaryType = .none
++    currentTrackIndex = index
++    intendedToPlay = playing
++    castResume = nil
++    castManager?.adoptReceiverQueue(tracks: currentTracks, currentId: trackId)
++    emitCastTrackChange(currentTracks[index])
++  }
++
+   /// The Cast session ended — rebuild local playback at the last remote position.
+   func handleCastDisconnected(_ snapshot: CastTransferSnapshot) {
+     playerQueue.async { [weak self] in
+@@ -98,6 +127,10 @@ extension TrackPlayerCore {
+       let resumePosition = snapshot.position
+       let remoteTrackId = snapshot.trackId
+       self.isCasting = false
++      self.castAwaitingReceiver = false
++      // Paused: the session may have ended because the phone left the network or the TV went off
++      self.intendedToPlay = false
++      defer { self.emitStateChange() }
+       self.castManager?.clearCastUrls()
+       self.castUrlRequestedAt.removeAll()
+       self.castResume = nil
+@@ -190,10 +223,16 @@ extension TrackPlayerCore {
+   /// The whole castable queue, so a shuffle can reorder items before the current one. Nil when the current is lazy.
+   func castableQueue(_ actual: [TrackItem], currentIdx: Int) -> (tracks: [TrackItem], startIndex: Int)? {
+     guard currentIdx >= 0, currentIdx < actual.count else { return nil }
+-    let after = castableUpcoming(Array(actual[currentIdx...]))
++    let fits = actual.count <= Constants.castQueueSize
++    // The receiver repeats only what it holds, so a window of a longer queue runs on into its start
++    let wrapped = !fits && currentRepeatMode == .playlist ? actual[..<currentIdx] : []
++    let after = castableUpcoming(Array(actual[currentIdx...] + wrapped))
++      .prefix(fits ? Constants.castQueueSize : Constants.castQueueAhead)
+     guard !after.isEmpty else { return nil }
+-    let before = actual[..<currentIdx].filter { isTrackCastable($0) }
+-    return (before + after, before.count)
++    let queued = Set(after.map(\.id))
++    let before = actual[..<currentIdx].filter { isTrackCastable($0) && !queued.contains($0.id) }
++      .suffix(Constants.castQueueSize - after.count)
++    return (Array(before + after), before.count)
+   }
+ 
+   /// A removed track finishing is no longer in the logical queue, so the receiver's own current anchors it.
+@@ -208,11 +247,13 @@ extension TrackPlayerCore {
+     castManager?.setQueueRepeatMode(.off)
+     let rest = currentTrackIndex + 1 < currentTracks.count
+       ? Array(currentTracks[(currentTrackIndex + 1)...]) : []
+-    return ([remoteCurrent] + castableUpcoming(playNextStack + upNextQueue + rest), remoteCurrent.id)
++    let upcoming = castableUpcoming(playNextStack + upNextQueue + rest).prefix(Constants.castQueueAhead)
++    return ([remoteCurrent] + upcoming, remoteCurrent.id)
+   }
+ 
+   /// Atomically (re)load the receiver queue positioned at `index` in the actual queue (lazy targets stop the receiver and wait for updateTracks).
+   func loadCastQueue(fromActualIndex index: Int, autoplay: Bool, position: Double) {
++    guard !castAwaitingReceiver else { return }
+     let queue = getActualQueueInternal()
+     guard index >= 0, index < queue.count else { return }
+ 
+@@ -248,7 +289,9 @@ extension TrackPlayerCore {
+     // The playing track keeps its URL (a fresh signed URL on a re-ask must not restart it); only upcoming ones reload
+     let playingId = getCurrentTrack()?.id
+     let changedOnReceiver = cast.loadedTrackIds.contains { id in
+-      id != playingId && (urls[id].map { $0 != cast.castUrl(for: id) } ?? false)
++      // An adopted receiver queue has no known URLs yet, and it already plays
++      guard id != playingId, let new = urls[id], let old = cast.castUrl(for: id) else { return false }
++      return new != old
+     }
+     cast.setCastUrls(urls)
+     for id in urls.keys { castUrlRequestedAt.removeValue(forKey: id) }
+@@ -439,7 +482,10 @@ extension TrackPlayerCore {
+   // MARK: - Accessors (used by HybridCast)
+ 
+   func castConfigure(receiverApplicationId: String?) {
+-    castManager?.configure(receiverApplicationId: receiverApplicationId)
++    // On the main thread, after the block that creates the manager
++    DispatchQueue.main.async {
++      self.castManager?.configure(receiverApplicationId: receiverApplicationId)
++    }
+   }
+ 
+   func castGetState() -> CastState {
+diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerCore.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerCore.swift
+index 6f03f10..0cd1c9b 100644
+--- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerCore.swift
++++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerCore.swift
+@@ -38,6 +38,14 @@ class TrackPlayerCore: NSObject {
+     static let stallWatchdogDelay: TimeInterval = 20.0
+     /// How long an unanswered Cast URL request waits before the same track is asked for again.
+     static let castUrlRequestInterval: TimeInterval = 5.0
++
++    /// The receiver takes 64 KB a message, so it holds a window of a long queue. iOS suspends the app in the
++    /// background, so the songs ahead are also how long the receiver plays on by itself.
++    static let castQueueSize = 50
++    static let castQueueAhead = 40
++
++    /// How long a resumed session has to report what its receiver plays.
++    static let castReceiverWait: TimeInterval = 5.0
+   }
+ 
+   // MARK: - Thread infrastructure
+@@ -159,6 +167,8 @@ class TrackPlayerCore: NSObject {
+   internal var castResume: (trackId: String, position: Double)?
+   /// Asks again while the receiver waits on the current track's Cast URL, in case the app never answers.
+   internal var castUrlRetryWork: DispatchWorkItem?
++  /// A session resumed after a relaunch: nothing is loaded until the receiver says what it plays.
++  internal var castAwaitingReceiver = false
+ 
+   // MARK: - Singleton
+   static let shared = TrackPlayerCore()
+@@ -175,11 +185,9 @@ class TrackPlayerCore: NSObject {
+       guard let self else { return }
+       self.mediaSessionManager = MediaSessionManager()
+       self.mediaSessionManager?.setTrackPlayerCore(self)
+-      // Initialize Cast with the Default Media Receiver. Apps can override the
+-      // receiver ID early via Cast.configure(id). No-op without the GoogleCast SDK.
++      // Pocket starts Cast with Cast.configure(): discovery brings up iOS's local network prompt.
+       self.castManager = CastSessionManager()
+       self.castManager?.core = self
+-      self.castManager?.configure(receiverApplicationId: nil)
+     }
+   }
+ 
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
-index 142fe1a..1c5ab4a 100644
+index 142fe1a..858b546 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 @@ -51,6 +51,11 @@ extension TrackPlayerCore {
@@ -880,6 +1693,16 @@ index 142fe1a..1c5ab4a 100644
          let allItems = windowed.compactMap { createGaplessPlayerItem(for: $0, isPreload: false) }
          var lastItem: AVPlayerItem? = nil
          for item in allItems {
+@@ -726,7 +761,8 @@ extension TrackPlayerCore {
+   }
+ 
+   func emitStateChange(reason: Reason? = nil) {
+-    guard let player else { return }
++    // The receiver's state is the one that counts; the local player only sits paused
++    guard let player, !isCasting else { return }
+     let state: TrackPlayerState
+     if player.timeControlStatus == .playing {
+       state = .playing
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
 index d45e7b0..5538c3e 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift

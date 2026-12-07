@@ -124,29 +124,6 @@ jest.mock("@/components/ui/RowMenu", () => {
   };
 });
 
-// The devices menu is native too. It stands in the same way: a group labelled
-// like its trigger, holding a plain button for the device to pick up from.
-jest.mock("@/components/player/DevicesMenu", () => {
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const React = require("react");
-  const { Pressable, Text, View } = require("react-native");
-  /* eslint-enable @typescript-eslint/no-require-imports */
-  return {
-    DevicesMenu: ({ device, onPickUp, accessibilityLabel }: any) =>
-      React.createElement(
-        View,
-        { accessibilityLabel },
-        device &&
-          React.createElement(
-            Pressable,
-            { accessibilityLabel: device.name, onPress: onPickUp },
-            React.createElement(Text, null, device.name),
-            React.createElement(Text, null, device.detail),
-          ),
-      ),
-  };
-});
-
 // The edition picker is a native menu as well. It stands in as a group
 // labelled "Edition", holding a plain button per edition named by it.
 jest.mock("@/components/library/EditionPicker", () => {
@@ -387,6 +364,14 @@ jest.mock("@/modules/audio-output", () => ({
   showOutputPicker: jest.fn(() => Promise.resolve(false)),
 }));
 
+// The native Cast module isn't linked under Jest either: no Cast devices.
+jest.mock("@/modules/cast-devices", () => ({
+  startCastWatch: jest.fn(() => Promise.resolve()),
+  stopCastWatch: jest.fn(() => Promise.resolve()),
+  addCastListener: jest.fn(() => null),
+  connectCastDevice: jest.fn(() => Promise.resolve(false)),
+  setCastVolume: jest.fn(() => Promise.resolve()),
+}));
 // Saved-offline files live in memory. A test drives each download by hand
 // through test-support/expo-file-system.
 jest.mock("expo-file-system", () =>

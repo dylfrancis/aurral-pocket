@@ -14,18 +14,21 @@ import { useLibraryUpdates } from "@/hooks/library/use-library-updates";
 import { useLiveSocketFollowsSession } from "@/hooks/live/use-live-socket-follows-session";
 import { useSavedLibraryFollowsSession } from "@/hooks/offline/use-saved-library-follows-session";
 import { usePluginActionResults } from "@/hooks/plugins/use-plugin-actions";
+import { useCastFailureToast } from "@/hooks/player/use-cast-failure-toast";
 import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure-toast";
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
 import { useQueueSync } from "@/hooks/player/use-queue-sync";
 import { useSiriVocabulary } from "@/hooks/siri/use-siri-vocabulary";
 import { startPlayHistory } from "@/lib/player/play-history";
-import { restoreSavedQueue } from "@/lib/player/player";
+import { rejoinCastDevice, restoreSavedQueue } from "@/lib/player/player";
 
 export default function AppLayout() {
   // This layout mounts once the session is in place, and the restored stream
   // URLs need its token.
   useEffect(() => {
-    void restoreSavedQueue();
+    void restoreSavedQueue()
+      .catch(() => {})
+      .then(rejoinCastDevice);
   }, []);
 
   // Reporting starts with the session and sends what a run that ended offline
@@ -39,6 +42,7 @@ export default function AppLayout() {
 
   useQueueFollowsSession();
   useConversionFailureToast();
+  useCastFailureToast();
   useQueueSync();
   useSavedLibraryFollowsSession();
   useLiveSocketFollowsSession();

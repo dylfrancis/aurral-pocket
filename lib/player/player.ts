@@ -84,6 +84,12 @@ import {
   mp4CopyUrl,
 } from "@/lib/api/transcoding";
 import { fetchServerHealth, serverListsFeature } from "@/lib/api/health";
+import {
+  castCanReachServer,
+  castConversion,
+  castUrl,
+  castWindow,
+} from "@/lib/player/cast";
 import { limitQueue } from "@/lib/player/queue-limit";
 import { getLibraryRadio } from "@/lib/api/radio";
 import {
@@ -96,8 +102,11 @@ import {
 } from "@/lib/player/radio";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
+import { AppStorage } from "@/lib/storage";
+import { connectCastDevice } from "@/modules/cast-devices";
 import { useSyncExternalStore } from "react";
 import {
+  Cast,
   PlayerQueue,
   TrackPlayer,
   useNowPlaying,
@@ -874,6 +883,11 @@ function startingEngineTrack(item: PlayerTrack): TrackItem {
   return starting;
 }
 
+/** Whether a play or seek has to wait for the phone's source of a track. */
+function waitsForSource(item: PlayerTrack): boolean {
+  return !casting && heldEngineTrack(item).url === "";
+}
+
 /**
  * What the engine holds for a queued track, for an update that leaves its
  * source as it is: the track playing can stream its conversion.
@@ -956,6 +970,7 @@ async function playingEngineTrack(
  * Aurral makes the conversion again, or at once on a play.
  */
 function recoverConversion(wasPlaying: boolean): void {
+  if (casting) return;
   const playlist = currentPlaylistId;
   const failed = currentEventTrack;
   if (!playlist || !failed) return;
@@ -1086,7 +1101,8 @@ function askForSource(item: PlayerTrack): void {
 
 async function resolveEngineTracks(tracks: TrackItem[]): Promise<void> {
   const playlist = currentPlaylistId;
-  if (!playlist) return;
+  // A Cast device loads its own URLs. The phone's is asked for on a play here.
+  if (!playlist || casting) return;
   // The engine asks only for the track it's on, so a move to another one
   // ends the wait, and so does a new queue. A move back keeps it going.
   const moves = lastTrackChange.count;
@@ -1462,7 +1478,7 @@ export async function resume(): Promise<void> {
   const restored = pendingRestoreSeek;
   const waiting = restored && queueOrder[entryIndex(restored.trackId)];
   pendingRestoreSeek =
-    restored && waiting && heldEngineTrack(waiting).url === ""
+    restored && waiting && waitsForSource(waiting)
       ? { ...restored, resumesPlaying: true }
       : null;
   if (restored) {
@@ -1474,7 +1490,7 @@ export async function resume(): Promise<void> {
   const current =
     displayedTrack && queueOrder[entryIndex(queueEntryId(displayedTrack))];
   if (!current) return;
-  if (heldEngineTrack(current).url === "") {
+  if (waitsForSource(current)) {
     askForSource(current);
   } else if (
     // The play restarts a stream given up on, so it's converting again.
@@ -1551,6 +1567,11 @@ export async function resumeAfterHold(): Promise<void> {
 export async function next(): Promise<void> {
   // Past a clip in the queue's place is the queue, playing on if it played.
   if (standIn) return putQueueBack(standIn.clipId, isPlaybackActive());
+  // A Cast device that played the queue out holds nothing to skip within.
+  if (casting && endedAtQueueEnd) {
+    const after = displayedTrack && trackAfter(displayedTrack);
+    return after ? playQueueItem(queueEntryId(after)) : undefined;
+  }
   pendingRestoreSeek = null;
   await TrackPlayer.skipToNext();
 }
@@ -1563,7 +1584,7 @@ export async function seekTo(positionSeconds: number): Promise<void> {
     displayedTrack && queueOrder[entryIndex(queueEntryId(displayedTrack))];
   const entry = current && queueEntryId(current);
   pendingRestoreSeek =
-    current && entry && heldEngineTrack(current).url === ""
+    current && entry && waitsForSource(current)
       ? {
           trackId: entry,
           position: positionSeconds,
@@ -2011,6 +2032,7 @@ function refreshQueueSnapshot(): void {
   persistQueue();
   updatePrefetchWindow();
   askQueueLoudness();
+  sendCastUrls();
 }
 
 function notifyModesChanged(): void {
@@ -2053,6 +2075,9 @@ function volumeFor(item: PlayerTrack | null): number {
 }
 
 function applyVolume(): void {
+  // A Cast device plays on while iOS suspends the app, when nothing could
+  // level its next track, so it plays every track at full.
+  if (casting) return;
   const volume = volumeFor(displayedTrack);
   if (volume === engineVolume) return;
   engineVolume = volume;
@@ -2104,11 +2129,12 @@ function updatePrefetchWindow(): void {
     if (at >= queueOrder.length && repeatMode !== "all") break;
     upcoming.push(queueOrder[at % queueOrder.length]);
   }
-  // Not while paused, or while a stream is still buffering its start.
+  // Not while paused, while a stream is still buffering its start, or for a
+  // Cast device, which fetches its own.
   setPrefetchWindow(
     upcoming.flatMap((item) => toPrefetchTrack(item) ?? []),
     current?.id ?? null,
-    playbackState === "playing",
+    playbackState === "playing" && !casting,
   );
 }
 
@@ -2349,7 +2375,9 @@ async function loadQueueAt(queue: QueueToLoad): Promise<void> {
     await PlayerQueue.loadPlaylist(playlistId, items.indexOf(current));
     // The engine keeps its mode from the last queue, which may differ.
     await TrackPlayer.setRepeatMode(ENGINE_REPEAT_MODE[repeatMode]);
-    if (position > 0) {
+    // A Cast device may still play this queue from before a relaunch, further
+    // on. Where it doesn't, the tap on play sends the position.
+    if (position > 0 && (play || !casting)) {
       await TrackPlayer.seek(position);
     }
     if (play) {
@@ -2575,6 +2603,8 @@ export function forgetQueue(): Promise<void> {
     try {
       await TrackPlayer.setRepeatMode(ENGINE_REPEAT_MODE.off);
     } catch {}
+    // Before the queue goes, so the device stops rather than play on.
+    if (casting) await Cast.endCastSession().catch(() => {});
     // The car's shelves hold the account's songs, so they go too.
     carShelves.clear();
     await deleteEnginePlaylists();
@@ -2644,6 +2674,10 @@ function wireEngineEvents(): void {
     else dropAutoplayTracks();
   });
 
+  Cast.onCastStateChange(readCast);
+  Cast.onTracksNeedCastUrls(answerCastUrls);
+  readCast();
+
   onLoudnessMeasured((streamPath) => {
     if (!currentTrackHeard && displayedTrack?.streamPath === streamPath) {
       applyVolume();
@@ -2652,6 +2686,9 @@ function wireEngineEvents(): void {
 
   callbackManager.subscribeToTrackChange(
     function handleTrackChange(engineTrack): void {
+      // The engine can report the track it moved to or from a Cast device
+      // before the move itself.
+      followCast(Cast.isCasting());
       // A track the engine moves off while it plays, at its end or on a skip,
       // has played, which ends a run of failed conversions.
       if (
@@ -2753,6 +2790,9 @@ function wireEngineEvents(): void {
         return;
       }
     }
+    // It plays without a tap here, as from the lock screen or on a Cast device
+    // since before a relaunch, so the place it was held at is behind it.
+    if (playbackState === "playing") pendingRestoreSeek = null;
     const seeked = isManuallySeeked === true;
     // Read before this report replaces the last position.
     const looped = hasLooped(position, seeked);
@@ -2850,8 +2890,177 @@ function wireEngineEvents(): void {
       currentEventTrack = null;
       lastProgress = null;
       endedAtQueueEnd = true;
+      // Android's Cast player stops at the end instead of repeating the queue.
+      if (casting && repeatMode === "all" && !standIn && queueOrder[0]) {
+        void playQueueItem(queueEntryId(queueOrder[0])).catch(() => {});
+      }
     },
   );
+}
+
+/*
+ * Google Cast. The engine moves playback between the phone and the device and
+ * keeps its controls and events, so the facade only supplies the device's URLs
+ * and leaves out what belongs to the phone: its files, conversions and volume.
+ */
+
+let casting = false;
+
+let castDeviceName: string | null = null;
+const castListeners = new Set<() => void>();
+const castFailedListeners = new Set<Listener<string>>();
+
+function readCast(): void {
+  followCast(Cast.isCasting());
+  castDeviceName = casting ? (Cast.getCastDeviceName() ?? "Cast device") : null;
+  castListeners.forEach((listener) => listener());
+}
+
+const CAST_MOVE_TIMEOUT_MS = 30_000;
+/**
+ * Where the listener moved a play to. The engine pauses as it leaves a Cast
+ * device, since the TV may just have gone off, so a picked move plays on.
+ */
+let castMove: { toDevice: boolean; until: number } | null = null;
+
+function expectCastMove(toDevice: boolean): void {
+  castMove = isPlaybackActive()
+    ? { toDevice, until: Date.now() + CAST_MOVE_TIMEOUT_MS }
+    : null;
+}
+
+/** Resolves false when it can't connect. */
+export async function playOnCastDevice(id: string): Promise<boolean> {
+  expectCastMove(true);
+  const connected = await connectCastDevice(id).catch(() => false);
+  if (!connected) castMove = null;
+  return connected;
+}
+
+export async function leaveCastDevice(): Promise<void> {
+  expectCastMove(false);
+  await Cast.endCastSession();
+}
+
+const CAST_START_TIMEOUT_MS = 20_000;
+let castStartTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * After a relaunch a Cast device can still be playing this queue, and once
+ * Android's engine has URLs it loads its own paused one over it. So for a
+ * paused queue they wait for the device to say what it plays. iOS waits in the
+ * engine.
+ */
+const CAST_REATTACH_MS = 2_000;
+let castReattachTimer: ReturnType<typeof setTimeout> | null = null;
+
+function waitForCastDevice(): void {
+  castReattachTimer = setTimeout(() => {
+    castReattachTimer = null;
+    supplyCastUrls(entryIdOf(displayedTrack));
+  }, CAST_REATTACH_MS);
+}
+
+/**
+ * Playback moved to or from a Cast device. It's the same play carrying on, so
+ * the track keeps its position, as in a rebuilt queue. Back on the phone it
+ * waits, paused, for a tap on play, unless the listener brought it back.
+ */
+function followCast(nowCasting: boolean): void {
+  if (nowCasting === casting) return;
+  const picked =
+    castMove?.toDevice === nowCasting && Date.now() < castMove.until;
+  if (picked) castMove = null;
+  const playing = picked || (nowCasting && isPlaybackActive());
+  casting = nowCasting;
+  if (castReattachTimer) clearTimeout(castReattachTimer);
+  castReattachTimer = null;
+  if (IS_ANDROID && nowCasting && !playing) waitForCastDevice();
+  const current = queueOrder[entryIndex(entryIdOf(displayedTrack))];
+  if (current) {
+    pendingRestoreSeek = {
+      trackId: queueEntryId(current),
+      position: endedAtQueueEnd ? 0 : currentPosition(),
+      duration: progressSnapshot.duration,
+      ...(playing ? { resumesPlaying: true } : {}),
+    };
+    showSourceOf(heldEngineTrack(current));
+    if (waitsForSource(current)) askForSource(current);
+    // From another Cast device too, which left the phone paused in between.
+    if (picked) void TrackPlayer.play().catch(() => {});
+  }
+  clearTimeout(castStartTimer);
+  if (nowCasting && playing)
+    castStartTimer = setTimeout(checkCastStarted, CAST_START_TIMEOUT_MS);
+  // The phone still has the volume from before the move.
+  engineVolume = null;
+  applyVolume();
+  updatePrefetchWindow();
+}
+
+function checkCastStarted(): void {
+  const device = castDeviceName;
+  if (!device || playbackState === "playing" || playbackState === "paused") {
+    return;
+  }
+  castFailedListeners.forEach((listener) => listener(device));
+}
+
+function supplyCastUrls(around: string | null): void {
+  if (!casting || castReattachTimer) return;
+  const tracks = castWindow(
+    queueOrder,
+    entryIndex(around),
+    repeatMode === "all",
+  );
+  if (tracks.length === 0) return;
+  void Cast.setCastUrls(
+    Object.fromEntries(
+      tracks.map((item) => [queueEntryId(item), castUrl(item)]),
+    ),
+  ).catch(() => {});
+}
+
+/**
+ * Keep the device's queue filled as the queue moves and changes. Not while
+ * it's stopped, when URLs would start the engine's old queue: the engine asks
+ * for a new one's itself.
+ */
+function sendCastUrls(): void {
+  if (playbackState !== "stopped") supplyCastUrls(entryIdOf(displayedTrack));
+}
+
+/** The engine asks for the playing track's URL, and gets its neighbors' too. */
+function answerCastUrls([track]: TrackItem[]): void {
+  if (track) supplyCastUrls(track.id);
+}
+
+/**
+ * iOS asks for the local network the first time, so this runs from the
+ * player, and at launch only once that's been asked. Android's engine starts
+ * Cast by itself.
+ */
+export async function lookForCastDevices(): Promise<void> {
+  if (!IS_IOS || !castCanReachServer()) return;
+  await AppStorage.setCastDiscovery();
+  await Cast.configure();
+}
+
+/**
+ * Find the Cast device an earlier run left playing. Call after the queue is
+ * back, so the engine can tell which of its tracks the device is on.
+ */
+export async function rejoinCastDevice(): Promise<void> {
+  if (await AppStorage.getCastDiscovery()) await lookForCastDevices();
+}
+
+/** Hear the name of a Cast device that never started playing. Returns unsubscribe. */
+export function onCastFailed(listener: Listener<string>): () => void {
+  wireEngineEvents();
+  castFailedListeners.add(listener);
+  return function unsubscribe(): void {
+    castFailedListeners.delete(listener);
+  };
 }
 
 /**
@@ -2860,6 +3069,16 @@ function wireEngineEvents(): void {
  * for its conversion is marked so, rather than show the original's.
  */
 function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
+  if (casting) {
+    const conversion = castConversion(queued);
+    return conversion
+      ? {
+          ...queued,
+          audioFormat: TRANSCODE_OUTPUT[conversion.format].label,
+          bitrateKbps: conversion.kbps,
+        }
+      : queued;
+  }
   const url = engineUrl || localFilePath(queued);
   const converted = url
     ? (cachedTranscode(queued.id, url) ??
@@ -3219,6 +3438,9 @@ function showModesOnButtons(): void {
 }
 
 export async function previous(): Promise<void> {
+  if (casting && endedAtQueueEnd && displayedTrack) {
+    return playQueueItem(queueEntryId(displayedTrack));
+  }
   pendingRestoreSeek = null;
   const state = await TrackPlayer.getState();
   if (state.currentPosition >= RESTART_THRESHOLD_SECONDS) {
@@ -3388,6 +3610,7 @@ const subscribePlaybackState = makeSubscribe(playbackStateListeners);
 const subscribeProgressTicks = makeSubscribe(progressTickListeners);
 const subscribeQueueChanged = makeSubscribe(queueChangedListeners);
 const subscribeModesChanged = makeSubscribe(modesChangedListeners);
+const subscribeCast = makeSubscribe(castListeners);
 
 const getDisplayedTrack = () => displayedTrack;
 const getPlaybackState = () => playbackState;
@@ -3395,6 +3618,7 @@ const getProgressSnapshot = () => progressSnapshot;
 const getQueueSnapshot = () => queueSnapshot;
 const getHasQueue = () => hasQueue();
 const getModesSnapshot = () => modesSnapshot;
+const getCastDeviceNameSnapshot = () => castDeviceName;
 
 /** The track the player is on. It stays visible after the queue runs out. */
 export function useCurrentTrack(): PlayerTrack | null {
@@ -3443,6 +3667,15 @@ export function usePlayerModes(): PlayerModes {
     subscribeModesChanged,
     getModesSnapshot,
     getModesSnapshot,
+  );
+}
+
+/** Null while the phone plays. */
+export function useCastDeviceName(): string | null {
+  return useSyncExternalStore(
+    subscribeCast,
+    getCastDeviceNameSnapshot,
+    getCastDeviceNameSnapshot,
   );
 }
 

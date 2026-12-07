@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
@@ -8,6 +8,7 @@ import { useColors } from "@/hooks/use-colors";
 export function SheetAction({
   icon,
   label,
+  detail,
   onPress,
   disabled = false,
   destructive = false,
@@ -15,6 +16,7 @@ export function SheetAction({
 }: {
   icon: IconKey;
   label: string;
+  detail?: string;
   onPress: () => void;
   disabled?: boolean;
   destructive?: boolean;
@@ -37,9 +39,16 @@ export function SheetAction({
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
     >
       <AppIcon name={icon} size={20} color={color} />
-      <Text variant="body" style={[styles.label, { color }]}>
-        {label}
-      </Text>
+      <View style={styles.label}>
+        <Text variant="body" style={{ color }}>
+          {label}
+        </Text>
+        {detail ? (
+          <Text variant="caption" numberOfLines={1}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
       {checked ? <AppIcon name="check" size={20} color={colors.brand} /> : null}
     </Pressable>
   );

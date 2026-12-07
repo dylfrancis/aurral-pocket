@@ -1,0 +1,9 @@
+{
+  "name": "cast-devices",
+  "version": "0.1.0",
+  "description": "Local Expo module that lists the Google Cast devices around and connects to one.",
+  "main": "index.ts",
+  "author": "Dylan Francis",
+  "license": "MIT",
+  "homepage": "https://github.com/dylfrancis/aurral-pocket"
+}

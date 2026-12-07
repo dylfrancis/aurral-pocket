@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["CastDevicesModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.castdevices.CastDevicesModule"]
+  }
+}

@@ -1,0 +1,245 @@
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
+}));
+
+import { IS_ANDROID, IS_IOS } from "@/constants/platform";
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import {
+  addItemsToQueue,
+  forgetQueue,
+  leaveCastDevice,
+  lookForCastDevices,
+  next,
+  onCastFailed,
+  onTrackStarted,
+  pause,
+  playOnCastDevice,
+  playQueueFrom,
+  rejoinCastDevice,
+  resume,
+  setRepeatMode,
+} from "@/lib/player/player";
+import type { PlayerTrack } from "@/lib/player/track-item";
+import { connectCastDevice } from "@/modules/cast-devices";
+import { Cast, TrackPlayer, type TrackItem } from "react-native-nitro-player";
+import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
+
+const connectDevice = jest.mocked(connectCastDevice);
+const cast = Cast as jest.Mocked<typeof Cast>;
+const player = TrackPlayer as jest.Mocked<typeof TrackPlayer>;
+const manager = callbackManager as jest.Mocked<typeof callbackManager>;
+
+const dummy = {
+  albumTitle: "Dummy",
+  artistName: "Portishead",
+  coverPath: null,
+  artworkUrl: null,
+  albumMbid: null,
+  artistMbid: null,
+};
+
+function song(id: string): PlayerTrack {
+  return {
+    id,
+    title: `Song ${id}`,
+    artist: "Portishead",
+    album: "Dummy",
+    duration: 300,
+    url: `https://test.example/api/library/stream/12/${id}?token=t`,
+    artwork: null,
+    streamPath: `/library/stream/12/${id}`,
+    coverPath: null,
+    trackMbid: null,
+    artistMbid: null,
+    albumMbid: null,
+    favorite: null,
+    audioFormat: "FLAC",
+  };
+}
+
+const started = jest.fn();
+const failed = jest.fn();
+let trackChange: (track: TrackItem) => void;
+let progress: (position: number, duration: number) => void;
+let state: Parameters<typeof manager.subscribeToPlaybackState>[0];
+let castStateChange: () => void;
+let needsCastUrls: (tracks: TrackItem[]) => void;
+
+beforeAll(() => {
+  setBaseUrl("https://test.example");
+  setAuthToken("t");
+  onTrackStarted(started);
+  onCastFailed(failed);
+  trackChange = manager.subscribeToTrackChange.mock.calls[0][0] as never;
+  progress = manager.subscribeToPlaybackProgressChange.mock
+    .calls[0][0] as never;
+  state = manager.subscribeToPlaybackState.mock.calls[0][0];
+  castStateChange = cast.onCastStateChange.mock.calls[0][0] as never;
+  needsCastUrls = cast.onTracksNeedCastUrls.mock.calls[0][0];
+});
+
+const engineTrack = (id: string) => song(id) as unknown as TrackItem;
+
+function setCasting(on: boolean): void {
+  cast.isCasting.mockReturnValue(on);
+  cast.getCastState.mockReturnValue(on ? "connected" : "not_connected");
+  cast.getCastDeviceName.mockReturnValue(on ? "Kitchen" : null);
+}
+
+/** The ids the device was last given URLs for. */
+const castIds = () => Object.keys(cast.setCastUrls.mock.lastCall?.[0] ?? {});
+
+beforeEach(async () => {
+  jest.useFakeTimers();
+  setCasting(false);
+  castStateChange();
+  await playQueueFrom([song("1"), song("2")], "1", dummy, { shuffle: false });
+  trackChange(engineTrack("1"));
+  state("playing");
+  progress(100, 300);
+  jest.clearAllMocks();
+});
+
+afterEach(async () => {
+  await setRepeatMode("off");
+  jest.useRealTimers();
+});
+
+function connect(): void {
+  setCasting(true);
+  castStateChange();
+}
+
+it("carries the play over to the device and back, paused, without counting a new one", async () => {
+  connect();
+  needsCastUrls([engineTrack("1")]);
+  expect(castIds()).toEqual(["1", "2"]);
+  // Android reports the track again from each side.
+  trackChange(engineTrack("1"));
+  state("playing");
+  progress(130, 300);
+
+  // It can report it before the move itself.
+  setCasting(false);
+  trackChange(engineTrack("1"));
+  castStateChange();
+  state("paused");
+
+  expect(started).not.toHaveBeenCalled();
+  await resume();
+  expect(player.seek).toHaveBeenLastCalledWith(130);
+});
+
+function leave(): void {
+  setCasting(false);
+  castStateChange();
+  state("paused");
+}
+
+it("plays on when the listener moves to another device or back to the phone", async () => {
+  connect();
+  state("playing");
+  progress(130, 300);
+
+  // The engine goes through the phone, paused, on its way to another device.
+  connectDevice.mockImplementationOnce(async () => {
+    leave();
+    expect(player.play).not.toHaveBeenCalled();
+    connect();
+    return true;
+  });
+  await playOnCastDevice("office");
+  expect(player.play).toHaveBeenCalledTimes(1);
+  // The new device starts over unless it's told where the song was.
+  state("playing");
+  progress(0, 300);
+  expect(player.seek).toHaveBeenLastCalledWith(130);
+
+  await leaveCastDevice();
+  leave();
+  expect(player.play).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the device's queue up to date with the phone's", async () => {
+  connect();
+  await addItemsToQueue([song("3")], dummy);
+  expect(castIds()).toEqual(["1", "2", "3"]);
+
+  // Songs added while paused there must not end its queue early.
+  state("paused");
+  await pause();
+  await addItemsToQueue([song("4")], dummy);
+  expect(castIds()).toEqual(["1", "2", "3", "4"]);
+});
+
+it("gives a device still playing from before a relaunch time to say so", async () => {
+  state("paused");
+  connect();
+  needsCastUrls([engineTrack("1")]);
+  // iOS's engine waits by itself.
+  expect(cast.setCastUrls).toHaveBeenCalledTimes(IS_ANDROID ? 0 : 1);
+
+  jest.advanceTimersByTime(2_000);
+  expect(castIds()).toEqual(["1", "2"]);
+});
+
+it("plays on from the queue's end, which leaves the device with nothing loaded", async () => {
+  connect();
+  trackChange(engineTrack("2"));
+  state("playing");
+  progress(299, 300);
+  state("stopped");
+  await addItemsToQueue([song("3")], dummy);
+
+  await next();
+
+  expect(player.playSong).toHaveBeenCalledWith("3", expect.anything());
+  expect(player.skipToNext).not.toHaveBeenCalled();
+});
+
+it("starts the queue over on the device when it repeats", async () => {
+  connect();
+  await setRepeatMode("all");
+  trackChange(engineTrack("2"));
+  state("playing");
+  progress(299, 300);
+
+  state("stopped");
+  await jest.advanceTimersByTimeAsync(0);
+
+  expect(player.playSong).toHaveBeenCalledWith("1", expect.anything());
+});
+
+it("says when the device never starts playing", () => {
+  connect();
+  state("buffering");
+  jest.advanceTimersByTime(20_000);
+  expect(failed).toHaveBeenCalledWith("Kitchen");
+
+  setCasting(false);
+  castStateChange();
+  failed.mockClear();
+  state("playing");
+  connect();
+  state("playing");
+  jest.advanceTimersByTime(20_000);
+  expect(failed).not.toHaveBeenCalled();
+});
+
+it("leaves the device at sign-out", async () => {
+  connect();
+  await forgetQueue();
+  expect(cast.endCastSession).toHaveBeenCalledTimes(1);
+});
+
+it("looks for devices at launch only once the player has, which is when iOS asks", async () => {
+  await rejoinCastDevice();
+  expect(cast.configure).not.toHaveBeenCalled();
+
+  await lookForCastDevices();
+  cast.configure.mockClear();
+  await rejoinCastDevice();
+  expect(cast.configure).toHaveBeenCalledTimes(IS_IOS ? 1 : 0);
+});
