@@ -1,0 +1,16 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+index 5da1196..6e4ea89 100644
+--- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
++++ b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+@@ -1469,6 +1469,11 @@ RNS_IGNORE_SUPER_CALL_END
+ 
+   [_presentedModals removeAllObjects];
+   [_controller willMoveToParentViewController:nil];
++  // A reused stack with its old view still inside appears before its transition ends. A child added in
++  // between never appears, so it gets no safe area.
++  // Merged upstream but not in a 4.x release as of 4.31.0, so keep this patch until one has it:
++  // https://github.com/software-mansion/react-native-screens/pull/4997
++  [_controller.view removeFromSuperview];
+   [_controller removeFromParentViewController];
+   [_controller setViewControllers:@[ [UIViewController new] ]];
+ }
