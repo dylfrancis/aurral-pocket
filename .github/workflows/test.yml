@@ -2,9 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [main, aurral-3]
+    branches: [main]
   pull_request:
-    branches: [main, aurral-3]
+    branches: [main]
 
 jobs:
   test:
@@ -16,6 +16,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run test:android
 

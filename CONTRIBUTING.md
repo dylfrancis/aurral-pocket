@@ -32,7 +32,7 @@ npm test
 npm run test:android
 ```
 
-CI runs both test suites on every pull request. If you change `lib/api/`, also run the [API contract check](./README.md#api-contract-check).
+CI runs lint and both test suites on every pull request. If you change `lib/api/`, also run the [API contract check](./README.md#api-contract-check).
 
 ## Use an AI agent
 
