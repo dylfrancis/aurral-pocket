@@ -113,6 +113,11 @@
   "private": true,
   "expo": {
     "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-network"
+        ]
+      },
       "ios": {
         "buildFromSource": [
           "expo-file-system"
