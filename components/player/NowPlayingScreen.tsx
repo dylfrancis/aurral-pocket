@@ -40,7 +40,6 @@ import {
 import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
-import { DevicesButton } from "@/components/player/DevicesButton";
 import { LyricsView } from "@/components/player/LyricsView";
 import {
   type CoverFrame,
@@ -99,6 +98,7 @@ import {
   setRepeatMode,
   setShuffle,
   togglePlayback,
+  useCastDeviceName,
   useCurrentTrack,
   usePlaybackState,
   usePlayerModes,
@@ -170,11 +170,18 @@ export function NowPlayingScreen() {
   const details = useLibraryTrackDetails(track);
   // The player takes a saved copy over a cached one, so a saved song shows
   // only ↓ and the cache is named only when it's what plays. A saved copy
-  // passed over for the stream isn't named.
+  // passed over for the stream isn't named, nor any file on the phone while a
+  // Cast device plays.
   const isSaved = useIsTrackSaved(track?.id ?? "");
   const isCached = useIsTrackCached(track?.id ?? "");
-  const fileSource =
-    isSaved && !track?.savedCopyUnused ? "saved" : isCached ? "cached" : null;
+  const casting = useCastDeviceName() !== null;
+  const fileSource = casting
+    ? null
+    : isSaved && !track?.savedCopyUnused
+      ? "saved"
+      : isCached
+        ? "cached"
+        : null;
   // Left on, the lyrics panel gives way to the art for a track without lyrics
   // and comes back for the next one that has them.
   const showLyrics = lyricsOpen && lyrics.available;
@@ -653,10 +660,6 @@ export function NowPlayingScreen() {
                   </Pressable>
                 </View>
                 <View style={styles.toolbar}>
-                  <DevicesButton
-                    color={colors.text}
-                    activeColor={colors.brand}
-                  />
                   <OutputButton
                     color={colors.text}
                     activeColor={colors.brand}

@@ -87,6 +87,15 @@ export const ICONS = {
   repeatOne: { ios: "repeat.1", android: "repeat_one" },
   lyrics: { ios: "quote.bubble", android: "lyrics" },
 
+  // Outputs
+  car: { ios: "car", android: "directions_car" },
+  otherDevice: { ios: "laptopcomputer.and.iphone", android: "devices" },
+  otherOutputs: { ios: "airplayaudio", android: "bluetooth" },
+  phone: { ios: "iphone", android: "mobile" },
+  speaker: { ios: "hifispeaker", android: "speaker" },
+  speakerGroup: { ios: "hifispeaker.2", android: "speaker_group" },
+  tv: { ios: "tv", android: "tv" },
+
   // Controls
   check: { ios: "checkmark", android: "check" },
   chevronDown: { ios: "chevron.down", android: "keyboard_arrow_down" },

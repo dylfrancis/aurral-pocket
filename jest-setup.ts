@@ -124,29 +124,6 @@ jest.mock("@/components/ui/RowMenu", () => {
   };
 });
 
-// The devices menu is native too. It stands in the same way: a group labelled
-// like its trigger, holding a plain button for the device to pick up from.
-jest.mock("@/components/player/DevicesMenu", () => {
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const React = require("react");
-  const { Pressable, Text, View } = require("react-native");
-  /* eslint-enable @typescript-eslint/no-require-imports */
-  return {
-    DevicesMenu: ({ device, onPickUp, accessibilityLabel }: any) =>
-      React.createElement(
-        View,
-        { accessibilityLabel },
-        device &&
-          React.createElement(
-            Pressable,
-            { accessibilityLabel: device.name, onPress: onPickUp },
-            React.createElement(Text, null, device.name),
-            React.createElement(Text, null, device.detail),
-          ),
-      ),
-  };
-});
-
 // The edition picker is a native menu as well. It stands in as a group
 // labelled "Edition", holding a plain button per edition named by it.
 jest.mock("@/components/library/EditionPicker", () => {

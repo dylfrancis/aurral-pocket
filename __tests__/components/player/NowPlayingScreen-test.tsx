@@ -291,8 +291,14 @@ import {
 } from "@/lib/offline/saved-library";
 import { forgetAudioCache } from "@/lib/offline/audio-cache";
 import { downloads } from "@/test-support/expo-file-system";
-import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
+import { Cast, PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
+import {
+  addCastListener,
+  connectCastDevice,
+  setCastVolume,
+  type CastNetwork,
+} from "@/modules/cast-devices";
 
 const queue = PlayerQueue as jest.Mocked<typeof PlayerQueue>;
 const player = TrackPlayer as jest.Mocked<typeof TrackPlayer>;
@@ -349,6 +355,9 @@ let engine: {
   stateChange: Parameters<typeof manager.subscribeToPlaybackState>[0];
 };
 
+/** The player's Cast listener, kept from before clearAllMocks. */
+let castListener: Parameters<typeof Cast.onCastStateChange>[0];
+
 beforeAll(() => {
   onTrackStarted(() => {})();
   engine = {
@@ -356,6 +365,7 @@ beforeAll(() => {
     progress: manager.subscribeToPlaybackProgressChange.mock.calls[0][0],
     stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
   };
+  castListener = jest.mocked(Cast).onCastStateChange.mock.calls[0][0];
 });
 
 beforeEach(() => {
@@ -1693,26 +1703,35 @@ describe("NowPlayingScreen devices", () => {
     savedAt: Date.now() - 60_000,
   });
 
-  it("lists another device's queue and plays it here", async () => {
-    mockOtherDevice = web();
-    const { getByText, getByLabelText } = await renderPlaying();
+  async function openSheet() {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const screen = await renderPlaying();
+    const button = await screen.findByLabelText("Audio output");
+    await fireEvent.press(button);
+    return { ...screen, button };
+  }
 
-    expect(
-      getByLabelText("Devices. Aurral web has a queue to pick up."),
-    ).toBeTruthy();
+  it("marks another device's queue on the output button and plays it here", async () => {
+    mockOtherDevice = web();
+    const { button, getByText, getByTestId } = await openSheet();
+
+    expect(getByTestId("pick-up-dot")).toBeTruthy();
+    expect(button.props.accessibilityHint).toBe(
+      "Aurral web has a queue to pick up.",
+    );
     expect(getByText("Roads · 2:14 · 1 min ago")).toBeTruthy();
 
-    await fireEvent.press(getByLabelText("Aurral web"));
+    await fireEvent.press(getByText("Aurral web"));
     expect(mockPickUpQueue).toHaveBeenCalledTimes(1);
   });
 
   it("says when its queue won't play here", async () => {
     mockOtherDevice = web();
     mockPickUpQueue.mockRejectedValueOnce(new Error("engine"));
-    const { getByLabelText } = await renderPlaying();
+    const { getByText } = await openSheet();
 
     await act(async () => {
-      await fireEvent.press(getByLabelText("Aurral web"));
+      await fireEvent.press(getByText("Aurral web"));
     });
 
     expect(Burnt.toast).toHaveBeenCalledWith(
@@ -1720,10 +1739,11 @@ describe("NowPlayingScreen devices", () => {
     );
   });
 
-  it("labels the button plainly when there's nothing to pick up", async () => {
-    const { getByLabelText } = await renderPlaying();
+  it("leaves the section and the dot out when there's nothing to pick up", async () => {
+    const { queryByText, queryByTestId } = await openSheet();
 
-    expect(getByLabelText("Devices")).toBeTruthy();
+    expect(queryByText("Pick Up From")).toBeNull();
+    expect(queryByTestId("pick-up-dot")).toBeNull();
   });
 });
 
@@ -1734,19 +1754,18 @@ describe("NowPlayingScreen audio output", () => {
     jest.mocked(TrackPlayer.isAndroidAutoConnected).mockReturnValue(false);
   });
 
-  it("names where the audio plays and opens the system's picker", async () => {
+  it("names where the audio plays and offers the system's picker", async () => {
     mockOutput = airPods;
-    const { findByLabelText, getByText } = await renderPlaying();
+    const { findByLabelText } = await renderPlaying();
 
     const button = await findByLabelText("Audio output");
     expect(button.props.accessibilityValue).toEqual({ text: "AirPods Pro" });
-    // On iOS the picker view on top speaks for the name underneath.
-    expect(
-      getByText("AirPods Pro", { includeHiddenElements: true }),
-    ).toBeTruthy();
 
+    await fireEvent.press(button);
+    const system = await findByLabelText(/^Bluetooth & /);
+    // On iOS that's AirPlay's own button, which takes the tap itself.
     if (IS_ANDROID) {
-      await fireEvent.press(button);
+      await fireEvent.press(system);
       expect(mockShowOutputPicker).toHaveBeenCalledTimes(1);
     }
   });
@@ -1769,8 +1788,9 @@ describe("NowPlayingScreen audio output", () => {
       mockShowOutputPicker.mockResolvedValueOnce(false);
       const { findByLabelText } = await renderPlaying();
 
+      await fireEvent.press(await findByLabelText("Audio output"));
       await act(async () => {
-        await fireEvent.press(await findByLabelText("Audio output"));
+        await fireEvent.press(await findByLabelText(/^Bluetooth & /));
       });
 
       expect(Burnt.toast).toHaveBeenCalledWith(
@@ -1787,6 +1807,94 @@ describe("NowPlayingScreen audio output", () => {
       expect(queryByText("This phone")).toBeNull();
     });
   }
+});
+
+describe("NowPlayingScreen Google Cast", () => {
+  const cast = jest.mocked(Cast);
+  const kitchen = {
+    id: "k",
+    name: "Kitchen",
+    kind: "speaker" as const,
+    connected: false,
+  };
+  const office = { ...kitchen, id: "o", name: "Office", kind: "tv" as const };
+  const castNetwork = jest.mocked(addCastListener);
+
+  const report = (network: CastNetwork) =>
+    act(async () => castNetwork.mock.lastCall![0](network));
+
+  function castOn(device: string | null) {
+    cast.isCasting.mockReturnValue(device !== null);
+    cast.getCastDeviceName.mockReturnValue(device);
+    return act(async () => castListener("connected", device));
+  }
+
+  afterEach(() => castOn(null));
+
+  async function openSheet() {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const screen = await renderPlaying();
+    await report({ devices: [kitchen, office], volume: null });
+    await fireEvent.press(await screen.findByLabelText("Audio output"));
+    return screen;
+  }
+
+  it("lists the Cast devices around, and says when one won't connect", async () => {
+    const { getByText } = await openSheet();
+
+    await act(async () => fireEvent.press(getByText("Kitchen")));
+
+    expect(connectCastDevice).toHaveBeenCalledWith("k");
+    expect(Burnt.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't connect to Kitchen" }),
+    );
+  });
+
+  it("shows a skeleton until a device is found, or none was in time", async () => {
+    const skeleton = "Looking for Cast devices";
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const found = await renderPlaying();
+    await fireEvent.press(await found.findByLabelText("Audio output"));
+    expect(found.getByLabelText(skeleton)).toBeTruthy();
+    await report({ devices: [kitchen], volume: null });
+    expect(found.queryByLabelText(skeleton)).toBeNull();
+    await found.unmount();
+
+    jest.useFakeTimers();
+    try {
+      const none = await renderPlaying();
+      await fireEvent.press(await none.findByLabelText("Audio output"));
+      expect(none.getByLabelText(skeleton)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(10_000));
+      expect(none.queryByLabelText(skeleton)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("offers the phone, the volume and the other devices while one plays", async () => {
+    const { getByText, getByLabelText, queryByLabelText } = await openSheet();
+    const system = /^Bluetooth & /;
+    expect(queryByLabelText(system)).toBeTruthy();
+
+    await castOn("Kitchen");
+    await report({
+      devices: [{ ...kitchen, connected: true }, office],
+      volume: 0.4,
+    });
+
+    expect(getByLabelText("Audio output").props.accessibilityValue).toEqual({
+      text: "Kitchen",
+    });
+    expect(getByText("Office")).toBeTruthy();
+    await fireEvent(getByLabelText("Volume"), "slidingComplete", 0.6);
+    expect(setCastVolume).toHaveBeenCalledWith(0.6);
+    // They move only the phone's own audio.
+    expect(queryByLabelText(system)).toBeNull();
+
+    await fireEvent.press(getByText(/^This /));
+    expect(cast.endCastSession).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("NowPlayingScreen Library details", () => {

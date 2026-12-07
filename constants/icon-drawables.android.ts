@@ -11,6 +11,13 @@ import Artist from "@expo/material-symbols/artist.xml";
 import BarChart from "@expo/material-symbols/bar_chart.xml";
 import Block from "@expo/material-symbols/block.xml";
 import Bookmark from "@expo/material-symbols/bookmark.xml";
+import Bluetooth from "@expo/material-symbols/bluetooth.xml";
+import Devices from "@expo/material-symbols/devices.xml";
+import DirectionsCar from "@expo/material-symbols/directions_car.xml";
+import Mobile from "@expo/material-symbols/mobile.xml";
+import Speaker from "@expo/material-symbols/speaker.xml";
+import SpeakerGroup from "@expo/material-symbols/speaker_group.xml";
+import Tv from "@expo/material-symbols/tv.xml";
 import BugReport from "@expo/material-symbols/bug_report.xml";
 import CalendarToday from "@expo/material-symbols/calendar_today.xml";
 import Cancel from "@expo/material-symbols/cancel.xml";
@@ -181,6 +188,13 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   stepUp: Add,
   viewGrid: GridView,
   viewList: ViewList,
+  car: DirectionsCar,
+  otherDevice: Devices,
+  otherOutputs: Bluetooth,
+  phone: Mobile,
+  speaker: Speaker,
+  speakerGroup: SpeakerGroup,
+  tv: Tv,
   account: AccountCircle,
   activity: Update,
   album: Album,
