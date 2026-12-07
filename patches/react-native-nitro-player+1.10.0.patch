@@ -27,12 +27,14 @@ index 528432b..db408cb 100644
                  isManuallySeeked = false
                  playerHandler.postDelayed(this, PROGRESS_INTERVAL_MS)
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
-index 9099e01..f001f9a 100644
+index 9099e01..fabfb8d 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
-@@ -29,8 +29,22 @@ internal class TrackPlayerEventListener(
+@@ -28,9 +28,24 @@ internal class TrackPlayerEventListener(
+         mediaItem: MediaItem?,
          reason: Int,
      ) {
++        core.updatePauseAtStreamEnd()
          with(core) {
 +            // A converted stream swapped for one that starts elsewhere is the same track carrying on
 +            val swapped = mediaItem != null && mediaItem.mediaId == streamSwapMediaId
@@ -54,7 +56,36 @@ index 9099e01..f001f9a 100644
              exo.holdLazyCurrent()
              // While a new receiver queue is on its way, a move on the queue it replaces (an auto-advance, or a
              // skip the receiver applied first) is ignored: the track picked meanwhile stays current
-@@ -208,8 +222,8 @@ internal class TrackPlayerEventListener(
+@@ -145,6 +160,7 @@ internal class TrackPlayerEventListener(
+         timeline: androidx.media3.common.Timeline,
+         reason: Int,
+     ) {
++        core.updatePauseAtStreamEnd()
+         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+             NitroPlayerMediaBrowserService.getInstance()?.onPlaylistsUpdated()
+         }
+@@ -173,6 +189,11 @@ internal class TrackPlayerEventListener(
+         playWhenReady: Boolean,
+         reason: Int,
+     ) {
++        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
++            // Paused at a converted stream's end: the song carries on, or the queue does
++            if (!core.resumeCutStream()) core.exo.play()
++            return
++        }
+         val r = if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) Reason.USER_ACTION else null
+         core.updateJsKeepAlive()
+         core.emitStateChange(r)
+@@ -180,6 +201,8 @@ internal class TrackPlayerEventListener(
+ 
+     override fun onPlaybackStateChanged(playbackState: Int) {
+         with(core) {
++            // The queue's last track ends as the player pauses at it
++            if (playbackState == Player.STATE_ENDED && resumeCutStream()) return
+             if (playbackState == Player.STATE_ENDED && currentRepeatMode == RepeatMode.PLAYLIST) {
+                 playNextStack.clear()
+                 upNextQueue.clear()
+@@ -208,8 +231,8 @@ internal class TrackPlayerEventListener(
      ) {
          if (reason == Player.DISCONTINUITY_REASON_SEEK) {
              core.isManuallySeeked = true
@@ -152,7 +183,7 @@ index 3c9f718..4ef22c3 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-index e0639e4..873e7f2 100644
+index e0639e4..e92bf6c 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 @@ -329,6 +329,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
@@ -191,7 +222,7 @@ index e0639e4..873e7f2 100644
  internal fun TrackPlayerCore.makeMediaItem(
      track: TrackItem,
      customMediaId: String? = null,
-@@ -349,26 +378,9 @@ internal fun TrackPlayerCore.makeMediaItem(
+@@ -349,31 +378,15 @@ internal fun TrackPlayerCore.makeMediaItem(
      }
  
      // The receiver fetches media itself, so local download paths are unplayable there — cast uses the remote URL.
@@ -220,6 +251,12 @@ index e0639e4..873e7f2 100644
  
      return MediaItem
          .Builder()
+         .setMediaId(customMediaId ?: track.id)
+         .setUri(effectiveUrl)
++        .setCustomCacheKey(if (playsStream(track)) STREAM_CACHE_KEY else null)
+         .setMediaMetadata(metaBuilder.build())
+         .build()
+ }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
 index ea646a3..f3d9e1e 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
@@ -245,21 +282,39 @@ index ea646a3..f3d9e1e 100644
  }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerStreamOffset.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerStreamOffset.kt
 new file mode 100644
-index 0000000..c6fb24d
+index 0000000..d16210d
 --- /dev/null
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerStreamOffset.kt
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,152 @@
 +@file:Suppress("ktlint:standard:max-line-length")
 +
 +package com.margelo.nitro.nitroplayer.core
 +
++import androidx.annotation.OptIn
++import androidx.media3.common.C
 +import androidx.media3.common.MediaItem
 +import androidx.media3.common.Player
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
++import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 +import com.margelo.nitro.nitroplayer.TrackItem
 +import java.util.Locale
 +
 +/** How far into a stream a seek to its start counts as already there. */
 +private const val STREAM_START_SLACK_MS = 500L
++
++/** How close to its track's end a converted stream counts as having reached it. */
++private const val STREAM_END_SLACK_MS = 5_000L
++
++/** How much a stream has to play before its end can be a cut. One restarted where the song really ends plays less. */
++private const val MIN_STREAM_PLAYED_MS = 1_000L
++
++/** How far before a cut, or a song's end, a new stream starts: asked for a song from its very end, the server answers with an error. */
++private const val STREAM_CUT_OVERLAP_MS = 500L
++
++/** Marks a converted stream's requests for [StreamLoadErrorPolicy]. Nothing is cached under it. */
++internal const val STREAM_CACHE_KEY = "pocket-converted-stream"
 +
 +// Converted streams. The server sends a conversion while it makes it, with no Content-Length and no byte ranges,
 +// so ExoPlayer can't seek one: every seek goes back to its start. A seek plays a new stream that starts at the
@@ -313,7 +368,8 @@ index 0000000..c6fb24d
 +    val index = exo.currentMediaItemIndex
 +    val current = exo.currentMediaItem ?: return false
 +    if (index < 0) return false
-+    val target = positionMs.coerceAtLeast(0L)
++    val latest = if (track.duration > 0) (track.duration * 1000).toLong() - STREAM_CUT_OVERLAP_MS else positionMs
++    val target = positionMs.coerceAtMost(latest).coerceAtLeast(0L)
 +    NitroPlayerLogger.log("TrackPlayerCore") { "Restarting '${track.title}' at ${target / 1000}s" }
 +    if (target > 0) streamOffsetsMs[track.id] = target else streamOffsetsMs.remove(track.id)
 +    val item = makeMediaItem(track, current.mediaId)
@@ -333,6 +389,48 @@ index 0000000..c6fb24d
 +    exo.prepare()
 +    isManuallySeeked = true
 +    notifySeek(target / 1000.0, track.duration)
++    return true
++}
++
++/**
++ * ExoPlayer takes a stream of unknown length for a live one: when its connection drops, it plays out the buffer and
++ * loads the stream again, so the song starts over. A converted stream that drops fails instead, once the buffer has
++ * played, and comes back where it stopped. One that never started can be loaded again.
++ */
++@UnstableApi
++internal class StreamLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
++    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
++        val load = loadErrorInfo.loadEventInfo
++        if (load.dataSpec.key == STREAM_CACHE_KEY && load.bytesLoaded > 0) return C.TIME_UNSET
++        return super.getRetryDelayMsFor(loadErrorInfo)
++    }
++}
++
++/**
++ * A proxy can end a converted stream cleanly when the server drops it, which looks like the end of the song. So the
++ * player pauses at a stream's end until the whole stream has loaded and is known to reach its track's end.
++ */
++@OptIn(UnstableApi::class)
++internal fun TrackPlayerCore.updatePauseAtStreamEnd() {
++    if (!isExoInitialized) return
++    val player = exo.player as? ExoPlayer ?: return
++    val holds = currentPlaysStream() && !streamReachesEnd()
++    if (player.pauseAtEndOfMediaItems != holds) player.pauseAtEndOfMediaItems = holds
++}
++
++private fun TrackPlayerCore.streamReachesEnd(): Boolean {
++    // Unknown until the stream has loaded
++    if (exo.duration == C.TIME_UNSET) return false
++    val trackMs = ((getCurrentTrack()?.duration ?: 0.0) * 1000).toLong()
++    return streamOffsetMs(exo.currentMediaItem) + exo.duration >= trackMs - STREAM_END_SLACK_MS
++}
++
++/** Carries on a converted stream cut short where the player paused at its end. False when the song is over. */
++internal fun TrackPlayerCore.resumeCutStream(): Boolean {
++    if (exo.playWhenReady || !currentPlaysStream() || streamReachesEnd()) return false
++    if (exo.currentPosition < MIN_STREAM_PLAYED_MS) return false
++    if (!restartStreamAt(trackPositionMs() - STREAM_CUT_OVERLAP_MS)) return false
++    exo.play()
 +    return true
 +}
 +
@@ -368,6 +466,30 @@ index f6271e4..137922f 100644
  
          val affectedPlaylists: Map<String, Int> = playlistManager.updateTracks(safeTracks)
  
+diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
+index c0d98f5..2414b24 100644
+--- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
++++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
+@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+ import androidx.media3.exoplayer.source.ShuffleOrder
++import com.margelo.nitro.nitroplayer.core.StreamLoadErrorPolicy
+ 
+ /**
+  * Builds an [ExoPlayer] with the standard NitroPlayer configuration.
+@@ -47,7 +48,10 @@ object ExoPlayerBuilder {
+         // DefaultDataSource routes http/https through AuthAwareHttpDataSourceFactory (so custom
+         // request headers can be injected) while handling file://, content:// and asset:// natively.
+         val dataSourceFactory = DefaultDataSource.Factory(context, AuthAwareHttpDataSourceFactory())
+-        val mediaSourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory)
++        val mediaSourceFactory =
++            DefaultMediaSourceFactory(context)
++                .setDataSourceFactory(dataSourceFactory)
++                .setLoadErrorHandlingPolicy(StreamLoadErrorPolicy())
+ 
+         return ExoPlayer
+             .Builder(context)
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
 index ff86b13..03207ef 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
@@ -605,7 +727,7 @@ index 38035e0..d6b0019 100644
        // A transcode can read as indefinite too; the app-supplied duration says it's finite.
        let item = self.player?.currentItem
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
-index 142fe1a..d6db6c6 100644
+index 142fe1a..1c5ab4a 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 @@ -51,6 +51,11 @@ extension TrackPlayerCore {
@@ -620,7 +742,7 @@ index 142fe1a..d6db6c6 100644
      // Configure for high-quality audio playback with minimal latency
      if #available(iOS 15.0, *) {
        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
-@@ -119,14 +124,14 @@ extension TrackPlayerCore {
+@@ -119,14 +124,16 @@ extension TrackPlayerCore {
      // already resumed re-arms recovery with no further `.playing` transition to clear it,
      // which would leave stall waiting on (no gapless) for the rest of the session. Time is
      // advancing here, so playback is real.
@@ -631,13 +753,15 @@ index 142fe1a..d6db6c6 100644
        emitStateChange()
      }
  
++    updateActionAtItemEnd()
++
      let position = reportedPosition(of: currentItem)
 -    let rawDuration = currentItem.readyDurationSeconds
 +    let rawDuration = trackDurationSeconds(of: currentItem)
      let duration = (rawDuration > 0 && !rawDuration.isNaN && !rawDuration.isInfinite) ? rawDuration : 0.0
  
      // Remember the position so we can resume here if the item has to be recreated.
-@@ -177,7 +182,7 @@ extension TrackPlayerCore {
+@@ -177,7 +184,7 @@ extension TrackPlayerCore {
            // safe to disable stall waiting for gapless inter-track transitions — doing it
            // at readyToPlay (header parsed, nothing buffered) starts playback on an empty
            // buffer, which stalls immediately.
@@ -646,7 +770,21 @@ index 142fe1a..d6db6c6 100644
          } else if player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
            self.intendedToPlay, !self.isCasting, let item = player.currentItem {
            // Waiting with stall waiting on (preroll, or after a stall) posts no stall
-@@ -211,7 +216,7 @@ extension TrackPlayerCore {
+@@ -197,11 +204,12 @@ extension TrackPlayerCore {
+     playerQueue.async { [weak self] in self?.playerItemDidPlayToEndTimeInternal(notification) }
+   }
+ 
+-  func playerItemDidPlayToEndTimeInternal(_ notification: Notification) {
++  func playerItemDidPlayToEndTimeInternal(_ notification: Notification, failed: Bool = false) {
+     NitroPlayerLogger.log("TrackPlayerCore", "\n🏁 Track finished playing")
+     guard let finishedItem = notification.object as? AVPlayerItem else { return }
+     // Items without our trackId belong to another AVPlayer in the host app
+     guard finishedItem.trackId != nil else { return }
++    if resumeCutStream(finishedItem, failed: failed) { return }
+ 
+     // A track removed from the playlist is finishing: it must play once, never loop.
+     let finishedWasRemoved =
+@@ -211,7 +219,7 @@ extension TrackPlayerCore {
      if currentRepeatMode == .track && !finishedWasRemoved {
        if player?.currentItem == nil || player?.currentItem === finishedItem {
          NitroPlayerLogger.log("TrackPlayerCore", "🔁 TRACK repeat — no queued copy, seeking to zero")
@@ -655,7 +793,7 @@ index 142fe1a..d6db6c6 100644
          player?.rate = Float(currentPlaybackSpeed)
        }
        return  // do not remove temp tracks, do not notify track change (same track looping)
-@@ -232,6 +237,13 @@ extension TrackPlayerCore {
+@@ -232,6 +240,13 @@ extension TrackPlayerCore {
        }
      }
  
@@ -669,7 +807,29 @@ index 142fe1a..d6db6c6 100644
      // 3. Normal advance via actionAtItemEnd = .advance
      if let player = player {
        NitroPlayerLogger.log("TrackPlayerCore", "📋 Remaining items in queue: \(player.items().count)")
-@@ -264,8 +276,8 @@ extension TrackPlayerCore {
+@@ -240,12 +255,19 @@ extension TrackPlayerCore {
+   }
+ 
+   @objc func playerItemFailedToPlayToEndTime(_ notification: Notification) {
+-    guard (notification.object as? AVPlayerItem)?.trackId != nil else { return }
++    guard let item = notification.object as? AVPlayerItem, let trackId = item.trackId else { return }
+     guard let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+     else { return }
+     playerQueue.async { [weak self] in
++      guard let self else { return }
+       NitroPlayerLogger.log("TrackPlayerCore", "❌ Playback failed - \(error)")
+-      self?.notifyPlaybackStateChange(.stopped, .error)
++      // A converted stream whose connection went quiet stops here without its status failing.
++      if item.status != .failed, !self.isCasting,
++        self.findTrackById(trackId).map(self.seeksByTimeOffset) == true {
++        self.playerItemDidPlayToEndTimeInternal(notification, failed: true)
++        return
++      }
++      self.notifyPlaybackStateChange(.stopped, .error)
+     }
+   }
+ 
+@@ -264,8 +286,8 @@ extension TrackPlayerCore {
      playerQueue.async { [weak self] in
        guard let self, let player = self.player, let currentItem = player.currentItem else { return }
        guard (notification.object as? AVPlayerItem) === currentItem else { return }
@@ -680,7 +840,7 @@ index 142fe1a..d6db6c6 100644
        NitroPlayerLogger.log("TrackPlayerCore", "🎯 Time jumped (seek detected) - position: \(Int(position))s")
        // Every seek lands here, including while waiting with time frozen (when the periodic
        // observer doesn't update it), so a stall recovery resumes at the seek target rather
-@@ -325,6 +337,13 @@ extension TrackPlayerCore {
+@@ -325,6 +347,13 @@ extension TrackPlayerCore {
      }
    }
  
@@ -694,7 +854,13 @@ index 142fe1a..d6db6c6 100644
    /// Clears stall-recovery state once playback is actually flowing: disables stall waiting
    /// for gapless inter-track transitions and drops the recovery flag. Must be called on
    /// `playerQueue`.
-@@ -422,6 +441,10 @@ extension TrackPlayerCore {
+@@ -418,10 +447,16 @@ extension TrackPlayerCore {
+       stallWatchdogRecoveries = 0
+     }
+ 
++    updateActionAtItemEnd()
++
+     guard let player, let currentItem = player.currentItem else {
        NitroPlayerLogger.log("TrackPlayerCore", "⚠️ Current item changed to nil")
        detachMetadataOutput()
        lastCurrentItemTrackId = nil
@@ -705,7 +871,7 @@ index 142fe1a..d6db6c6 100644
        // Queue exhausted — handle PLAYLIST repeat
        if currentRepeatMode == .playlist && !currentTracks.isEmpty, let player = self.player {
          NitroPlayerLogger.log("TrackPlayerCore", "🔁 PLAYLIST repeat — rebuilding original queue and restarting")
-@@ -429,7 +452,7 @@ extension TrackPlayerCore {
+@@ -429,7 +464,7 @@ extension TrackPlayerCore {
          upNextQueue.removeAll()
          currentTemporaryType = .none
  
@@ -715,9 +881,18 @@ index 142fe1a..d6db6c6 100644
          var lastItem: AVPlayerItem? = nil
          for item in allItems {
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
-index d45e7b0..ac1909e 100644
+index d45e7b0..5538c3e 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
+@@ -74,7 +74,7 @@ extension TrackPlayerCore {
+   func setRepeatModeOnQueue(mode: RepeatMode) {
+     let previousMode = currentRepeatMode
+     currentRepeatMode = mode
+-    player?.actionAtItemEnd = .advance
++    updateActionAtItemEnd()
+     // A transient play-out (removed item finishing) must not loop, whatever the user picks.
+     if isCasting { castManager?.setQueueRepeatMode(isTransientPlayOut() ? .off : mode) }
+     if !isCasting, previousMode != mode, player?.currentItem != nil {
 @@ -179,10 +179,10 @@ extension TrackPlayerCore {
        return
      }
@@ -966,10 +1141,10 @@ index 3bc5794..374b13d 100644
    // MARK: - Network path monitoring
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift
 new file mode 100644
-index 0000000..dfc7234
+index 0000000..397842c
 --- /dev/null
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,192 @@
 +//
 +//  TrackPlayerStreamOffset.swift
 +//  NitroPlayer
@@ -985,6 +1160,14 @@ index 0000000..dfc7234
 +import MediaPlayer
 +
 +private var streamOffsetKey: UInt8 = 0
++/// How close to its track's end a converted stream counts as having reached it.
++private let streamEndSlack: Double = 5
++/// How much a stream has to play before its end can be a dropped connection. One restarted where
++/// the song really ends plays less.
++private let minimumStreamPlayed: Double = 1
++/// How far before a cut, or a song's end, a new stream starts. Asked for a song from its very
++/// end, the server answers with an error.
++private let streamCutOverlap: Double = 0.5
 +/// Bumped by every seek on a converted stream, so a native seek that comes back unfinished
 +/// restarts the stream only when no later seek replaced it. Read and written on playerQueue.
 +private var streamSeekGeneration = 0
@@ -1029,7 +1212,8 @@ index 0000000..dfc7234
 +
 +  /// An item for the track's converted stream, starting `position` seconds in.
 +  func makeStreamItem(for track: TrackItem, startingAt position: Double) -> AVPlayerItem? {
-+    let offset = max(0, position)
++    let latest = track.duration > 0 ? track.duration - streamCutOverlap : position
++    let offset = max(0, min(position, latest))
 +    let address =
 +      offset > 0
 +      ? track.url + (track.url.contains("?") ? "&" : "?") + "timeOffset=" + String(format: "%.3f", offset)
@@ -1100,6 +1284,45 @@ index 0000000..dfc7234
 +      player.automaticallyWaitsToMinimizeStalling = true
 +      player.rate = Float(currentPlaybackSpeed)
 +    }
++    return true
++  }
++
++  private func isNearEnd(_ item: AVPlayerItem, of track: TrackItem) -> Bool {
++    track.duration > 0 && item.trackTimeSeconds >= track.duration - streamEndSlack
++  }
++
++  /// A dropped connection ends a converted stream like the end of its song, or with an error, and
++  /// the player would move on or drop the item. So it pauses there instead, until the song is
++  /// nearly over and the next one has to follow without a gap. Must be called on playerQueue.
++  func updateActionAtItemEnd() {
++    guard let player else { return }
++    let holds = currentStream().map { !isNearEnd($0.item, of: $0.track) } ?? false
++    let action: AVPlayer.ActionAtItemEnd = holds ? .pause : .advance
++    if player.actionAtItemEnd != action { player.actionAtItemEnd = action }
++  }
++
++  /// Picks up from a converted stream the player paused at. True when the stream was cut short,
++  /// and the song carries on in a new one. Otherwise the song is over and the player moves on.
++  /// Must be called on playerQueue.
++  func resumeCutStream(_ item: AVPlayerItem, failed: Bool) -> Bool {
++    guard let player, player.actionAtItemEnd == .pause, let current = currentStream(),
++      current.item === item
++    else { return false }
++    let played = item.currentTime().seconds
++    let hasPlayed = played >= minimumStreamPlayed
++    guard !isNearEnd(item, of: current.track), failed || (current.track.duration > 0 && hasPlayed) else {
++      player.advanceToNextItem()
++      if intendedToPlay, !isInterrupted { player.rate = Float(currentPlaybackSpeed) }
++      return false
++    }
++    let position = played.isFinite ? item.trackTimeSeconds : lastKnownPosition
++    NitroPlayerLogger.log("TrackPlayerCore", "✂️ '\(current.track.title)' was cut short at \(Int(position))s")
++    // The player's own pause at the cut must read as buffering, not as the listener's.
++    isRecoveringFromStall = intendedToPlay
++    guard restartStream(at: position - streamCutOverlap) else { return false }
++    emitStateChange()
++    // Offline, or when the stream keeps dropping, the app may play something else.
++    if !hasPlayed || lastPathStatus != .satisfied { notifyPlaybackStateChange(.stopped, .error) }
 +    return true
 +  }
 +
