@@ -1,0 +1,57 @@
+import {
+  requireOptionalNativeModule,
+  type EventSubscription,
+} from "expo-modules-core";
+
+export type CastDevice = {
+  id: string;
+  name: string;
+  kind: "tv" | "speaker" | "group";
+  /** Connected, or on its way to it. */
+  connected: boolean;
+};
+
+export type CastNetwork = {
+  devices: CastDevice[];
+  /** The connected device's volume, from 0 to 1. Null while there's none. */
+  volume: number | null;
+};
+
+type CastDevicesNativeModule = {
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  connect(id: string): Promise<boolean>;
+  setVolume(volume: number): Promise<void>;
+  addListener(
+    event: "onChange",
+    listener: (network: CastNetwork) => void,
+  ): EventSubscription;
+};
+
+/** Null on web and in Expo Go. */
+const CastDevicesModule =
+  requireOptionalNativeModule<CastDevicesNativeModule>("CastDevices");
+
+/** Report the devices around, now and as they change, until stopped. */
+export async function startCastWatch(): Promise<void> {
+  await CastDevicesModule?.start();
+}
+
+export async function stopCastWatch(): Promise<void> {
+  await CastDevicesModule?.stop();
+}
+
+export function addCastListener(
+  listener: (network: CastNetwork) => void,
+): EventSubscription | null {
+  return CastDevicesModule?.addListener("onChange", listener) ?? null;
+}
+
+/** Leaves a device already connected. False when it can't connect. */
+export async function connectCastDevice(id: string): Promise<boolean> {
+  return (await CastDevicesModule?.connect(id)) ?? false;
+}
+
+export async function setCastVolume(volume: number): Promise<void> {
+  await CastDevicesModule?.setVolume(volume);
+}

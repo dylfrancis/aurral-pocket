@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { useAndroidAutoConnected } from "@/lib/player/player";
+import {
+  useAndroidAutoConnected,
+  useCastDeviceName,
+} from "@/lib/player/player";
 import {
   addOutputListener,
   getCurrentOutput,
@@ -12,6 +15,7 @@ const ANDROID_AUTO: AudioOutput = { kind: "car", name: "Android Auto" };
 export function useAudioOutput(): AudioOutput | null {
   const [output, setOutput] = useState<AudioOutput | null>(null);
   const inAndroidAuto = useAndroidAutoConnected();
+  const castDeviceName = useCastDeviceName();
 
   useEffect(() => {
     let live = true;
@@ -35,5 +39,6 @@ export function useAudioOutput(): AudioOutput | null {
     };
   }, []);
 
+  if (castDeviceName) return { kind: "remote", name: castDeviceName };
   return inAndroidAuto ? ANDROID_AUTO : output;
 }

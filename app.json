@@ -78,6 +78,14 @@
         }
       ],
       "./modules/siri/app.plugin.js",
+      [
+        "react-native-nitro-player",
+        {
+          "ios": {
+            "localNetworkUsageDescription": "Allow Aurral to reach your server and find Google Cast devices on your network."
+          }
+        }
+      ],
       "./plugins/with-background-audio.js",
       "./plugins/with-optional-hardware-features.js",
       "./plugins/with-user-ca-trust.js",

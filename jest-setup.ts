@@ -387,6 +387,14 @@ jest.mock("@/modules/audio-output", () => ({
   showOutputPicker: jest.fn(() => Promise.resolve(false)),
 }));
 
+// The native Cast module isn't linked under Jest either: no Cast devices.
+jest.mock("@/modules/cast-devices", () => ({
+  startCastWatch: jest.fn(() => Promise.resolve()),
+  stopCastWatch: jest.fn(() => Promise.resolve()),
+  addCastListener: jest.fn(() => null),
+  connectCastDevice: jest.fn(() => Promise.resolve(false)),
+  setCastVolume: jest.fn(() => Promise.resolve()),
+}));
 // Saved-offline files live in memory. A test drives each download by hand
 // through test-support/expo-file-system.
 jest.mock("expo-file-system", () =>
