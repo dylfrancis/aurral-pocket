@@ -1,8 +1,8 @@
 diff --git a/node_modules/expo-network/android/src/main/java/expo/modules/network/NetworkModule.kt b/node_modules/expo-network/android/src/main/java/expo/modules/network/NetworkModule.kt
-index 5e51327..d815950 100644
+index 3f12f67..6405fbc 100644
 --- a/node_modules/expo-network/android/src/main/java/expo/modules/network/NetworkModule.kt
 +++ b/node_modules/expo-network/android/src/main/java/expo/modules/network/NetworkModule.kt
-@@ -194,6 +194,8 @@ class NetworkModule : Module() {
+@@ -198,6 +198,8 @@ class NetworkModule : Module() {
          putString("type", connectionType?.value ?: NetworkStateType.NONE.value)
          putBoolean("isInternetReachable", isInternetReachable)
          putBoolean("isConnected", connectionType != null && connectionType.isDefined)
