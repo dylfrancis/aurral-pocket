@@ -38,34 +38,10 @@ jest.mock("@/lib/offline/network", () => ({
   onMeteredChange: () => () => {},
 }));
 
-const mockQueue = {
-  createPlaylist: jest.fn(() => Promise.resolve("playlist-1")),
-  deletePlaylist: jest.fn((_id: string) => Promise.resolve()),
-  getAllPlaylists: jest.fn((): { id: string }[] => []),
-  addTracksToPlaylist: jest.fn(() => Promise.resolve()),
-  loadPlaylist: jest.fn(() => Promise.resolve()),
-  reorderTrackInPlaylist: jest.fn(() => Promise.resolve()),
-};
-const mockPlayer = {
-  configure: jest.fn(() => Promise.resolve()),
-  playSong: jest.fn(() => Promise.resolve()),
-  play: jest.fn(() => Promise.resolve()),
-  pause: jest.fn(() => Promise.resolve()),
-  skipToNext: jest.fn(() => Promise.resolve()),
-  skipToPrevious: jest.fn(() => Promise.resolve()),
-  seek: jest.fn(() => Promise.resolve()),
-  setRepeatMode: jest.fn(() => Promise.resolve()),
-  setVolume: jest.fn(() => Promise.resolve()),
-  updateTracks: jest.fn(() => Promise.resolve()),
-  onTracksNeedUpdate: jest.fn(),
-  setNotificationButtonState: jest.fn(),
-  getState: jest.fn(() => Promise.resolve({ currentPosition: 0 })),
-};
-jest.mock("react-native-nitro-player", () => ({
-  PlayerQueue: mockQueue,
-  TrackPlayer: mockPlayer,
-  useNowPlaying: jest.fn(),
-}));
+const mockEngine =
+  require("react-native-nitro-player/mock") as typeof import("react-native-nitro-player/mock");
+const { PlayerQueue: mockQueue, TrackPlayer: mockPlayer } = mockEngine;
+jest.mock("react-native-nitro-player", () => mockEngine);
 
 const mockManager = {
   subscribeToTrackChange: jest.fn(() => () => {}),
