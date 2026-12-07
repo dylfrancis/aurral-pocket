@@ -14,12 +14,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, {
-  useAnimatedScrollHandler,
-  useSharedValue,
-} from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
+import { useIsFocused } from "expo-router/react-navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -71,6 +68,7 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
+import { usePageScroll } from "@/hooks/use-page-scroll";
 import { useCoverTint } from "@/hooks/player/use-cover-color";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
@@ -152,13 +150,6 @@ export function AlbumDetailScreen() {
   const coverSize = useHeroCoverSize();
   // Covers the iOS header above the hero, and the room a pull-down opens.
   const tintBleed = useWindowDimensions().height;
-  // iOS insets the scroll view below its translucent header. Content that
-  // starts under the bar gets the header's edge dimming even at rest, which
-  // darkened the tint there. The offset then starts at minus the header's
-  // height, so the title fade adds it back. Android's header is opaque and
-  // the scroll view starts below it.
-  const headerHeight = useHeaderHeight();
-  const restingOffset = IS_IOS ? headerHeight : 0;
   const router = useRouter();
   const queryClient = useQueryClient();
   const hasPermission = useHasPermission();
@@ -331,12 +322,7 @@ export function AlbumDetailScreen() {
     [openArtistPage, artistRef, artistName],
   );
 
-  const scrollY = useSharedValue(0);
-  const scrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollY.value = event.contentOffset.y + restingOffset;
-    },
-  });
+  const { scrollY, scrollHandler } = usePageScroll();
 
   // The Library can number a track by another edition, so tracks take their
   // places, and discs their names, from the Library's own edition. The server
@@ -711,6 +697,8 @@ export function AlbumDetailScreen() {
       </Stack.Toolbar>
 
       <Animated.ScrollView
+        // Content that starts under the bar gets the header's edge dimming
+        // even at rest, which darkened the tint there.
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           // The automatic inset already clears the iOS tab bar.

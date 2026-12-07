@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
+import { useScrollHeaderHeight } from "@/hooks/use-scroll-header-height";
 import { useItemActions } from "@/components/actions/item-actions-context";
 import {
   LIBRARY_ARTIST_SORT_OPTIONS,
@@ -35,7 +35,7 @@ import {
   type LibraryShow,
 } from "@/hooks/library/use-library-view";
 import { useGridListView } from "@/hooks/use-grid-list-view";
-import { SEARCH_PLACEHOLDERS, headerSearchBar } from "@/constants/navigation";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { nativeIcon } from "@/constants/icons";
 import { buildLetterIndex, type LetterIndexEntry } from "@/lib/alphabet-index";
 import { artistRouteId } from "@/lib/library-read";
@@ -157,7 +157,7 @@ export default function LibraryArtistsScreen() {
   // native call) instead of scrollToIndex, whose multi-step render loop lags
   // behind a fast scrub. requestAnimationFrame coalesces crossings so at most
   // one jump lands per frame, and the newest letter wins.
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useScrollHeaderHeight();
   const pendingEntry = useRef<LetterIndexEntry | null>(null);
   const scrollScheduled = useRef(false);
   const handleLetterSelect = useCallback(
@@ -257,8 +257,7 @@ export default function LibraryArtistsScreen() {
 
   return (
     <>
-      <Stack.SearchBar
-        {...headerSearchBar(SEARCH_PLACEHOLDERS.artists, colors)}
+      <HeaderSearchBar
         onChangeText={(e) => setSearchQuery(e.nativeEvent.text)}
       />
       <Stack.Toolbar placement="right">

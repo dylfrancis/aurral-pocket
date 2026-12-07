@@ -1,9 +1,8 @@
 import { Stack } from "expo-router";
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
+import { TabStack } from "@/components/navigation/TabStack";
 import { artistScreens } from "@/components/navigation/tab-screens";
-import { stackScreenOptions } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
-import { useSidePadding } from "@/hooks/use-side-insets";
 
 // Queue is the tab's landing route.
 export const unstable_settings = {
@@ -12,7 +11,6 @@ export const unstable_settings = {
 
 export default function ActivityLayout() {
   const colors = useColors();
-  const sidePadding = useSidePadding();
 
   // The three views are siblings in *this* Stack rather than screens of a
   // nested navigator. iOS only collapses a large title when it can reach the
@@ -28,12 +26,12 @@ export default function ActivityLayout() {
 
   return (
     <MiniPlayerHost>
-      <Stack screenOptions={stackScreenOptions(colors, sidePadding)}>
+      <TabStack>
         <Stack.Screen name="queue" options={feedOptions} />
         <Stack.Screen name="review" options={feedOptions} />
         <Stack.Screen name="history" options={feedOptions} />
         {artistScreens(colors)}
-      </Stack>
+      </TabStack>
     </MiniPlayerHost>
   );
 }

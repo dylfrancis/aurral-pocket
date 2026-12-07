@@ -7,7 +7,6 @@ import { ReleaseGrid } from "@/components/library/ReleaseGrid";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { menuOptionSection } from "@/components/ui/MenuOptions";
 import { SavedMark, albumSavedId } from "@/components/offline/SavedMark";
-import { SEARCH_PLACEHOLDERS } from "@/constants/navigation";
 import { useReleaseGrid } from "@/hooks/library/use-release-grid";
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { albumDownloadStatus, albumRouteParams } from "@/lib/library-read";
@@ -87,7 +86,6 @@ export function AlbumsGridScreen() {
       sortOptions={grid.sortOptions}
       searchQuery={grid.searchQuery}
       onSearchChange={grid.setSearchQuery}
-      searchPlaceholder={SEARCH_PLACEHOLDERS.artistAlbums}
       // With none saved here, the empty state says so rather than "no
       // results"; a search that finds none still says that.
       hasUnderlyingItems={

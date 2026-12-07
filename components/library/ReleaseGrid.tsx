@@ -30,7 +30,7 @@ import {
   menuOptionActions,
 } from "@/components/ui/MenuOptions";
 import { useGridListView } from "@/hooks/use-grid-list-view";
-import { headerSearchBar } from "@/constants/navigation";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { useColors } from "@/hooks/use-colors";
 
 const DRAW_DISTANCE = 800;
@@ -53,7 +53,6 @@ type ReleaseGridProps<T, SortKey extends string> = {
   sortOptions: SortOption<SortKey>[];
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  searchPlaceholder: string;
   hasUnderlyingItems: boolean;
   emptyMessage: string;
   emptyIcon?: IconKey;
@@ -95,7 +94,6 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
   sortOptions,
   searchQuery,
   onSearchChange,
-  searchPlaceholder,
   hasUnderlyingItems,
   emptyMessage,
   emptyIcon = "album",
@@ -201,8 +199,7 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
 
   return (
     <>
-      <Stack.SearchBar
-        {...headerSearchBar(searchPlaceholder, colors)}
+      <HeaderSearchBar
         onChangeText={handleSearchChange}
         onCancelButtonPress={handleSearchCancel}
       />

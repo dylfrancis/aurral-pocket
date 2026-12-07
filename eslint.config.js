@@ -9,6 +9,29 @@ module.exports = defineConfig([
     ignores: ["dist/*", ".expo/**", "ios/**", "android/**", "node_modules/**"],
   },
   {
+    files: ["app/**/*", "components/**/*", "hooks/**/*"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          name: "expo-router/react-navigation",
+          importNames: ["useHeaderHeight"],
+          message:
+            'It starts as a guess, so a page laid out with it jumps. Use contentInsetAdjustmentBehavior="automatic", with usePageScroll or useScrollHeaderHeight for scroll offsets.',
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXMemberExpression[object.name='Stack'][property.name='SearchBar']",
+          message:
+            "Declare the bar with layoutSearchBar in the route's layout and render HeaderSearchBar, so the page doesn't jump when the bar joins the header.",
+        },
+      ],
+    },
+  },
+  {
     files: ["__tests__/**/*"],
     rules: {
       "import/first": "off",

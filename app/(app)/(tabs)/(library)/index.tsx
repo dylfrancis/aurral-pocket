@@ -22,7 +22,7 @@ import {
 } from "@/hooks/library/use-play-library-songs";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
-import { SEARCH_PLACEHOLDERS, headerSearchBar } from "@/constants/navigation";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { nativeIcon } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -68,7 +68,6 @@ const LIBRARY_SHUFFLE = songListContext("Library");
 
 export default function LibraryScreen() {
   const router = useRouter();
-  const colors = useColors();
   const hasPermission = useHasPermission();
   const canAccessPlaylists = hasPermission("accessPlaylists");
   const { entries: tabBar } = useTabBarLayout();
@@ -112,10 +111,7 @@ export default function LibraryScreen() {
 
   return (
     <>
-      <Stack.SearchBar
-        {...headerSearchBar(SEARCH_PLACEHOLDERS.library, colors, {
-          asButton: true,
-        })}
+      <HeaderSearchBar
         onChangeText={changeQuery}
         onCancelButtonPress={cancelSearch}
       />

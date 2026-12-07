@@ -4,7 +4,10 @@ import {
   isListeningService,
   SERVICE_LABELS,
 } from "@/components/settings/listening";
-import { stackScreenOptions } from "@/constants/navigation";
+import {
+  opaqueHeaderOptions,
+  stackScreenOptions,
+} from "@/constants/navigation";
 import { IS_IOS } from "@/constants/platform";
 import { useColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
@@ -65,11 +68,17 @@ export default function SettingsLayout() {
         name="settings/appearance"
         options={{ title: "Appearance" }}
       />
-      <Stack.Screen name="settings/tab-bar" options={{ title: "Tab Bar" }} />
-      <Stack.Screen name="settings/discover" options={{ title: "Discover" }} />
+      <Stack.Screen
+        name="settings/tab-bar"
+        options={{ title: "Tab Bar", ...opaqueHeaderOptions(colors) }}
+      />
+      <Stack.Screen
+        name="settings/discover"
+        options={{ title: "Discover", ...opaqueHeaderOptions(colors) }}
+      />
       <Stack.Screen
         name="settings/artist-page"
-        options={{ title: "Artist Page" }}
+        options={{ title: "Artist Page", ...opaqueHeaderOptions(colors) }}
       />
       <Stack.Screen name="settings/flows" options={{ title: "Flows" }} />
       <Stack.Screen name="settings/server" options={{ title: "Server" }} />

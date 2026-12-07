@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Stack, type ErrorBoundaryProps } from "expo-router";
+import type { ErrorBoundaryProps } from "expo-router";
 import type { SearchBarCommands } from "react-native-screens";
 import { Text } from "@/components/ui/Text";
 import { Card } from "@/components/ui/Card";
@@ -20,7 +20,7 @@ import {
   useBlocklistSuspense,
 } from "@/hooks/discover/use-blocklist";
 import { isArtistBlocked } from "@/lib/blocklist";
-import { SEARCH_PLACEHOLDERS, headerSearchBar } from "@/constants/navigation";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { Fonts, Radius } from "@/constants/theme";
 import type { BlockedArtist } from "@/lib/types/discovery-feedback";
 import type { SearchArtist } from "@/lib/types/search";
@@ -93,9 +93,8 @@ export default function BlocklistScreen() {
 
   return (
     <>
-      <Stack.SearchBar
+      <HeaderSearchBar
         ref={searchBarRef}
-        {...headerSearchBar(SEARCH_PLACEHOLDERS.blocklist, colors)}
         onChangeText={(e) => setArtistQuery(e.nativeEvent.text)}
         onSearchButtonPress={handleSubmitTypedArtist}
         onCancelButtonPress={() => setArtistQuery("")}

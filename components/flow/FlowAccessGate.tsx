@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/library/EmptyState";
+import { NoHeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 
@@ -21,6 +22,7 @@ export function FlowAccessGate({
   if (!hasPermission("accessPlaylists")) {
     return (
       <ScreenCenter>
+        <NoHeaderSearchBar />
         <EmptyState icon="locked" message={message} />
       </ScreenCenter>
     );

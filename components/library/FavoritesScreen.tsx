@@ -56,7 +56,7 @@ import {
   songListContext,
   usePlayLibrarySongs,
 } from "@/hooks/library/use-play-library-songs";
-import { SEARCH_PLACEHOLDERS, headerSearchBar } from "@/constants/navigation";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { albumRouteParams, artistRouteId } from "@/lib/library-read";
 import type {
   Album,
@@ -483,8 +483,7 @@ function FavoritesList({
 
   return (
     <>
-      <Stack.SearchBar
-        {...headerSearchBar(SEARCH_PLACEHOLDERS.favorites, colors)}
+      <HeaderSearchBar
         onChangeText={handleSearchChange}
         onCancelButtonPress={handleSearchCancel}
       />

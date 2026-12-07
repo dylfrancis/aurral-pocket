@@ -5,23 +5,19 @@ import {
   View,
   type NativeSyntheticEvent,
 } from "react-native";
-import Animated, {
-  useAnimatedScrollHandler,
-  useSharedValue,
-} from "react-native-reanimated";
-import { Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarTextEventData } from "react-native-screens";
 
 import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
 import { EmptyState } from "@/components/library/EmptyState";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { Text } from "@/components/ui/Text";
 import { PlaylistTrackRow } from "./PlaylistTrackRow";
-import { searchBarColors } from "@/constants/navigation";
 import { IS_IOS } from "@/constants/platform";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
+import { usePageScroll } from "@/hooks/use-page-scroll";
 import {
   isPlayableJob,
   type PlaybackCollection,
@@ -45,7 +41,6 @@ type Props = {
   collection: Pick<PlaybackCollection, "kind" | "id">;
   jobs: FlowJob[];
   jobsLoading: boolean;
-  searchPlaceholder: string;
   /**
    * Memoize this with stable handlers: a rebuilt header can drop the Android
    * search icon, and this page re-renders on every keystroke and status update.
@@ -71,7 +66,6 @@ export function CollectionPage({
   collection,
   jobs,
   jobsLoading,
-  searchPlaceholder,
   toolbar,
   header,
   emptyMessage,
@@ -85,9 +79,6 @@ export function CollectionPage({
   const colors = useColors();
   useBackSwipeStrip();
   const insets = useSafeAreaInsets();
-  // See AlbumDetailScreen: only iOS scrolls under its translucent header.
-  const headerHeight = useHeaderHeight();
-  const headerPaddingTop = (IS_IOS ? headerHeight : 0) + 24;
 
   // Only narrows the rows. Tracks keep their numbers, and playing a result
   // still queues everything.
@@ -144,21 +135,12 @@ export function CollectionPage({
     ],
   );
 
-  const scrollY = useSharedValue(0);
-  const scrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollY.value = event.contentOffset.y;
-    },
-  });
+  const { scrollY, scrollHandler } = usePageScroll();
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollHeaderTitle name={title} scrollY={scrollY} />
-      <Stack.SearchBar
-        placeholder={searchPlaceholder}
-        hideWhenScrolling={false}
-        autoCapitalize="none"
-        {...searchBarColors(colors)}
+      <HeaderSearchBar
         onChangeText={handleSearchChange}
         onCancelButtonPress={handleSearchCancel}
       />
@@ -171,9 +153,13 @@ export function CollectionPage({
         keyboardShouldPersistTaps="handled"
         onScroll={scrollHandler}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{
+          // The automatic inset already clears the iOS tab bar.
+          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
+        }}
         ListHeaderComponent={
-          <View style={{ paddingTop: headerPaddingTop }}>
+          <View style={styles.listHeader}>
             {/* The cover and the keyboard would fill the screen and hide the
                 results. Hidden, not unmounted, so the cover doesn't reload. */}
             <View style={trimmedQuery ? styles.hidden : undefined}>
@@ -221,6 +207,9 @@ export function CollectionHero({
 }
 
 const styles = StyleSheet.create({
+  listHeader: {
+    paddingTop: 24,
+  },
   hidden: {
     display: "none",
   },

@@ -1,26 +1,21 @@
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
+import { TabStack } from "@/components/navigation/TabStack";
 import {
   artistScreens,
   discoverScreens,
   flowScreens,
   playlistScreens,
 } from "@/components/navigation/tab-screens";
-import {
-  SEARCH_PLACEHOLDERS,
-  layoutSearchBar,
-  stackScreenOptions,
-} from "@/constants/navigation";
+import { SEARCH_PLACEHOLDERS, layoutSearchBar } from "@/constants/navigation";
 import { Stack } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
-import { useSidePadding } from "@/hooks/use-side-insets";
 
 export default function LibraryLayout() {
   const colors = useColors();
-  const sidePadding = useSidePadding();
 
   return (
     <MiniPlayerHost>
-      <Stack screenOptions={stackScreenOptions(colors, sidePadding)}>
+      <TabStack>
         <Stack.Screen
           name="index"
           options={{
@@ -102,7 +97,7 @@ export default function LibraryLayout() {
           }}
         />
         {playlistScreens(colors)}
-        {flowScreens()}
+        {flowScreens(colors)}
         {artistScreens(colors)}
         <Stack.Screen
           name="blocklist"
@@ -122,7 +117,7 @@ export default function LibraryLayout() {
             headerBackButtonDisplayMode: "minimal",
           }}
         />
-        {discoverScreens()}
+        {discoverScreens(colors)}
         <Stack.Screen
           name="flows"
           options={{
@@ -139,7 +134,7 @@ export default function LibraryLayout() {
             headerBackButtonDisplayMode: "minimal",
           }}
         />
-      </Stack>
+      </TabStack>
     </MiniPlayerHost>
   );
 }

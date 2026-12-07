@@ -28,7 +28,7 @@ import { ShowFeedTile } from "@/components/discover/ShowFeedTile";
 import { ShowLead } from "@/components/discover/ShowLead";
 import { useNearbyShows } from "@/hooks/discover";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
-import { searchBarColors } from "@/constants/navigation";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { Fonts } from "@/constants/theme";
 import {
   filterNearbyShows,
@@ -215,11 +215,7 @@ export default function NearbyShowsScreen() {
   return (
     <>
       <Stack.Screen options={{ title: "Shows Near You" }} />
-      <Stack.SearchBar
-        placeholder="Search artists or events"
-        hideWhenScrolling={false}
-        autoCapitalize="none"
-        {...searchBarColors(colors)}
+      <HeaderSearchBar
         onChangeText={(e) => setSearchQuery(e.nativeEvent.text)}
         onCancelButtonPress={() => setSearchQuery("")}
       />

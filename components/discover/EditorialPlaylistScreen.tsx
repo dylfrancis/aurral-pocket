@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import Animated, {
-  useAnimatedScrollHandler,
-  useSharedValue,
-} from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
@@ -54,6 +50,7 @@ import { EditorialArtwork } from "./EditorialArtwork";
 import type { EditorialTrackItem } from "./EditorialTrackRow";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
+import { usePageScroll } from "@/hooks/use-page-scroll";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 
 const GONE_MESSAGE: Record<BrowseProvider, string> = {
@@ -75,9 +72,6 @@ export function EditorialPlaylistScreen() {
   const colors = useColors();
   const coverSize = useHeroCoverSize();
   const insets = useSafeAreaInsets();
-  // Only iOS scrolls under its translucent header.
-  const headerHeight = useHeaderHeight();
-  const headerPaddingTop = (IS_IOS ? headerHeight : 0) + 24;
   const params = useLocalSearchParams<RouteParams>();
   const { provider, id } = params;
 
@@ -206,12 +200,7 @@ export function EditorialPlaylistScreen() {
     ],
   );
 
-  const scrollY = useSharedValue(0);
-  const scrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollY.value = event.contentOffset.y;
-    },
-  });
+  const { scrollY, scrollHandler } = usePageScroll();
 
   if (!playlist && !isPending) {
     const notFound = error instanceof ApiError && error.status === 404;
@@ -266,9 +255,13 @@ export function EditorialPlaylistScreen() {
         keyExtractor={(item: EditorialTrackItem) => item.id}
         onScroll={scrollHandler}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{
+          // The automatic inset already clears the iOS tab bar.
+          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
+        }}
         ListHeaderComponent={
-          <View style={{ paddingTop: headerPaddingTop }}>
+          <View style={styles.listHeader}>
             <CollectionHero
               name={name}
               artwork={
@@ -344,6 +337,9 @@ export function EditorialPlaylistScreen() {
 }
 
 const styles = StyleSheet.create({
+  listHeader: {
+    paddingTop: 24,
+  },
   description: {
     textAlign: "center",
   },

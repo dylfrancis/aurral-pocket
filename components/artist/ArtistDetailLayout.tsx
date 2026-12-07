@@ -80,7 +80,6 @@ import type {
 import type { SimilarArtist } from "@/lib/types/search";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import {
@@ -108,6 +107,7 @@ import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useArtistPhotoHeight } from "@/hooks/use-artist-photo-height";
 import { useColors } from "@/hooks/use-colors";
+import { useHeroBleed } from "@/hooks/use-hero-bleed";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
 function sortByDate(albums: Album[]): Album[] {
@@ -492,8 +492,7 @@ export function ArtistDetailLayout({
   // page does, and the hero bleeds back up under it. iOS then sees the page at
   // its top edge and leaves the photo unblurred until it scrolls. The offset
   // starts at minus the header's height, so the scroll position adds it back.
-  const headerHeight = useHeaderHeight();
-  const heroBleed = HAS_LIQUID_GLASS ? headerHeight : 0;
+  const heroBleed = useHeroBleed();
   const scrollY = useSharedValue(0);
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {

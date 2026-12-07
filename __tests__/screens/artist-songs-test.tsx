@@ -198,7 +198,7 @@ describe("an artist's Songs page", () => {
   it("searches the songs by title or album", async () => {
     await openSongs({ order: "album", show: "all" });
 
-    await fireEvent.changeText(screen.getByLabelText("Search songs"), "chase");
+    await fireEvent.changeText(screen.getByLabelText("Search"), "chase");
 
     expect(titles()).toEqual(["Suffer Debt", "77X"]);
   });

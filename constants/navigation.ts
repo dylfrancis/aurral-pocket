@@ -35,7 +35,7 @@ const TRANSPARENT_HEADER = IS_IOS
  * them on every theme change. iOS re-themes natively; it uses `textColor`
  * and ignores the two Android-only props.
  */
-export function searchBarColors(colors: { text: string; subtle: string }) {
+function searchBarColors(colors: { text: string; subtle: string }) {
   return {
     textColor: colors.text,
     hintTextColor: colors.subtle,
@@ -43,7 +43,7 @@ export function searchBarColors(colors: { text: string; subtle: string }) {
   } as const;
 }
 
-/** Placeholders for the search bars a layout declares ahead of its screen. */
+/** Placeholders for the tabs' header search bars. */
 export const SEARCH_PLACEHOLDERS = {
   library: "Find in Library",
   artists: "Search artists...",
@@ -55,6 +55,10 @@ export const SEARCH_PLACEHOLDERS = {
   artistAlbums: "Search albums",
   artistReleases: "Search releases",
   artistSongs: "Search songs",
+  playlist: "Search this playlist",
+  flow: "Search this flow",
+  nearbyShows: "Search artists or events",
+  search: "Artists, songs, playlists, #tags...",
 } as const;
 
 type SearchBarShape = {
@@ -70,8 +74,7 @@ const SEARCH_BUTTON = HAS_LIQUID_GLASS
   ? ({ placement: "integratedButton", allowToolbarIntegration: false } as const)
   : {};
 
-/** The search bar a list screen keeps in its header. */
-export function headerSearchBar(
+function headerSearchBar(
   placeholder: string,
   colors: { text: string; subtle: string },
   { asButton = false }: SearchBarShape = {},
@@ -85,13 +88,15 @@ export function headerSearchBar(
   } as const;
 }
 
+export type LayoutSearchBar = ReturnType<typeof headerSearchBar>;
+
 /**
- * iOS sizes a pushed screen's header as the screen appears. A search bar that
- * joins after that, as one does on a screen still loading its data, collapses
- * the large title and can leave the list placed for the taller header, with
- * empty space above the first row. Declared in the layout, the bar is in the
- * header from the first frame, and the screen's own `Stack.SearchBar`, built
- * from the same `headerSearchBar`, replaces it in place with its handlers.
+ * A route's search bar. iOS sizes a pushed screen's header as the screen
+ * appears. A search bar that joins after that, as one does on a screen still
+ * loading its data, moves the page down, collapses the large title and can
+ * leave empty space above the first row. Declared in the layout, the bar is in
+ * the header from the first frame, and the screen's `HeaderSearchBar` takes the
+ * same look from `searchBar` and replaces it in place with its handlers.
  * Android keeps search in the toolbar, so nothing moves, and swapping its
  * options can drop the search icon: there the screen's bar stands alone.
  */
@@ -100,9 +105,11 @@ export function layoutSearchBar(
   colors: { text: string; subtle: string },
   shape?: SearchBarShape,
 ) {
-  return IS_IOS
-    ? { headerSearchBarOptions: headerSearchBar(placeholder, colors, shape) }
-    : {};
+  const searchBar = headerSearchBar(placeholder, colors, shape);
+  return {
+    searchBar,
+    ...(IS_IOS ? { headerSearchBarOptions: searchBar } : {}),
+  };
 }
 
 type ThemeColors = { background: string; text: string; subtle: string };

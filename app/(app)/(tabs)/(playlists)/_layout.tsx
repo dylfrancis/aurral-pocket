@@ -1,29 +1,27 @@
 import { Stack } from "expo-router";
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
+import { TabStack } from "@/components/navigation/TabStack";
 import {
   artistScreens,
   flowScreens,
   playlistScreens,
 } from "@/components/navigation/tab-screens";
-import { stackScreenOptions } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
-import { useSidePadding } from "@/hooks/use-side-insets";
 
 export default function PlaylistsLayout() {
   const colors = useColors();
-  const sidePadding = useSidePadding();
 
   return (
     <MiniPlayerHost>
-      <Stack screenOptions={stackScreenOptions(colors, sidePadding)}>
+      <TabStack>
         <Stack.Screen
           name="index"
           options={{ title: "Playlists", headerLargeTitleEnabled: true }}
         />
         {playlistScreens(colors)}
-        {flowScreens()}
+        {flowScreens(colors)}
         {artistScreens(colors)}
-      </Stack>
+      </TabStack>
     </MiniPlayerHost>
   );
 }

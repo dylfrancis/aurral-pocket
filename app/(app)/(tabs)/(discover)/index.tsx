@@ -52,7 +52,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
+import { useScrollHeaderHeight } from "@/hooks/use-scroll-header-height";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -91,7 +91,7 @@ export default function DiscoverScreen() {
 
   // The header shrinks as the large title collapses; the page's top is where
   // the expanded title ends.
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useScrollHeaderHeight();
   const expandedHeaderHeight = useRef(0);
   useEffect(() => {
     expandedHeaderHeight.current = Math.max(
