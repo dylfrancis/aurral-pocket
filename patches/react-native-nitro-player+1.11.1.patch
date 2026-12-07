@@ -997,7 +997,7 @@ index b0121f4..5d1940a 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
-index bfe632b..e5ec2c6 100644
+index a2d1e0e..ac70bf0 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 @@ -10,6 +10,12 @@ import AVFoundation
@@ -1054,11 +1054,11 @@ index bfe632b..e5ec2c6 100644
  
    /// Builds AVURLAsset options, attaching custom HTTP headers for remote (non-local) tracks.
    private func assetOptions(for track: TrackItem, isLocal: Bool) -> [String: Any] {
--    var options: [String: Any] = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
-+    // Precise timing makes AVFoundation read a whole remote file before it can start. Past
-+    // about 60 MB that outlasts mediaplaybackd's RPC watchdog, which kills the daemon and
-+    // fails the player. The engine's replacement player loads the same asset, so it would
-+    // fail again until the retries run out.
+-    var options: [String: Any] = [:]
++    // Without precise timing AVFoundation estimates a FLAC seek's offset and lands early.
++    // Remote files go without it: it makes AVFoundation read the whole file before it can
++    // start, and past about 60 MB that outlasts mediaplaybackd's RPC watchdog, which kills
++    // the daemon and fails the player.
 +    var options: [String: Any] = [AVURLAssetPreferPreciseDurationAndTimingKey: isLocal]
      if !isLocal, let headers = httpHeaders(for: track) {
        // AVURLAssetHTTPHeaderFieldsKey is the de-facto mechanism for per-asset request
