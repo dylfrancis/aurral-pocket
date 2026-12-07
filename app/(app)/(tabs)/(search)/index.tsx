@@ -26,7 +26,7 @@ import {
   useSearchResults,
 } from "@/hooks/search/use-search-results";
 import { useRecentSearches } from "@/hooks/search/use-recent-searches";
-import { searchBarColors } from "@/constants/navigation";
+import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { nativeIcon } from "@/constants/icons";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
 import type { RecentSearch } from "@/hooks/search/use-recent-searches";
@@ -185,12 +185,8 @@ export default function SearchScreen() {
 
   return (
     <>
-      <Stack.SearchBar
+      <HeaderSearchBar
         ref={searchBarRef}
-        placeholder="Artists, songs, playlists, #tags..."
-        hideWhenScrolling={false}
-        autoCapitalize="none"
-        {...searchBarColors(colors)}
         onChangeText={handleChangeText}
         onCancelButtonPress={handleCancelSearch}
         onSearchButtonPress={handleSearchSubmit}

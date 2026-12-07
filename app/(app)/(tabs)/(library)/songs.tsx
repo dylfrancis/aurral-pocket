@@ -13,7 +13,6 @@ import {
   type MenuOption,
 } from "@/components/ui/MenuOptions";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
-import { SEARCH_PLACEHOLDERS } from "@/constants/navigation";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
 import type { LibraryShow } from "@/hooks/library/use-library-view";
 import { usePlaySongs } from "@/hooks/library/use-play-songs";
@@ -55,7 +54,6 @@ export default function LibrarySongsScreen() {
       sortOptions={list.sortOptions}
       searchQuery={list.settledQuery}
       onSearchChange={list.setSearchQuery}
-      searchPlaceholder={SEARCH_PLACEHOLDERS.songs}
       hasUnderlyingItems={list.hasUnderlyingItems}
       emptyMessage="No songs to show"
       emptyIcon="song"

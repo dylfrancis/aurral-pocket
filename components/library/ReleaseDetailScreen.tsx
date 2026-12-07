@@ -6,13 +6,9 @@ import React, {
   useState,
 } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import Animated, {
-  useAnimatedScrollHandler,
-  useSharedValue,
-} from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
@@ -56,6 +52,7 @@ import type { AlbumStatus } from "@/lib/types/search";
 import { releaseYear } from "@/lib/date-time";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
+import { usePageScroll } from "@/hooks/use-page-scroll";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 
 const ACTIVE_STATUSES: ReadonlySet<string> = new Set([
@@ -103,8 +100,6 @@ export function ReleaseDetailScreen() {
   const colors = useColors();
   const coverSize = useHeroCoverSize();
   const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
-  const heroPaddingTop = (IS_IOS ? headerHeight : 0) + 24;
   const params = useLocalSearchParams<ReleaseRouteParams>();
 
   const hasPermission = useHasPermission();
@@ -252,22 +247,21 @@ export function ReleaseDetailScreen() {
     ? colors.subtle
     : colors.buttonPrimaryText;
 
-  const scrollY = useSharedValue(0);
-  const scrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollY.value = event.contentOffset.y;
-    },
-  });
+  const { scrollY, scrollHandler } = usePageScroll();
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollHeaderTitle name={title} scrollY={scrollY} />
       <Animated.ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{
+          // The automatic inset already clears the iOS tab bar.
+          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
+        }}
         onScroll={scrollHandler}
         scrollEventThrottle={16}
       >
-        <View style={[styles.hero, { paddingTop: heroPaddingTop }]}>
+        <View style={styles.hero}>
           <CoverArtImage
             type="album"
             mbid={mbid}
@@ -617,6 +611,7 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
 const styles = StyleSheet.create({
   hero: {
     alignItems: "center",
+    paddingTop: 24,
     paddingHorizontal: 24,
     gap: 8,
   },

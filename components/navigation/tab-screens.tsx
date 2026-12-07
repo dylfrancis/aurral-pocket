@@ -2,10 +2,12 @@ import { Stack } from "expo-router";
 import {
   DETAIL_SCREEN_OPTIONS,
   FULL_BLEED_SCREEN_OPTIONS,
+  SEARCH_PLACEHOLDERS,
   TOP_TRACKS_SCREEN_OPTIONS,
   artistFavoritesScreenOptions,
   artistListScreenOptions,
   artistSongsScreenOptions,
+  layoutSearchBar,
   opaqueHeaderOptions,
 } from "@/constants/navigation";
 
@@ -66,7 +68,10 @@ export function playlistScreens(colors: ScreenColors) {
     <Stack.Screen
       key="playlist/[id]"
       name="playlist/[id]"
-      options={DETAIL_SCREEN_OPTIONS}
+      options={{
+        ...DETAIL_SCREEN_OPTIONS,
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.playlist, colors),
+      }}
     />,
     <Stack.Screen
       key="playlist-edit"
@@ -84,12 +89,15 @@ export function playlistScreens(colors: ScreenColors) {
 }
 
 /** A flow's page and its editor, which opens in the same tab. */
-export function flowScreens() {
+export function flowScreens(colors: ScreenColors) {
   return [
     <Stack.Screen
       key="flow/[id]"
       name="flow/[id]"
-      options={DETAIL_SCREEN_OPTIONS}
+      options={{
+        ...DETAIL_SCREEN_OPTIONS,
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.flow, colors),
+      }}
     />,
     <Stack.Screen
       key="flow-edit"
@@ -104,7 +112,7 @@ export function flowScreens() {
 }
 
 /** The pages Discover's first screen opens, in its tab or under Library. */
-export function discoverScreens() {
+export function discoverScreens(colors: ScreenColors) {
   return [
     <Stack.Screen
       key="list/[kind]"
@@ -167,6 +175,7 @@ export function discoverScreens() {
         title: "Shows Near You",
         headerLargeTitleEnabled: true,
         headerBackButtonDisplayMode: "minimal",
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.nearbyShows, colors),
       }}
     />,
   ];

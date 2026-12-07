@@ -8,6 +8,7 @@ import * as Haptics from "expo-haptics";
 
 import { EmptyState } from "@/components/library/EmptyState";
 import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
+import { NoHeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
@@ -84,6 +85,7 @@ function FlowLookup({ id }: { id: string }) {
   if (!flow) {
     return (
       <ScreenCenter>
+        <NoHeaderSearchBar />
         <EmptyState icon="warning" message="This flow no longer exists" />
       </ScreenCenter>
     );
@@ -327,7 +329,6 @@ function FlowPage({
         collection={collection}
         jobs={jobs}
         jobsLoading={jobsLoading}
-        searchPlaceholder="Search this flow"
         toolbar={toolbar}
         emptyMessage={
           flow.enabled

@@ -1,21 +1,16 @@
 import { Stack } from "expo-router";
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
+import { TabStack } from "@/components/navigation/TabStack";
 import { artistScreens } from "@/components/navigation/tab-screens";
-import {
-  SEARCH_PLACEHOLDERS,
-  layoutSearchBar,
-  stackScreenOptions,
-} from "@/constants/navigation";
+import { SEARCH_PLACEHOLDERS, layoutSearchBar } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
-import { useSidePadding } from "@/hooks/use-side-insets";
 
 export default function FavoritesLayout() {
   const colors = useColors();
-  const sidePadding = useSidePadding();
 
   return (
     <MiniPlayerHost>
-      <Stack screenOptions={stackScreenOptions(colors, sidePadding)}>
+      <TabStack>
         <Stack.Screen
           name="index"
           options={{
@@ -25,7 +20,7 @@ export default function FavoritesLayout() {
           }}
         />
         {artistScreens(colors)}
-      </Stack>
+      </TabStack>
     </MiniPlayerHost>
   );
 }

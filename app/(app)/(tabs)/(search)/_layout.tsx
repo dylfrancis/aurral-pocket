@@ -1,26 +1,26 @@
 import { Stack } from "expo-router";
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
+import { TabStack } from "@/components/navigation/TabStack";
 import {
   artistScreens,
   flowScreens,
   playlistScreens,
 } from "@/components/navigation/tab-screens";
-import { stackScreenOptions } from "@/constants/navigation";
+import { SEARCH_PLACEHOLDERS, layoutSearchBar } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
-import { useSidePadding } from "@/hooks/use-side-insets";
 
 export default function SearchLayout() {
   const colors = useColors();
-  const sidePadding = useSidePadding();
 
   return (
     <MiniPlayerHost>
-      <Stack screenOptions={stackScreenOptions(colors, sidePadding)}>
+      <TabStack>
         <Stack.Screen
           name="index"
           options={{
             title: "Search",
             headerLargeTitleEnabled: true,
+            ...layoutSearchBar(SEARCH_PLACEHOLDERS.search, colors),
           }}
         />
         <Stack.Screen
@@ -31,9 +31,9 @@ export default function SearchLayout() {
           })}
         />
         {artistScreens(colors)}
-        {flowScreens()}
+        {flowScreens(colors)}
         {playlistScreens(colors)}
-      </Stack>
+      </TabStack>
     </MiniPlayerHost>
   );
 }

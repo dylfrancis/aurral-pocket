@@ -49,17 +49,15 @@ function Passthrough({ children }: { children?: ReactNode }) {
   return <>{children}</>;
 }
 
-/** A text field named by its placeholder, reporting typing as the native bar does. */
+/** A text field reporting typing as the native bar does. Its placeholder comes from the layout. */
 function SearchBar({
-  placeholder,
   onChangeText,
 }: {
-  placeholder?: string;
   onChangeText?: (event: { nativeEvent: { text: string } }) => void;
 }) {
   return (
     <TextInput
-      accessibilityLabel={placeholder}
+      accessibilityLabel="Search"
       onChangeText={(text) => onChangeText?.({ nativeEvent: { text } })}
     />
   );

@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 
 import { EmptyState } from "@/components/library/EmptyState";
+import { NoHeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
@@ -69,6 +70,7 @@ function PlaylistLookup({ id }: { id: string }) {
   if (!playlist) {
     return (
       <ScreenCenter>
+        <NoHeaderSearchBar />
         <EmptyState icon="warning" message="This playlist no longer exists" />
       </ScreenCenter>
     );
@@ -308,7 +310,6 @@ function PlaylistPage({
         collection={collection}
         jobs={jobs}
         jobsLoading={jobsLoading}
-        searchPlaceholder="Search this playlist"
         toolbar={toolbar}
         emptyMessage="No tracks yet"
         onPlayTrack={playFrom}

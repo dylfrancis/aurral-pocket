@@ -15,7 +15,6 @@ import {
   menuOptionSection,
   type MenuOption,
 } from "@/components/ui/MenuOptions";
-import { SEARCH_PLACEHOLDERS } from "@/constants/navigation";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
 import {
   useArtistSongList,
@@ -134,7 +133,6 @@ export function ArtistSongsScreen() {
       sortOptions={sortOptions}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
-      searchPlaceholder={SEARCH_PLACEHOLDERS.artistSongs}
       hasUnderlyingItems={(shown?.length ?? 0) > 0}
       emptyMessage={EMPTY_MESSAGES[show]}
       emptyIcon="song"

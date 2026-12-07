@@ -109,7 +109,7 @@ describe("Library › Artists", () => {
     const shuffled = shownNames();
     expect([...shuffled].sort()).toEqual(NAMES);
 
-    await fireEvent.changeText(screen.getByLabelText("Search artists..."), "o");
+    await fireEvent.changeText(screen.getByLabelText("Search"), "o");
 
     expect(shownNames()).toEqual(
       shuffled.filter((name) => name.toLowerCase().includes("o")),

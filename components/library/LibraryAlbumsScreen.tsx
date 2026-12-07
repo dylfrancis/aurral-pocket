@@ -13,7 +13,6 @@ import { ReleaseGrid } from "@/components/library/ReleaseGrid";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { menuOptionSection } from "@/components/ui/MenuOptions";
 import { SavedMark, albumSavedId } from "@/components/offline/SavedMark";
-import { SEARCH_PLACEHOLDERS } from "@/constants/navigation";
 import { useAlbumGrid } from "@/hooks/library/use-album-grid";
 import {
   readFirstSongs,
@@ -152,7 +151,6 @@ export function LibraryAlbumsScreen({
       sortOptions={showSaved ? SAVED_ALBUM_SORT_OPTIONS : grid.sortOptions}
       searchQuery={showSaved ? grid.typedQuery : grid.settledQuery}
       onSearchChange={grid.setSearchQuery}
-      searchPlaceholder={SEARCH_PLACEHOLDERS.albums}
       hasUnderlyingItems={
         showSaved ? savedAlbums.hasSaves : grid.hasUnderlyingItems
       }

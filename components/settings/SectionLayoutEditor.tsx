@@ -4,7 +4,6 @@ import { IS_IOS } from "@/constants/platform";
 import { Fonts } from "@/constants/theme";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import React, { memo, useCallback, useState } from "react";
 import {
   Alert,
@@ -67,15 +66,11 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
 }: EditorProps<Section>) {
   const colors = useColors();
   const router = useRouter();
-  // The list starts under iOS's transparent header and runs under the tab
-  // bar. They're padding, not automatic insets: a drag turns scrolling off,
-  // which puts the offset back at 0 and would shift the rows up under the
-  // header.
-  const headerHeight = useHeaderHeight();
+  // Padding, not an automatic inset: a drag turns scrolling off, which puts
+  // the offset back at 0 and would shift the rows. The opaque header keeps
+  // the top clear.
   const insets = useSafeAreaInsets();
-  const overlap = IS_IOS
-    ? { top: headerHeight, bottom: insets.bottom }
-    : { top: 0, bottom: 0 };
+  const bottomOverlap = IS_IOS ? insets.bottom : 0;
   // Null until the first change, so a layout that arrives after the page
   // opens, such as the server's, still shows.
   const [draft, setDraft] = useState<Section[] | null>(null);
@@ -155,11 +150,11 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
       renderItem={renderItem}
       keyExtractor={keyExtractor}
       contentInsetAdjustmentBehavior="never"
-      autoscrollThresholdOffset={overlap}
+      autoscrollThresholdOffset={{ end: bottomOverlap }}
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[
         styles.listContent,
-        { paddingTop: overlap.top, paddingBottom: overlap.bottom + 24 },
+        { paddingBottom: bottomOverlap + 24 },
       ]}
       ListHeaderComponent={
         <Text
