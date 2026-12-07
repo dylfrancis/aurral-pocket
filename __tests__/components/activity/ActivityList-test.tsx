@@ -159,7 +159,11 @@ import { useActivityDownloadStatuses } from "@/hooks/activity/use-activity-downl
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { cancelQueuedDownloads } from "@/lib/api/activity";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { getFlowStatus, updateWorkerSettings } from "@/lib/api/flow";
+import {
+  approveBlockedJob,
+  getFlowStatus,
+  updateWorkerSettings,
+} from "@/lib/api/flow";
 import { forgetQueue } from "@/lib/player/player";
 import { flowKeys } from "@/lib/query-keys";
 import type {
@@ -422,7 +426,7 @@ describe("ActivityList", () => {
     );
   });
 
-  it("shows a blocked job in Review with its filename and decisions", async () => {
+  it("shows a blocked job in Review with its reason, filename and decisions", async () => {
     // Review reads the queue, so the server sends the queue's filters too.
     showPage(
       [
@@ -430,9 +434,11 @@ describe("ActivityList", () => {
           id: "blocked-1",
           kind: "track_download",
           title: "Review needed for Some Track",
+          subtitle: "downloaded file has no artist tag",
           status: "blocked",
           statusLabel: "Blocked",
           jobId: "job-1",
+          canReview: true,
           sourceFilename: "Some Track.flac",
           href: null,
         }),
@@ -443,7 +449,7 @@ describe("ActivityList", () => {
       await renderWithClient(<ActivityList view="review" />);
     expect(queryAllByRole("tab")).toHaveLength(0);
     expect(getByText("Review needed for Some Track")).toBeTruthy();
-    // The staged filename is what the user judges the download on.
+    expect(getByText("Downloaded file has no artist tag")).toBeTruthy();
     expect(getByText("Some Track.flac")).toBeTruthy();
     expect(getByLabelText("Approve download")).toBeTruthy();
     expect(getByLabelText("Deny download")).toBeTruthy();
@@ -453,11 +459,13 @@ describe("ActivityList", () => {
     beforeEach(() => {
       setBaseUrl("http://server:3001");
       setAuthToken("token");
+      mockUseHasPermission.mockReturnValue(() => true);
     });
 
     afterEach(async () => {
       await act(() => forgetQueue());
       setAuthToken(null);
+      mockUseHasPermission.mockReturnValue(() => false);
     });
 
     it("plays a blocked row's staged file through the player, and Approve ends it", async () => {
@@ -467,6 +475,7 @@ describe("ActivityList", () => {
           kind: "track_download",
           status: "blocked",
           jobId: "job-1",
+          canReview: true,
           sourceFilename: "Some Track.flac",
           href: null,
         }),
@@ -516,6 +525,97 @@ describe("ActivityList", () => {
       pathname: "/artist/[mbid]",
       params: { mbid: "mbid-3", name: "Artist 3" },
     });
+  });
+});
+
+describe("ActivityList album downloads", () => {
+  function makeAlbum(review: Partial<ActivityItem> = {}) {
+    const track = (overrides: Partial<ActivityItem> & { id: string }) =>
+      makeHistoryItem({
+        kind: "track_download",
+        playlistId: "library",
+        href: "/album/kid-a",
+        ...overrides,
+      });
+    return makeHistoryItem({
+      id: "grab-1",
+      kind: "album_download",
+      title: "Kid A",
+      status: "blocked",
+      statusLabel: "Needs review",
+      artistName: "Radiohead",
+      href: "/album/kid-a",
+      playlistId: "library",
+      // Aurral fills an album's row in from its first track.
+      sourceFilename: "01 Everything.flac",
+      progressLabel: "1 of 2 tracks ready",
+      inQueue: true,
+      children: [
+        track({
+          id: "track-1",
+          jobId: "job-1",
+          title: "Review needed for Everything in Its Right Place",
+          trackName: "Everything in Its Right Place",
+          status: "blocked",
+          statusLabel: "Review",
+          subtitle: "downloaded file is 8.2s longer than the requested track",
+          sourceFilename: "01 Everything.flac",
+          trackNumber: 1,
+          canReview: true,
+          ...review,
+        }),
+        track({
+          id: "track-2",
+          jobId: "job-2",
+          trackName: "Kid A (song)",
+          statusLabel: "Downloaded",
+          trackNumber: 2,
+        }),
+      ],
+    });
+  }
+
+  afterEach(() => mockUseHasPermission.mockReturnValue(() => false));
+
+  it("opens to its tracks, where one awaiting review can be decided", async () => {
+    mockUseHasPermission.mockReturnValue(() => true);
+    showPage([makeAlbum()]);
+    const screen = await renderWithClient(<ActivityList view="review" />);
+    expect(screen.getByText("Radiohead · 1 of 2 tracks ready")).toBeTruthy();
+    expect(screen.queryByLabelText("Approve download")).toBeNull();
+
+    await fireEvent.press(screen.getByText("Kid A"));
+
+    expect(screen.getByText("Everything in Its Right Place")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Downloaded file is 8.2s longer than the requested track",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("01 Everything.flac")).toBeTruthy();
+    expect(screen.getByLabelText("Kid A (song), Downloaded")).toBeTruthy();
+    // The track already downloaded has nothing to hear or decide.
+    expect(screen.getAllByLabelText("Play preview")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Deny download")).toHaveLength(1);
+
+    await fireEvent.press(screen.getByLabelText("Approve download"));
+    await waitFor(() =>
+      expect((approveBlockedJob as jest.Mock).mock.calls[0]?.[0]).toBe("job-1"),
+    );
+
+    await fireEvent.press(screen.getByText("Kid A"));
+    expect(screen.queryByText("Everything in Its Right Place")).toBeNull();
+  });
+
+  it("shows the hold, but no controls, to someone Aurral would refuse", async () => {
+    showPage([makeAlbum({ canReview: false })]);
+    const screen = await renderWithClient(<ActivityList view="review" />);
+
+    await fireEvent.press(screen.getByText("Kid A"));
+
+    expect(screen.getByText("01 Everything.flac")).toBeTruthy();
+    expect(screen.queryByLabelText("Play preview")).toBeNull();
+    expect(screen.queryByLabelText("Approve download")).toBeNull();
   });
 });
 
@@ -635,7 +735,7 @@ describe("ActivityList playlist rows", () => {
   });
 
   it("keeps a blocked row in place, around its inline decisions", async () => {
-    showRow("flow-1", { status: "blocked", jobId: "job-1" });
+    showRow("flow-1", { status: "blocked", jobId: "job-1", canReview: true });
     const { getByText, getByLabelText } = await renderWithClient(
       <ActivityList view="review" />,
     );

@@ -1,16 +1,16 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
-import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { Text } from "@/components/ui/Text";
-import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { ActivityAlbumTracks } from "./ActivityAlbumTracks";
 import { ActivityStatusBadge } from "./ActivityStatusBadge";
+import { ActivityThumb } from "./ActivityThumb";
 import { ReviewActions } from "./ReviewActions";
-import { ReviewPreviewThumb } from "./ReviewPreviewThumb";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
+import { reviewReason } from "@/lib/activity-review";
 import { formatDate } from "@/lib/date-time";
 import {
   activitySourceLabel,
@@ -18,28 +18,12 @@ import {
 } from "@/lib/activity-views";
 import { Fonts } from "@/constants/theme";
 import type { DownloadStatusEntry } from "@/lib/types/library";
-import { activityArtistMbid, type ActivityItem } from "@/lib/types/activity";
+import type { ActivityItem } from "@/lib/types/activity";
 import { useColors } from "@/hooks/use-colors";
 
-const KIND_ICONS: Record<string, IconKey> = {
-  artist_added: "artist",
-  track_download: "song",
-  album_requested: "album",
-  album_download: "album",
-  missing_track_search: "search",
-};
-
-function fallbackIcon(item: ActivityItem): IconKey {
-  return KIND_ICONS[item.kind ?? ""] ?? "song";
-}
-
 function secondaryText(item: ActivityItem): string | null {
-  // A blocked job's subtitle says little; the staged filename is what the user
-  // needs in order to decide whether to approve it.
-  if (item.status === "blocked" && item.sourceFilename) {
-    return item.sourceFilename;
-  }
-  // An album download carries its first track's subtitle, so it gets its own.
+  // An album download carries its first track's subtitle and filename, so it
+  // gets its own.
   if (item.kind === "album_download") {
     const tracks = item.children?.length ?? 0;
     const progress =
@@ -48,18 +32,20 @@ function secondaryText(item: ActivityItem): string | null {
         : item.progressLabel;
     return [item.artistName, progress].filter(Boolean).join(" · ") || null;
   }
-  return item.subtitle;
+  // A held track's subtitle is the reason, which has a line of its own.
+  return item.status === "blocked" ? item.sourceFilename : item.subtitle;
 }
 
-/** Blocked jobs are the only rows that carry an inline decision. */
 function reviewJobId(item: ActivityItem): string | null {
-  return item.status === "blocked" && item.jobId ? item.jobId : null;
+  return item.status === "blocked" && item.canReview ? item.jobId : null;
 }
 
 type ActivityRowProps = {
   item: ActivityItem;
   downloadEntry?: DownloadStatusEntry;
   hasActions: boolean;
+  canPreview: boolean;
+  showTracks: boolean;
   onPress?: () => void;
   onLongPress: () => void;
 };
@@ -68,6 +54,8 @@ export const ActivityRow = React.memo(function ActivityRow({
   item,
   downloadEntry,
   hasActions,
+  canPreview,
+  showTracks,
   onPress,
   onLongPress,
 }: ActivityRowProps) {
@@ -76,12 +64,12 @@ export const ActivityRow = React.memo(function ActivityRow({
   // repaint the date even when the item props stay the same.
   useDateTimeFormat();
 
-  const artistMbid = activityArtistMbid(item);
   const requestedLabel = formatDate(new Date(item.requestedAt), {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+  const reason = reviewReason(item);
   const subtitle = secondaryText(item);
   const jobId = reviewJobId(item);
   const upgradeLabel = activityUpgradeLabel(item);
@@ -93,44 +81,9 @@ export const ActivityRow = React.memo(function ActivityRow({
     onLongPress();
   };
 
-  const artwork = artistMbid ? (
-    <CoverArtImage type="artist" mbid={artistMbid} size={56} />
-  ) : (
-    <View
-      style={[
-        styles.thumbPlaceholder,
-        { backgroundColor: colors.separator, borderRadius: 8 },
-      ]}
-    >
-      <AppIcon name={fallbackIcon(item)} size={22} color={colors.subtle} />
-    </View>
-  );
-
-  return (
-    <Card
-      onPress={onPress}
-      onLongPress={hasActions ? handleLongPress : undefined}
-      delayLongPress={300}
-      disabled={!onPress && !hasActions}
-      style={styles.row}
-    >
-      {jobId ? (
-        <ReviewPreviewThumb
-          preview={{
-            jobId,
-            filename: item.sourceFilename,
-            title: item.trackName || item.sourceFilename || item.title,
-            artist: item.artistName || "Unknown Artist",
-            album: item.albumName ?? "",
-          }}
-          artistMbid={artistMbid}
-        >
-          {artwork}
-        </ReviewPreviewThumb>
-      ) : (
-        <View style={styles.thumb}>{artwork}</View>
-      )}
-
+  const content = (
+    <>
+      <ActivityThumb item={item} canPreview={canPreview} />
       <View style={styles.meta}>
         <Text
           variant="body"
@@ -139,6 +92,11 @@ export const ActivityRow = React.memo(function ActivityRow({
         >
           {item.title}
         </Text>
+        {reason ? (
+          <Text variant="caption" style={{ color: colors.text }}>
+            {reason}
+          </Text>
+        ) : null}
         {subtitle ? (
           <Text
             variant="caption"
@@ -155,8 +113,44 @@ export const ActivityRow = React.memo(function ActivityRow({
         <Text variant="caption" numberOfLines={1} style={styles.date}>
           {sourceLabel ? `${requestedLabel} · ${sourceLabel}` : requestedLabel}
         </Text>
-        {jobId ? <ReviewActions jobId={jobId} /> : null}
+        {jobId ? <ReviewActions key={jobId} jobId={jobId} /> : null}
       </View>
+    </>
+  );
+  const pressProps = {
+    onPress,
+    onLongPress: hasActions ? handleLongPress : undefined,
+    delayLongPress: 300,
+  };
+
+  // Only the album's own row presses, so a near miss on a track's Approve or
+  // Deny doesn't close it.
+  if (item.children?.length) {
+    return (
+      <Card>
+        <Pressable
+          {...pressProps}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showTracks }}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          {content}
+          <AppIcon
+            name={showTracks ? "chevronUp" : "chevronDown"}
+            size={18}
+            color={colors.subtle}
+          />
+        </Pressable>
+        {showTracks ? (
+          <ActivityAlbumTracks tracks={item.children} canPreview={canPreview} />
+        ) : null}
+      </Card>
+    );
+  }
+
+  return (
+    <Card {...pressProps} disabled={!onPress && !hasActions} style={styles.row}>
+      {content}
     </Card>
   );
 });
@@ -168,15 +162,8 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 10,
   },
-  thumb: {
-    width: 56,
-    height: 56,
-  },
-  thumbPlaceholder: {
-    width: 56,
-    height: 56,
-    justifyContent: "center",
-    alignItems: "center",
+  pressed: {
+    opacity: 0.8,
   },
   meta: {
     flex: 1,
