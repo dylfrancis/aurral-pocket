@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.18.3](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.2...v0.18.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **activity:** review an album's tracks from its row ([#570](https://github.com/dylfrancis/aurral-pocket/issues/570)) ([#586](https://github.com/dylfrancis/aurral-pocket/issues/586)) ([9ffb6a9](https://github.com/dylfrancis/aurral-pocket/commit/9ffb6a952677637fd4804796068f4bda76d84bbe))
+* **car:** show whether shuffle is on in CarPlay ([#567](https://github.com/dylfrancis/aurral-pocket/issues/567)) ([#581](https://github.com/dylfrancis/aurral-pocket/issues/581)) ([b9d0f7d](https://github.com/dylfrancis/aurral-pocket/commit/b9d0f7d38914a6eede8c18278ec369e62f0b8d0d))
+* **ios:** keep pages in place as they open ([#569](https://github.com/dylfrancis/aurral-pocket/issues/569)) ([#585](https://github.com/dylfrancis/aurral-pocket/issues/585)) ([03cc71d](https://github.com/dylfrancis/aurral-pocket/commit/03cc71df66bf3933eb428137cf0271a57fa1f51d))
+* **ios:** keep the safe area when the tabs mount during sign-in ([#566](https://github.com/dylfrancis/aurral-pocket/issues/566)) ([#579](https://github.com/dylfrancis/aurral-pocket/issues/579)) ([f64a3ee](https://github.com/dylfrancis/aurral-pocket/commit/f64a3eeac36e6f71b577fb56d7e62b8bb496eec1))
+* **player:** resume a dropped conversion stream where it stopped ([#568](https://github.com/dylfrancis/aurral-pocket/issues/568)) ([#583](https://github.com/dylfrancis/aurral-pocket/issues/583)) ([4558aab](https://github.com/dylfrancis/aurral-pocket/commit/4558aabcf138097c0fd5de68a02281a9109f687f))
+
 ## [0.18.2](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.1...v0.18.2) (2026-12-04)
 
 
