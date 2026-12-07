@@ -20,16 +20,13 @@
       "environment": "preview"
     },
     "production": {
-      "environment": "production"
+      "environment": "production",
+      "android": {
+        "gradleCommand": ":app:bundleRelease :app:assembleRelease"
+      }
     },
     "test": {
       "extends": "production"
-    },
-    "github-apk": {
-      "extends": "production",
-      "android": {
-        "buildType": "apk"
-      }
     }
   },
   "submit": {
