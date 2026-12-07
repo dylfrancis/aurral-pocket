@@ -2,12 +2,17 @@ import { Stack } from "expo-router";
 import { nativeIcon, type IconKey } from "@/constants/icons";
 import { IS_IOS } from "@/constants/platform";
 
+type NativeIcon = ReturnType<typeof nativeIcon>;
+
 /**
  * A menu item's on state, with the `icon` it shows on this platform. Android
  * draws a checked item in Material You's colors, not the brand's, so there a ✓
  * takes the icon's place while it's on.
  */
-export function checkableMenuItem<Icon>(isOn: boolean, icon?: Icon) {
+export function checkableMenuItem(
+  isOn: boolean,
+  icon?: NativeIcon,
+): { isOn?: boolean; icon?: NativeIcon } {
   return IS_IOS ? { isOn, icon } : { icon: isOn ? nativeIcon("check") : icon };
 }
 
