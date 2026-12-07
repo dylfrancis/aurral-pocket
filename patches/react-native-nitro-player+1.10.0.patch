@@ -1158,7 +1158,7 @@ index 354a730..ffcc849 100644
            let isPreload = offset < Constants.gaplessPreloadCount
            if let newItem = self.createGaplessPlayerItem(for: track, isPreload: isPreload) {
 diff --git a/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift b/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift
-index b5334d6..a38eede 100644
+index b5334d6..fc113d4 100644
 --- a/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift
 +++ b/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift
 @@ -105,7 +105,7 @@ class MediaSessionManager {
@@ -1245,7 +1245,19 @@ index b5334d6..a38eede 100644
        let buttonId = button.id
        Task {
          await core.setRepeatMode(mode: mode)
-@@ -667,7 +684,24 @@ class MediaSessionManager {
+@@ -627,8 +644,10 @@ class MediaSessionManager {
+     commandCenter.changeRepeatModeCommand.currentRepeatType = Self.repeatType(from: cachedRepeatMode)
+     let shuffleButton = lockScreenButton(for: .shuffle)
+     commandCenter.changeShuffleModeCommand.isEnabled = hasCurrentTrack && shuffleButton != nil
++    // CarPlay draws its own shuffle button from this, and reads it with the command disabled
++    let shuffleButtonId = shuffleButton?.id ?? carPlayButtons.first { $0.type == .shuffle }?.id
+     commandCenter.changeShuffleModeCommand.currentShuffleType =
+-      shuffleButton.map { buttonStates.isActive($0.id, trackId: trackId) } == true ? .items : .off
++      shuffleButtonId.map { buttonStates.isActive($0, trackId: trackId) } == true ? .items : .off
+   }
+ 
+   private func disableAllCommands() {
+@@ -667,7 +686,24 @@ class MediaSessionManager {
      lastArtworkUrl = nil
    }
  
@@ -1271,7 +1283,7 @@ index b5334d6..a38eede 100644
      if let cached = artworkCache.object(forKey: url as NSString) {
        completion(cached)
        return
-@@ -678,7 +712,9 @@ class MediaSessionManager {
+@@ -678,7 +714,9 @@ class MediaSessionManager {
        return
      }
  
