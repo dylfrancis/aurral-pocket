@@ -387,9 +387,7 @@ beforeEach(() => {
 // Songs added to the queue would stay for the next test's album.
 afterEach(() => act(() => forgetQueue()));
 
-// The player keeps its track between tests, so even a first render can show the
-// favorite button, which needs a query client. The providers outlive the
-// player, as the app's do, so it can close and reopen.
+// The providers outlive the player, as the app's do, so it can close and reopen.
 async function renderScreen() {
   const client = new QueryClient({
     defaultOptions: {
@@ -1329,8 +1327,6 @@ describe("NowPlayingScreen autoplay", () => {
 
   it("lists Autoplay's tracks under its own heading, and its switch takes them back", async () => {
     mockGetLibraryRadio.mockResolvedValue([teardrop]);
-    // Earlier tests leave the shared player shuffled and on repeat, which would
-    // keep Autoplay from asking.
     await act(async () => {
       await setShuffle(false);
       await setRepeatMode("off");

@@ -175,7 +175,7 @@ let shuffleOn = false;
 let repeatMode: RepeatMode = "off";
 /** The station the queue plays. Null for any other queue. */
 let queueStation: RadioStation | null = null;
-/** `cleared` with its section, rather than picked out. */
+/** `cleared` marks one that went with its whole section, and may come back. */
 type RemovedTrack = PlayerTrack & { cleared?: true };
 /** Removed by the listener; this queue's station and Autoplay leave them out. */
 let removedFromQueue: RemovedTrack[] = [];
@@ -725,13 +725,10 @@ export async function playAlbumFromTrack(
   return true;
 }
 
-/**
- * The listener's own queue as a preview clip replaced it, for the next queue
- * to take. A clip in the queue's place sets it aside with the rest instead.
- */
+/** The listener's own queue from before a preview clip, for the next queue. */
 let addedBeforeClip: PlayerTrack[] = [];
 
-/** The listener's own queue, which a new album or playlist takes over. */
+/** The listener's own queue, even while a clip plays in its place. */
 function addedToCarryOver(): PlayerTrack[] {
   const aside = standIn?.queue;
   if (aside) return addedAfter(aside.items, queueEntryId(aside.current));
@@ -771,7 +768,7 @@ async function replaceAndPlay(
   const added = album
     ? asQueueEntries(waiting.map(withCurrentToken), source.queue)
     : [];
-  // By queue id, which for the started track is its own: it's no copy.
+  // The started track is never a copy, so its id is its queue id too.
   const items = withAddedNext(source.queue, startId, added);
   const original = withAddedNext(source.original, startId, added);
   addedBeforeClip = album ? [] : waiting;
@@ -1734,9 +1731,8 @@ export function playQueueItem(id: string): Promise<void> {
 }
 
 /**
- * The listener's own queue, if moving to `id` passes over it. Empty for a move
- * within it. Tracks that can't play now don't count: the player passes over
- * those itself.
+ * The listener's own queue, if a move to `id` from outside it skips playable
+ * tracks of it. The player itself only skips tracks that can't play now.
  */
 function addedPassedOver(id: string): PlayerTrack[] {
   const target = entryIndex(id);
@@ -1751,8 +1747,8 @@ function addedPassedOver(id: string): PlayerTrack[] {
 }
 
 /**
- * Move the `waiting` tracks to right after the entry `id`. In one batch rather
- * than move by move, since an added album or playlist can be long.
+ * Move `waiting` to right after the entry `id`. Not by reordering, which the
+ * engine applies late: a playSong right behind it could start the wrong track.
  */
 async function bringAddedAfter(
   id: string,
@@ -1774,7 +1770,7 @@ async function bringAddedAfter(
   originalOrder = withAddedNext(originalOrder, id, waiting);
 }
 
-/** For a move the engine made by itself, as a tap in CarPlay's Up Next does. */
+/** CarPlay's Up Next jumps inside the engine, without playQueueItem. */
 function bringAddedAfterEngineJump(id: string, waiting: PlayerTrack[]): void {
   if (waiting.length === 0) return;
   const run = lastPlay.then(async () => {
@@ -1891,7 +1887,7 @@ function editQueue(
       );
     }
     queueOrder = insertedAt(queueOrder, items, insertAt);
-    // After the same track, where unshuffle carries on once they've played.
+    // After the same track, so unshuffle carries on from there.
     originalOrder = insertedAt(
       originalOrder,
       items,
@@ -1955,9 +1951,8 @@ export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
 }
 
 /**
- * Take a section's upcoming songs out, by queue id. One playing by then plays
- * on. Clearing a station's songs ends the station, which would only send more;
- * Autoplay then carries on, with other songs while it has any.
+ * Take a section's songs out by queue id, except one playing by then. Clearing
+ * the source ends its station, which would only refill it.
  */
 export function clearFromQueue(
   entryIds: readonly string[],
@@ -2216,8 +2211,7 @@ function setDisplayedTrack(track: PlayerTrack | null): void {
 
 /**
  * An added track leaves the listener's own queue as it starts or is passed
- * over. It keeps its place, so previous goes back to it and repeat all plays
- * it again with the rest.
+ * over, but keeps its place for previous and repeat all.
  */
 function releasePlayedAdded(): void {
   const played = new Set(
@@ -3573,8 +3567,6 @@ async function shuffleUpcomingAfter(
   const upcomingStart = entryIndex(currentId) + 1;
   const upcoming = queueOrder.slice(upcomingStart);
 
-  // Only the album or playlist shuffles, between the listener's own queue and
-  // Autoplay's tracks, where the queue shows it.
   await applyOrder(playlistId, [
     ...queueOrder.slice(0, upcomingStart),
     ...upcoming.filter((item) => item.added),

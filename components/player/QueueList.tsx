@@ -80,17 +80,13 @@ type QueueRow =
       kind: "track";
       item: PlayerTrack;
       section: QueueSection;
-      /** The first row of the whole list. */
       isNext: boolean;
       lastOfSection: boolean;
     }
   | { kind: "empty" }
   | { kind: "heading"; section: QueueSection; count: number };
 
-/**
- * What plays next, in order: the listener's own queue, the rest of the album or
- * playlist, then Autoplay's tracks.
- */
+/** What plays next, section by section. */
 export function QueueList() {
   const { items, currentId, album } = useQueue();
   const upNext = useMemo(() => upNextOf(items, currentId), [items, currentId]);
@@ -184,8 +180,7 @@ export function QueueList() {
     [hideWhileRemoving],
   );
 
-  // A song of the album's the listener went back past is listed in Your Queue
-  // too, and stays.
+  // Only songs the listener added: one they went back past is listed there too.
   const clearAdded = useCallback(
     () =>
       hideWhileRemoving(
@@ -368,11 +363,8 @@ function rowsOf(upNext: UpNext): QueueRow[] {
 }
 
 /**
- * After a drag, a song is in the section of the heading it landed under; above
- * the top heading is still that heading's. With nothing of Autoplay's below
- * its heading, as in a station or with Autoplay off, there's no section to
- * join, and the song stays the listener's: as Autoplay's, turning Autoplay off
- * would take it away.
+ * A dragged song joins the section it lands in. Below an Autoplay heading with
+ * no songs it stays the listener's: turning Autoplay off would take it away.
  */
 function upNextAfterDrag(rows: QueueRow[], from: number, to: number): UpNext {
   const hasAutoplay = rows.some(
@@ -412,10 +404,7 @@ function QueueEmptyRow() {
   );
 }
 
-/**
- * A long title is cut short, never the count. With no songs, the list says so
- * in its own row.
- */
+/** A long title is cut short, never the count. */
 function SongsHeading({
   title,
   count,
