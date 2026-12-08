@@ -68,10 +68,62 @@ export function insertedAt(
 }
 
 /**
- * Where a track added to the end of the queue goes: before the tracks
- * Autoplay queued after the current one, so the listener's own play first.
+ * Who an upcoming track belongs to, in the order they play: the listener's own
+ * queue, the rest of the album or playlist, then Autoplay.
  */
-export function endIndexBeforeAutoplay(
+export type QueueSection = "added" | "source" | "autoplay";
+
+function sectionOf(item: PlayerTrack): QueueSection {
+  if (item.added) return "added";
+  return item.autoplay ? "autoplay" : "source";
+}
+
+/** The entry as `section`'s; itself if it already is. */
+export function inSection(
+  item: PlayerTrack,
+  section: QueueSection,
+): PlayerTrack {
+  if (sectionOf(item) === section) return item;
+  const { added: _added, autoplay: _autoplay, ...song } = item;
+  return section === "source" ? song : { ...song, [section]: true };
+}
+
+/** The listener's own queue: the added tracks still to come after `currentId`. */
+export function addedAfter(
+  order: PlayerTrack[],
+  currentId: string | null,
+): PlayerTrack[] {
+  return order
+    .slice(insertIndexAfter(order, currentId))
+    .filter((item) => item.added);
+}
+
+/**
+ * The end of the listener's own queue. Going back a track leaves that track
+ * ahead of the added ones, so this counts from the last of them.
+ */
+export function addedEndIndex(
+  order: PlayerTrack[],
+  currentId: string | null,
+): number {
+  const after = insertIndexAfter(order, currentId);
+  const lastAdded = order.findLastIndex((item) => item.added);
+  return Math.max(after, lastAdded + 1);
+}
+
+/** A copy of `order` with the `added` tracks right after `currentId`. */
+export function withAddedNext(
+  order: PlayerTrack[],
+  currentId: string | null,
+  added: PlayerTrack[],
+): PlayerTrack[] {
+  const ids = new Set(added.map(queueEntryId));
+  const rest = order.filter((item) => !ids.has(queueEntryId(item)));
+  return insertedAt(rest, added, insertIndexAfter(rest, currentId));
+}
+
+/** The end of the album or playlist: before Autoplay's upcoming tracks. */
+function sourceEndIndex(
   order: PlayerTrack[],
   currentId: string | null,
 ): number {
@@ -82,24 +134,16 @@ export function endIndexBeforeAutoplay(
   return autoplayAt < 0 ? order.length : autoplayAt;
 }
 
-/** The entry on Autoplay's side or the listener's; itself if already there. */
-export function inSection(item: PlayerTrack, autoplay: boolean): PlayerTrack {
-  if (Boolean(item.autoplay) === autoplay) return item;
-  if (autoplay) return { ...item, autoplay: true };
-  const { autoplay: _autoplay, ...own } = item;
-  return own;
-}
-
 /**
  * A copy of `order` with the entry `entryId` moved to just before the entry
- * `beforeId`, or to the end for null, as Autoplay's or the listener's. An id
- * the order doesn't hold returns `order` itself.
+ * `beforeId`, or to the end for null, as `section`'s. An id the order doesn't
+ * hold returns `order` itself.
  */
 export function movedBefore(
   order: PlayerTrack[],
   entryId: string,
   beforeId: string | null,
-  autoplay: boolean,
+  section: QueueSection,
 ): PlayerTrack[] {
   const from = order.findIndex((item) => queueEntryId(item) === entryId);
   if (from < 0) return order;
@@ -109,26 +153,28 @@ export function movedBefore(
       ? rest.length
       : rest.findIndex((item) => queueEntryId(item) === beforeId);
   if (to < 0) return order;
-  return insertedAt(rest, [inSection(order[from], autoplay)], to);
+  return insertedAt(rest, [inSection(order[from], section)], to);
 }
 
 /**
  * After a move under shuffle, the entry keeps its place in the order unshuffle
- * restores, unless it changed sides: then it goes to the line between them
- * after `currentId`, so the listener's still play first.
+ * restores, unless it changed sections. Then it goes to the end of the new one,
+ * so it's still to come: left behind `currentId`, it would never play.
  */
-export function movedAcrossAutoplay(
+export function movedAcrossSections(
   order: PlayerTrack[],
   entryId: string,
-  autoplay: boolean,
+  section: QueueSection,
   currentId: string | null,
 ): PlayerTrack[] {
   const from = order.findIndex((item) => queueEntryId(item) === entryId);
-  if (from < 0 || Boolean(order[from].autoplay) === autoplay) return order;
+  if (from < 0 || sectionOf(order[from]) === section) return order;
   const rest = order.filter((_, index) => index !== from);
   return insertedAt(
     rest,
-    [inSection(order[from], autoplay)],
-    endIndexBeforeAutoplay(rest, currentId),
+    [inSection(order[from], section)],
+    section === "added"
+      ? addedEndIndex(rest, currentId)
+      : sourceEndIndex(rest, currentId),
   );
 }

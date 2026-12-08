@@ -745,6 +745,8 @@ describe("queue edits", () => {
     );
   });
 
+  afterEach(() => forgetQueue());
+
   it("playNextInQueue inserts right after the current track", async () => {
     await expect(playNextInQueue(otherTracks, otherAlbum)).resolves.toBe(2);
 
@@ -759,10 +761,11 @@ describe("queue edits", () => {
     expect(playlistIds).toEqual(["71", "72", "72#2", "71#2", "73"]);
   });
 
-  it("addToQueue appends to the end", async () => {
-    await expect(addToQueue(otherTracks, otherAlbum)).resolves.toBe(2);
+  it("plays added songs before the rest of the album, the last added last", async () => {
+    await expect(addToQueue([otherTracks[0]], otherAlbum)).resolves.toBe(1);
+    await addToQueue([otherTracks[1]], otherAlbum);
 
-    expect(playlistIds).toEqual(["71", "72", "73", "81", "82"]);
+    expect(playlistIds).toEqual(["71", "72", "81", "82", "73"]);
   });
 
   it("addToQueue queues a copy of a song already queued", async () => {
@@ -773,7 +776,7 @@ describe("queue edits", () => {
 
     await expect(addToQueue(mixed, otherAlbum)).resolves.toBe(2);
 
-    expect(playlistIds).toEqual(["71", "72", "73", "73#2", "81"]);
+    expect(playlistIds).toEqual(["71", "72", "73#2", "81", "73"]);
   });
 
   it("returns zero and leaves the engine alone when nothing is playable", async () => {
@@ -811,18 +814,18 @@ describe("queue edits", () => {
   it("moveInQueue moves an upcoming song before another, or to the end", async () => {
     await addToQueue(otherTracks, otherAlbum);
 
-    await moveInQueue("82", "73", false);
-    expect(playlistIds).toEqual(["71", "72", "82", "73", "81"]);
+    await moveInQueue("82", "81", "added");
+    expect(playlistIds).toEqual(["71", "72", "82", "81", "73"]);
 
-    await moveInQueue("82", null, false);
-    expect(playlistIds).toEqual(["71", "72", "73", "81", "82"]);
+    await moveInQueue("82", null, "source");
+    expect(playlistIds).toEqual(["71", "72", "81", "73", "82"]);
   });
 
   it("moveInQueue leaves the playing song and the ones before it in place", async () => {
     queue.reorderTrackInPlaylist.mockClear();
 
-    await moveInQueue("72", null, false);
-    await moveInQueue("73", "71", false);
+    await moveInQueue("72", null, "source");
+    await moveInQueue("73", "71", "source");
 
     expect(queue.reorderTrackInPlaylist).not.toHaveBeenCalled();
     expect(playlistIds).toEqual(["71", "72", "73"]);
@@ -830,12 +833,12 @@ describe("queue edits", () => {
 
   it("keeps a move made without shuffle through shuffle and unshuffle", async () => {
     await addToQueue(otherTracks, otherAlbum);
-    await moveInQueue("82", "73", false);
+    await moveInQueue("82", null, "source");
 
     await setShuffle(true);
     await setShuffle(false);
 
-    expect(playlistIds).toEqual(["71", "72", "82", "73", "81"]);
+    expect(playlistIds).toEqual(["71", "72", "81", "73", "82"]);
   });
 
   it("removeFromQueue takes out one copy of a song and leaves playback alone", async () => {
@@ -1561,6 +1564,146 @@ describe("playback events", () => {
 
       expect(engineVolume).toBeCloseTo(HALF, 1);
       expect(askedIds()).toEqual([]);
+    });
+  });
+
+  describe("the listener's own queue", () => {
+    const songs = (ids: string[]) =>
+      ids.map((id) => track({ id, streamPath: `/stream/12/${id}` }));
+    const albumTracks = songs(["71", "72", "73", "74"]);
+    const review = { ...clip, id: "review-job-1" };
+
+    // A stateful stand-in for the engine playlist.
+    let playlistIds: string[] = [];
+
+    async function settle() {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+
+    /** 71 playing, with 81 and 82 added. */
+    beforeEach(async () => {
+      queue.createPlaylist.mockImplementation(() => {
+        playlistIds = [];
+        return Promise.resolve("playlist-1");
+      });
+      queue.addTracksToPlaylist.mockImplementation((_, tracks, index) => {
+        const ids = tracks.map((t) => t.id);
+        playlistIds.splice(index ?? playlistIds.length, 0, ...ids);
+        return Promise.resolve();
+      });
+      queue.removeTracksFromPlaylist.mockImplementation((_, ids) => {
+        playlistIds = playlistIds.filter((id) => !ids.includes(id));
+        return Promise.resolve();
+      });
+      queue.reorderTrackInPlaylist.mockImplementation((_, id, newIndex) => {
+        playlistIds.splice(playlistIds.indexOf(id), 1);
+        playlistIds.splice(newIndex, 0, id);
+        return Promise.resolve();
+      });
+      await forgetQueue();
+      await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+      engine.trackChange({ ...clip, id: "71" }, "user_action");
+      await addToQueue(songs(["81", "82"]), album);
+      player.getState.mockResolvedValue(
+        playerState({ currentTrack: { ...clip, id: "71" }, currentIndex: 0 }),
+      );
+    });
+
+    afterEach(async () => {
+      mockOffline = false;
+      mockSavedFiles.clear();
+      await forgetQueue();
+    });
+
+    it.each([
+      ["", async () => {}],
+      [" after a preview clip", () => playItem(clip)],
+      [" during a review preview", () => playInPlaceOfQueue(review)],
+    ])("plays after the first song of a new album%s", async (_, before) => {
+      const next = songs(["91", "81", "93"]);
+      await before();
+
+      await playAlbumFromTrack(next, next[0], album);
+
+      // The new album has 81 too, so the one added is a copy.
+      expect(playlistIds).toEqual(["91", "81#2", "82", "81", "93"]);
+    });
+
+    it("holds only the songs that haven't had their turn", async () => {
+      engine.trackChange({ ...clip, id: "81" }, "end");
+
+      await playAlbumFromTrack(songs(["91", "92"]), songs(["91"])[0], album);
+
+      expect(playlistIds).toEqual(["91", "82", "92"]);
+    });
+
+    it("keeps its order and plays next when the album shuffles and unshuffles", async () => {
+      const added = Array.from({ length: 10 }, (_, i) => String(83 + i));
+      await addToQueue(songs(added), album);
+
+      await setShuffle(true);
+      expect(playlistIds.slice(0, 13)).toEqual(["71", "81", "82", ...added]);
+
+      // On from a song the album has further down.
+      await playQueueItem("73");
+      await setShuffle(false);
+      expect(playlistIds).toEqual([
+        "71",
+        "72",
+        "73",
+        "81",
+        "82",
+        ...added,
+        "74",
+      ]);
+    });
+
+    it.each([
+      ["the queue panel", () => playQueueItem("73")],
+      [
+        "CarPlay's Up Next, which the engine makes by itself",
+        () => engine.trackChange({ ...clip, id: "73" }, "user_action"),
+      ],
+    ])("still plays next after a jump past it from %s", async (_, jump) => {
+      await jump();
+      await settle();
+
+      expect(playlistIds).toEqual(["71", "72", "73", "81", "82", "74"]);
+      await addToQueue(songs(["83"]), album);
+      expect(playlistIds).toEqual(["71", "72", "73", "81", "82", "83", "74"]);
+    });
+
+    it("drops the songs before one picked within it", async () => {
+      await playQueueItem("82");
+      await addToQueue(songs(["83"]), album);
+
+      expect(playlistIds).toEqual(["71", "81", "82", "83", "72", "73", "74"]);
+    });
+
+    it("offline, lets go of songs the player passes over", async () => {
+      mockOffline = true;
+      mockSavedFiles.set("71", "/files/71.flac");
+      mockSavedFiles.set("72", "/files/72.flac");
+
+      engine.trackChange({ ...clip, id: "81" }, "end");
+      await settle();
+      expect(player.playSong).toHaveBeenLastCalledWith("72", "playlist-1");
+      engine.trackChange({ ...clip, id: "72" }, "user_action");
+      await settle();
+
+      // Brought along, they'd be passed over again after every song.
+      expect(playlistIds).toEqual(["71", "81", "82", "72", "73", "74"]);
+    });
+
+    it("takes a new song at its end after going back a track", async () => {
+      await playQueueItem("72");
+      engine.trackChange({ ...clip, id: "71" }, "user_action");
+
+      await addToQueue(songs(["83"]), album);
+
+      expect(playlistIds).toEqual(["71", "72", "81", "82", "83", "73", "74"]);
     });
   });
 

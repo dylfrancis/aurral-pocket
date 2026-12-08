@@ -417,7 +417,7 @@ function queueElsewhere(
     positionSeconds: remote.positionMs / 1000,
     durationSeconds: (current.durationMs ?? 0) / 1000,
     album: {
-      albumTitle: `From ${from}`,
+      albumTitle: from,
       artistName: "",
       coverPath: null,
       artworkUrl: null,

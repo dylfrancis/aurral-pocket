@@ -104,6 +104,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await setRepeatMode("off");
+  await forgetQueue();
   jest.useRealTimers();
 });
 

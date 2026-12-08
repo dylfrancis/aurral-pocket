@@ -51,6 +51,8 @@ export type SavedTrack = {
   recordHistory?: boolean;
   /** Absent on tracks the listener queued. */
   autoplay?: boolean;
+  /** Only on tracks waiting in the listener's own queue. */
+  added?: boolean;
   /** A second or later copy of a song: its queueEntryId. */
   queueId?: string;
 };
@@ -190,6 +192,7 @@ function parseTrack(raw: unknown): SavedTrack | null {
     isPreview: raw.isPreview === true,
     recordHistory: raw.recordHistory !== false,
     autoplay: raw.autoplay === true,
+    ...(raw.added === true ? { added: true } : {}),
     ...(isString(raw.queueId) ? { queueId: raw.queueId } : {}),
   };
 }
@@ -236,6 +239,7 @@ export function toSavedTrack(
     isPreview: item.isPreview,
     recordHistory: item.recordHistory,
     autoplay: item.autoplay,
+    ...(item.added ? { added: true } : {}),
     ...(item.queueId ? { queueId: item.queueId } : {}),
   };
 }
@@ -279,6 +283,7 @@ export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
     isPreview: saved.isPreview,
     recordHistory: saved.recordHistory,
     autoplay: saved.autoplay,
+    ...(saved.added ? { added: true } : {}),
     artistMbid: saved.artistMbid ?? null,
     albumMbid: saved.albumMbid ?? null,
     albumRef: saved.albumRef ?? null,
