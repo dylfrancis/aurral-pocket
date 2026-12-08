@@ -10,6 +10,7 @@ import {
   TRANSCODE_BITRATES,
   TRANSCODE_FORMATS,
   TRANSCODE_OUTPUT,
+  transcodeKbps,
   type TranscodeFormat,
   type TranscodeProfile,
 } from "@/lib/player/transcoding";
@@ -51,11 +52,14 @@ export const TRANSCODE_FORMAT_CHOICES = formatChoices("Server Default");
 /** Offline saves keep the original file, not a stream. */
 export const SAVE_FORMAT_CHOICES = formatChoices("Original");
 
-export const TRANSCODE_BITRATE_CHOICES: SettingsPickerOption[] =
-  TRANSCODE_BITRATES.map((value) => ({
-    value,
-    label: `${value} kbps`,
-  }));
+/** The bitrates a format converts at. */
+export function bitrateChoices(
+  format: TranscodeFormat | null,
+): SettingsPickerOption[] {
+  return TRANSCODE_BITRATES.filter(
+    (kbps) => transcodeKbps(format, kbps) === kbps,
+  ).map((value) => ({ value, label: `${value} kbps` }));
+}
 
 export function formatValue(format: TranscodeFormat | null): number {
   return format && supportsTranscodeFormat(format)
@@ -72,7 +76,7 @@ export function profileSummary(
   unconvertedLabel = "Server Default",
 ): string {
   return format && supportsTranscodeFormat(format)
-    ? `${TRANSCODE_OUTPUT[format].label} · ${kbps} kbps`
+    ? `${TRANSCODE_OUTPUT[format].label} · ${transcodeKbps(format, kbps)} kbps`
     : unconvertedLabel;
 }
 

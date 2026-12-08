@@ -246,6 +246,24 @@ describe("PlaybackStorageScreen", () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
+  it("offers Opus at 256 kbps at most", async () => {
+    const choose = (format: "mp3" | "opus") =>
+      setPlaybackSettings({
+        transcoding: {
+          ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+          wifi: { format, kbps: 320, losslessOnly: false },
+        },
+      });
+    choose("mp3");
+    await render(<TranscodingProfileScreen profileName="wifi" />);
+    const bitrate = within(screen.getByLabelText("Bitrate"));
+    expect(bitrate.getByLabelText("320 kbps")).toBeTruthy();
+
+    await act(async () => choose("opus"));
+    expect(bitrate.getByLabelText("256 kbps")).toBeTruthy();
+    expect(bitrate.queryByLabelText("320 kbps")).toBeNull();
+  });
+
   it("can stream a song saved at a lower quality instead of playing its copy", async () => {
     await render(<TranscodingProfileScreen profileName="offline" />);
 
