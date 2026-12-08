@@ -1,5 +1,4 @@
-import { useEffect, useRef, type ComponentProps } from "react";
-import { LogBox } from "react-native";
+import { useEffect, useRef } from "react";
 import { useRouter, useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import type { AndroidSymbol, SFSymbol } from "expo-symbols";
@@ -20,24 +19,6 @@ import {
   tabHomeHref,
   type TabId,
 } from "@/lib/tab-bar";
-
-// Signing in and switching accounts open the tabs with no path. Without an
-// anchor the router then starts on the group with the shortest name, Flows.
-export const unstable_settings = {
-  anchor: TAB_GROUPS.discover,
-};
-
-/**
- * Android's Back leaves a tab for the bar's first one, not for the anchor,
- * which can sit anywhere in the bar or be left out. The router takes
- * "firstRoute", though NativeTabs' types don't list it.
- */
-const BACK_TO_FIRST_TAB = { backBehavior: "firstRoute" } as object as Pick<
-  ComponentProps<typeof NativeTabs>,
-  "backBehavior"
->;
-// In development the router warns that Back won't go to the anchor.
-LogBox.ignoreLogs(["Non-stack navigators go back to the anchor only when"]);
 
 type Trigger = {
   group: string;
@@ -136,7 +117,6 @@ export default function TabsLayout() {
       backgroundColor={colors.card}
       indicatorColor={colors.brandMuted}
       labelStyle={{ ...Fonts.medium, color: colors.tabIconDefault }}
-      {...BACK_TO_FIRST_TAB}
       {...TAB_BAR_BACKGROUND}
     >
       {/* iOS 26+ hosts the mini player in the tab bar's liquid glass
@@ -159,7 +139,7 @@ export default function TabsLayout() {
 }
 
 /**
- * The app opens on Discover, so a bar led by another tab moves to it
+ * The app opens on Discover's path, so a bar led by another tab moves to it
  * once. A link that opened the app elsewhere stays put.
  */
 function useOpenOnFirstTab(firstTab: TabId | undefined) {

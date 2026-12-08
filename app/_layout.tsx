@@ -27,6 +27,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useReloadWhenBackOnTailnet } from "@/hooks/tailscale/use-reload-when-back-on-tailnet";
 import { Colors } from "@/constants/theme";
 import { queryClient } from "@/lib/query-client";
+import { tabHomeHref } from "@/lib/tab-bar";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -92,8 +93,12 @@ function RootLayoutNav() {
           Dark Mode with the app set to Light got white text. Nested screens
           inherit this one. */}
       <Stack screenOptions={{ headerShown: false, statusBarStyle }}>
-        {/* Auth screens — visible when NOT authenticated */}
-        <Stack.Protected guard={!isAuthenticated}>
+        {/* Auth screens — visible when NOT authenticated. With no redirect, the
+            router would open the tab group with the shortest name, Flows. */}
+        <Stack.Protected
+          guard={!isAuthenticated}
+          redirectTo={tabHomeHref("discover")}
+        >
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
 

@@ -29,11 +29,11 @@ jest.mock("@/components/player/MiniPlayerAccessory", () => ({
 
 import React from "react";
 import { View } from "react-native";
-import { Stack, router } from "expo-router";
+import { Stack, router, useSegments } from "expo-router";
 import { act, renderRouter, waitFor } from "expo-router/testing-library";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import TabsLayout, { unstable_settings } from "@/app/(app)/(tabs)/_layout";
-import type { TabBarEntry, TabId } from "@/lib/tab-bar";
+import TabsLayout from "@/app/(app)/(tabs)/_layout";
+import { tabHomeHref, type TabBarEntry, type TabId } from "@/lib/tab-bar";
 
 const Where = () => <View />;
 
@@ -41,7 +41,7 @@ const StackLayout = () => <Stack screenOptions={{ headerShown: false }} />;
 
 const TREE = {
   "(app)/_layout": StackLayout,
-  "(app)/(tabs)/_layout": { default: TabsLayout, unstable_settings },
+  "(app)/(tabs)/_layout": TabsLayout,
   "(app)/(tabs)/(discover)/_layout": StackLayout,
   "(app)/(tabs)/(discover)/index": Where,
   "(app)/(tabs)/(library)/_layout": StackLayout,
@@ -121,15 +121,20 @@ it.each<[string, TabId[]]>([
   ["library", ["library", "activity"]],
 ])("opens on %s, first in the bar, after signing in", async (first, bar) => {
   await storeBar(bar);
+  const opened: string[] = [];
   let signIn!: () => void;
   function Root() {
     const [signedIn, setSignedIn] = React.useState(false);
+    const segments = useSegments().join("/");
     React.useEffect(() => {
       signIn = () => setSignedIn(true);
     }, []);
+    React.useEffect(() => {
+      opened.push(segments);
+    }, [segments]);
     return (
       <Stack>
-        <Stack.Protected guard={!signedIn}>
+        <Stack.Protected guard={!signedIn} redirectTo={tabHomeHref("discover")}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
         <Stack.Protected guard={signedIn} redirectTo="/login">
@@ -154,6 +159,8 @@ it.each<[string, TabId[]]>([
   await waitFor(() =>
     expect(app.getSegments().join("/")).toBe(`(app)/(tabs)/(${first})`),
   );
+  // Passing through Flows would show it for a moment.
+  expect(opened).not.toContain("(app)/(tabs)/(flow)");
 });
 
 it.each<[string, TabId[]]>([
