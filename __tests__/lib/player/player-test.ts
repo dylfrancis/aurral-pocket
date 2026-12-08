@@ -44,11 +44,17 @@ const mockCachedFiles = new Map<string, string>();
 const mockCachedTranscodes = new Map<string, unknown>();
 /** Whether Aurral makes a conversion again, for a stream that failed. */
 const mockCheckConversion = jest.fn<Promise<boolean>, [string, unknown]>();
+/** Whether a conversion has nothing left at the place a stream failed from. */
+const mockConversionEndsBefore = jest.fn<Promise<boolean>, unknown[]>(() =>
+  Promise.resolve(false),
+);
 const mockSetPrefetchWindow = jest.fn();
 const mockCacheListeners: ((trackIds: string[]) => void)[] = [];
 jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => mockSessionRefused,
   cachedFilePath: (id: string) => mockCachedFiles.get(id) ?? null,
+  conversionEndsBefore: (...args: unknown[]) =>
+    mockConversionEndsBefore(...args),
   checkConversion: (streamPath: string, request: unknown) =>
     mockCheckConversion(streamPath, request),
   cachedTranscode: (_id: string, url: string) => mockCachedTranscodes.get(url),
@@ -2134,6 +2140,49 @@ describe("playback events", () => {
         track: expect.objectContaining({ id: "79" }),
         paused: false,
       });
+    });
+
+    it("plays on past a stream that failed from beyond the audio's end", async () => {
+      mockCheckConversion.mockResolvedValue(true);
+      mockConversionEndsBefore.mockResolvedValueOnce(true);
+      const failed = jest.fn();
+      const stop = onConversionFailed(failed);
+      try {
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+        engineMovesTo("79");
+        await jest.advanceTimersByTimeAsync(0);
+        engine.progress(230, 240, true);
+        player.seek.mockClear();
+
+        streamFails("79");
+        await jest.advanceTimersByTimeAsync(0);
+      } finally {
+        stop();
+      }
+
+      expect(mockConversionEndsBefore).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.anything(),
+        230,
+      );
+      expect(player.skipToNext).toHaveBeenCalledTimes(1);
+      expect(player.seek).not.toHaveBeenCalled();
+      expect(failed).not.toHaveBeenCalled();
+    });
+
+    it("restarts a failed stream where the audio still goes on", async () => {
+      mockCheckConversion.mockResolvedValue(true);
+      await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+      engineMovesTo("79");
+      await jest.advanceTimersByTimeAsync(0);
+      engine.progress(120, 240, true);
+      player.seek.mockClear();
+
+      streamFails("79");
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(player.seek).toHaveBeenCalledWith(120);
+      expect(player.skipToNext).not.toHaveBeenCalled();
     });
 
     it("picks up a stream again that fails as it restarts", async () => {

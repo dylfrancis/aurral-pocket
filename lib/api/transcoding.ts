@@ -61,6 +61,33 @@ export function conversionOfUrl(url: string): TranscodeRequest | undefined {
   return format && kbps > 0 ? { format, kbps } : undefined;
 }
 
+/**
+ * Whether a conversion has no audio `seconds` in: Aurral answers a server
+ * error to an offset at or past the audio's end, which can come before the
+ * length it lists for the track. Throws when no answer comes.
+ */
+export async function conversionHasEndedBy(
+  streamPath: string,
+  { format, kbps }: TranscodeRequest,
+  seconds: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!STREAM_PATH.test(streamPath)) return false;
+  const stream = buildAuthenticatedUrl(streamPath, {
+    format,
+    maxBitRate: kbps,
+    timeOffset: seconds.toFixed(3),
+  });
+  if (!stream) return false;
+  const audio = await fetch(stream, {
+    headers: customHeadersFor(stream),
+    redirect: "error",
+    signal,
+  });
+  await audio.body?.cancel().catch(() => {});
+  return audio.status >= 500;
+}
+
 export async function fetchTranscodedAudio(
   streamPath: string,
   { format, kbps }: TranscodeRequest,
