@@ -69,6 +69,11 @@ export type PlayerTrack = PlayerClip & {
   /** Queued by Autoplay after the listener's own tracks, not by the listener. */
   autoplay?: boolean;
   /**
+   * Waiting in the listener's own queue, ahead of the album or playlist. Unset
+   * once the track starts or is passed over.
+   */
+  added?: boolean;
+  /**
    * A second or later copy of a song in the queue: the id the engine knows
    * this copy by, such as "72#2". Absent elsewhere, where `id` serves.
    */

@@ -893,6 +893,27 @@ describe("restoring the queue", () => {
     expect(mockQueue.loadPlaylist).toHaveBeenLastCalledWith("playlist-1", 1);
   });
 
+  it("brings the listener's own queue back, still ahead of the album", async () => {
+    await facade.playAlbumFromTrack(albumTracks, albumTracks[0], album, {
+      shuffle: false,
+    });
+    await facade.addToQueue([track("81", "Pyramid Song")], album);
+    await flush();
+    mockStorage.getItem.mockResolvedValue(JSON.stringify(lastSavedQueue()));
+    const player = await freshFacade();
+    await player.restoreSavedQueue();
+    mockQueue.addTracksToPlaylist.mockClear();
+
+    await player.addToQueue([track("82", "Knives Out")], album);
+
+    // After 71 and 81, ahead of 72.
+    expect(mockQueue.addTracksToPlaylist).toHaveBeenCalledWith(
+      "playlist-1",
+      [expect.objectContaining({ id: "82" })],
+      2,
+    );
+  });
+
   it("restores the shuffled order and the repeat mode", async () => {
     mockStorage.getItem.mockResolvedValue(
       savedRecord({

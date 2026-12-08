@@ -52,6 +52,7 @@ jest.mock("@/lib/api/radio", () => ({
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
   addToQueue,
+  clearFromQueue,
   forgetQueue,
   moveInQueue,
   onTrackStarted,
@@ -204,8 +205,9 @@ beforeEach(() => {
   mockGetLibraryRadio.mockResolvedValue([]);
 });
 
-afterEach(() => {
+afterEach(async () => {
   setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS);
+  await forgetQueue();
 });
 
 describe("starting radio", () => {
@@ -447,6 +449,55 @@ describe("Autoplay", () => {
     expect(playlistIds).toEqual(["71", "72", "73"]);
   });
 
+  it("carries on with other music once the rest of the album is cleared", async () => {
+    await playAlbumFromTrack(okComputer, okComputer[0], album);
+    engine.stateChange("playing", undefined);
+    mockGetLibraryRadio.mockResolvedValue([
+      stationTrack("72"),
+      stationTrack("91"),
+    ]);
+
+    await clearFromQueue(["72", "73"], "source");
+    await settle();
+
+    expect(playlistIds).toEqual(["71", "91"]);
+  });
+
+  it("brings cleared songs back when there's nothing else, but not a removed one", async () => {
+    await playAlbumFromTrack(okComputer, okComputer[0], album);
+    engine.stateChange("playing", undefined);
+    mockGetLibraryRadio.mockResolvedValue([
+      stationTrack("72"),
+      stationTrack("73"),
+    ]);
+
+    await removeFromQueue(["72"]);
+    await clearFromQueue(["73"], "source");
+    await settle();
+
+    expect(playlistIds).toEqual(["71", "73"]);
+    expect(mockGetLibraryRadio).toHaveBeenLastCalledWith(expect.anything(), [
+      "71",
+      "72",
+    ]);
+  });
+
+  it("takes over from a station whose songs are cleared", async () => {
+    mockGetLibraryRadio.mockResolvedValueOnce(["81", "82"].map(stationTrack));
+    await startRadio({ seed: { albumIds: ["12"] }, label: "Dummy" });
+    const batch = deferred<LibraryQueueTrack[]>();
+    mockGetLibraryRadio.mockReturnValueOnce(batch.promise);
+    engine.stateChange("playing", undefined);
+    mockGetLibraryRadio.mockResolvedValue([stationTrack("91")]);
+
+    await clearFromQueue(["82"], "source");
+    // The station's next batch, asked for before the clear.
+    batch.resolve([stationTrack("83")]);
+    await settle();
+
+    expect(playlistIds).toEqual(["81", "91"]);
+  });
+
   it("plays the listener's added tracks before its own", async () => {
     await autoplayAfterOkComputer();
 
@@ -482,7 +533,7 @@ describe("Autoplay", () => {
     await addToQueue(otherAlbum.slice(0, 1), album);
     mockGetLibraryRadio.mockClear();
 
-    await moveInQueue("61", null, true);
+    await moveInQueue("61", null, "autoplay");
     await settle();
 
     expect(mockGetLibraryRadio).toHaveBeenCalledTimes(1);
@@ -491,7 +542,7 @@ describe("Autoplay", () => {
   it("keeps a track moved up into the listener's when turned off", async () => {
     await autoplayAfterOkComputer();
 
-    await moveInQueue("92", "91", false);
+    await moveInQueue("92", "91", "source");
     setPlaybackSettings({ autoplay: false });
     await settle();
 
@@ -504,7 +555,7 @@ describe("Autoplay", () => {
     await setShuffle(true);
 
     try {
-      await moveInQueue("92", "91", false);
+      await moveInQueue("92", "91", "source");
     } finally {
       await setShuffle(false);
     }

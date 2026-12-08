@@ -54,6 +54,7 @@ import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
 import { useSwipeToRemove } from "@/hooks/player/use-swipe-to-remove";
 import { useCanPlayNow } from "@/lib/offline/saved-library";
 import {
+  clearFromQueue,
   moveInQueue,
   playQueueItem,
   removeFromQueue,
@@ -63,31 +64,31 @@ import {
   setPlaybackSettings,
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
+import type { QueueSection } from "@/lib/player/queue-edits";
 import { queueEntryId, type PlayerTrack } from "@/lib/player/track-item";
 
 const GUTTER = 16;
-const QUEUE_HEADING_TEXT = { ...Fonts.semiBold, fontSize: 18 };
 const REMOVE_WIDTH = 88;
 const NONE_REMOVING: ReadonlySet<string> = new Set();
 const LIFTED_SHADOW = "0px 4px 12px rgba(0, 0, 0, 0.25)";
 
-type UpNext = { queued: PlayerTrack[]; autoplayed: PlayerTrack[] };
+/** What plays after the current track, by the heading it's listed under. */
+type UpNext = Record<QueueSection, PlayerTrack[]>;
 
 type QueueRow =
   | {
       kind: "track";
       item: PlayerTrack;
-      underAutoplay: boolean;
-      firstOfSide: boolean;
-      lastOfSide: boolean;
+      section: QueueSection;
+      isNext: boolean;
+      lastOfSection: boolean;
     }
   | { kind: "empty" }
-  | { kind: "autoplay" };
+  | { kind: "heading"; section: QueueSection; count: number };
 
-/** Up Next under its heading, with Autoplay's tracks under theirs. */
+/** What plays next, section by section. */
 export function QueueList() {
-  const colors = usePlayerColors();
-  const { items, currentId } = useQueue();
+  const { items, currentId, album } = useQueue();
   const upNext = useMemo(() => upNextOf(items, currentId), [items, currentId]);
   // A move shows at once, until the player has made it; without this the list
   // would spring back to where the song was. Any change to the queue under it
@@ -103,14 +104,15 @@ export function QueueList() {
   const shown = useMemo(() => {
     const pending = draft?.base === upNext ? draft.upNext : upNext;
     if (removing.size === 0) return pending;
-    const kept = (item: PlayerTrack) => !removing.has(queueEntryId(item));
-    return {
-      queued: pending.queued.filter(kept),
-      autoplayed: pending.autoplayed.filter(kept),
-    };
+    const kept = playOrder(pending).filter(
+      (item) => !removing.has(queueEntryId(item)),
+    );
+    return sectionsOf(kept);
   }, [draft, upNext, removing]);
   const rows = useMemo(() => rowsOf(shown), [shown]);
-  const upNextCount = shown.queued.length;
+  const sourceTitle = album?.albumTitle
+    ? `Next from ${album.albumTitle}`
+    : "Up Next";
   const menuGate = useRowMenuGate();
   // The row actions read the list as last shown, so they stay the same from
   // render to render, and a change re-renders only the rows it touches.
@@ -119,15 +121,15 @@ export function QueueList() {
     latest.current = { upNext, shown };
   });
 
-  const move = useCallback((next: UpNext, item: PlayerTrack) => {
+  const move = useCallback((item: PlayerTrack, next: UpNext) => {
     const edit = ++editCount.current;
     setDraft({ base: latest.current.upNext, upNext: next, edit });
-    const order = [...next.queued, ...next.autoplayed];
+    const order = playOrder(next);
     const after = order[order.indexOf(item) + 1];
     moveInQueue(
       queueEntryId(item),
       after ? queueEntryId(after) : null,
-      next.autoplayed.includes(item),
+      sectionHolding(next, item),
     )
       .catch(() => {})
       .then(() =>
@@ -137,65 +139,100 @@ export function QueueList() {
 
   const playNext = useCallback(
     (item: PlayerTrack) => {
-      const { queued, autoplayed } = latest.current.shown;
-      move(
-        {
-          queued: [item, ...without(queued, item)],
-          autoplayed: without(autoplayed, item),
-        },
-        item,
-      );
+      const rest = without(latest.current.shown, item);
+      move(item, { ...rest, added: [item, ...rest.added] });
     },
     [move],
   );
 
-  // To the end of its own side: past Autoplay's would make it one of theirs.
+  // To the end of its own section: any further would make it another's.
   const moveToEnd = useCallback(
     (item: PlayerTrack) => {
-      const { queued, autoplayed } = latest.current.shown;
-      move(
-        autoplayed.includes(item)
-          ? { queued, autoplayed: [...without(autoplayed, item), item] }
-          : { queued: [...without(queued, item), item], autoplayed },
-        item,
-      );
+      const section = sectionHolding(latest.current.shown, item);
+      const rest = without(latest.current.shown, item);
+      move(item, { ...rest, [section]: [...rest[section], item] });
     },
     [move],
   );
 
-  const remove = useCallback((item: PlayerTrack) => {
-    const id = queueEntryId(item);
-    setRemoving((ids) => new Set(ids).add(id));
-    removeFromQueue([id])
-      .catch(() => {})
-      .then(() =>
-        setRemoving((ids) => {
-          const left = new Set(ids);
-          left.delete(id);
-          return left.size === 0 ? NONE_REMOVING : left;
-        }),
-      );
-  }, []);
+  const hideWhileRemoving = useCallback(
+    (
+      gone: PlayerTrack[],
+      removeByIds: (ids: readonly string[]) => Promise<void>,
+    ) => {
+      const goneIds = gone.map(queueEntryId);
+      setRemoving((ids) => new Set([...ids, ...goneIds]));
+      removeByIds(goneIds)
+        .catch(() => {})
+        .then(() =>
+          setRemoving((ids) => {
+            const left = new Set(ids);
+            goneIds.forEach((id) => left.delete(id));
+            return left.size === 0 ? NONE_REMOVING : left;
+          }),
+        );
+    },
+    [],
+  );
+
+  const remove = useCallback(
+    (item: PlayerTrack) => hideWhileRemoving([item], removeFromQueue),
+    [hideWhileRemoving],
+  );
+
+  // Only songs the listener added: one they went back past is listed there too.
+  const clearAdded = useCallback(
+    () =>
+      hideWhileRemoving(
+        latest.current.shown.added.filter((item) => item.added),
+        (ids) => clearFromQueue(ids, "added"),
+      ),
+    [hideWhileRemoving],
+  );
+
+  const clearSource = useCallback(
+    () =>
+      hideWhileRemoving(latest.current.shown.source, (ids) =>
+        clearFromQueue(ids, "source"),
+      ),
+    [hideWhileRemoving],
+  );
 
   const onReorder = useCallback(
     ({ from, to }: ReorderableListReorderEvent) => {
       const row = rows[from];
       if (row?.kind !== "track") return;
-      move(upNextAfterDrag(rows, from, to), row.item);
+      move(row.item, upNextAfterDrag(rows, from, to));
     },
     [move, rows],
   );
 
   const renderRow = useCallback(
     ({ item: row }: ListRenderItemInfo<QueueRow>) => {
-      if (row.kind === "autoplay") return <AutoplayHeading />;
       if (row.kind === "empty") return <QueueEmptyRow />;
+      if (row.kind === "heading") {
+        if (row.section === "autoplay") return <AutoplayHeading />;
+        return row.section === "added" ? (
+          <SongsHeading
+            title="Your Queue"
+            count={row.count}
+            onClear={clearAdded}
+            isTop
+          />
+        ) : (
+          <SongsHeading
+            title={sourceTitle}
+            count={row.count}
+            onClear={clearSource}
+          />
+        );
+      }
       return (
         <QueueTrackRow
           item={row.item}
-          underAutoplay={row.underAutoplay}
-          firstOfSide={row.firstOfSide}
-          lastOfSide={row.lastOfSide}
+          section={row.section}
+          isNext={row.isNext}
+          lastOfSection={row.lastOfSection}
           menuGate={menuGate}
           onPlayNext={playNext}
           onMoveToEnd={moveToEnd}
@@ -203,7 +240,15 @@ export function QueueList() {
         />
       );
     },
-    [menuGate, playNext, moveToEnd, remove],
+    [
+      menuGate,
+      sourceTitle,
+      playNext,
+      moveToEnd,
+      remove,
+      clearAdded,
+      clearSource,
+    ],
   );
 
   // A sideways swipe on a row is the row's, to remove it, so the list's own
@@ -217,18 +262,16 @@ export function QueueList() {
 
   return (
     <>
-      <Text
-        variant="subtitle"
-        style={[styles.queueHeading, { color: colors.text }]}
-        accessibilityLabel={
-          upNextCount > 0
-            ? `Up Next, ${upNextCount} ${upNextCount === 1 ? "song" : "songs"}`
-            : undefined
-        }
-      >
-        {/* An empty list says so in its own row. */}
-        {upNextCount > 0 ? `Up Next (${upNextCount})` : "Up Next"}
-      </Text>
+      {/* With songs added, the headings are rows and scroll with their
+          songs. */}
+      {shown.added.length === 0 && (
+        <SongsHeading
+          title={sourceTitle}
+          count={shown.source.length}
+          onClear={clearSource}
+          isTop
+        />
+      )}
       {/* A core FlatList underneath, not FlashList: FlashList v2 sizes
           itself against a container still settling and leaves a gap above
           the first row until the first scroll. */}
@@ -257,55 +300,96 @@ function upNextOf(items: PlayerTrack[], currentId: string | null): UpNext {
   const currentIndex = items.findIndex(
     (item) => queueEntryId(item) === currentId,
   );
-  const following = currentIndex < 0 ? [] : items.slice(currentIndex + 1);
+  return sectionsOf(currentIndex < 0 ? [] : items.slice(currentIndex + 1));
+}
+
+/**
+ * The listener's own queue runs through the last song they added. Going back a
+ * track puts that track ahead of them, and the list keeps to the play order.
+ */
+function sectionsOf(following: PlayerTrack[]): UpNext {
+  const addedEnd = following.findLastIndex((item) => item.added) + 1;
+  const rest = following.slice(addedEnd);
   return {
-    queued: following.filter((item) => !item.autoplay),
-    autoplayed: following.filter((item) => item.autoplay),
+    added: following.slice(0, addedEnd),
+    source: rest.filter((item) => !item.autoplay),
+    autoplay: rest.filter((item) => item.autoplay),
   };
 }
 
-function rowsOf({ queued, autoplayed }: UpNext): QueueRow[] {
-  const rows = (list: PlayerTrack[], underAutoplay: boolean): QueueRow[] =>
-    list.map((item, index) => ({
+function playOrder({ added, source, autoplay }: UpNext): PlayerTrack[] {
+  return [...added, ...source, ...autoplay];
+}
+
+function sectionHolding(upNext: UpNext, item: PlayerTrack): QueueSection {
+  if (upNext.added.includes(item)) return "added";
+  return upNext.autoplay.includes(item) ? "autoplay" : "source";
+}
+
+function without(upNext: UpNext, item: PlayerTrack): UpNext {
+  const others = (list: PlayerTrack[]) => list.filter((one) => one !== item);
+  return {
+    added: others(upNext.added),
+    source: others(upNext.source),
+    autoplay: others(upNext.autoplay),
+  };
+}
+
+function rowsOf(upNext: UpNext): QueueRow[] {
+  const [firstTrack] = playOrder(upNext);
+  const heading = (section: QueueSection): QueueRow => ({
+    kind: "heading",
+    section,
+    count: upNext[section].length,
+  });
+  const tracks = (section: QueueSection): QueueRow[] =>
+    upNext[section].map((item, index, list) => ({
       kind: "track",
       item,
-      underAutoplay,
-      firstOfSide: index === 0,
-      lastOfSide: index === list.length - 1,
+      section,
+      isNext: item === firstTrack,
+      lastOfSection: index === list.length - 1,
     }));
+  const { added, source } = upNext;
   return [
-    ...(queued.length > 0 ? rows(queued, false) : [{ kind: "empty" } as const]),
-    { kind: "autoplay" } as const,
-    ...rows(autoplayed, true),
+    ...(added.length > 0 ? [heading("added"), ...tracks("added")] : []),
+    // With nothing added, its heading is above the list.
+    ...(added.length > 0 && source.length > 0 ? [heading("source")] : []),
+    ...tracks("source"),
+    ...(added.length + source.length === 0 ? [{ kind: "empty" } as const] : []),
+    heading("autoplay"),
+    ...tracks("autoplay"),
   ];
 }
 
 /**
- * After a drag, a song is on the side of the Autoplay heading it landed on.
- * With nothing of Autoplay's below the heading, as in a station or with
- * Autoplay off, there's no side to join, and the song stays the listener's:
- * as Autoplay's, turning Autoplay off would take it away.
+ * A dragged song joins the section it lands in. Below an Autoplay heading with
+ * no songs it stays the listener's: turning Autoplay off would take it away.
  */
 function upNextAfterDrag(rows: QueueRow[], from: number, to: number): UpNext {
-  const moved = reorderItems(rows, from, to);
-  const tracks = (part: QueueRow[]) =>
-    part.flatMap((row) => (row.kind === "track" ? [row.item] : []));
-  if (!rows.some((row) => row.kind === "track" && row.underAutoplay)) {
-    return { queued: tracks(moved), autoplayed: [] };
+  const hasAutoplay = rows.some(
+    (row) => row.kind === "track" && row.section === "autoplay",
+  );
+  const next: UpNext = { added: [], source: [], autoplay: [] };
+  let section: QueueSection =
+    rows[0].kind === "heading" && rows[0].section === "added"
+      ? "added"
+      : "source";
+  for (const row of reorderItems(rows, from, to)) {
+    if (row.kind === "track") next[section].push(row.item);
+    else if (
+      row.kind === "heading" &&
+      (row.section !== "autoplay" || hasAutoplay)
+    ) {
+      section = row.section;
+    }
   }
-  const heading = moved.findIndex((row) => row.kind === "autoplay");
-  return {
-    queued: tracks(moved.slice(0, heading)),
-    autoplayed: tracks(moved.slice(heading + 1)),
-  };
-}
-
-function without(list: PlayerTrack[], item: PlayerTrack): PlayerTrack[] {
-  return list.filter((other) => other !== item);
+  return next;
 }
 
 function queueRowKey(row: QueueRow): string {
-  return row.kind === "track" ? queueEntryId(row.item) : row.kind;
+  if (row.kind === "track") return queueEntryId(row.item);
+  return row.kind === "heading" ? `heading-${row.section}` : row.kind;
 }
 
 function QueueEmptyRow() {
@@ -320,12 +404,67 @@ function QueueEmptyRow() {
   );
 }
 
+/** A long title is cut short, never the count. */
+function SongsHeading({
+  title,
+  count,
+  onClear,
+  isTop = false,
+}: {
+  title: string;
+  count: number;
+  onClear: () => void;
+  isTop?: boolean;
+}) {
+  const colors = usePlayerColors();
+  const textStyle = [styles.queueHeadingText, { color: colors.text }];
+  return (
+    <View style={[styles.headingRow, isTop && styles.topHeading]}>
+      <View
+        style={styles.headingTitle}
+        accessible
+        accessibilityLabel={
+          count > 0
+            ? `${title}, ${count} ${count === 1 ? "song" : "songs"}`
+            : title
+        }
+      >
+        <Text
+          variant="subtitle"
+          numberOfLines={1}
+          style={[textStyle, styles.headingName]}
+        >
+          {title}
+        </Text>
+        {count > 0 && (
+          <Text variant="subtitle" style={textStyle}>
+            {`(${count})`}
+          </Text>
+        )}
+      </View>
+      {count > 0 && (
+        <Pressable
+          onPress={onClear}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={`Clear ${title}`}
+          style={({ pressed }) => pressed && styles.pressed}
+        >
+          <Text variant="body" style={[Fonts.medium, { color: colors.subtle }]}>
+            Clear
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 /** The same setting as in Settings › Playback and Storage. */
 function AutoplayHeading() {
   const colors = usePlayerColors();
   const { autoplay } = usePlaybackSettings();
   return (
-    <View style={styles.autoplayHeading}>
+    <View style={styles.headingRow}>
       <Text
         variant="subtitle"
         style={[styles.queueHeadingText, { color: colors.text }]}
@@ -352,9 +491,9 @@ type QueueTrackRowProps = Omit<Extract<QueueRow, { kind: "track" }>, "kind"> & {
 
 const QueueTrackRow = memo(function QueueTrackRow({
   item,
-  underAutoplay,
-  firstOfSide,
-  lastOfSide,
+  section,
+  isNext,
+  lastOfSection,
   menuGate,
   onPlayNext,
   onMoveToEnd,
@@ -384,15 +523,15 @@ const QueueTrackRow = memo(function QueueTrackRow({
       key: "next",
       label: "Play Next",
       icon: "playNext",
-      // Already next. An Autoplay song still moves up into Up Next.
-      disabled: firstOfSide && !underAutoplay,
+      // Already next. An Autoplay song still moves up into Your Queue.
+      disabled: isNext && section !== "autoplay",
       onPress: () => onPlayNext(item),
     },
     {
       key: "end",
       label: "Move to End",
       icon: "moveToBottom",
-      disabled: lastOfSide,
+      disabled: lastOfSection,
       onPress: () => onMoveToEnd(item),
     },
     {
@@ -530,13 +669,11 @@ function RemoveAction({
 }
 
 const styles = StyleSheet.create({
-  queueHeading: {
-    ...QUEUE_HEADING_TEXT,
-    paddingHorizontal: GUTTER,
-    marginBottom: 8,
+  queueHeadingText: {
+    ...Fonts.semiBold,
+    fontSize: 18,
   },
-  queueHeadingText: QUEUE_HEADING_TEXT,
-  autoplayHeading: {
+  headingRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -544,6 +681,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: GUTTER,
     marginTop: 20,
     marginBottom: 8,
+  },
+  topHeading: {
+    marginTop: 0,
+  },
+  headingTitle: {
+    flexShrink: 1,
+    flexDirection: "row",
+    gap: 5,
+  },
+  headingName: {
+    flexShrink: 1,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   queueList: {
     flex: 1,

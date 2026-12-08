@@ -267,6 +267,7 @@ import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
 import {
   addItemsToQueue,
   addToQueue,
+  forgetQueue,
   onTrackStarted,
   playAlbumFromTrack,
   playQueueFrom,
@@ -383,9 +384,10 @@ beforeEach(() => {
   mockGetPluginActions.mockResolvedValue([]);
 });
 
-// The player keeps its track between tests, so even a first render can show the
-// favorite button, which needs a query client. The providers outlive the
-// player, as the app's do, so it can close and reopen.
+// Songs added to the queue would stay for the next test's album.
+afterEach(() => act(() => forgetQueue()));
+
+// The providers outlive the player, as the app's do, so it can close and reopen.
 async function renderScreen() {
   const client = new QueryClient({
     defaultOptions: {
@@ -595,7 +597,7 @@ describe("NowPlayingScreen", () => {
     await fireEvent.press(getByLabelText("Queue"));
 
     // Up next counts and lists what follows the current track, in order.
-    expect(getByText("Up Next (2)")).toBeTruthy();
+    expect(getByLabelText("Next from Kid A, 2 songs")).toBeTruthy();
     expect(getByText("Kid A")).toBeTruthy();
     expect(getByText("The National Anthem")).toBeTruthy();
 
@@ -1014,12 +1016,68 @@ describe("NowPlayingScreen", () => {
     await fireEvent.press(getByLabelText("Queue"));
     player.playSong.mockClear();
 
-    expect(getByText("Up Next (3)")).toBeTruthy();
+    expect(getByLabelText("Your Queue, 1 song")).toBeTruthy();
     await fireEvent.press(
       getByLabelText("Play Everything In Its Right Place by Radiohead"),
     );
 
     expect(player.playSong).toHaveBeenCalledWith("1#2", "playlist-1");
+  });
+
+  it.each([
+    {
+      cleared: "Your Queue",
+      left: "Next from Kid A, 2 songs",
+      gone: ["Pyramid Song"],
+    },
+    {
+      cleared: "Next from Kid A",
+      left: "Your Queue, 1 song",
+      gone: ["Kid A", "The National Anthem"],
+    },
+  ])("clears only $cleared", async ({ cleared, left, gone }) => {
+    const { getByLabelText, queryByLabelText } = await renderPlaying();
+    await act(() => addToQueue([track("8", "Pyramid Song")], album));
+    await fireEvent.press(getByLabelText("Queue"));
+    expect(getByLabelText("Your Queue, 1 song")).toBeTruthy();
+    expect(getByLabelText("Next from Kid A, 2 songs")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(getByLabelText(`Clear ${cleared}`));
+    });
+
+    expect(getByLabelText(left)).toBeTruthy();
+    for (const song of gone) {
+      expect(queryByLabelText(`Play ${song} by Radiohead`)).toBeNull();
+    }
+  });
+
+  // Rows: Your Queue, Pyramid Song, Next from Kid A, Kid A, The National
+  // Anthem, then the Autoplay heading.
+  it.each([
+    [
+      "into Your Queue",
+      { from: 3, to: 1 },
+      ["Your Queue, 2 songs", "Next from Kid A, 1 song"],
+    ],
+    [
+      "above Your Queue's heading",
+      { from: 3, to: 0 },
+      ["Your Queue, 2 songs", "Next from Kid A, 1 song"],
+    ],
+    ["out of Your Queue", { from: 1, to: 4 }, ["Next from Kid A, 3 songs"]],
+  ])("a song dragged %s joins where it lands", async (_, drag, headings) => {
+    const { getByLabelText, getAllByLabelText } = await renderPlaying();
+    await act(() => addToQueue([track("8", "Pyramid Song")], album));
+    await fireEvent.press(getByLabelText("Queue"));
+
+    await act(async () => mockReorder(drag));
+
+    expect(
+      getAllByLabelText(/^(Your Queue|Next from Kid A),/).map(
+        (heading) => heading.props.accessibilityLabel,
+      ),
+    ).toEqual(headings);
   });
 
   function upNextLabels(getAllByLabelText: (label: RegExp) => unknown[]) {
@@ -1065,7 +1123,7 @@ describe("NowPlayingScreen", () => {
     });
 
     expect(queryByLabelText("Play Kid A by Radiohead")).toBeNull();
-    expect(getByText("Up Next (1)")).toBeTruthy();
+    expect(getByLabelText("Next from Kid A, 1 song")).toBeTruthy();
   });
 
   it("saves the playing track from its menu", async () => {
@@ -1269,8 +1327,6 @@ describe("NowPlayingScreen autoplay", () => {
 
   it("lists Autoplay's tracks under its own heading, and its switch takes them back", async () => {
     mockGetLibraryRadio.mockResolvedValue([teardrop]);
-    // Earlier tests leave the shared player shuffled and on repeat, which would
-    // keep Autoplay from asking.
     await act(async () => {
       await setShuffle(false);
       await setRepeatMode("off");
@@ -1294,9 +1350,9 @@ describe("NowPlayingScreen autoplay", () => {
     });
     await fireEvent.press(getByLabelText("Queue"));
 
-    // The album is on its last track, so Up Next is empty and Autoplay's
-    // track sits under its own heading, outside Up Next's count.
-    expect(getByText("Up Next")).toBeTruthy();
+    // The album is on its last track, so Autoplay's track sits under its own
+    // heading, outside the album's count.
+    expect(getByLabelText("Next from Kid A")).toBeTruthy();
     expect(getByText("Nothing up next.")).toBeTruthy();
     expect(getByText("Autoplay")).toBeTruthy();
     expect(getByLabelText("Play Teardrop by Massive Attack")).toBeTruthy();
@@ -1320,7 +1376,7 @@ describe("NowPlayingScreen autoplay", () => {
       fireEvent.press(getByRole("switch", { name: "Autoplay" }));
     });
 
-    expect(getByText("Up Next (2)")).toBeTruthy();
+    expect(getByLabelText("Next from Kid A, 2 songs")).toBeTruthy();
     expect(getByLabelText("Play Kid A by Radiohead")).toBeTruthy();
   });
 
@@ -1351,7 +1407,7 @@ describe("NowPlayingScreen autoplay", () => {
     // Rows: "Nothing up next.", the Autoplay heading, then Teardrop.
     await act(async () => mockReorder({ from: 2, to: 0 }));
 
-    expect(getByText("Up Next (1)")).toBeTruthy();
+    expect(getByLabelText("Next from Kid A, 1 song")).toBeTruthy();
     // Turning Autoplay off takes back only Autoplay's own tracks.
     await act(async () => {
       fireEvent.press(getByRole("switch", { name: "Autoplay" }));
