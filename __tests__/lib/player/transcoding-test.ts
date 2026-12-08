@@ -2,6 +2,7 @@ import {
   DEFAULT_TRANSCODING,
   estimatedSaveBytes,
   saveTranscodeFor,
+  supportsTranscodeFormat,
   transcodeForSource,
 } from "@/lib/player/transcoding";
 
@@ -90,3 +91,23 @@ describe("offline saves", () => {
     );
   });
 });
+
+(supportsTranscodeFormat("opus") ? it : it.skip)(
+  "asks for Opus at 256 kbps at most, the highest a mono song converts at",
+  () => {
+    const opus = { format: "opus", kbps: 320, losslessOnly: false } as const;
+    const settings = {
+      ...DEFAULT_TRANSCODING,
+      cellular: opus,
+      wifi: { ...opus, format: "mp3" },
+      fallbackFormat: "opus",
+    } as const;
+
+    expect(transcodeForSource(settings, true, flac)?.kbps).toBe(256);
+    expect(saveTranscodeFor(opus, flac)?.kbps).toBe(256);
+    expect(transcodeForSource(settings, false, flac)?.kbps).toBe(320);
+    expect(transcodeForSource(settings, false, { audioFormat: "APE" })).toEqual(
+      { format: "opus", kbps: 256, required: true },
+    );
+  },
+);

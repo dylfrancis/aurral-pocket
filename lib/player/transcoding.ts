@@ -72,6 +72,17 @@ export function supportsTranscodeFormat(format: TranscodeFormat): boolean {
   return format !== "opus" || Platform.OS === "android";
 }
 
+/** Opus takes 256 kbps a channel at most, so a mono song fails above that. */
+const OPUS_MAX_KBPS = 256;
+
+/** The bitrate a format converts at when `kbps` is chosen. */
+export function transcodeKbps(
+  format: TranscodeFormat | null,
+  kbps: number,
+): number {
+  return format === "opus" ? Math.min(kbps, OPUS_MAX_KBPS) : kbps;
+}
+
 /**
  * Android has no ALAC decoder, so an ALAC file plays from Aurral's FLAC copy,
  * which stays lossless and is served with byte ranges like the original.
@@ -111,22 +122,23 @@ export function transcodeForSource(
   ) {
     return {
       format: settings.fallbackFormat,
-      kbps: profile.kbps,
+      kbps: transcodeKbps(settings.fallbackFormat, profile.kbps),
       required: true,
     };
   }
+  const kbps = transcodeKbps(profile.format, profile.kbps);
   if (
     !profile.format ||
     !supportsTranscodeFormat(profile.format) ||
     (!metered && settings.preferLosslessOnWifi && lossless) ||
     (profile.losslessOnly && !lossless) ||
-    (source.bitrateKbps && source.bitrateKbps <= profile.kbps && !unsupported)
+    (source.bitrateKbps && source.bitrateKbps <= kbps && !unsupported)
   ) {
     return undefined;
   }
   return {
     format: profile.format,
-    kbps: profile.kbps,
+    kbps,
     ...(unsupported ? { required: true } : {}),
   };
 }
@@ -140,15 +152,16 @@ export function saveTranscodeFor(
   source: AudioSource,
 ): TranscodeRequest | undefined {
   const { lossless, unsupported } = sourceKind(source);
+  const kbps = transcodeKbps(profile.format, profile.kbps);
   if (
     !profile.format ||
     !supportsTranscodeFormat(profile.format) ||
     (profile.losslessOnly && !lossless) ||
-    (source.bitrateKbps && source.bitrateKbps <= profile.kbps && !unsupported)
+    (source.bitrateKbps && source.bitrateKbps <= kbps && !unsupported)
   ) {
     return undefined;
   }
-  return { format: profile.format, kbps: profile.kbps };
+  return { format: profile.format, kbps };
 }
 
 /**
@@ -157,7 +170,7 @@ export function saveTranscodeFor(
  */
 export function saveQualityKey(profile: TranscodeProfile): string {
   return profile.format
-    ? `${profile.format}-${profile.kbps}-${profile.losslessOnly}`
+    ? `${profile.format}-${transcodeKbps(profile.format, profile.kbps)}-${profile.losslessOnly}`
     : "original";
 }
 

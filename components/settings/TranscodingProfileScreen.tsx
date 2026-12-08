@@ -1,10 +1,10 @@
 import { FieldGroup, Host } from "@expo/ui";
 import { Alert } from "react-native";
 import {
+  bitrateChoices,
   formatAt,
   formatValue,
   SAVE_FORMAT_CHOICES,
-  TRANSCODE_BITRATE_CHOICES,
   TRANSCODE_FORMAT_CHOICES,
 } from "@/components/settings/playback";
 import { SettingsPicker } from "@/components/settings/SettingsPicker";
@@ -25,6 +25,7 @@ import {
 } from "@/lib/player/playback-settings";
 import {
   saveQualityKey,
+  transcodeKbps,
   type TranscodeProfile,
 } from "@/lib/player/transcoding";
 
@@ -79,8 +80,8 @@ export function TranscodingProfileScreen({
             trailing: (
               <SettingsPicker
                 accessibilityLabel="Bitrate"
-                options={TRANSCODE_BITRATE_CHOICES}
-                value={profile.kbps}
+                options={bitrateChoices(profile.format)}
+                value={transcodeKbps(profile.format, profile.kbps)}
                 onChange={(kbps) => update({ kbps })}
               />
             ),
