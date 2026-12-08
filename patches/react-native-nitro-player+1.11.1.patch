@@ -2814,7 +2814,7 @@ index b0121f4..5d1940a 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
-index a2d1e0e..0d6ca2f 100644
+index a2d1e0e..fc08a17 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 @@ -10,6 +10,12 @@ import AVFoundation
@@ -2896,6 +2896,18 @@ index a2d1e0e..0d6ca2f 100644
        return AVURLAsset(url: url, options: options)
      }
      redirectResolver.registerHeaders(httpHeaders(for: track), for: wrappedURL)
+@@ -573,8 +587,9 @@ extension TrackPlayerCore {
+ 
+     let item = AVPlayerItem(asset: asset)
+ 
+-    // Let the system choose the optimal forward buffer size (0 = automatic).
+-    item.preferredForwardBufferDuration = 0
++    // Let the system choose the optimal forward buffer size (0 = automatic), except for a
++    // converted stream (see forwardBufferDuration).
++    item.preferredForwardBufferDuration = forwardBufferDuration(for: track)
+ 
+     item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
+     item.trackId = track.id
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift
 index 3bc5794..8df0df5 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift
@@ -3054,10 +3066,10 @@ index 3bc5794..8df0df5 100644
          self.isInterrupted = false
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift
 new file mode 100644
-index 0000000..4d461c7
+index 0000000..60aeb21
 --- /dev/null
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,232 @@
 +//
 +//  TrackPlayerStreamOffset.swift
 +//  NitroPlayer
@@ -3091,6 +3103,9 @@ index 0000000..4d461c7
 +private let loadedRangeSlack: Double = 1.25
 +/// How long a seek past the loaded range has to land before the stream restarts there instead.
 +private let slackSeekWait: TimeInterval = 2
++/// The furthest a converted stream is read ahead, so a long mix doesn't sit in memory whole. A
++/// stream longer than this, or of unknown length, can still be asked for again past it.
++private let maxStreamReadAhead: Double = 1800
 +
 +extension AVPlayerItem {
 +  /// Seconds into the track where this item's stream starts.
@@ -3122,6 +3137,16 @@ index 0000000..4d461c7
 +    return item.readyDurationSeconds
 +  }
 +
++  /// How far ahead to read `track`. A converted stream is read to its end, up to
++  /// `maxStreamReadAhead`. Left to choose (0), AVFoundation lets the connection go once it has
++  /// enough ahead, or a proxy closes it while idle, and it asks for the stream again later. With
++  /// no byte ranges that request starts at the song's beginning, and AVFoundation plays it on
++  /// from where it was, so the song starts over audibly while the clock carries on.
++  func forwardBufferDuration(for track: TrackItem) -> Double {
++    guard seeksByTimeOffset(track) else { return 0 }
++    return track.duration > 0 ? min(track.duration, maxStreamReadAhead) : maxStreamReadAhead
++  }
++
 +  /// The current item and its track, when it plays a converted stream.
 +  private func currentStream() -> (item: AVPlayerItem, track: TrackItem)? {
 +    guard !isCasting, let item = player?.currentItem, let id = item.trackId,
@@ -3140,7 +3165,7 @@ index 0000000..4d461c7
 +      : track.url
 +    guard let url = URL(string: address) else { return nil }
 +    let item = AVPlayerItem(asset: makeAsset(for: track, url: url, isLocal: false))
-+    item.preferredForwardBufferDuration = 0
++    item.preferredForwardBufferDuration = forwardBufferDuration(for: track)
 +    item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
 +    item.trackId = track.id
 +    item.streamOffset = offset
