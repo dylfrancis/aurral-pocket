@@ -297,6 +297,7 @@ import {
   addCastListener,
   connectCastDevice,
   setCastVolume,
+  startCastWatch,
   type CastNetwork,
 } from "@/modules/cast-devices";
 
@@ -1829,7 +1830,11 @@ describe("NowPlayingScreen Google Cast", () => {
     return act(async () => castListener("connected", device));
   }
 
-  afterEach(() => castOn(null));
+  beforeEach(() => setPlaybackSettings({ googleCast: true }));
+  afterEach(async () => {
+    await castOn(null);
+    await act(async () => setPlaybackSettings({ googleCast: false }));
+  });
 
   async function openSheet() {
     mockOutput = { kind: "phone", name: "iPhone" };
@@ -1838,6 +1843,24 @@ describe("NowPlayingScreen Google Cast", () => {
     await fireEvent.press(await screen.findByLabelText("Audio output"));
     return screen;
   }
+
+  it("leaves Google's SDK alone until asked to find Cast devices", async () => {
+    setPlaybackSettings({ googleCast: false });
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const { findByLabelText, getByText, getByLabelText, queryByText } =
+      await renderPlaying();
+    await fireEvent.press(await findByLabelText("Audio output"));
+    expect(cast.configure).not.toHaveBeenCalled();
+    // On Android it starts the SDK too.
+    expect(startCastWatch).not.toHaveBeenCalled();
+
+    await act(async () => fireEvent.press(getByText("Find Cast Devices")));
+
+    expect(cast.configure).toHaveBeenCalled();
+    expect(startCastWatch).toHaveBeenCalledTimes(1);
+    expect(queryByText("Find Cast Devices")).toBeNull();
+    expect(getByLabelText("Looking for Cast devices")).toBeTruthy();
+  });
 
   it("lists the Cast devices around, and says when one won't connect", async () => {
     const { getByText } = await openSheet();
@@ -1867,6 +1890,7 @@ describe("NowPlayingScreen Google Cast", () => {
       expect(none.getByLabelText(skeleton)).toBeTruthy();
       await act(async () => jest.advanceTimersByTime(10_000));
       expect(none.queryByLabelText(skeleton)).toBeNull();
+      expect(none.getByText("No Cast devices found")).toBeTruthy();
     } finally {
       jest.useRealTimers();
     }

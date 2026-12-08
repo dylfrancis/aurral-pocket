@@ -368,6 +368,7 @@ jest.mock("@/modules/audio-output", () => ({
 jest.mock("@/modules/cast-devices", () => ({
   startCastWatch: jest.fn(() => Promise.resolve()),
   stopCastWatch: jest.fn(() => Promise.resolve()),
+  stopCastDiscovery: jest.fn(() => Promise.resolve()),
   addCastListener: jest.fn(() => null),
   connectCastDevice: jest.fn(() => Promise.resolve(false)),
   setCastVolume: jest.fn(() => Promise.resolve()),

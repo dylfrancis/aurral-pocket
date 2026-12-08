@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { castCanReachServer } from "@/lib/player/cast";
+import { usePlaybackSettings } from "@/lib/player/playback-settings";
 import { lookForCastDevices } from "@/lib/player/player";
 import {
   addCastListener,
@@ -14,17 +15,22 @@ const NONE: CastNetwork = { devices: [], volume: null };
 const SEARCH_MS = 10_000;
 
 export type CastSearch = CastNetwork & {
-  /** Nothing found yet, and it's too soon to say there's nothing. */
-  searching: boolean;
+  /**
+   * "unavailable" for a server that Cast devices can't reach, and "searching"
+   * while nothing's found and it's too soon to say there's nothing.
+   */
+  status: "unavailable" | "off" | "searching" | "searched";
 };
 
-/** None for a server that Cast devices can't reach. */
 export function useCastDevices(): CastSearch {
+  const { googleCast } = usePlaybackSettings();
+  const [canReachServer] = useState(castCanReachServer);
   const [network, setNetwork] = useState(NONE);
-  const [isEarly, setIsEarly] = useState(castCanReachServer);
+  const [isEarly, setIsEarly] = useState(true);
+  const looks = googleCast && canReachServer;
 
   useEffect(() => {
-    if (!castCanReachServer()) return;
+    if (!looks) return;
     let live = true;
     const subscription = addCastListener(setNetwork);
     const timer = setTimeout(() => setIsEarly(false), SEARCH_MS);
@@ -36,8 +42,13 @@ export function useCastDevices(): CastSearch {
       clearTimeout(timer);
       subscription?.remove();
       stopCastWatch().catch(() => {});
+      setNetwork(NONE);
+      setIsEarly(true);
     };
-  }, []);
+  }, [looks]);
 
-  return { ...network, searching: isEarly && network.devices.length === 0 };
+  if (!canReachServer) return { ...NONE, status: "unavailable" };
+  if (!googleCast) return { ...NONE, status: "off" };
+  const searching = isEarly && network.devices.length === 0;
+  return { ...network, status: searching ? "searching" : "searched" };
 }

@@ -4,7 +4,7 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: jest.fn(),
 }));
 
-import { IS_ANDROID, IS_IOS } from "@/constants/platform";
+import { IS_ANDROID } from "@/constants/platform";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
   addItemsToQueue,
@@ -17,8 +17,8 @@ import {
   pause,
   playOnCastDevice,
   playQueueFrom,
-  rejoinCastDevice,
   resume,
+  setGoogleCast,
   setRepeatMode,
 } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
@@ -234,12 +234,16 @@ it("leaves the device at sign-out", async () => {
   expect(cast.endCastSession).toHaveBeenCalledTimes(1);
 });
 
-it("looks for devices at launch only once the player has, which is when iOS asks", async () => {
-  await rejoinCastDevice();
+it("starts Google's SDK only while Cast is on, and stops the device when it's turned off", async () => {
+  await lookForCastDevices();
   expect(cast.configure).not.toHaveBeenCalled();
 
+  await setGoogleCast(true);
+  expect(cast.configure).toHaveBeenCalledTimes(1);
+  connect();
+
+  await setGoogleCast(false);
+  expect(cast.endCastSession).toHaveBeenCalledTimes(1);
   await lookForCastDevices();
-  cast.configure.mockClear();
-  await rejoinCastDevice();
-  expect(cast.configure).toHaveBeenCalledTimes(IS_IOS ? 1 : 0);
+  expect(cast.configure).toHaveBeenCalledTimes(1);
 });

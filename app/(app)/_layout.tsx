@@ -20,7 +20,7 @@ import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session
 import { useQueueSync } from "@/hooks/player/use-queue-sync";
 import { useSiriVocabulary } from "@/hooks/siri/use-siri-vocabulary";
 import { startPlayHistory } from "@/lib/player/play-history";
-import { rejoinCastDevice, restoreSavedQueue } from "@/lib/player/player";
+import { lookForCastDevices, restoreSavedQueue } from "@/lib/player/player";
 
 export default function AppLayout() {
   // This layout mounts once the session is in place, and the restored stream
@@ -28,7 +28,7 @@ export default function AppLayout() {
   useEffect(() => {
     void restoreSavedQueue()
       .catch(() => {})
-      .then(rejoinCastDevice);
+      .then(lookForCastDevices);
   }, []);
 
   // Reporting starts with the session and sends what a run that ended offline

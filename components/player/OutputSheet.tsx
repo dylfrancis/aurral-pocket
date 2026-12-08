@@ -26,6 +26,7 @@ import { useColors } from "@/hooks/use-colors";
 import {
   leaveCastDevice,
   playOnCastDevice,
+  setGoogleCast,
   useCastDeviceName,
   useCurrentTrack,
 } from "@/lib/player/player";
@@ -168,7 +169,22 @@ function OutputSheetContent({ sheet, output, network }: OutputSheetProps) {
             onPress={() => void connect(device)}
           />
         ))}
-        {!casting && network.searching && <DevicesSkeleton />}
+        {network.status === "off" && (
+          <SheetAction
+            icon="search"
+            label="Find Cast Devices"
+            detail="Google may collect usage data"
+            onPress={() => void setGoogleCast(true).catch(() => {})}
+          />
+        )}
+        {!casting && network.status === "searching" && <DevicesSkeleton />}
+        {!casting &&
+          network.status === "searched" &&
+          network.devices.length === 0 && (
+            <Text variant="caption" style={styles.noDevices}>
+              No Cast devices found
+            </Text>
+          )}
       </AppSheetScrollView>
 
       {otherDevice && (
@@ -329,6 +345,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     height: 45,
+  },
+  noDevices: {
+    paddingVertical: 12,
   },
   otherOutputs: {
     borderRadius: Radius.compact,

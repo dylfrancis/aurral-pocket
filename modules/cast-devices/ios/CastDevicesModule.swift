@@ -21,6 +21,10 @@ public final class CastDevicesModule: Module {
       self.watcher.stop()
     }.runOnQueue(.main)
 
+    AsyncFunction("stopDiscovery") {
+      self.watcher.stopDiscovery()
+    }.runOnQueue(.main)
+
     AsyncFunction("connect") { (id: String, promise: Promise) in
       self.watcher.connect(to: id) { promise.resolve($0) }
     }.runOnQueue(.main)
@@ -60,6 +64,7 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
     guard let context, !isWatching else { return }
     isWatching = true
     context.discoveryManager.add(self)
+    if !context.discoveryManager.discoveryActive { context.discoveryManager.startDiscovery() }
     if !hearsSessions {
       hearsSessions = true
       context.sessionManager.add(self)
@@ -71,6 +76,10 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
     guard isWatching else { return }
     isWatching = false
     context?.discoveryManager.remove(self)
+  }
+
+  func stopDiscovery() {
+    context?.discoveryManager.stopDiscovery()
   }
 
   func connect(to id: String, done: @escaping (Bool) -> Void) {

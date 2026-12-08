@@ -20,6 +20,8 @@ export type CastNetwork = {
 type CastDevicesNativeModule = {
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** iOS only. */
+  stopDiscovery?(): Promise<void>;
   connect(id: string): Promise<boolean>;
   setVolume(volume: number): Promise<void>;
   addListener(
@@ -39,6 +41,14 @@ export async function startCastWatch(): Promise<void> {
 
 export async function stopCastWatch(): Promise<void> {
   await CastDevicesModule?.stop();
+}
+
+/**
+ * Stop the Cast SDK's own search, until the next watch. Android's only stops
+ * with the app.
+ */
+export async function stopCastDiscovery(): Promise<void> {
+  await CastDevicesModule?.stopDiscovery?.();
 }
 
 export function addCastListener(
