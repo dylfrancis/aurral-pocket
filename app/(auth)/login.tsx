@@ -1,4 +1,5 @@
 import { AurralLogo } from "@/components/AurralLogo";
+import { AccountOptions } from "@/components/auth/AccountOptions";
 import { OidcSignInModal } from "@/components/auth/OidcSignInModal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -55,7 +56,6 @@ export default function LoginScreen() {
   const {
     serverUrl,
     serverHealth,
-    clearAll,
     rememberCredentials,
     useBiometrics,
     setRememberCredentials,
@@ -285,12 +285,7 @@ export default function LoginScreen() {
             </>
           )}
 
-          <Button
-            title="Change Server"
-            variant="inline"
-            onPress={clearAll}
-            style={styles.changeServer}
-          />
+          <AccountOptions />
         </View>
       </ScrollView>
 
@@ -373,8 +368,5 @@ const styles = StyleSheet.create({
   },
   loading: {
     marginVertical: 24,
-  },
-  changeServer: {
-    marginTop: 24,
   },
 });

@@ -783,4 +783,42 @@ describe("401 handling", () => {
     });
     expect(onExpired).not.toHaveBeenCalled();
   });
+
+  it("leaves the account switched to alone when the last one's 401 lands", async () => {
+    rememberAlice();
+    mockFetch.mockImplementationOnce(async () => {
+      setAuthToken(null);
+      setAuthToken("other-account-token");
+      return lostSession();
+    });
+    const onExpired = jest.fn();
+    setOnSessionExpired(onExpired);
+
+    await expect(api.get("/library/artists")).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the last account's silent login once another account is open", async () => {
+    rememberAlice();
+    mockFetch.mockResolvedValueOnce(lostSession());
+    mockFetch.mockImplementationOnce(async () => {
+      setAuthToken(null);
+      setAuthToken("other-account-token");
+      return mockResponse({
+        body: {
+          token: "alices-new-token",
+          expiresAt: Date.now() + 60_000,
+          user: { id: 1, username: "alice", role: "user" },
+        },
+      });
+    });
+
+    await expect(api.get("/library/artists")).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(buildAuthenticatedUrl("/ping")).toContain("other-account-token");
+  });
 });

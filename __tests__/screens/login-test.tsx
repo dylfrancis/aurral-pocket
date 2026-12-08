@@ -40,6 +40,7 @@ import { openAuthSessionAsync } from "expo-web-browser";
 import { Alert, Text } from "react-native";
 import LoginScreen from "@/app/(auth)/login";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import type { SavedAccount } from "@/lib/accounts";
 
 const SERVER = "https://aurral.example.com";
 const LOGOUT_URL = "https://idp.example.com/logout";
@@ -75,7 +76,10 @@ const HEALTH = {
  * Answers each health request with the next of `answers`, then keeps giving
  * the last one. An answer can be a promise held open.
  */
-async function renderLogin(answers: unknown[] = [jsonResponse(200, HEALTH)]) {
+async function renderLogin(
+  answers: unknown[] = [jsonResponse(200, HEALTH)],
+  accounts?: { activeId: string; accounts: SavedAccount[] },
+) {
   let calls = 0;
   mockFetch.mockImplementation(async (url) =>
     String(url).endsWith("/auth/login")
@@ -83,6 +87,9 @@ async function renderLogin(answers: unknown[] = [jsonResponse(200, HEALTH)]) {
       : answers[Math.min(calls++, answers.length - 1)],
   );
   await AsyncStorage.setItem("server_url", SERVER);
+  if (accounts) {
+    await AsyncStorage.setItem("accounts", JSON.stringify(accounts));
+  }
 
   // gcTime keeps query and mutation timers from holding Jest open.
   const client = new QueryClient({
@@ -105,6 +112,7 @@ beforeEach(async () => {
   mockFetch.mockReset();
   mockOpenAuthSession.mockReset();
   await AsyncStorage.clear();
+  await AsyncStorage.setItem("server_url.2", "https://friend.example");
 });
 
 describe("choosing how to sign in", () => {
@@ -189,5 +197,55 @@ describe("signing in to a suspended account", () => {
     await waitFor(() =>
       expect(getByTestId("provider-logout").props.children).toBe(LOGOUT_URL),
     );
+  });
+});
+
+describe("leaving the sign-in screen", () => {
+  const home: SavedAccount = {
+    id: "1",
+    serverId: "1",
+    serverUrl: SERVER,
+    node: null,
+    userId: 1,
+    username: "ada",
+    signedIn: false,
+  };
+  const friend: SavedAccount = {
+    ...home,
+    id: "2",
+    serverId: "2",
+    serverUrl: "https://friend.example",
+  };
+
+  it("keeps a known account, with its downloads, unless removing it is confirmed", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const { findByText, getByText, queryByText } = await renderLogin(
+      undefined,
+      { activeId: "1", accounts: [home, friend] },
+    );
+    await findByText(SERVER);
+    expect(queryByText("Change Server")).toBeNull();
+
+    await fireEvent.press(getByText("Remove Account"));
+    expect(getByText(SERVER)).toBeTruthy();
+
+    const confirm = alert.mock.lastCall?.[2]?.find(
+      ({ text }) => text === "Remove Account",
+    );
+    await act(async () => confirm?.onPress?.());
+    await findByText(friend.serverUrl);
+  });
+
+  it("drops an account nobody signed in to on Cancel, without asking", async () => {
+    const { findByText, getByText, queryByText } = await renderLogin(
+      undefined,
+      { activeId: "1", accounts: [{ ...home, isNew: true }, friend] },
+    );
+    await findByText(SERVER);
+    expect(queryByText("Remove Account")).toBeNull();
+
+    await fireEvent.press(getByText("Cancel"));
+
+    await findByText(friend.serverUrl);
   });
 });

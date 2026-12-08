@@ -1,4 +1,6 @@
+let mockSession = 1;
 jest.mock("@/lib/api/client", () => ({
+  currentSession: () => mockSession,
   setBaseUrl: jest.fn(),
   setCustomHeaders: jest.fn(),
 }));
@@ -177,14 +179,45 @@ describe("useServerConnect", () => {
     );
   });
 
-  it("forgets the server, its headers and the gateway on error", () => {
+  it("forgets the server, its headers and the gateway on error", async () => {
+    mockCheckServerLive.mockRejectedValue(new Error("offline"));
     useServerConnect();
     const { config } = mockUseMutation.mock.results[0].value;
 
-    config.onError();
+    await config
+      .mutationFn({ url: "https://server.com", headers: {} })
+      .catch(() => {});
 
-    expect(mockSetBaseUrl).toHaveBeenCalledWith("");
-    expect(mockSetCustomHeaders).toHaveBeenCalledWith({});
-    expect(stopGateway).toHaveBeenCalled();
+    expect(mockSetBaseUrl).toHaveBeenLastCalledWith("");
+    expect(mockSetCustomHeaders).toHaveBeenLastCalledWith({});
+    // Once before the check, for an earlier try's, and once after it.
+    expect(stopGateway).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    ["answers", () => Promise.resolve()],
+    ["can't be reached", () => Promise.reject(new Error("offline"))],
+  ])(
+    "leaves the account gone back to alone when the cancelled server %s",
+    async (_outcome, answer) => {
+      mockCheckServerLive.mockImplementation(() => {
+        mockSession += 1;
+        mockSetBaseUrl.mockClear();
+        mockSetCustomHeaders.mockClear();
+        (stopGateway as jest.Mock).mockClear();
+        return answer();
+      });
+      useServerConnect();
+      const { config } = mockUseMutation.mock.results[0].value;
+
+      await expect(
+        config.mutationFn({ url: "https://server.com", headers: {} }),
+      ).rejects.toThrow();
+
+      expect(mockGetServerHealth).not.toHaveBeenCalled();
+      expect(mockSetBaseUrl).not.toHaveBeenCalled();
+      expect(mockSetCustomHeaders).not.toHaveBeenCalled();
+      expect(stopGateway).not.toHaveBeenCalled();
+    },
+  );
 });

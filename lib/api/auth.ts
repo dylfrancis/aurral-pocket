@@ -1,3 +1,4 @@
+import { fetch } from "expo/fetch";
 import { api } from "./client";
 import type { LoginRequest, LoginResponse, MeResponse } from "@/lib/types/auth";
 
@@ -21,6 +22,18 @@ export function reauth(currentPassword: string) {
 
 export function logout() {
   return api.post("/auth/logout").then((r) => r.data);
+}
+
+/** Signs out on a server other than the one the API client talks to. */
+export async function endSessionAt(
+  serverUrl: string,
+  token: string,
+  customHeaders: Record<string, string>,
+): Promise<void> {
+  await fetch(`${serverUrl}/api/auth/logout`, {
+    method: "POST",
+    headers: { ...customHeaders, Authorization: `Bearer ${token}` },
+  });
 }
 
 /**

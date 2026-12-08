@@ -1,5 +1,10 @@
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  activeAccountId,
+  activeServerId,
+  scopedName,
+} from "@/lib/account-scope";
 import type { ThemePreference } from "@/lib/types/theme";
 import { DATE_TIME_FORMATS } from "@/lib/types/date-time";
 import type { DateTimeFormat } from "@/lib/types/date-time";
@@ -30,7 +35,7 @@ const UNLOCKED: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED,
 };
 
-/** After this long unopened, the app forgets the server and the account. */
+/** After this long unopened, the app forgets every account. */
 export const INACTIVITY_RESET_MS = 30 * 24 * 60 * 60 * 1000;
 
 const KEYS = {
@@ -58,12 +63,81 @@ const KEYS = {
   DATE_TIME_FORMAT: "date_time_format",
   CUSTOM_HEADERS: "custom_headers",
   TAILSCALE: "tailscale",
+  ACCOUNTS: "accounts",
 } as const;
 
+function accountKey(key: string, account = activeAccountId()): string {
+  return scopedName(key, account);
+}
+
+/** What signs an account in, kept in the keychain. */
+const SECURE_SESSION_KEYS = [
+  KEYS.AUTH_TOKEN,
+  KEYS.USER,
+  KEYS.EXPIRES_AT,
+  KEYS.SAVED_USERNAME,
+  KEYS.SAVED_PASSWORD,
+  KEYS.REMEMBER_CREDENTIALS,
+  KEYS.USE_BIOMETRICS,
+];
+
+/** What goes with the session at sign-out, beside the keychain's. */
+const APP_SESSION_KEYS = [
+  KEYS.OIDC_SESSION,
+  KEYS.OIDC_LOGOUT_URL,
+  KEYS.PLAYBACK_QUEUE,
+  KEYS.QUEUE_SYNC,
+];
+
+/** Read by hooks/search/use-recent-searches.ts. */
+export const RECENT_SEARCHES_KEY = "recent_searches";
+
+/** What goes with the account: how its server is reached, and its searches. */
+const APP_ACCOUNT_KEYS = [
+  RECENT_SEARCHES_KEY,
+  KEYS.SERVER_URL,
+  KEYS.TAILSCALE,
+  KEYS.DATE_TIME_FORMAT,
+];
+
+async function deleteSecureKeys(
+  keys: readonly string[],
+  account: string,
+): Promise<void> {
+  await Promise.allSettled(
+    keys.map(async (key) =>
+      SecureStore.deleteItemAsync(accountKey(key, account)),
+    ),
+  );
+}
+
+async function deleteAppKeys(
+  keys: readonly string[],
+  account: string,
+): Promise<void> {
+  await Promise.allSettled(
+    keys.map(async (key) => AsyncStorage.removeItem(accountKey(key, account))),
+  );
+}
+
 export const SecureStorage = {
-  async getToken(): Promise<string | null> {
+  /** Signs the account out on the phone, saved password included. */
+  async deleteSession(account = activeAccountId()): Promise<void> {
+    await deleteSecureKeys(SECURE_SESSION_KEYS, account);
+  },
+
+  async deleteAccount(account = activeAccountId()): Promise<void> {
+    await deleteSecureKeys(
+      [...SECURE_SESSION_KEYS, KEYS.CUSTOM_HEADERS],
+      account,
+    );
+  },
+
+  async getToken(account = activeAccountId()): Promise<string | null> {
     try {
-      return await SecureStore.getItemAsync(KEYS.AUTH_TOKEN);
+      return await SecureStore.getItemAsync(
+        accountKey(KEYS.AUTH_TOKEN, account),
+      );
     } catch {
       return null;
     }
@@ -71,19 +145,23 @@ export const SecureStorage = {
 
   async setToken(token: string): Promise<void> {
     try {
-      await SecureStore.setItemAsync(KEYS.AUTH_TOKEN, token, WHILE_LOCKED);
+      await SecureStore.setItemAsync(
+        accountKey(KEYS.AUTH_TOKEN),
+        token,
+        WHILE_LOCKED,
+      );
     } catch {}
   },
 
   async deleteToken(): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(KEYS.AUTH_TOKEN);
+      await SecureStore.deleteItemAsync(accountKey(KEYS.AUTH_TOKEN));
     } catch {}
   },
 
-  async getUser(): Promise<string | null> {
+  async getUser(account = activeAccountId()): Promise<string | null> {
     try {
-      return await SecureStore.getItemAsync(KEYS.USER);
+      return await SecureStore.getItemAsync(accountKey(KEYS.USER, account));
     } catch {
       return null;
     }
@@ -91,19 +169,23 @@ export const SecureStorage = {
 
   async setUser(userJson: string): Promise<void> {
     try {
-      await SecureStore.setItemAsync(KEYS.USER, userJson, WHILE_LOCKED);
+      await SecureStore.setItemAsync(
+        accountKey(KEYS.USER),
+        userJson,
+        WHILE_LOCKED,
+      );
     } catch {}
   },
 
   async deleteUser(): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(KEYS.USER);
+      await SecureStore.deleteItemAsync(accountKey(KEYS.USER));
     } catch {}
   },
 
   async getExpiresAt(): Promise<number | null> {
     try {
-      const val = await SecureStore.getItemAsync(KEYS.EXPIRES_AT);
+      const val = await SecureStore.getItemAsync(accountKey(KEYS.EXPIRES_AT));
       return val ? Number(val) : null;
     } catch {
       return null;
@@ -112,13 +194,17 @@ export const SecureStorage = {
 
   async setExpiresAt(ms: number): Promise<void> {
     try {
-      await SecureStore.setItemAsync(KEYS.EXPIRES_AT, String(ms), WHILE_LOCKED);
+      await SecureStore.setItemAsync(
+        accountKey(KEYS.EXPIRES_AT),
+        String(ms),
+        WHILE_LOCKED,
+      );
     } catch {}
   },
 
   async deleteExpiresAt(): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(KEYS.EXPIRES_AT);
+      await SecureStore.deleteItemAsync(accountKey(KEYS.EXPIRES_AT));
     } catch {}
   },
 
@@ -154,8 +240,8 @@ export const SecureStorage = {
   } | null> {
     try {
       const [username, password] = await Promise.all([
-        SecureStore.getItemAsync(KEYS.SAVED_USERNAME),
-        SecureStore.getItemAsync(KEYS.SAVED_PASSWORD),
+        SecureStore.getItemAsync(accountKey(KEYS.SAVED_USERNAME)),
+        SecureStore.getItemAsync(accountKey(KEYS.SAVED_PASSWORD)),
       ]);
       if (username && password) return { username, password };
       return null;
@@ -177,35 +263,48 @@ export const SecureStorage = {
     const options = whileLocked ? WHILE_LOCKED : UNLOCKED;
     try {
       await Promise.all([
-        SecureStore.setItemAsync(KEYS.SAVED_USERNAME, username, options),
-        SecureStore.setItemAsync(KEYS.SAVED_PASSWORD, password, options),
+        SecureStore.setItemAsync(
+          accountKey(KEYS.SAVED_USERNAME),
+          username,
+          options,
+        ),
+        SecureStore.setItemAsync(
+          accountKey(KEYS.SAVED_PASSWORD),
+          password,
+          options,
+        ),
       ]);
     } catch {}
   },
 
-  async deleteCredentials(): Promise<void> {
+  async deleteCredentials(account = activeAccountId()): Promise<void> {
     try {
       await Promise.all([
-        SecureStore.deleteItemAsync(KEYS.SAVED_USERNAME),
-        SecureStore.deleteItemAsync(KEYS.SAVED_PASSWORD),
+        SecureStore.deleteItemAsync(accountKey(KEYS.SAVED_USERNAME, account)),
+        SecureStore.deleteItemAsync(accountKey(KEYS.SAVED_PASSWORD, account)),
       ]);
     } catch {}
   },
 
-  async getRememberCredentials(): Promise<boolean> {
+  async getRememberCredentials(account = activeAccountId()): Promise<boolean> {
     try {
       return (
-        (await SecureStore.getItemAsync(KEYS.REMEMBER_CREDENTIALS)) === "true"
+        (await SecureStore.getItemAsync(
+          accountKey(KEYS.REMEMBER_CREDENTIALS, account),
+        )) === "true"
       );
     } catch {
       return false;
     }
   },
 
-  async setRememberCredentials(value: boolean): Promise<void> {
+  async setRememberCredentials(
+    value: boolean,
+    account = activeAccountId(),
+  ): Promise<void> {
     try {
       await SecureStore.setItemAsync(
-        KEYS.REMEMBER_CREDENTIALS,
+        accountKey(KEYS.REMEMBER_CREDENTIALS, account),
         String(value),
         WHILE_LOCKED,
       );
@@ -214,22 +313,29 @@ export const SecureStorage = {
 
   async deleteRememberCredentials(): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(KEYS.REMEMBER_CREDENTIALS);
+      await SecureStore.deleteItemAsync(accountKey(KEYS.REMEMBER_CREDENTIALS));
     } catch {}
   },
 
-  async getUseBiometrics(): Promise<boolean> {
+  async getUseBiometrics(account = activeAccountId()): Promise<boolean> {
     try {
-      return (await SecureStore.getItemAsync(KEYS.USE_BIOMETRICS)) === "true";
+      return (
+        (await SecureStore.getItemAsync(
+          accountKey(KEYS.USE_BIOMETRICS, account),
+        )) === "true"
+      );
     } catch {
       return false;
     }
   },
 
-  async setUseBiometrics(value: boolean): Promise<void> {
+  async setUseBiometrics(
+    value: boolean,
+    account = activeAccountId(),
+  ): Promise<void> {
     try {
       await SecureStore.setItemAsync(
-        KEYS.USE_BIOMETRICS,
+        accountKey(KEYS.USE_BIOMETRICS, account),
         String(value),
         WHILE_LOCKED,
       );
@@ -238,7 +344,7 @@ export const SecureStorage = {
 
   async deleteUseBiometrics(): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(KEYS.USE_BIOMETRICS);
+      await SecureStore.deleteItemAsync(accountKey(KEYS.USE_BIOMETRICS));
     } catch {}
   },
 
@@ -262,9 +368,13 @@ export const SecureStorage = {
     } catch {}
   },
 
-  async getCustomHeaders(): Promise<Record<string, string>> {
+  async getCustomHeaders(
+    account = activeAccountId(),
+  ): Promise<Record<string, string>> {
     try {
-      const raw = await SecureStore.getItemAsync(KEYS.CUSTOM_HEADERS);
+      const raw = await SecureStore.getItemAsync(
+        accountKey(KEYS.CUSTOM_HEADERS, account),
+      );
       if (!raw) return {};
       const parsed: unknown = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -280,14 +390,19 @@ export const SecureStorage = {
     }
   },
 
-  async setCustomHeaders(headers: Record<string, string>): Promise<void> {
+  async setCustomHeaders(
+    headers: Record<string, string>,
+    account = activeAccountId(),
+  ): Promise<void> {
     try {
       if (Object.keys(headers).length === 0) {
-        await SecureStore.deleteItemAsync(KEYS.CUSTOM_HEADERS);
+        await SecureStore.deleteItemAsync(
+          accountKey(KEYS.CUSTOM_HEADERS, account),
+        );
         return;
       }
       await SecureStore.setItemAsync(
-        KEYS.CUSTOM_HEADERS,
+        accountKey(KEYS.CUSTOM_HEADERS, account),
         JSON.stringify(headers),
         WHILE_LOCKED,
       );
@@ -296,55 +411,92 @@ export const SecureStorage = {
 
   async deleteCustomHeaders(): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(KEYS.CUSTOM_HEADERS);
+      await SecureStore.deleteItemAsync(accountKey(KEYS.CUSTOM_HEADERS));
     } catch {}
   },
 };
 
 export const AppStorage = {
-  async getServerUrl(): Promise<string | null> {
+  /** The accounts on this phone. Their shape lives in lib/accounts.ts. */
+  async getAccounts(): Promise<string | null> {
     try {
-      return await AsyncStorage.getItem(KEYS.SERVER_URL);
+      return await AsyncStorage.getItem(KEYS.ACCOUNTS);
     } catch {
       return null;
     }
   },
 
-  async setServerUrl(url: string): Promise<void> {
+  async setAccounts(json: string): Promise<void> {
     try {
-      await AsyncStorage.setItem(KEYS.SERVER_URL, url);
+      await AsyncStorage.setItem(KEYS.ACCOUNTS, json);
+    } catch {}
+  },
+
+  /** Its SSO marks and its queue. SecureStorage has the rest of a session. */
+  async deleteSession(account = activeAccountId()): Promise<void> {
+    await deleteAppKeys(APP_SESSION_KEYS, account);
+  },
+
+  async deleteAccount(account = activeAccountId()): Promise<void> {
+    await deleteAppKeys([...APP_SESSION_KEYS, ...APP_ACCOUNT_KEYS], account);
+  },
+
+  async getServerUrl(account = activeAccountId()): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(accountKey(KEYS.SERVER_URL, account));
+    } catch {
+      return null;
+    }
+  },
+
+  async setServerUrl(url: string, account = activeAccountId()): Promise<void> {
+    try {
+      await AsyncStorage.setItem(accountKey(KEYS.SERVER_URL, account), url);
     } catch {}
   },
 
   async deleteServerUrl(): Promise<void> {
     try {
-      await AsyncStorage.removeItem(KEYS.SERVER_URL);
+      await AsyncStorage.removeItem(accountKey(KEYS.SERVER_URL));
     } catch {}
   },
 
   /** Null when the server is reached directly. */
-  async getTailscale(): Promise<TailscaleSettings | null> {
+  async getTailscale(
+    account = activeAccountId(),
+  ): Promise<TailscaleSettings | null> {
     try {
-      const raw = await AsyncStorage.getItem(KEYS.TAILSCALE);
+      const raw = await AsyncStorage.getItem(
+        accountKey(KEYS.TAILSCALE, account),
+      );
       if (!raw) return null;
       const parsed: unknown = JSON.parse(raw);
       if (typeof parsed !== "object" || parsed === null) return null;
-      const { controlURL } = parsed as { controlURL?: unknown };
-      return typeof controlURL === "string" && controlURL ? { controlURL } : {};
+      const { controlURL, node } = parsed as Record<string, unknown>;
+      return {
+        ...(typeof controlURL === "string" && controlURL ? { controlURL } : {}),
+        ...(typeof node === "string" && node ? { node } : {}),
+      };
     } catch {
       return null;
     }
   },
 
-  async setTailscale(settings: TailscaleSettings): Promise<void> {
+  async setTailscale(
+    settings: TailscaleSettings,
+    account = activeAccountId(),
+  ): Promise<void> {
     try {
-      await AsyncStorage.setItem(KEYS.TAILSCALE, JSON.stringify(settings));
+      await AsyncStorage.setItem(
+        accountKey(KEYS.TAILSCALE, account),
+        JSON.stringify(settings),
+      );
     } catch {}
   },
 
-  async deleteTailscale(): Promise<void> {
+  async deleteTailscale(account = activeAccountId()): Promise<void> {
     try {
-      await AsyncStorage.removeItem(KEYS.TAILSCALE);
+      await AsyncStorage.removeItem(accountKey(KEYS.TAILSCALE, account));
     } catch {}
   },
 
@@ -373,7 +525,9 @@ export const AppStorage = {
 
   async getDateTimeFormat(): Promise<DateTimeFormat | null> {
     try {
-      const value = await AsyncStorage.getItem(KEYS.DATE_TIME_FORMAT);
+      const value = await AsyncStorage.getItem(
+        accountKey(KEYS.DATE_TIME_FORMAT),
+      );
       return DATE_TIME_FORMATS.includes(value as DateTimeFormat)
         ? (value as DateTimeFormat)
         : null;
@@ -384,13 +538,13 @@ export const AppStorage = {
 
   async setDateTimeFormat(format: DateTimeFormat): Promise<void> {
     try {
-      await AsyncStorage.setItem(KEYS.DATE_TIME_FORMAT, format);
+      await AsyncStorage.setItem(accountKey(KEYS.DATE_TIME_FORMAT), format);
     } catch {}
   },
 
   async deleteDateTimeFormat(): Promise<void> {
     try {
-      await AsyncStorage.removeItem(KEYS.DATE_TIME_FORMAT);
+      await AsyncStorage.removeItem(accountKey(KEYS.DATE_TIME_FORMAT));
     } catch {}
   },
 
@@ -436,7 +590,7 @@ export const AppStorage = {
   /** The saved playback queue. Its shape lives in lib/player/saved-queue.ts. */
   async getPlaybackQueue(): Promise<string | null> {
     try {
-      return await AsyncStorage.getItem(KEYS.PLAYBACK_QUEUE);
+      return await AsyncStorage.getItem(accountKey(KEYS.PLAYBACK_QUEUE));
     } catch {
       return null;
     }
@@ -444,13 +598,13 @@ export const AppStorage = {
 
   async setPlaybackQueue(json: string): Promise<void> {
     try {
-      await AsyncStorage.setItem(KEYS.PLAYBACK_QUEUE, json);
+      await AsyncStorage.setItem(accountKey(KEYS.PLAYBACK_QUEUE), json);
     } catch {}
   },
 
   async deletePlaybackQueue(): Promise<void> {
     try {
-      await AsyncStorage.removeItem(KEYS.PLAYBACK_QUEUE);
+      await AsyncStorage.removeItem(accountKey(KEYS.PLAYBACK_QUEUE));
     } catch {}
   },
 
@@ -460,7 +614,7 @@ export const AppStorage = {
    */
   async getQueueSync(): Promise<string | null> {
     try {
-      return await AsyncStorage.getItem(KEYS.QUEUE_SYNC);
+      return await AsyncStorage.getItem(accountKey(KEYS.QUEUE_SYNC));
     } catch {
       return null;
     }
@@ -468,34 +622,42 @@ export const AppStorage = {
 
   async setQueueSync(json: string): Promise<void> {
     try {
-      await AsyncStorage.setItem(KEYS.QUEUE_SYNC, json);
+      await AsyncStorage.setItem(accountKey(KEYS.QUEUE_SYNC), json);
     } catch {}
   },
 
   async deleteQueueSync(): Promise<void> {
     try {
-      await AsyncStorage.removeItem(KEYS.QUEUE_SYNC);
+      await AsyncStorage.removeItem(accountKey(KEYS.QUEUE_SYNC));
     } catch {}
   },
 
   /** Plays not yet reported. Their shape lives in lib/player/play-history.ts. */
-  async getPlayEventOutbox(): Promise<string | null> {
+  async getPlayEventOutbox(server = activeServerId()): Promise<string | null> {
     try {
-      return await AsyncStorage.getItem(KEYS.PLAY_EVENT_OUTBOX);
+      return await AsyncStorage.getItem(
+        scopedName(KEYS.PLAY_EVENT_OUTBOX, server),
+      );
     } catch {
       return null;
     }
   },
 
-  async setPlayEventOutbox(json: string): Promise<void> {
+  async setPlayEventOutbox(
+    json: string,
+    server = activeServerId(),
+  ): Promise<void> {
     try {
-      await AsyncStorage.setItem(KEYS.PLAY_EVENT_OUTBOX, json);
+      await AsyncStorage.setItem(
+        scopedName(KEYS.PLAY_EVENT_OUTBOX, server),
+        json,
+      );
     } catch {}
   },
 
-  async deletePlayEventOutbox(): Promise<void> {
+  async deletePlayEventOutbox(server = activeServerId()): Promise<void> {
     try {
-      await AsyncStorage.removeItem(KEYS.PLAY_EVENT_OUTBOX);
+      await AsyncStorage.removeItem(scopedName(KEYS.PLAY_EVENT_OUTBOX, server));
     } catch {}
   },
 
@@ -503,23 +665,26 @@ export const AppStorage = {
    * What's saved for offline play. Its shape lives in
    * lib/offline/saved-library.ts; the audio files sit beside it on disk.
    */
-  async getSavedOffline(): Promise<string | null> {
+  async getSavedOffline(server = activeServerId()): Promise<string | null> {
     try {
-      return await AsyncStorage.getItem(KEYS.SAVED_OFFLINE);
+      return await AsyncStorage.getItem(scopedName(KEYS.SAVED_OFFLINE, server));
     } catch {
       return null;
     }
   },
 
-  async setSavedOffline(json: string): Promise<void> {
+  async setSavedOffline(
+    json: string,
+    server = activeServerId(),
+  ): Promise<void> {
     try {
-      await AsyncStorage.setItem(KEYS.SAVED_OFFLINE, json);
+      await AsyncStorage.setItem(scopedName(KEYS.SAVED_OFFLINE, server), json);
     } catch {}
   },
 
-  async deleteSavedOffline(): Promise<void> {
+  async deleteSavedOffline(server = activeServerId()): Promise<void> {
     try {
-      await AsyncStorage.removeItem(KEYS.SAVED_OFFLINE);
+      await AsyncStorage.removeItem(scopedName(KEYS.SAVED_OFFLINE, server));
     } catch {}
   },
 
@@ -561,7 +726,9 @@ export const AppStorage = {
 
   async getOidcSession(): Promise<boolean> {
     try {
-      return (await AsyncStorage.getItem(KEYS.OIDC_SESSION)) === "true";
+      return (
+        (await AsyncStorage.getItem(accountKey(KEYS.OIDC_SESSION))) === "true"
+      );
     } catch {
       return false;
     }
@@ -569,28 +736,40 @@ export const AppStorage = {
 
   // Stored rather than read from health at sign-out, because health needs a
   // reachable server and sign-out has to work without one.
-  async setOidcSession(logoutUrl: string | null): Promise<void> {
+  async setOidcSession(
+    logoutUrl: string | null,
+    account = activeAccountId(),
+  ): Promise<void> {
+    const logoutUrlKey = accountKey(KEYS.OIDC_LOGOUT_URL, account);
     try {
-      await AsyncStorage.setItem(KEYS.OIDC_SESSION, "true");
+      await AsyncStorage.setItem(
+        accountKey(KEYS.OIDC_SESSION, account),
+        "true",
+      );
       if (logoutUrl) {
-        await AsyncStorage.setItem(KEYS.OIDC_LOGOUT_URL, logoutUrl);
+        await AsyncStorage.setItem(logoutUrlKey, logoutUrl);
       } else {
-        await AsyncStorage.removeItem(KEYS.OIDC_LOGOUT_URL);
+        await AsyncStorage.removeItem(logoutUrlKey);
       }
     } catch {}
   },
 
-  async getOidcLogoutUrl(): Promise<string | null> {
+  async getOidcLogoutUrl(account = activeAccountId()): Promise<string | null> {
     try {
-      return await AsyncStorage.getItem(KEYS.OIDC_LOGOUT_URL);
+      return await AsyncStorage.getItem(
+        accountKey(KEYS.OIDC_LOGOUT_URL, account),
+      );
     } catch {
       return null;
     }
   },
 
-  async deleteOidcSession(): Promise<void> {
+  async deleteOidcSession(account = activeAccountId()): Promise<void> {
     try {
-      await AsyncStorage.multiRemove([KEYS.OIDC_SESSION, KEYS.OIDC_LOGOUT_URL]);
+      await AsyncStorage.multiRemove([
+        accountKey(KEYS.OIDC_SESSION, account),
+        accountKey(KEYS.OIDC_LOGOUT_URL, account),
+      ]);
     } catch {}
   },
 };

@@ -24,7 +24,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAuth } from "@/contexts/auth-context";
 import { useServerConnect } from "@/hooks/auth/use-server-connect";
 import { Colors, Fonts } from "@/constants/theme";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, currentSession } from "@/lib/api/client";
 import {
   headerRowsSchema,
   newHeaderRow,
@@ -133,8 +133,10 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
       return; // The form shows the mutation's error.
     }
     const { url, health, headers, tailscale } = server;
+    const session = currentSession();
     // Saving the server leaves this page, so the sheet goes first.
     sheet.close(() => {
+      if (currentSession() !== session) return;
       setServer(url, health, headers, tailscale).catch(() =>
         Burnt.toast({ title: "Couldn't save the server", preset: "error" }),
       );

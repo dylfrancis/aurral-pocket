@@ -9,6 +9,7 @@ export type SettingsRowProps = {
   key?: string;
   label: string;
   icon?: IconName;
+  subtitle?: string;
   value?: string | null;
   trailing?: ReactNode;
   onPress?: () => void;
@@ -33,6 +34,7 @@ export function useSettingsRow() {
       key,
       label,
       icon,
+      subtitle,
       value,
       trailing,
       onPress,
@@ -57,6 +59,16 @@ export function useSettingsRow() {
           onPress={disabled ? undefined : onPress}
           leading={
             icon ? <Icon name={icon} size={20} color={tint} /> : undefined
+          }
+          supportingText={
+            subtitle ? (
+              <Text
+                numberOfLines={1}
+                textStyle={{ fontSize: 13, color: colors.subtle }}
+              >
+                {subtitle}
+              </Text>
+            ) : undefined
           }
           trailing={
             hasTrailing ? (

@@ -6,9 +6,9 @@ jest.mock("@expo/material-symbols/add.xml", () => "Add");
 jest.mock("@expo/material-symbols/tune.xml", () => "Tune");
 jest.mock("@expo/material-symbols/graphic_eq.xml", () => "GraphicEq");
 
-// The Settings button reads its place in the stack, which these mocks lack.
-jest.mock("@/hooks/use-is-first-screen", () => ({
-  useIsFirstScreen: () => true,
+// The Settings button reads the accounts, which this screen has no part in.
+jest.mock("@/components/navigation/SettingsToolbar", () => ({
+  SettingsToolbar: () => null,
 }));
 
 const mockPush = jest.fn();

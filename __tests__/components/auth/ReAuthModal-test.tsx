@@ -97,7 +97,7 @@ function Session() {
   return (
     <>
       <Text testID="token">{token ?? "signed-out"}</Text>
-      <Pressable testID="sign-out-elsewhere" onPress={clearAuth} />
+      <Pressable testID="sign-out-elsewhere" onPress={() => clearAuth()} />
     </>
   );
 }

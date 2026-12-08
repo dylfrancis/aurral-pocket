@@ -3,7 +3,8 @@ import { AppState } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 
 import { IS_ANDROID } from "@/constants/platform";
-import { setBaseUrl } from "@/lib/api/client";
+import { FIRST_ACCOUNT_ID } from "@/lib/account-scope";
+import { currentSession, setBaseUrl } from "@/lib/api/client";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
 import {
   addTailscaleStatusListener,
@@ -21,6 +22,8 @@ export { isTailscaleAvailable };
 
 // Fixed, so URLs the player saved stay valid from one launch to the next.
 export const GATEWAY_PORT = 47862;
+/** Nodes past this many share ports, so no port runs past the last one. */
+const NODE_PORT_COUNT = 1000;
 const HOSTNAME = "aurral-pocket";
 
 // An auth key signs the node in on its own; Tailscale's sign-in page only
@@ -36,14 +39,16 @@ let status: TailscaleStatus = { state: "Off" };
 const statusListeners = new Set<() => void>();
 let subscribed = false;
 
-let runningGateway: { serverUrl: string; port: number } | null = null;
+type Gateway = { serverUrl: string; node: string; port: number };
+
+let runningGateway: Gateway | null = null;
 // Forgetting a node no saved server names still logs out of its last control
 // server.
 let lastControlURL: string | undefined;
 /** `runningGateway` as a stable snapshot for useSyncExternalStore. */
 let gatewaySnapshot: { serverUrl: string; url: string } | null = null;
 
-function setRunningGateway(next: { serverUrl: string; port: number } | null) {
+function setRunningGateway(next: Gateway | null) {
   runningGateway = next;
   gatewaySnapshot = next
     ? { serverUrl: next.serverUrl, url: loopbackUrl(next.port) }
@@ -51,7 +56,7 @@ function setRunningGateway(next: { serverUrl: string; port: number } | null) {
 }
 
 // Starting, stopping and forgetting share the node's keys, so they run one at
-// a time: a connect right after Change Server waits for the forget.
+// a time: a connect right after Remove Account waits for the forget.
 let pending: Promise<unknown> = Promise.resolve();
 
 function serially<T>(task: () => Promise<T>): Promise<T> {
@@ -196,10 +201,27 @@ export function startGateway(
 ): Promise<string> {
   return serially(async () => {
     listen();
-    if (runningGateway && runningGateway.serverUrl !== serverUrl)
+    if (
+      runningGateway &&
+      (runningGateway.serverUrl !== serverUrl ||
+        runningGateway.node !== nodeOf(settings))
+    ) {
       await stopRunning();
+    }
     return start(serverUrl, settings, authKey);
   });
+}
+
+function nodeOf(settings: TailscaleSettings): string {
+  return settings.node ?? FIRST_ACCOUNT_ID;
+}
+
+/**
+ * Each node has a port of its own. Covers are cached by URL, and on one port
+ * two servers' covers would have the same one.
+ */
+function portFor(node: string): number {
+  return GATEWAY_PORT + ((Number(node) - 1) % NODE_PORT_COUNT || 0);
 }
 
 async function start(
@@ -207,15 +229,17 @@ async function start(
   settings: TailscaleSettings,
   authKey?: string,
 ): Promise<string> {
+  const node = nodeOf(settings);
   const port = await startTailscale({
     upstream: serverUrl,
+    node: settings.node,
     hostname: HOSTNAME,
     controlURL: settings.controlURL,
     authKey,
-    port: GATEWAY_PORT,
+    port: portFor(node),
   });
   lastControlURL = settings.controlURL;
-  setRunningGateway({ serverUrl, port });
+  setRunningGateway({ serverUrl, node, port });
   const gateway = loopbackUrl(port);
   setStatus(getTailscaleStatus());
   return gateway;
@@ -237,16 +261,22 @@ async function stopRunning(): Promise<void> {
 }
 
 /**
- * Removes this phone's node from the tailnet and deletes its keys, running or
- * not. Best effort: the keys go even when the tailnet can't be reached.
+ * Removes one of this phone's nodes from the tailnet and deletes its keys,
+ * running or not. Best effort: the keys go even when the tailnet can't be
+ * reached. `node` names one that has no saved settings.
  */
 export function forgetGateway(
   settings: TailscaleSettings | null,
+  node: string | undefined = settings?.node,
 ): Promise<void> {
   return serially(async () => {
+    // Forgetting logs out of whichever node runs, so another one stops first.
+    if (runningGateway && runningGateway.node !== (node ?? FIRST_ACCOUNT_ID)) {
+      await stopRunning().catch(() => {});
+    }
     setRunningGateway(null);
     try {
-      await forgetTailscale(settings?.controlURL ?? lastControlURL);
+      await forgetTailscale(settings?.controlURL ?? lastControlURL, node);
     } catch {
       // Nothing left to do: the keys are gone either way.
     } finally {
@@ -309,8 +339,19 @@ export async function rejoinTailnet(
   settings: TailscaleSettings,
   authKey: string,
 ): Promise<void> {
+  const session = currentSession();
+  // Another account opened meanwhile has the API client, and may have a node
+  // of its own running.
+  const stillOpen = () => {
+    if (currentSession() !== session) {
+      throw new TailscaleConnectError("Joining the tailnet was cancelled.");
+    }
+  };
   await forgetGateway(settings);
-  setBaseUrl(await startGateway(serverUrl, settings, authKey));
+  stillOpen();
+  const gateway = await startGateway(serverUrl, settings, authKey);
+  stillOpen();
+  setBaseUrl(gateway);
   await waitForTailnet({ usingAuthKey: true });
 }
 

@@ -1,3 +1,5 @@
+import { activeAccountId } from "@/lib/account-scope";
+import { accountsReady } from "@/lib/accounts";
 import {
   getServerUrl,
   setAuthToken,
@@ -16,7 +18,12 @@ import { isTailscaleAvailable, startGateway } from "@/lib/tailscale";
  * When Siri or a car wakes the app, no screen mounts the auth provider, so
  * this reads the session itself.
  */
-export async function headlessSession(): Promise<{ userId: number } | null> {
+export async function headlessSession(): Promise<{
+  accountId: string;
+  userId: number;
+} | null> {
+  await accountsReady();
+  const accountId = activeAccountId();
   const [serverUrl, token, userJson, headers, lastActive, tailscale] =
     await Promise.all([
       AppStorage.getServerUrl(),
@@ -27,13 +34,15 @@ export async function headlessSession(): Promise<{ userId: number } | null> {
       AppStorage.getTailscale(),
     ]);
   if (!serverUrl || !token) return null;
-  // The provider resets an account left this long, once a screen opens.
+  // The provider resets an app left this long, once a screen opens.
   if (lastActive && Date.now() - lastActive > INACTIVITY_RESET_MS) return null;
   const userId = userIdOf(userJson);
   if (userId === null) return null;
 
   // Before the check, so two wakes can't both pass it while the gateway starts.
   const baseUrl = await gatewayOrServer(serverUrl, tailscale);
+  // Another account was opened meanwhile.
+  if (accountId !== activeAccountId()) return null;
   if (!getServerUrl()) {
     setBaseUrl(baseUrl);
     setCustomHeaders(headers);
@@ -43,7 +52,7 @@ export async function headlessSession(): Promise<{ userId: number } | null> {
     startPlayHistory(userId);
   }
   await setSavedLibraryUser(userId);
-  return { userId };
+  return { accountId, userId };
 }
 
 /**

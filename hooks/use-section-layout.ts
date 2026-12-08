@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/auth-context";
+import { userKey } from "@/lib/account-scope";
 
 type PageSection = { id: string; label: string; enabled: boolean };
 
@@ -46,42 +47,41 @@ export function createSectionLayoutStore<Section extends PageSection>(
   keyPrefix: string,
   defaults: readonly Section[],
 ) {
-  const loaded = new Map<number | null, Section[]>();
-  const reading = new Set<number | null>();
+  const loaded = new Map<string, Section[]>();
+  const reading = new Set<string>();
   const listeners = new Set<() => void>();
 
-  const storageKey = (userId: number | null) =>
-    userId ? `${keyPrefix}:${userId}` : keyPrefix;
   const notify = () => listeners.forEach((listener) => listener());
 
   return {
     defaultSections: normalizeSections(null, defaults),
-    get: (userId: number | null) => loaded.get(userId),
+    keyFor: (userId: number | null) => userKey(keyPrefix, userId),
+    get: (key: string) => loaded.get(key),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
-    load: (userId: number | null) => {
-      if (loaded.has(userId) || reading.has(userId)) return;
-      reading.add(userId);
-      void AsyncStorage.getItem(storageKey(userId))
+    load: (key: string) => {
+      if (loaded.has(key) || reading.has(key)) return;
+      reading.add(key);
+      void AsyncStorage.getItem(key)
         .then((raw) =>
           normalizeSections(raw ? JSON.parse(raw) : null, defaults),
         )
         .catch(() => normalizeSections(null, defaults))
         .then((stored) => {
-          reading.delete(userId);
+          reading.delete(key);
           // A save made before the read finished is newer than what was read.
-          if (!loaded.has(userId)) loaded.set(userId, stored);
+          if (!loaded.has(key)) loaded.set(key, stored);
           notify();
         });
     },
-    save: async (userId: number | null, next: Section[]) => {
+    save: async (key: string, next: Section[]) => {
       const entries = next.map(({ id, enabled }) => ({ id, enabled }));
-      await AsyncStorage.setItem(storageKey(userId), JSON.stringify(entries));
-      loaded.set(userId, next);
+      await AsyncStorage.setItem(key, JSON.stringify(entries));
+      loaded.set(key, next);
       notify();
     },
   };
@@ -96,14 +96,14 @@ export function useSectionLayout<Section extends PageSection>(
   store: SectionLayoutStore<Section>,
 ) {
   const { user } = useAuth();
-  const userId = user?.id ?? null;
-  const stored = useSyncExternalStore(store.subscribe, () => store.get(userId));
+  const key = store.keyFor(user?.id ?? null);
+  const stored = useSyncExternalStore(store.subscribe, () => store.get(key));
 
-  useEffect(() => store.load(userId), [store, userId]);
+  useEffect(() => store.load(key), [store, key]);
 
   const saveLayout = useCallback(
-    (next: Section[]) => store.save(userId, next),
-    [store, userId],
+    (next: Section[]) => store.save(key, next),
+    [store, key],
   );
 
   return {

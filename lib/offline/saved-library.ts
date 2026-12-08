@@ -2,6 +2,12 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { Directory, File, Paths } from "expo-file-system";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import {
+  FIRST_ACCOUNT_ID,
+  activeServerId,
+  scopedName,
+} from "@/lib/account-scope";
+import { accountsReady } from "@/lib/accounts";
+import {
   ApiError,
   buildAuthenticatedUrl,
   customHeadersFor,
@@ -26,8 +32,10 @@ import { isOffline, useIsOffline } from "@/lib/offline/network";
 import {
   deleteLyricsFile,
   deleteLyricsFiles,
+  deleteLyricsFolder,
   lyricsFileExists,
   lyricsFileName,
+  openLyricsFolder,
   readLyricsFile,
   writeLyricsFile,
 } from "@/lib/offline/saved-lyrics";
@@ -74,9 +82,13 @@ import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
  * error page as if it were the track. The engine plays a saved track because
  * the player hands it the file's path in place of the stream URL.
  *
- * Each saved item belongs to the account that saved it, and only that account
- * sees it. Sign-out keeps everything for the account's return. Change Server
- * and the 30-day reset delete it all, as they do the queue.
+ * Each server's saves have a record and folders of their own, since track ids
+ * repeat from one server to the next. Only the active account's server is
+ * open. Another server's saves wait on the phone, unfinished ones included.
+ *
+ * Each saved item belongs to the user who saved it, and only that user sees
+ * it. Sign-out keeps everything for their return. Removing an account deletes
+ * its saves, and the 30-day reset deletes them all.
  *
  * No session token is written: a file keeps the stream path it came from, and
  * each download builds its URL from the token of the moment. A download that
@@ -307,6 +319,11 @@ let savedTrackIds = new Set<string>();
 /** The name of each of those files, to tell the player which ones changed. */
 let savedNames = new Map<string, string>();
 let loaded: Promise<void> | null = null;
+/** The server whose saves are open. */
+let openServerId = FIRST_ACCOUNT_ID;
+/** Bumped as another server's saves open, so work begun before lands nowhere. */
+let libraryGeneration = 0;
+let wired = false;
 /** The account named last, applied once the record is read. */
 let requestedUserId: number | null = null;
 let lastWrite: Promise<void> = Promise.resolve();
@@ -358,7 +375,11 @@ const refusedListeners = new Set<() => void>();
 const fileListeners = new Set<(trackIds: string[]) => void>();
 
 function audioDirectory(): Directory {
-  return new Directory(Paths.document, "saved-offline");
+  return audioDirectoryOf(openServerId);
+}
+
+function audioDirectoryOf(serverId: string): Directory {
+  return new Directory(Paths.document, scopedName("saved-offline", serverId));
 }
 
 function fileFor(name: string): File {
@@ -423,14 +444,20 @@ function write(): void {
     files: snapshot.files,
     favorites: snapshot.favorites,
   };
+  const serverId = openServerId;
   lastWrite = lastWrite
-    .then(() => AppStorage.setSavedOffline(JSON.stringify(record)))
+    .then(() => AppStorage.setSavedOffline(JSON.stringify(record), serverId))
     .catch(() => {});
 }
 
 function load(): Promise<void> {
   loaded ??= (async () => {
-    const raw = await AppStorage.getSavedOffline();
+    await accountsReady();
+    openServerId = activeServerId();
+    openLyricsFolder(openServerId);
+    // A switch back can read a record its last write hasn't reached yet.
+    await lastWrite;
+    const raw = await AppStorage.getSavedOffline(openServerId);
     const { items, files, favorites } = parseRecord(raw);
     // The account can be named before the record is read, and a restored
     // queue needs to know its saves the moment this settles.
@@ -446,30 +473,7 @@ function load(): Promise<void> {
       { persist: false },
     );
     write();
-    onLoudnessMeasured(rememberLoudness);
-    onDownloadHoldChange((hold) => {
-      if (hold === null) {
-        if (snapshot.blocked === "network") resumeSaving();
-        else resumeLyrics();
-        return;
-      }
-      // A save going on Wi-Fi doesn't carry on over cellular. The next one
-      // finds the hold and waits. DownloadManager holds its own.
-      if (hold !== "wifi") return;
-      for (const [trackId, download] of [...inFlight]) {
-        if (download.allowMetered !== false) cancelSave(trackId);
-      }
-    });
-    // DownloadManager was told whether it may use cellular, so one told
-    // otherwise starts again.
-    onPlaybackSettingsChange((next) => {
-      const allowMetered = !next.wifiOnly;
-      for (const [trackId, download] of [...inFlight]) {
-        if (download.allowMetered === !allowMetered) cancelSave(trackId);
-      }
-      followLyricsSetting(next.saveLyrics);
-      followSaveQuality(next.transcoding.offline);
-    });
+    wire();
     // The listener hears only changes, so the setting as read is followed once.
     await playbackSettingsReady();
     followLyricsSetting(getPlaybackSettings().saveLyrics);
@@ -482,6 +486,65 @@ function load(): Promise<void> {
     );
   })();
   return loaded;
+}
+
+function wire(): void {
+  if (wired) return;
+  wired = true;
+  onLoudnessMeasured(rememberLoudness);
+  onDownloadHoldChange((hold) => {
+    if (hold === null) {
+      if (snapshot.blocked === "network") resumeSaving();
+      else resumeLyrics();
+      return;
+    }
+    // A save going on Wi-Fi doesn't carry on over cellular. The next one
+    // finds the hold and waits. DownloadManager holds its own.
+    if (hold !== "wifi") return;
+    for (const [trackId, download] of [...inFlight]) {
+      if (download.allowMetered !== false) cancelSave(trackId);
+    }
+  });
+  // DownloadManager was told whether it may use cellular, so one told
+  // otherwise starts again.
+  onPlaybackSettingsChange((next) => {
+    const allowMetered = !next.wifiOnly;
+    for (const [trackId, download] of [...inFlight]) {
+      if (download.allowMetered === !allowMetered) cancelSave(trackId);
+    }
+    followLyricsSetting(next.saveLyrics);
+    followSaveQuality(next.transcoding.offline);
+  });
+}
+
+/**
+ * Closes the saves of the server the phone has left, once another account is
+ * active. The next read opens the new server's. Downloads stop, and go on when
+ * their account is back.
+ */
+export async function followActiveServer(): Promise<void> {
+  if (!loaded) return;
+  await loaded.catch(() => {});
+  if (openServerId === activeServerId()) return;
+  writeLyricsMarks();
+  cancelSaves();
+  forgetSystemDownloads();
+  setPlayingTrack(null);
+  libraryGeneration += 1;
+  inFlight.clear();
+  attempts.clear();
+  unseenFavorites.clear();
+  lyricsInFlight.clear();
+  dropLyricsWork();
+  lyricsSettingOn = null;
+  followedSaveQuality = null;
+  requestedUserId = null;
+  loaded = null;
+  commit(
+    { items: [], files: {}, favorites: {}, userId: null, blocked: null },
+    { persist: false },
+  );
+  await lastWrite;
 }
 
 function waitingDestinations(items: SavedItem[]): Set<string> {
@@ -1312,12 +1375,38 @@ export function retryFavorites(): void {
   });
 }
 
+/** Before a delete, so it can't reach the saves of a server just left. */
+function openActiveServer(): Promise<void> {
+  return followActiveServer().then(load);
+}
+
+/** Delete one user's saves on the active server. Files another user holds stay. */
+export function forgetSavesOf(userId: number): Promise<void> {
+  return openActiveServer().then(() => {
+    const items = snapshot.items.filter((item) => item.userId !== userId);
+    const { [String(userId)]: _mode, ...favorites } = snapshot.favorites;
+    commit({ items, favorites, files: dropUnheldFiles(items, snapshot.files) });
+    return lastWrite;
+  });
+}
+
+/** Delete the saves of a server that isn't open, files and record. */
+export async function forgetSavesOfServer(serverId: string): Promise<void> {
+  await lastWrite;
+  try {
+    const directory = audioDirectoryOf(serverId);
+    if (directory.exists) directory.delete();
+  } catch {}
+  deleteLyricsFolder(serverId);
+  await AppStorage.deleteSavedOffline(serverId);
+}
+
 /**
- * Delete every account's saves, files and record. Change Server and the
- * 30-day reset call this: the files belong to the server they came from.
+ * Delete every user's saves on the active server, files and record. Removing its
+ * last account and the 30-day reset call this.
  */
 export function forgetSavedLibrary(): Promise<void> {
-  return load()
+  return openActiveServer()
     .catch(() => {})
     .then(() => {
       cancelSaves();
@@ -1334,8 +1423,9 @@ export function forgetSavedLibrary(): Promise<void> {
         { items: [], files: {}, favorites: {}, blocked: null },
         { persist: false },
       );
+      const serverId = openServerId;
       lastWrite = lastWrite
-        .then(() => AppStorage.deleteSavedOffline())
+        .then(() => AppStorage.deleteSavedOffline(serverId))
         .catch(() => {});
       return lastWrite;
     });
@@ -1494,6 +1584,7 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     replaceFile(trackId, withVersion(file, version));
   }
 
+  const startGeneration = libraryGeneration;
   const destination = fileFor(version.name);
   const download = {
     cancel: () => {},
@@ -1510,7 +1601,8 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     download.allowMetered = created.allowMetered;
     download.cancel = task.cancel.bind(task);
     const saved = await task.downloadAsync();
-    if (!saved) return;
+    // With another server's saves open, the file waits whole for its own.
+    if (!saved || startGeneration !== libraryGeneration) return;
     // A cancel can land after the file is whole, as when a batch finished
     // with the phone locked. The file goes only if no save still wants it.
     const current = snapshot.files[trackId];
@@ -1763,9 +1855,12 @@ function measureSavedFile(streamPath: string): void {
     if (known !== null) rememberLoudness(streamPath, known);
     return;
   }
+  const startGeneration = libraryGeneration;
   getStreamLoudness(streamPath).then(
     (lufs) => {
-      if (lufs !== null) rememberLoudness(streamPath, lufs);
+      if (lufs !== null && startGeneration === libraryGeneration) {
+        rememberLoudness(streamPath, lufs);
+      }
     },
     () => {},
   );
@@ -1966,9 +2061,12 @@ async function keepLyrics(
     const missesInARow = before && !before.found ? before.missesInARow + 1 : 1;
     return { found: false, checkedAt: Date.now(), missesInARow };
   }
+  const startGeneration = libraryGeneration;
   await writeLyricsFile(trackId, lyrics);
   if (!current()) {
-    deleteLyricsFile(trackId);
+    // With another server's saves open, the name is its track's, and opening
+    // this one again deletes the file.
+    if (startGeneration === libraryGeneration) deleteLyricsFile(trackId);
     return null;
   }
   return { found: true, checkedAt: Date.now() };
@@ -2019,11 +2117,15 @@ function followLyricsSetting(saveLyrics: boolean): void {
 
 /** Lookups out are dropped as they land, and the files go. */
 function forgetLyrics(): void {
+  dropLyricsWork();
+  deleteLyricsFiles();
+}
+
+function dropLyricsWork(): void {
   lyricsGeneration += 1;
   lyricsAttempts.clear();
   pendingLyricsMarks.clear();
   stopLyricsRetry();
-  deleteLyricsFiles();
 }
 
 function setFile(trackId: string, change: Partial<SavedFile>): void {
@@ -2223,8 +2325,9 @@ export function useTrackSaves(): (trackId: string) => TrackSave {
 }
 
 /**
- * True when any song's lyrics are on the phone, for any account: turning
- * Save Lyrics Offline off deletes them all.
+ * True when any user of the open server has a song's lyrics on the phone:
+ * turning Save Lyrics Offline off deletes them all. Another server's go when
+ * its saves are next opened.
  */
 export function useHasSavedLyrics(): boolean {
   const getHas = () => hasLyricsMarked(snapshot);

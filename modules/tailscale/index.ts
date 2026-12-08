@@ -27,6 +27,8 @@ export type TailscaleStatus = {
 export type TailscaleStartOptions = {
   /** The server's tailnet URL. */
   upstream: string;
+  /** Whose keys to use, each in a folder of its own. Left out, the first's. */
+  node?: string;
   hostname?: string;
   /** A Headscale server, or Tailscale's when left out. */
   controlURL?: string;
@@ -42,7 +44,7 @@ type TailscaleNativeModule = {
   isAvailable: boolean;
   start(options: TailscaleStartOptions): Promise<number>;
   stop(): Promise<void>;
-  forget(controlURL: string | null): Promise<void>;
+  forget(controlURL: string | null, node: string | null): Promise<void>;
   signIn(): Promise<void>;
   /** Android only. */
   closeBrowserTab?(): Promise<void>;
@@ -85,9 +87,12 @@ export function stopTailscale(): Promise<void> {
 }
 
 /** Removes this phone's node from the tailnet and deletes its keys. */
-export function forgetTailscale(controlURL?: string): Promise<void> {
+export function forgetTailscale(
+  controlURL?: string,
+  node?: string,
+): Promise<void> {
   return isTailscaleAvailable && Tailscale
-    ? Tailscale.forget(controlURL ?? null)
+    ? Tailscale.forget(controlURL ?? null, node ?? null)
     : Promise.resolve();
 }
 

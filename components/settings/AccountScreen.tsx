@@ -1,27 +1,72 @@
 import { useState } from "react";
-import { FieldGroup, Host, TextInput } from "@expo/ui";
+import { FieldGroup, Host, Icon, TextInput } from "@expo/ui";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
+import { confirmRemoveAccount } from "@/components/auth/confirm-remove-account";
 import {
   SettingsNote,
   useFieldColors,
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { useAuth } from "@/contexts/auth-context";
+import { nativeIcon } from "@/constants/icons";
+import { useLeavesTailnet } from "@/hooks/auth/use-leaves-tailnet";
 import { useLogout } from "@/hooks/auth/use-logout";
+import { useRemoveAccount } from "@/hooks/auth/use-remove-account";
 import { useChangePassword } from "@/hooks/me/use-change-password";
+import { useColors } from "@/hooks/use-colors";
+import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
 import { ApiError } from "@/lib/api/client";
 
 const ROLE_LABELS = { admin: "Admin", user: "User" } as const;
+const CHECK = nativeIcon("check");
+
+const ACCOUNTS_NOTE =
+  "Each account keeps its own downloads and queue on this phone. Hold the person button on any tab to switch from there.";
 
 export function AccountScreen() {
   const row = useSettingsRow();
-  const { user } = useAuth();
+  const colors = useColors();
+  const { user, switchAccount, addAccount } = useAuth();
+  const { accounts, activeId } = useAccounts();
+  const active = accounts.find((account) => account.id === activeId);
+  const leavesTailnet = useLeavesTailnet();
+  const removeAccount = useRemoveAccount();
   const passwordSection = usePasswordSection();
 
   return (
     <Host style={{ flex: 1 }}>
       <FieldGroup>
+        <FieldGroup.Section title="Accounts">
+          {accounts.map((account) =>
+            row({
+              key: account.id,
+              label: accountName(account),
+              subtitle: accountSubtitle(account),
+              trailing:
+                account.id === activeId ? (
+                  <Icon
+                    name={CHECK}
+                    size={16}
+                    color={colors.brand}
+                    accessibilityLabel="Selected"
+                  />
+                ) : null,
+              onPress:
+                account.id === activeId
+                  ? undefined
+                  : () => void switchAccount(account.id),
+            }),
+          )}
+          {row({
+            label: "Add Account",
+            action: true,
+            onPress: () => void addAccount(),
+          })}
+          <FieldGroup.SectionFooter>
+            <SettingsNote>{ACCOUNTS_NOTE}</SettingsNote>
+          </FieldGroup.SectionFooter>
+        </FieldGroup.Section>
         <FieldGroup.Section>
           {row({ label: "Username", value: user?.username })}
           {user?.role
@@ -29,6 +74,21 @@ export function AccountScreen() {
             : null}
         </FieldGroup.Section>
         {passwordSection}
+        {active ? (
+          <FieldGroup.Section>
+            {row({
+              label: "Remove Account",
+              destructive: true,
+              disabled: removeAccount.isPending,
+              onPress: () =>
+                confirmRemoveAccount({
+                  account: active,
+                  leavesTailnet,
+                  onConfirm: () => removeAccount.mutate(),
+                }),
+            })}
+          </FieldGroup.Section>
+        ) : null}
       </FieldGroup>
     </Host>
   );
@@ -64,7 +124,7 @@ function usePasswordSection() {
             message: "Sign in again to continue.",
             preset: "done",
           });
-          logout.mutate();
+          logout.mutate({ stay: true });
         },
         onError: (error) => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

@@ -65,12 +65,12 @@ const AurralLightTheme: Theme = {
 };
 
 function RootLayoutNav() {
-  const { serverUrl, token, isRestoring } = useAuth();
+  const { serverUrl, token, isRestoring, isSwitching } = useAuth();
   const { isThemeLoaded } = useThemePreference();
   const colorScheme = useColorScheme();
   useReloadWhenBackOnTailnet();
 
-  const isAuthenticated = !!serverUrl && !!token;
+  const isAuthenticated = !!serverUrl && !!token && !isSwitching;
   const statusBarStyle = colorScheme === "dark" ? "light" : "dark";
 
   useEffect(() => {
@@ -102,7 +102,9 @@ function RootLayoutNav() {
             screen to land on. */}
         <Stack.Protected
           guard={isAuthenticated}
-          redirectTo={serverUrl ? "/login" : "/get-started"}
+          redirectTo={
+            isSwitching ? "/switching" : serverUrl ? "/login" : "/get-started"
+          }
         >
           <Stack.Screen name="(app)" />
         </Stack.Protected>

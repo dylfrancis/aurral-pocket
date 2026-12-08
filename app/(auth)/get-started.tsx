@@ -24,7 +24,9 @@ import { Button } from "@/components/ui/Button";
 import { DiaText } from "@/components/ui/DiaText";
 import { ConnectSheet } from "@/components/auth/ConnectSheet";
 import { useSheet } from "@/components/ui/AppSheet";
+import { useAuth } from "@/contexts/auth-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useAccounts } from "@/lib/accounts";
 import { Colors, Fonts } from "@/constants/theme";
 
 const CARD_GAP = 8;
@@ -146,6 +148,8 @@ export default function GetStartedScreen() {
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const connectSheet = useSheet();
+  const { removeAccount } = useAuth();
+  const isAddingAccount = useAccounts().accounts.length > 0;
 
   const cardSize = (screenWidth - 48) / 3;
   const cardTotal = cardSize + CARD_GAP;
@@ -220,6 +224,14 @@ export default function GetStartedScreen() {
           onPress={handleGetStarted}
           style={styles.button}
         />
+        {isAddingAccount && (
+          <Button
+            title="Cancel"
+            variant="inline"
+            onPress={() => void removeAccount()}
+            style={styles.cancel}
+          />
+        )}
       </View>
 
       <ConnectSheet sheet={connectSheet} />
@@ -273,5 +285,8 @@ const styles = StyleSheet.create({
   },
   button: {
     height: 54,
+  },
+  cancel: {
+    marginTop: 12,
   },
 });

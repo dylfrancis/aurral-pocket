@@ -1,3 +1,4 @@
+import { Alert } from "react-native";
 import { FieldGroup, Host } from "@expo/ui";
 import { Stack, useRouter } from "expo-router";
 import { useSettingsRow } from "@/components/settings/SettingsRows";
@@ -9,6 +10,7 @@ import { useSession } from "@/hooks/auth/use-session";
 import { useDiscoverLayout } from "@/hooks/discover/use-discover-layout";
 import { useArtistPageLayout } from "@/hooks/library/use-artist-page-layout";
 import { useSearchLayout } from "@/hooks/search/use-search-layout";
+import { useAccounts } from "@/lib/accounts";
 import { setAuthToken } from "@/lib/api/client";
 import { hostOf } from "@/lib/url";
 import { APPEARANCE_LABELS } from "@/components/settings/appearance";
@@ -34,6 +36,9 @@ export function SettingsScreen() {
   const { user, serverUrl } = useAuth();
   const { preference } = useThemePreference();
   const logout = useLogout();
+  const signedInCount = useAccounts().accounts.filter(
+    (account) => account.signedIn,
+  ).length;
   const row = useSettingsRow();
   const discoverLayout = useDiscoverLayout();
   const sectionsOn = discoverLayout.sections.filter((s) => s.enabled).length;
@@ -47,6 +52,20 @@ export function SettingsScreen() {
   ).length;
   // Reads /auth/me, which renews the stored session expiry.
   useSession();
+
+  const confirmSignOutOfAll = () =>
+    Alert.alert(
+      "Sign out of all accounts?",
+      `You’ll sign in to each of your ${signedInCount} accounts again. Their downloads stay on this phone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign Out of All",
+          style: "destructive",
+          onPress: () => logout.mutate({ everyAccount: true }),
+        },
+      ],
+    );
 
   return (
     <>
@@ -156,6 +175,14 @@ export function SettingsScreen() {
               disabled: logout.isPending,
               onPress: () => logout.mutate(),
             })}
+            {signedInCount > 1
+              ? row({
+                  label: "Sign Out of All Accounts",
+                  action: true,
+                  disabled: logout.isPending,
+                  onPress: confirmSignOutOfAll,
+                })
+              : null}
             {__DEV__
               ? row({
                   label: "Invalidate Session (debug)",

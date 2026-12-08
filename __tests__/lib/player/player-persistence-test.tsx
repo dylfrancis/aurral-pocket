@@ -1043,3 +1043,46 @@ describe("forgetting the queue", () => {
     expect(store[QUEUE_KEY]).toBeUndefined();
   });
 });
+
+describe("putting the queue away for another account", () => {
+  it("empties the player and leaves the queue saved where it stopped", async () => {
+    await facade.playAlbumFromTrack(albumTracks, albumTracks[0], album);
+    engine.progress(3, 200);
+    mockStorage.setItem.mockClear();
+
+    await facade.putAwayQueue();
+
+    expect(mockPlayer.pause).toHaveBeenCalled();
+    expect(facade.hasQueue()).toBe(false);
+    const saved = mockStorage.setItem.mock.calls.filter(
+      ([key]) => key === QUEUE_KEY,
+    );
+    expect(JSON.parse(saved[saved.length - 1][1])).toMatchObject({
+      positionSeconds: 3,
+    });
+    expect(mockStorage.removeItem).not.toHaveBeenCalledWith(QUEUE_KEY);
+  });
+
+  it("doesn't wait on a restore from a server out of reach, nor lose its queue", async () => {
+    mockStorage.getItem.mockResolvedValue(savedRecord());
+    const asked = new Promise<void>((resolve) => {
+      mockFetch.mockImplementation((_url: string, init: RequestInit) => {
+        resolve();
+        return new Promise((_, reject) =>
+          init.signal?.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          ),
+        );
+      });
+    });
+    const player = await freshFacade();
+    const restoring = player.restoreSavedQueue();
+    await asked;
+
+    await player.putAwayQueue();
+
+    await expect(restoring).resolves.toBe(false);
+    expect(mockQueue.createPlaylist).not.toHaveBeenCalled();
+    expect(mockStorage.removeItem).not.toHaveBeenCalledWith(QUEUE_KEY);
+  });
+});

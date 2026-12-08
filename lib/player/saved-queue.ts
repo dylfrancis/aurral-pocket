@@ -249,10 +249,13 @@ export function toSavedTrack(
 export async function restorableTracks(
   saved: SavedQueue,
   isSavedOnPhone: (id: string) => boolean = () => false,
+  signal?: AbortSignal,
 ): Promise<PlayerTrack[]> {
   const items = saved.items.map(toPlayableTrack).filter(isPresent);
   const streams = await mapWithLimit(items, PROBE_CONCURRENCY, (item) =>
-    isSavedOnPhone(item.id) ? Promise.resolve(true) : stillStreams(item.url),
+    isSavedOnPhone(item.id) || signal?.aborted
+      ? Promise.resolve(true)
+      : stillStreams(item.url, signal),
   );
   return items.filter((_, index) => streams[index]);
 }
@@ -288,8 +291,13 @@ export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
 const PROBE_TIMEOUT_MS = 5_000;
 const PROBE_CONCURRENCY = 6;
 
-async function stillStreams(url: string): Promise<boolean> {
+async function stillStreams(
+  url: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
@@ -301,6 +309,7 @@ async function stillStreams(url: string): Promise<boolean> {
     return true;
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", abort);
   }
 }
 

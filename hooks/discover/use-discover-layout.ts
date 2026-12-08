@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/auth-context";
+import { userKey } from "@/lib/account-scope";
 import { getMyDiscoverLayout, updateMyDiscoverLayout } from "@/lib/api/me";
 import type {
   DiscoverFeedStyle,
@@ -53,9 +54,6 @@ const isFeedStyle = (value: unknown): value is DiscoverFeedStyle =>
 
 const defaultLayout = (): DiscoverLayoutEntry[] =>
   LAYOUT_SECTION_IDS.map((id) => ({ id, enabled: true }));
-
-const storageKey = (userId?: number | null) =>
-  userId ? `${STORAGE_KEY_PREFIX}:${userId}` : STORAGE_KEY_PREFIX;
 
 /**
  * Reads a layout with every section Aurral lists, News included. Unknown and
@@ -115,9 +113,9 @@ function withSections(
   return [...merged, ...pending];
 }
 
-async function readStoredLayout(userId?: number | null) {
+async function readStoredLayout(key: string) {
   try {
-    const raw = await AsyncStorage.getItem(storageKey(userId));
+    const raw = await AsyncStorage.getItem(key);
     if (!raw) return null;
     return normalizeDiscoverLayout(JSON.parse(raw));
   } catch {
@@ -125,26 +123,20 @@ async function readStoredLayout(userId?: number | null) {
   }
 }
 
-async function writeStoredLayout(
-  layout: DiscoverLayoutEntry[],
-  userId?: number | null,
-) {
+async function writeStoredLayout(layout: DiscoverLayoutEntry[], key: string) {
   try {
-    await AsyncStorage.setItem(storageKey(userId), JSON.stringify(layout));
+    await AsyncStorage.setItem(key, JSON.stringify(layout));
   } catch {}
 }
 
-type LayoutListener = (
-  userId: number | null,
-  layout: DiscoverLayoutEntry[],
-) => void;
+type LayoutListener = (key: string, layout: DiscoverLayoutEntry[]) => void;
 
 // Discover and Settings each hold the layout, so a save made on one reaches
 // the other through here.
 const layoutListeners = new Set<LayoutListener>();
 
-function shareLayout(userId: number | null, layout: DiscoverLayoutEntry[]) {
-  layoutListeners.forEach((listener) => listener(userId, layout));
+function shareLayout(key: string, layout: DiscoverLayoutEntry[]) {
+  layoutListeners.forEach((listener) => listener(key, layout));
 }
 
 export type UseDiscoverLayoutResult = {
@@ -156,15 +148,14 @@ export type UseDiscoverLayoutResult = {
 export function useDiscoverLayout(): UseDiscoverLayoutResult {
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  const key = userKey(STORAGE_KEY_PREFIX, userId);
   const [layout, setLayout] = useState<DiscoverLayoutEntry[]>(defaultLayout);
-  // Holds the userId whose layout we've finished loading; `undefined` until the
+  // Holds the key whose layout we've finished loading; `undefined` until the
   // first load completes. Deriving `hydrated` from it (rather than resetting a
   // boolean synchronously in the effect) keeps it correct across user changes
   // without a setState in the effect body.
-  const [hydratedUserId, setHydratedUserId] = useState<
-    number | null | undefined
-  >(undefined);
-  const hydrated = hydratedUserId === userId;
+  const [hydratedKey, setHydratedKey] = useState<string | undefined>(undefined);
+  const hydrated = hydratedKey === key;
   const layoutRef = useRef(layout);
   const sections = useMemo(() => sectionsOf(layout), [layout]);
 
@@ -173,22 +164,22 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
   }, [layout]);
 
   useEffect(() => {
-    const listener: LayoutListener = (changedUserId, next) => {
-      if (changedUserId === userId) setLayout(next);
+    const listener: LayoutListener = (changedKey, next) => {
+      if (changedKey === key) setLayout(next);
     };
     layoutListeners.add(listener);
     return () => {
       layoutListeners.delete(listener);
     };
-  }, [userId]);
+  }, [key]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const local = await readStoredLayout(userId);
+      const local = await readStoredLayout(key);
       if (cancelled) return;
       setLayout(local ?? defaultLayout());
-      setHydratedUserId(userId);
+      setHydratedKey(key);
       if (!userId) return;
       try {
         const response = await getMyDiscoverLayout();
@@ -196,7 +187,7 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
         const normalized = normalizeDiscoverLayout(response?.layout);
         if (normalized) {
           setLayout(normalized);
-          await writeStoredLayout(normalized, userId);
+          await writeStoredLayout(normalized, key);
         }
       } catch {
         // keep local
@@ -205,18 +196,18 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [key, userId]);
 
   const saveLayout = useCallback(
     async (next: DiscoverSection[]) => {
       const previousLayout = layoutRef.current;
       let previousStorage: string | null = null;
       try {
-        previousStorage = await AsyncStorage.getItem(storageKey(userId));
+        previousStorage = await AsyncStorage.getItem(key);
       } catch {}
       const optimistic = withSections(previousLayout, next);
-      shareLayout(userId, optimistic);
-      await writeStoredLayout(optimistic, userId);
+      shareLayout(key, optimistic);
+      await writeStoredLayout(optimistic, key);
       try {
         // Build on the server's current layout, so a News or style change
         // made on the web since this one loaded isn't overwritten.
@@ -227,21 +218,21 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
         );
         const response = await updateMyDiscoverLayout(merged);
         const saved = normalizeDiscoverLayout(response?.layout) ?? merged;
-        shareLayout(userId, saved);
-        await writeStoredLayout(saved, userId);
+        shareLayout(key, saved);
+        await writeStoredLayout(saved, key);
       } catch (err) {
-        shareLayout(userId, previousLayout);
+        shareLayout(key, previousLayout);
         try {
           if (previousStorage === null) {
-            await AsyncStorage.removeItem(storageKey(userId));
+            await AsyncStorage.removeItem(key);
           } else {
-            await AsyncStorage.setItem(storageKey(userId), previousStorage);
+            await AsyncStorage.setItem(key, previousStorage);
           }
         } catch {}
         throw err;
       }
     },
-    [userId],
+    [key],
   );
 
   return { sections, hydrated, saveLayout };

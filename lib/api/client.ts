@@ -70,6 +70,11 @@ let onAuthRefreshed:
   ((token: string, userJson: string, expiresAt: number) => void) | null = null;
 let reAuthPromise: Promise<boolean> | null = null;
 let resolveModalReAuth: ((success: boolean) => void) | null = null;
+/**
+ * Goes up each time an account is left, signed in or not. An answer to a
+ * request from before says nothing about the account open now.
+ */
+let sessionCount = 0;
 const defaultTimeoutMs = 60_000;
 
 export function setBaseUrl(url: string) {
@@ -184,6 +189,18 @@ export function authenticatedClipUrl(raw: string): string | null {
 
 export function setAuthToken(token: string | null) {
   authToken = token;
+  if (token) return;
+  sessionCount += 1;
+  // The next account's own 401 mustn't wait on the last one's sign-in.
+  reAuthPromise = null;
+}
+
+/**
+ * For work that can outlast the account it began under, such as a sign-in on a
+ * slow server: changed since, the result belongs to an account already left.
+ */
+export function currentSession(): number {
+  return sessionCount;
 }
 
 export function getAuthToken(): string | null {
@@ -243,16 +260,17 @@ function buildUrl(path: string, params?: Record<string, unknown>): string {
   return `${root}${root.includes("?") ? "&" : "?"}${qs}`;
 }
 
-async function attemptSilentReAuth(): Promise<
-  "refreshed" | "suspended" | "failed"
-> {
+async function attemptSilentReAuth(
+  session: number,
+): Promise<"refreshed" | "suspended" | "failed"> {
+  // Signing out or switching accounts meanwhile stands.
+  if (session !== sessionCount) return "failed";
   try {
     const creds = await SecureStorage.getCredentials();
-    if (!creds) return "failed";
+    if (!creds || session !== sessionCount) return "failed";
 
     const { data } = await request<LoginResponse>("POST", "/auth/login", creds);
-    // The user signed out while this was in flight, and that stands.
-    if (!authToken) return "failed";
+    if (session !== sessionCount) return "failed";
 
     authToken = data.token;
     const userJson = JSON.stringify(data.user);
@@ -261,10 +279,13 @@ async function attemptSilentReAuth(): Promise<
       SecureStorage.setUser(userJson),
       SecureStorage.setExpiresAt(data.expiresAt),
     ]);
+    if (session !== sessionCount) return "failed";
     onAuthRefreshed?.(data.token, userJson, data.expiresAt);
     return "refreshed";
   } catch (error) {
-    return error instanceof ApiError && error.isAccountSuspended
+    return error instanceof ApiError &&
+      error.isAccountSuspended &&
+      session === sessionCount
       ? "suspended"
       : "failed";
   }
@@ -295,19 +316,21 @@ async function handle401<T>(
   path: string,
   body: unknown,
   config: RequestConfig,
+  session: number,
 ): Promise<ApiResponse<T> | null> {
-  // An answer that arrived after sign-out has no session to recover.
-  if (!authToken) return null;
+  // An answer that arrived after sign-out, or after switching accounts, has no
+  // session to recover.
+  if (!authToken || session !== sessionCount) return null;
 
   if (!reAuthPromise) {
-    reAuthPromise = (async () => {
+    const attempt = (async () => {
       // An SSO account has no password to sign in with. One saved beside its
       // session came from an earlier account, and would switch to that one.
       if (
         (await SecureStorage.getRememberCredentials()) &&
         !(await AppStorage.getOidcSession())
       ) {
-        const outcome = await attemptSilentReAuth();
+        const outcome = await attemptSilentReAuth(session);
         if (outcome === "refreshed") return true;
         if (outcome === "suspended") {
           onAccountSuspended?.();
@@ -316,7 +339,7 @@ async function handle401<T>(
       }
       // With no screen up, as when Siri wakes the app, no modal can open, and
       // waiting for one would hold this request and every later 401.
-      if (!authToken || !onSessionExpired) return false;
+      if (session !== sessionCount || !onSessionExpired) return false;
       // Silent path unavailable or failed — open the modal and wait for the
       // user to finish re-auth (password or Face ID → setAuth → notify).
       const modalPromise = new Promise<boolean>((resolve) => {
@@ -325,13 +348,16 @@ async function handle401<T>(
       onSessionExpired?.();
       return modalPromise;
     })().finally(() => {
+      // Another account's may have started since.
+      if (reAuthPromise !== attempt) return;
       reAuthPromise = null;
       resolveModalReAuth = null;
     });
+    reAuthPromise = attempt;
   }
 
   const success = await reAuthPromise;
-  if (success) {
+  if (success && session === sessionCount) {
     return request<T>(method, path, body, { ...config, _retried: true });
   }
   return null;
@@ -343,6 +369,7 @@ async function request<T>(
   body?: unknown,
   config: RequestConfig = {},
 ): Promise<ApiResponse<T>> {
+  const session = sessionCount;
   const url = buildUrl(path, config.params);
   const headers: Record<string, string> = {
     ...customHeadersFor(url),
@@ -416,7 +443,7 @@ async function request<T>(
     const msg = errorBody?.message || errorBody?.error || response.statusText;
     const error = new ApiError(response.status, msg, parsed ?? text);
     if (isLostSession(error, path) && !config._retried) {
-      const retried = await handle401<T>(method, path, body, config);
+      const retried = await handle401<T>(method, path, body, config, session);
       if (retried) return retried;
       throw new ApiError(401, "Session expired");
     }

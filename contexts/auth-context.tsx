@@ -1,4 +1,25 @@
-import { getMe } from "@/lib/api/auth";
+import {
+  FIRST_ACCOUNT_ID,
+  activeAccountId,
+  activeServerId,
+} from "@/lib/account-scope";
+import {
+  accountForUser,
+  accountToReturnTo,
+  activateAccount,
+  activateNewAccount,
+  activeAccount,
+  dropAccount,
+  getAccounts,
+  loadAccounts,
+  markSignedIn,
+  markSignedOut,
+  nextSignedInAccount,
+  otherAccounts,
+  saveAccountServer,
+  type SavedAccount,
+} from "@/lib/accounts";
+import { endSessionAt, getMe } from "@/lib/api/auth";
 import {
   getAuthToken,
   notifyReAuthResult,
@@ -14,11 +35,17 @@ import { forgetDateTimeFormat, restoreDateTimeFormat } from "@/lib/date-time";
 import { onForeground } from "@/lib/foreground";
 import { sessionChanged } from "@/lib/headless-session";
 import { forgetPlayHistory } from "@/lib/player/play-history";
-import { forgetQueue } from "@/lib/player/player";
-import { forgetQueueSync } from "@/lib/player/queue-sync";
+import { forgetQueue, putAwayQueue } from "@/lib/player/player";
+import { forgetQueueSync, pauseQueueSync } from "@/lib/player/queue-sync";
+import { queryClient } from "@/lib/query-client";
 import { forgetAccount as forgetSiriAccount } from "@/modules/siri";
 import { forgetAudioCache } from "@/lib/offline/audio-cache";
-import { forgetSavedLibrary } from "@/lib/offline/saved-library";
+import {
+  followActiveServer,
+  forgetSavedLibrary,
+  forgetSavesOf,
+  forgetSavesOfServer,
+} from "@/lib/offline/saved-library";
 import { AppStorage, INACTIVITY_RESET_MS, SecureStorage } from "@/lib/storage";
 import {
   forgetGateway,
@@ -26,6 +53,7 @@ import {
   isTailscaleAvailable,
   signInWhenAsked,
   startGateway,
+  stopGateway,
 } from "@/lib/tailscale";
 import type { HealthResponse, User } from "@/lib/types/auth";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
@@ -52,6 +80,8 @@ type AuthContextValue = {
   token: string | null;
   user: User | null;
   isRestoring: boolean;
+  /** Between two accounts, with neither signed in yet. */
+  isSwitching: boolean;
   /**
    * True once the user object is as settled as startup can make it: restore
    * finished, and any server-side user recovery has completed or failed.
@@ -86,8 +116,22 @@ type AuthContextValue = {
   markOidcSession: (logoutUrl: string | null) => Promise<void>;
   requestOidcLogout: (logoutUrl: string) => void;
   finishOidcLogout: () => void;
-  clearAuth: () => Promise<void>;
-  clearAll: () => Promise<void>;
+  /** Opens another account, with its music paused where it was left. */
+  switchAccount: (id: string) => Promise<void>;
+  /** Opens Get Started for another account. Cancelling comes back to this one. */
+  addAccount: () => Promise<void>;
+  /**
+   * Signs this account out and opens the next signed-in one. With `stay`, or
+   * with none left, its sign-in screen opens.
+   */
+  clearAuth: (options?: { stay?: boolean }) => Promise<void>;
+  /** Signs every other account out. Their downloads stay. */
+  clearOtherAuth: () => Promise<void>;
+  /**
+   * Forgets this account with its downloads, then opens the one it was added
+   * from or the next. With `startOver`, or with none left, Get Started opens.
+   */
+  removeAccount: (options?: { startOver?: boolean }) => Promise<void>;
   setRememberCredentials: (value: boolean) => Promise<void>;
   setUseBiometrics: (value: boolean) => Promise<void>;
   saveCredentials: (username: string, password: string) => Promise<void>;
@@ -99,6 +143,121 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+/**
+ * Stop the player for another account to take over. The queue stays saved
+ * where it stopped, for the account's return.
+ */
+function putAwayPlayback(): Promise<void> {
+  forgetSiriAccount();
+  return pauseQueueSync()
+    .then(() => putAwayQueue())
+    .catch(() => {})
+    .then(() => forgetAudioCache());
+}
+
+/** The name a Tailscale node the active account joins goes by. */
+function activeNode(): string | undefined {
+  const id = activeAccountId();
+  return id === FIRST_ACCOUNT_ID ? undefined : id;
+}
+
+/**
+ * Opens the account of a user who signed in at another one's sign-in screen,
+ * with the headers and sign-in options chosen there.
+ */
+async function moveSignInTo(account: SavedAccount): Promise<void> {
+  const from = activeAccount();
+  const fromId = activeAccountId();
+  const [headers, remember, bio, tailscale] = await Promise.all([
+    SecureStorage.getCustomHeaders(),
+    SecureStorage.getRememberCredentials(),
+    SecureStorage.getUseBiometrics(),
+    AppStorage.getTailscale(),
+  ]);
+  await Promise.all([
+    AppStorage.setServerUrl(account.serverUrl, account.id),
+    SecureStorage.setCustomHeaders(headers, account.id),
+    tailscale
+      ? AppStorage.setTailscale(tailscale, account.id)
+      : AppStorage.deleteTailscale(account.id),
+    AppStorage.deleteOidcSession(account.id),
+    SecureStorage.deleteSession(account.id),
+    SecureStorage.deleteSession(fromId),
+  ]);
+  await Promise.all([
+    SecureStorage.setRememberCredentials(remember, account.id),
+    SecureStorage.setUseBiometrics(bio, account.id),
+  ]);
+  activateAccount(account.id);
+  markSignedOut(fromId);
+  if (from?.isNew) {
+    dropAccount(fromId);
+    await Promise.all([
+      AppStorage.deleteAccount(fromId),
+      SecureStorage.deleteAccount(fromId),
+    ]);
+  }
+  await followActiveServer();
+}
+
+/** The 30-day reset: every account, with its downloads and Tailscale node. */
+async function forgetEveryAccount(): Promise<void> {
+  const accounts = getAccounts();
+  const nodes = await Promise.all(
+    accounts.map((account) => AppStorage.getTailscale(account.id)),
+  );
+  // Not awaited: it can take a while offline, and a later connect waits for
+  // it anyway.
+  for (const tailscale of nodes) {
+    if (tailscale) void forgetGateway(tailscale);
+  }
+  const openServerId = activeServerId();
+  const otherServerIds = new Set(
+    accounts
+      .map((account) => account.serverId)
+      .filter((serverId) => serverId !== openServerId),
+  );
+  await Promise.all([
+    ...[activeAccountId(), ...accounts.map((account) => account.id)].flatMap(
+      (id) => [AppStorage.deleteAccount(id), SecureStorage.deleteAccount(id)],
+    ),
+    SecureStorage.deleteLastActiveAt(),
+    AppStorage.deletePlayEventOutbox(openServerId),
+    forgetAudioCache(),
+    forgetSavedLibrary(),
+    forgetDateTimeFormat(),
+    ...[...otherServerIds].flatMap((serverId) => [
+      AppStorage.deletePlayEventOutbox(serverId),
+      forgetSavesOfServer(serverId),
+    ]),
+  ]);
+  accounts.forEach((account) => dropAccount(account.id));
+  activateNewAccount();
+  await followActiveServer();
+}
+
+/**
+ * Signs an account that isn't open out, here and on its server. A server
+ * reached over Tailscale isn't told: only the open account's node runs.
+ */
+async function endOtherSession(account: SavedAccount): Promise<string | null> {
+  const [token, headers, tailscale, oidcLogoutUrl] = await Promise.all([
+    SecureStorage.getToken(account.id),
+    SecureStorage.getCustomHeaders(account.id),
+    AppStorage.getTailscale(account.id),
+    AppStorage.getOidcLogoutUrl(account.id),
+  ]);
+  if (token && !tailscale) {
+    void endSessionAt(account.serverUrl, token, headers).catch(() => {});
+  }
+  await Promise.all([
+    SecureStorage.deleteSession(account.id),
+    AppStorage.deleteSession(account.id),
+  ]);
+  markSignedOut(account.id);
+  return oidcLogoutUrl;
+}
 
 /**
  * Stop the player and forget the queue, then the tracks fetched ahead of it.
@@ -127,10 +286,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [serverHealth, setServerHealth] = useState<ServerHealth | null>(null);
   const [isOidcSession, setIsOidcSession] = useState(false);
-  const [pendingOidcLogoutUrl, setPendingOidcLogoutUrl] = useState<
-    string | null
-  >(null);
+  const [oidcLogoutUrls, setOidcLogoutUrls] = useState<string[]>([]);
   const [isRestoring, setIsRestoring] = useState(true);
+  const [isSwitching, setIsSwitching] = useState(false);
   const [rememberCreds, setRememberCreds] = useState(false);
   const [biometrics, setBiometrics] = useState(false);
   const [sessionExpired, setSessionExpiredState] = useState(false);
@@ -138,141 +296,125 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [userRecoveryAttempted, setUserRecoveryAttempted] = useState(false);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
 
+  const restoreAccount = useCallback(async () => {
+    const [
+      storedUrl,
+      storedToken,
+      storedUserJson,
+      remember,
+      bio,
+      creds,
+      storedExpiry,
+      oidcSession,
+      storedHeaders,
+      storedTailscale,
+    ] = await Promise.all([
+      AppStorage.getServerUrl(),
+      SecureStorage.getToken(),
+      SecureStorage.getUser(),
+      SecureStorage.getRememberCredentials(),
+      SecureStorage.getUseBiometrics(),
+      SecureStorage.getCredentials(),
+      SecureStorage.getExpiresAt(),
+      AppStorage.getOidcSession(),
+      SecureStorage.getCustomHeaders(),
+      AppStorage.getTailscale(),
+    ]);
+
+    // Render the first frame with the server's format instead of the
+    // device default, which bootstrap would otherwise correct a beat later.
+    await restoreDateTimeFormat();
+
+    if (storedUrl) {
+      let baseUrl = storedUrl;
+      if (storedTailscale && isTailscaleAvailable) {
+        try {
+          baseUrl = await startGateway(storedUrl, storedTailscale);
+          // A node removed from the tailnet has to sign in again.
+          signInWhenAsked();
+        } catch {
+          // Straight to the server, which works only on the tailnet.
+        }
+      }
+      setServerUrl(storedUrl);
+      setTailscaleState(storedTailscale);
+      setBaseUrl(baseUrl);
+      setCustomHeaders(storedHeaders);
+      setCustomHeadersState(storedHeaders);
+    }
+
+    // An SSO session keeps no saved password. One beside it was left by an
+    // older Sign Out on Session Expired, and a lost session would sign in
+    // with it, as the account that saved it.
+    const strayCreds = oidcSession && !!creds;
+    if (strayCreds) {
+      await Promise.all([
+        SecureStorage.deleteCredentials(),
+        SecureStorage.setRememberCredentials(false),
+      ]);
+    }
+    const keptRemember = remember && !strayCreds;
+    const keptCreds = strayCreds ? null : creds;
+
+    if (storedToken) {
+      setToken(storedToken);
+      setAuthToken(storedToken);
+      // Opening the app is activity. Otherwise a session that renews itself
+      // is reset a month after its sign-in.
+      void SecureStorage.setLastActiveAt(Date.now());
+      // Saved before Siri, these kept the keychain's default, which a
+      // locked phone can't read. Saving them again lets Siri use them.
+      void SecureStorage.setToken(storedToken);
+      if (storedUserJson) void SecureStorage.setUser(storedUserJson);
+      if (Object.keys(storedHeaders).length > 0) {
+        void SecureStorage.setCustomHeaders(storedHeaders);
+      }
+      // The same for what a 401 reads to sign in again silently, which a
+      // locked phone playing music must read too.
+      if (keptRemember) void SecureStorage.setRememberCredentials(true);
+      if (bio) void SecureStorage.setUseBiometrics(true);
+      if (keptRemember && keptCreds) {
+        void SecureStorage.setCredentials(
+          keptCreds.username,
+          keptCreds.password,
+          { whileLocked: true },
+        );
+      }
+      if (storedExpiry) void SecureStorage.setExpiresAt(storedExpiry);
+    }
+
+    if (storedUserJson) {
+      try {
+        const restored: User = JSON.parse(storedUserJson);
+        setUser(restored);
+        if (storedToken) markSignedIn(restored);
+      } catch {}
+    }
+
+    setRememberCreds(keptRemember);
+    setBiometrics(bio);
+    setIsOidcSession(oidcSession);
+    if (storedExpiry) setExpiresAt(storedExpiry);
+  }, []);
+
   // Restore persisted state on mount
   useEffect(() => {
     (async () => {
       try {
-        const [
-          storedUrl,
-          storedToken,
-          storedUserJson,
-          remember,
-          bio,
-          creds,
-          storedExpiry,
-          lastActive,
-          oidcSession,
-          storedHeaders,
-          storedTailscale,
-        ] = await Promise.all([
-          AppStorage.getServerUrl(),
-          SecureStorage.getToken(),
-          SecureStorage.getUser(),
-          SecureStorage.getRememberCredentials(),
-          SecureStorage.getUseBiometrics(),
-          SecureStorage.getCredentials(),
-          SecureStorage.getExpiresAt(),
-          SecureStorage.getLastActiveAt(),
-          AppStorage.getOidcSession(),
-          SecureStorage.getCustomHeaders(),
-          AppStorage.getTailscale(),
-        ]);
-
-        // Render the first frame with the server's format instead of the
-        // device default, which bootstrap would otherwise correct a beat later.
-        await restoreDateTimeFormat();
-
+        await loadAccounts();
         // Hard expire after 30 days of inactivity with full reset to login screen
+        const lastActive = await SecureStorage.getLastActiveAt();
         if (lastActive && Date.now() - lastActive > INACTIVITY_RESET_MS) {
           forgetSiriAccount();
-          // Not awaited: it can take a while offline, and a later connect
-          // waits for it anyway.
-          if (storedTailscale) void forgetGateway(storedTailscale);
-          await Promise.all([
-            AppStorage.deleteServerUrl(),
-            AppStorage.deleteTailscale(),
-            SecureStorage.deleteToken(),
-            SecureStorage.deleteUser(),
-            SecureStorage.deleteCredentials(),
-            SecureStorage.deleteRememberCredentials(),
-            SecureStorage.deleteUseBiometrics(),
-            SecureStorage.deleteExpiresAt(),
-            SecureStorage.deleteLastActiveAt(),
-            SecureStorage.deleteCustomHeaders(),
-            AppStorage.deleteOidcSession(),
-            AppStorage.deletePlaybackQueue(),
-            AppStorage.deleteQueueSync(),
-            AppStorage.deletePlayEventOutbox(),
-            forgetAudioCache(),
-            forgetSavedLibrary(),
-            forgetDateTimeFormat(),
-          ]);
+          await forgetEveryAccount();
           return;
         }
-
-        if (storedUrl) {
-          let baseUrl = storedUrl;
-          if (storedTailscale && isTailscaleAvailable) {
-            try {
-              baseUrl = await startGateway(storedUrl, storedTailscale);
-              // A node removed from the tailnet has to sign in again.
-              signInWhenAsked();
-            } catch {
-              // Straight to the server, which works only on the tailnet.
-            }
-          }
-          setServerUrl(storedUrl);
-          setTailscaleState(storedTailscale);
-          setBaseUrl(baseUrl);
-          setCustomHeaders(storedHeaders);
-          setCustomHeadersState(storedHeaders);
-        }
-
-        // An SSO session keeps no saved password. One beside it was left by an
-        // older Sign Out on Session Expired, and a lost session would sign in
-        // with it, as the account that saved it.
-        const strayCreds = oidcSession && !!creds;
-        if (strayCreds) {
-          await Promise.all([
-            SecureStorage.deleteCredentials(),
-            SecureStorage.setRememberCredentials(false),
-          ]);
-        }
-        const keptRemember = remember && !strayCreds;
-        const keptCreds = strayCreds ? null : creds;
-
-        if (storedToken) {
-          setToken(storedToken);
-          setAuthToken(storedToken);
-          // Opening the app is activity. Otherwise a session that renews itself
-          // is reset a month after its sign-in.
-          void SecureStorage.setLastActiveAt(Date.now());
-          // Saved before Siri, these kept the keychain's default, which a
-          // locked phone can't read. Saving them again lets Siri use them.
-          void SecureStorage.setToken(storedToken);
-          if (storedUserJson) void SecureStorage.setUser(storedUserJson);
-          if (Object.keys(storedHeaders).length > 0) {
-            void SecureStorage.setCustomHeaders(storedHeaders);
-          }
-          // The same for what a 401 reads to sign in again silently, which a
-          // locked phone playing music must read too.
-          if (keptRemember) void SecureStorage.setRememberCredentials(true);
-          if (bio) void SecureStorage.setUseBiometrics(true);
-          if (keptRemember && keptCreds) {
-            void SecureStorage.setCredentials(
-              keptCreds.username,
-              keptCreds.password,
-              { whileLocked: true },
-            );
-          }
-          if (storedExpiry) void SecureStorage.setExpiresAt(storedExpiry);
-        }
-
-        if (storedUserJson) {
-          try {
-            setUser(JSON.parse(storedUserJson));
-          } catch {}
-        }
-
-        setRememberCreds(keptRemember);
-        setBiometrics(bio);
-        setIsOidcSession(oidcSession);
-        if (storedExpiry) setExpiresAt(storedExpiry);
+        await restoreAccount();
       } finally {
         setIsRestoring(false);
       }
     })();
-  }, []);
+  }, [restoreAccount]);
 
   // The user saved at sign-in keeps the permissions it had then, and an admin
   // can change them at any time. So the server's copy replaces it at launch
@@ -300,6 +442,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const json = JSON.stringify(fresh);
       if (json === JSON.stringify(savedUser.current)) return;
       setUser(fresh);
+      markSignedIn(fresh);
       await SecureStorage.setUser(json);
     } catch {
       // Not fatal: the saved user stays.
@@ -388,15 +531,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         oidcEnabled: health.oidcEnabled,
         oidcLogoutUrl: health.oidcLogoutUrl,
       });
+      saveAccountServer(url, tailscaleSettings);
       await Promise.all([
         AppStorage.setServerUrl(url),
         SecureStorage.setCustomHeaders(headers),
         tailscaleSettings
           ? AppStorage.setTailscale(tailscaleSettings)
           : AppStorage.deleteTailscale(),
+        followActiveServer(),
       ]);
       // A node an earlier, unfinished Tailscale connect left on the phone.
-      if (!tailscaleSettings) void forgetGateway(null);
+      if (!tailscaleSettings) void forgetGateway(null, activeNode());
     },
     [],
   );
@@ -410,25 +555,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const leaveSession = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    setExpiresAt(null);
+    setAuthToken(null);
+    setIsOidcSession(false);
+    // Signing out ends any re-auth in progress. A prompt left open would sit
+    // over the login screen, and the requests waiting on it would never settle.
+    setSessionExpiredState(false);
+    notifyReAuthResult(false);
+  }, []);
+
   const setAuth = useCallback(
     async (newToken: string, newUser: User, newExpiresAt?: number) => {
-      setToken(newToken);
-      setUser(newUser);
-      setAuthToken(newToken);
-      if (newExpiresAt) setExpiresAt(newExpiresAt);
-      const saves: Promise<void>[] = [
-        SecureStorage.setToken(newToken),
-        SecureStorage.setUser(JSON.stringify(newUser)),
-        SecureStorage.setLastActiveAt(Date.now()),
-      ];
-      if (newExpiresAt) saves.push(SecureStorage.setExpiresAt(newExpiresAt));
+      const account = accountForUser(newUser);
+      const movesAccount = !!account && account.id !== activeAccountId();
+      // Session Expired can take another user's SSO sign-in. Nothing of the
+      // account that was open may carry over.
+      const replacesSession = movesAccount && !!getAuthToken();
       try {
+        if (replacesSession) {
+          setIsSwitching(true);
+          leaveSession();
+          await forgetPlayback();
+          queryClient.clear();
+        }
+        if (movesAccount) await moveSignInTo(account);
+        setToken(newToken);
+        setUser(newUser);
+        setAuthToken(newToken);
+        if (newExpiresAt) setExpiresAt(newExpiresAt);
+        markSignedIn(newUser);
+        const saves: Promise<void>[] = [
+          SecureStorage.setToken(newToken),
+          SecureStorage.setUser(JSON.stringify(newUser)),
+          SecureStorage.setLastActiveAt(Date.now()),
+        ];
+        if (newExpiresAt) saves.push(SecureStorage.setExpiresAt(newExpiresAt));
         await Promise.all(saves);
       } finally {
+        if (replacesSession) setIsSwitching(false);
         sessionChanged("signedIn");
       }
     },
-    [],
+    [leaveSession],
   );
 
   // An SSO session keeps no saved password. One from an earlier account
@@ -444,75 +615,165 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const requestOidcLogout = useCallback((logoutUrl: string) => {
-    setPendingOidcLogoutUrl(logoutUrl);
+    setOidcLogoutUrls((urls) =>
+      urls.includes(logoutUrl) ? urls : [...urls, logoutUrl],
+    );
   }, []);
 
   const finishOidcLogout = useCallback(() => {
-    setPendingOidcLogoutUrl(null);
+    setOidcLogoutUrls((urls) => urls.slice(1));
   }, []);
 
-  const clearAuth = useCallback(async () => {
-    setToken(null);
-    setUser(null);
-    setExpiresAt(null);
-    setAuthToken(null);
-    setIsOidcSession(false);
-    // Signing out ends any re-auth in progress. A prompt left open would sit
-    // over the login screen, and the requests waiting on it would never settle.
-    setSessionExpiredState(false);
-    notifyReAuthResult(false);
-    try {
-      await Promise.all([
-        forgetPlayback(),
-        SecureStorage.deleteToken(),
-        SecureStorage.deleteUser(),
-        SecureStorage.deleteExpiresAt(),
-        AppStorage.deleteOidcSession(),
-      ]);
-    } finally {
-      sessionChanged("signedOut");
-    }
-  }, []);
-
-  const clearAll = useCallback(async () => {
+  const leaveServer = useCallback(() => {
     setServerUrl(null);
     setTailscaleState(null);
-    setToken(null);
-    setUser(null);
     setServerHealth(null);
     setBaseUrl("");
     setCustomHeaders({});
     setCustomHeadersState({});
-    setAuthToken(null);
     setRememberCreds(false);
     setBiometrics(false);
-    setIsOidcSession(false);
-    try {
-      const storedTailscale = await AppStorage.getTailscale();
-      // Not awaited: it can take a while offline, and a later connect waits
-      // for it anyway.
-      void forgetGateway(storedTailscale);
-      await Promise.all([
-        AppStorage.deleteServerUrl(),
-        AppStorage.deleteTailscale(),
-        AppStorage.deleteOidcSession(),
-        forgetPlayback(),
-        forgetPlayHistory(),
-        forgetSavedLibrary(),
-        forgetDateTimeFormat(),
-        SecureStorage.deleteToken(),
-        SecureStorage.deleteUser(),
-        SecureStorage.deleteCredentials(),
-        SecureStorage.deleteRememberCredentials(),
-        SecureStorage.deleteUseBiometrics(),
-        SecureStorage.deleteExpiresAt(),
-        SecureStorage.deleteLastActiveAt(),
-        SecureStorage.deleteCustomHeaders(),
-      ]);
-    } finally {
-      sessionChanged("signedOut");
-    }
   }, []);
+
+  /** Call once the last account has been left. */
+  const openAccount = useCallback(
+    async (activate: () => void) => {
+      leaveServer();
+      setUserRecoveryAttempted(false);
+      const leftId = activeAccountId();
+      activate();
+      await followActiveServer();
+      queryClient.clear();
+      if (!activeAccount() || !(await AppStorage.getTailscale())) {
+        void stopGateway().catch(() => {});
+      }
+      if (!activeAccount()) {
+        // iOS keeps the keychain when an app is deleted, so a new account can
+        // find another's sign-in under its id.
+        if (activeAccountId() !== leftId) {
+          await Promise.all([
+            AppStorage.deleteAccount(),
+            SecureStorage.deleteAccount(),
+          ]);
+        }
+        return;
+      }
+      await restoreAccount();
+      if (!getAuthToken()) markSignedOut(activeAccountId());
+      void refreshUser().then(() => setUserRecoveryAttempted(true));
+    },
+    [leaveServer, refreshUser, restoreAccount],
+  );
+
+  /** One at a time: a second tap mustn't open an account half left. */
+  const isChangingAccount = useRef(false);
+  const changeAccount = useCallback(
+    async (change: () => Promise<void>, switching: boolean) => {
+      if (isChangingAccount.current) return;
+      isChangingAccount.current = true;
+      if (switching) setIsSwitching(true);
+      try {
+        await change();
+      } finally {
+        isChangingAccount.current = false;
+        setIsSwitching(false);
+        sessionChanged(getAuthToken() ? "signedIn" : "signedOut");
+      }
+    },
+    [],
+  );
+
+  const switchAccount = useCallback(
+    async (id: string) => {
+      if (id === activeAccountId()) return;
+      await changeAccount(async () => {
+        leaveSession();
+        await putAwayPlayback();
+        await openAccount(() => activateAccount(id));
+      }, true);
+    },
+    [changeAccount, leaveSession, openAccount],
+  );
+
+  const addAccount = useCallback(
+    () =>
+      changeAccount(async () => {
+        leaveSession();
+        await putAwayPlayback();
+        await openAccount(activateNewAccount);
+      }, true),
+    [changeAccount, leaveSession, openAccount],
+  );
+
+  const clearAuth = useCallback(
+    async ({ stay = false }: { stay?: boolean } = {}) => {
+      const next = stay ? null : nextSignedInAccount();
+      await changeAccount(async () => {
+        leaveSession();
+        markSignedOut(activeAccountId());
+        await Promise.all([
+          forgetPlayback(),
+          SecureStorage.deleteToken(),
+          SecureStorage.deleteUser(),
+          SecureStorage.deleteExpiresAt(),
+          AppStorage.deleteOidcSession(),
+        ]);
+        queryClient.clear();
+        if (next) await openAccount(() => activateAccount(next.id));
+      }, next !== null);
+    },
+    [changeAccount, leaveSession, openAccount],
+  );
+
+  const clearOtherAuth = useCallback(async () => {
+    const signedIn = otherAccounts().filter((account) => account.signedIn);
+    const logoutUrls = await Promise.all(signedIn.map(endOtherSession));
+    logoutUrls.forEach((url) => {
+      if (url) requestOidcLogout(url);
+    });
+  }, [requestOidcLogout]);
+
+  const removeAccount = useCallback(
+    async ({ startOver = false }: { startOver?: boolean } = {}) => {
+      const next = startOver ? null : accountToReturnTo();
+      await changeAccount(async () => {
+        const id = activeAccountId();
+        const { userId = null, node = null } = activeAccount() ?? {};
+        const others = otherAccounts();
+        const serverIsShared = others.some(
+          (account) => account.serverId === activeServerId(),
+        );
+        leaveSession();
+        leaveServer();
+        const storedTailscale = await AppStorage.getTailscale();
+        // Not awaited: it can take a while offline, and a later connect waits
+        // for it anyway.
+        if (!node || !others.some((account) => account.node === node)) {
+          void (storedTailscale
+            ? forgetGateway(storedTailscale)
+            : forgetGateway(null, activeNode()));
+        }
+        await forgetPlayback();
+        if (!serverIsShared) {
+          await Promise.all([forgetPlayHistory(), forgetSavedLibrary()]);
+        } else if (userId !== null) {
+          await Promise.all([forgetPlayHistory(userId), forgetSavesOf(userId)]);
+        }
+        await Promise.all([
+          forgetDateTimeFormat(),
+          AppStorage.deleteAccount(id),
+          SecureStorage.deleteAccount(id),
+          others.length === 0 ? SecureStorage.deleteLastActiveAt() : undefined,
+        ]);
+        dropAccount(id);
+        await openAccount(() =>
+          next ? activateAccount(next.id) : activateNewAccount(),
+        );
+        // Always switching: a server connected before this ends would go too.
+      }, true);
+    },
+    [changeAccount, leaveServer, leaveSession, openAccount],
+  );
 
   const setRememberCredentials = useCallback(
     async (value: boolean) => {
@@ -589,9 +850,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isRestoring,
       isUserResolved:
         !isRestoring && (!token || !!user || userRecoveryAttempted),
+      isSwitching,
       serverHealth,
       isOidcSession,
-      pendingOidcLogoutUrl,
+      pendingOidcLogoutUrl: oidcLogoutUrls[0] ?? null,
       rememberCredentials: rememberCreds,
       useBiometrics: biometrics,
       sessionExpired,
@@ -602,8 +864,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       markOidcSession,
       requestOidcLogout,
       finishOidcLogout,
+      switchAccount,
+      addAccount,
       clearAuth,
-      clearAll,
+      clearOtherAuth,
+      removeAccount,
       setRememberCredentials,
       setUseBiometrics: setUseBiometricsValue,
       saveCredentials,
@@ -623,7 +888,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       userRecoveryAttempted,
       serverHealth,
       isOidcSession,
-      pendingOidcLogoutUrl,
+      oidcLogoutUrls,
+      isSwitching,
       rememberCreds,
       biometrics,
       sessionExpired,
@@ -634,8 +900,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       markOidcSession,
       requestOidcLogout,
       finishOidcLogout,
+      switchAccount,
+      addAccount,
       clearAuth,
-      clearAll,
+      clearOtherAuth,
+      removeAccount,
       setRememberCredentials,
       setUseBiometricsValue,
       saveCredentials,

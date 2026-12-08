@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, getAuthToken } from "@/lib/api/client";
 import { getMe } from "@/lib/api/auth";
 import { authKeys } from "@/lib/query-keys";
 
@@ -10,8 +10,10 @@ export function useSession() {
   return useQuery({
     queryKey: authKeys.me(serverUrl ?? ""),
     queryFn: async () => {
+      const asked = getAuthToken();
       const data = await getMe();
-      if (data.expiresAt) {
+      // Another account can be open by now, with an expiry of its own.
+      if (data.expiresAt && getAuthToken() === asked) {
         await updateExpiresAt(data.expiresAt);
       }
       return data;

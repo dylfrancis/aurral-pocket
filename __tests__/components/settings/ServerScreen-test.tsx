@@ -38,11 +38,6 @@ jest.mock("@/hooks/auth/use-save-custom-headers", () => ({
   useSaveCustomHeaders: () => ({ mutate: mockSave, isPending: false }),
 }));
 
-const mockChangeServer = jest.fn();
-jest.mock("@/hooks/auth/use-change-server", () => ({
-  useChangeServer: () => ({ mutate: mockChangeServer, isPending: false }),
-}));
-
 const mockScan = jest.fn();
 jest.mock("@/hooks/library/use-library-scan", () => ({
   useLibraryScan: () => ({ scan: mockScan, isScanning: false }),
@@ -205,15 +200,5 @@ describe("ServerScreen", () => {
     await fireEvent.press(utils.getByText(label));
 
     expect(mockScan).toHaveBeenCalledWith({ mode }, expect.anything());
-  });
-
-  it("changes server only once confirmed", async () => {
-    const utils = await render(<ServerScreen />);
-
-    await fireEvent.press(utils.getByText("Change Server"));
-    expect(mockChangeServer).not.toHaveBeenCalled();
-    pressAlertButton("Change Server");
-
-    expect(mockChangeServer).toHaveBeenCalled();
   });
 });

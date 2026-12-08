@@ -63,6 +63,10 @@ jest.mock("react-native/Libraries/Animated/Animated", () => {
   return jest.requireActual("react-native/Libraries/Animated/Animated");
 });
 
+jest.mock("@/contexts/auth-context", () => ({
+  useAuth: () => ({ removeAccount: jest.fn() }),
+}));
+
 jest.mock("@/components/auth/ConnectSheet", () => {
   const React = require("react");
   const { View } = require("react-native");

@@ -23,7 +23,7 @@ import { useOidcSignIn } from "@/hooks/auth/use-oidc-sign-in";
 import { Colors, Fonts } from "@/constants/theme";
 import { login } from "@/lib/api/auth";
 import type { OidcSession } from "@/lib/types/auth";
-import { ApiError, notifyReAuthResult } from "@/lib/api/client";
+import { ApiError, currentSession, notifyReAuthResult } from "@/lib/api/client";
 import { SecureStorage } from "@/lib/storage";
 import { authKeys } from "@/lib/query-keys";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,7 +47,13 @@ function getErrorMessage(error: unknown): string | null {
   return "Something went wrong.";
 }
 
-function AccountSuspendedCard({ onDismiss }: { onDismiss: () => void }) {
+function AccountSuspendedCard({
+  otherAccountOpen,
+  onDismiss,
+}: {
+  otherAccountOpen: boolean;
+  onDismiss: () => void;
+}) {
   const colors = useColors();
   return (
     <Card style={styles.card}>
@@ -65,7 +71,7 @@ function AccountSuspendedCard({ onDismiss }: { onDismiss: () => void }) {
         out. Ask your server admin to restore it.
       </Text>
       <Button
-        title="Back to Sign In"
+        title={otherAccountOpen ? "Continue" : "Back to Sign In"}
         onPress={onDismiss}
         style={styles.button}
         testID="account-suspended-dismiss"
@@ -76,6 +82,7 @@ function AccountSuspendedCard({ onDismiss }: { onDismiss: () => void }) {
 
 export function ReAuthModal() {
   const {
+    token,
     user,
     serverUrl,
     sessionExpired,
@@ -112,8 +119,10 @@ export function ReAuthModal() {
     if (!pass || !user) return;
     setLoading(true);
     setError(null);
+    const session = currentSession();
     try {
       const data = await login({ username: user.username, password: pass });
+      if (currentSession() !== session) return;
       await setAuth(data.token, data.user, data.expiresAt);
       await queryClient.invalidateQueries({
         queryKey: authKeys.me(serverUrl ?? ""),
@@ -216,7 +225,11 @@ export function ReAuthModal() {
       <Modal visible transparent animationType="fade" statusBarTranslucent>
         <View style={styles.overlay}>
           <Pressable style={styles.backdrop} onPress={() => {}} />
-          <AccountSuspendedCard onDismiss={dismissAccountSuspended} />
+          <AccountSuspendedCard
+            // Signing out opens the next signed-in account.
+            otherAccountOpen={!!token && !signingOut}
+            onDismiss={dismissAccountSuspended}
+          />
         </View>
       </Modal>
     );

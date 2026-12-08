@@ -2162,6 +2162,8 @@ let lastSavedPosition = 0;
 /** Writes run one at a time, so a burst of changes cannot land out of order. */
 let lastSave: Promise<void> = Promise.resolve();
 let restoringQueue = false;
+/** Ends the restores under way as their account is left. */
+let restoreAbort = new AbortController();
 
 /** A save of the queue, for keeping the server's copy in step. */
 export type QueueSaved = {
@@ -2244,7 +2246,8 @@ function resetProgress(): void {
  * would make "is anything playing" a stale answer.
  */
 export function restoreSavedQueue(): Promise<boolean> {
-  const run = lastPlay.then(restoreNow);
+  const { signal } = restoreAbort;
+  const run = lastPlay.then(() => restoreNow(signal));
   lastPlay = run.then(
     () => {},
     () => {},
@@ -2252,8 +2255,8 @@ export function restoreSavedQueue(): Promise<boolean> {
   return run;
 }
 
-async function restoreNow(): Promise<boolean> {
-  if (queueOrder.length > 0) return false;
+async function restoreNow(signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted || queueOrder.length > 0) return false;
   // Asked now, so the features a queue reads are known by its first play.
   if (!isOffline()) void fetchServerHealth().catch(() => {});
 
@@ -2278,7 +2281,10 @@ async function restoreNow(): Promise<boolean> {
   const items = await restorableTracks(
     saved,
     (id) => savedFilePath(id) !== null || cachedFilePath(id) !== null,
+    signal,
   );
+  // With the account left, no track has a URL. Its queue isn't empty.
+  if (signal.aborted) return false;
   readQueueQuality();
   if (items.length === 0) {
     await clearSavedQueue();
@@ -2580,11 +2586,30 @@ function clearQueueState(): void {
  * back after it.
  */
 export function forgetQueue(): Promise<void> {
+  return emptyPlayer(() => {
+    lastSave = lastSave.then(clearSavedQueue).catch(() => {});
+  });
+}
+
+/**
+ * Stop the player and empty it for another account, leaving this one's queue
+ * in storage where it stopped. Resolves once it's written.
+ */
+export function putAwayQueue(): Promise<void> {
+  return emptyPlayer();
+}
+
+/** `forgetSaved` runs last. Without it, the queue is saved first. */
+function emptyPlayer(forgetSaved?: () => void): Promise<void> {
   cancelTranscodes();
   forgetLoudness();
   queueClaims++;
   carShelfAccount++;
+  // An unreachable server takes seconds a track to check a restored queue.
+  restoreAbort.abort();
+  restoreAbort = new AbortController();
   const run = lastPlay.then(async () => {
+    if (!forgetSaved) persistQueue();
     clearQueueState();
     shuffleOn = false;
     repeatMode = "off";
@@ -2610,7 +2635,7 @@ export function forgetQueue(): Promise<void> {
     await deleteEnginePlaylists();
     currentPlaylistId = null;
 
-    lastSave = lastSave.then(clearSavedQueue).catch(() => {});
+    forgetSaved?.();
     await lastSave;
   });
   lastPlay = run.catch(() => {});

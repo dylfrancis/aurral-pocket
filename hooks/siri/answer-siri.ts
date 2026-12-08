@@ -103,7 +103,7 @@ export type SiriPlayable =
  * Siri can also play one it found a moment earlier.
  */
 const KEPT_ITEMS = 20;
-const found = new Map<string, Found & { userId: number }>();
+const found = new Map<string, Found & { accountId: string }>();
 
 /** A found item, and whether Siri asked for its station. */
 type Found = { playable: SiriPlayable; radio: boolean };
@@ -127,23 +127,23 @@ export async function findForSiri(search: SiriSearch): Promise<SiriFindAnswer> {
     if (ask.ask === "unsupported") return { status: "unsupportedType" };
     const session = await headlessSession();
     if (!session) return { status: "signedOut" };
-    const { userId } = session;
+    const { accountId } = session;
     if (ask.ask === "anything") {
       return foundItem(
         { title: null, type: ask.radio ? "station" : "music" },
         { playable: { from: "anything" }, radio: ask.radio },
-        userId,
+        accountId,
       );
     }
 
     const { radio } = ask.query;
     const saved = bestMatch(ask.query, savedCandidates(await savedStatuses()));
-    if (saved?.hasEveryWord) return foundMatch(saved, radio, userId);
+    if (saved?.hasEveryWord) return foundMatch(saved, radio, accountId);
 
     await networkKnown();
     const library = isOffline() ? null : await libraryMatch(ask.query);
     const pick = pickSavedFirst(saved, library?.match ?? null);
-    if (pick) return foundMatch(pick, radio, userId);
+    if (pick) return foundMatch(pick, radio, accountId);
     if (library?.sessionLost) return { status: "signedOut" };
     return isOffline() || library?.unreachable
       ? { status: "unavailable" }
@@ -177,7 +177,7 @@ async function foundFor(
   const session = await headlessSession();
   if (!session) return null;
   const kept = found.get(request.itemId);
-  if (kept?.userId === session.userId) return kept;
+  if (kept?.accountId === session.accountId) return kept;
   if (!request.title) {
     const radio = request.itemType === "station";
     return radio || request.itemType === "music"
@@ -202,7 +202,7 @@ async function foundFor(
 function foundMatch(
   match: SiriMatch<SiriPlayable>,
   radio: boolean,
-  userId: number,
+  accountId: string,
 ): SiriFindAnswer {
   const station = radio && STATION_KINDS.includes(match.kind);
   return foundItem(
@@ -210,17 +210,17 @@ function foundMatch(
       ? { title: `${match.title} Radio`, type: "station", artist: null }
       : { title: match.title, type: match.kind, artist: match.artist ?? null },
     { playable: match.value, radio: station },
-    userId,
+    accountId,
   );
 }
 
 function foundItem(
   item: Omit<SiriItem, "id">,
   entry: Found,
-  userId: number,
+  accountId: string,
 ): SiriFindAnswer {
   const id = `aurral:${RUN_ID}:${++foundCount}`;
-  found.set(id, { ...entry, userId });
+  found.set(id, { ...entry, accountId });
   for (const oldest of found.keys()) {
     if (found.size <= KEPT_ITEMS) break;
     found.delete(oldest);

@@ -1658,3 +1658,68 @@ describe("lyrics", () => {
     expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(false);
   });
 });
+
+describe("another server's account", () => {
+  const OTHER_DIRECTORY = "file:///documents/saved-offline.2";
+
+  /** Opens a server's saves for user 1, whose id both servers use. */
+  async function openServer(serverId: string) {
+    require("@/lib/account-scope").setActiveScope({
+      accountId: serverId,
+      serverId,
+    });
+    await lib.followActiveServer();
+    await lib.setSavedLibraryUser(1);
+    await settle();
+  }
+
+  it("keeps each server's copy of the same track id, and finds it on the way back", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+
+    await openServer("2");
+    expect(lib.hasSaved("album", "12")).toBe(false);
+    expect(lib.savedFilePath("71")).toBeNull();
+    await saveAndFinish("12", [track("71")]);
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline.2/71.flac");
+    await lib.forgetSavedLibrary();
+    expect(fs.fakeFileExists(`${OTHER_DIRECTORY}/71.flac`)).toBe(false);
+
+    await openServer("1");
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+  });
+
+  it("stops a download at the switch and starts it again on the way back", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    await settle();
+    const [left] = fs.downloads.splice(0);
+
+    await openServer("2");
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    await settle();
+    expect(left.cancelled).toBe(true);
+    // Its file isn't this server's track of the same id.
+    expect(lib.savedFilePath("71")).toBeNull();
+    expect(fs.downloads[0].destination).toBe(`${OTHER_DIRECTORY}/71.flac`);
+
+    fs.downloads.splice(0);
+    await openServer("1");
+    expect(fs.downloads[0].destination).toBe(`${DIRECTORY}/71.flac`);
+  });
+
+  it("deletes only the removed user's saves on a server two accounts share", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71"), track("72")]);
+    await lib.setSavedLibraryUser(2);
+    await saveAndFinish("12", [track("72")]);
+
+    await lib.forgetSavesOf(1);
+
+    expect(fs.fakeFileExists(`${DIRECTORY}/71.flac`)).toBe(false);
+    expect(lib.savedFilePath("72")).toBe("/documents/saved-offline/72.flac");
+  });
+});
