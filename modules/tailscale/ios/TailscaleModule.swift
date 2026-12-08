@@ -6,6 +6,7 @@ import Gateway
 
 struct StartOptions: Record {
   @Field var upstream: String = ""
+  @Field var node: String?
   @Field var hostname: String = "aurral-pocket"
   @Field var controlURL: String?
   @Field var authKey: String?
@@ -64,8 +65,8 @@ public final class TailscaleModule: Module {
       try Self.stop()
     }
 
-    AsyncFunction("forget") { (controlURL: String?) in
-      try Self.forget(controlURL: controlURL)
+    AsyncFunction("forget") { (controlURL: String?, node: String?) in
+      try Self.forget(controlURL: controlURL, node: node)
     }
 
     AsyncFunction("signIn") {
@@ -95,12 +96,12 @@ public final class TailscaleModule: Module {
     #endif
   }
 
-  /// The node's keys. Out of backups, so a restore onto another phone doesn't
+  /// One node's keys. Out of backups, so a restore onto another phone doesn't
   /// bring this phone's node with it.
-  private static func stateDirectory() throws -> URL {
+  private static func stateDirectory(node: String?) throws -> URL {
     var directory = try FileManager.default
       .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-      .appendingPathComponent("Tailscale", isDirectory: true)
+      .appendingPathComponent(node.map { "Tailscale-\($0)" } ?? "Tailscale", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var values = URLResourceValues()
     values.isExcludedFromBackup = true
@@ -113,7 +114,7 @@ public final class TailscaleModule: Module {
 
   private static func start(_ options: StartOptions) throws -> Int {
     let config = GatewayConfig()
-    config.stateDir = try stateDirectory().path
+    config.stateDir = try stateDirectory(node: options.node).path
     config.hostname = options.hostname
     config.controlURL = options.controlURL ?? ""
     config.authKey = options.authKey ?? ""
@@ -133,9 +134,9 @@ public final class TailscaleModule: Module {
     guard GatewayStop(&error) else { throw gatewayException(error) }
   }
 
-  private static func forget(controlURL: String?) throws {
+  private static func forget(controlURL: String?, node: String?) throws {
     var error: NSError?
-    guard GatewayForget(try stateDirectory().path, controlURL ?? "", &error) else {
+    guard GatewayForget(try stateDirectory(node: node).path, controlURL ?? "", &error) else {
       throw gatewayException(error)
     }
   }
@@ -157,7 +158,7 @@ public final class TailscaleModule: Module {
 
   private static func stop() throws {}
 
-  private static func forget(controlURL: String?) throws {}
+  private static func forget(controlURL: String?, node: String?) throws {}
 
   private static func signIn() throws {}
 

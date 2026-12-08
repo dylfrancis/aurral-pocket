@@ -33,7 +33,7 @@ internal object GatewayBridge {
     go.Seq.setContext(context)
     val config =
       Config().apply {
-        stateDir = stateDirectory(context).path
+        stateDir = stateDirectory(context, options.node).path
         hostname = options.hostname
         controlURL = options.controlURL ?: ""
         authKey = options.authKey ?: ""
@@ -48,8 +48,8 @@ internal object GatewayBridge {
     if (isAvailable) Gateway.stop()
   }
 
-  fun forget(context: Context, controlURL: String?) {
-    if (isAvailable) Gateway.forget(stateDirectory(context).path, controlURL ?: "")
+  fun forget(context: Context, controlURL: String?, node: String?) {
+    if (isAvailable) Gateway.forget(stateDirectory(context, node).path, controlURL ?: "")
   }
 
   fun signIn() {
@@ -59,9 +59,9 @@ internal object GatewayBridge {
   fun status(): String = if (isAvailable) Gateway.status() else OFF_STATUS
 
   /**
-   * The node's keys, in the folder Android never backs up, so a restore onto
+   * One node's keys, in the folder Android never backs up, so a restore onto
    * another phone doesn't bring this phone's node with it.
    */
-  private fun stateDirectory(context: Context): File =
-    File(context.noBackupFilesDir, "tailscale").apply { mkdirs() }
+  private fun stateDirectory(context: Context, node: String?): File =
+    File(context.noBackupFilesDir, if (node == null) "tailscale" else "tailscale-$node").apply { mkdirs() }
 }

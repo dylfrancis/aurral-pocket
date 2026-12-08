@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
 import { logout } from "@/lib/api/auth";
 import { AppStorage, SecureStorage } from "@/lib/storage";
@@ -18,23 +18,30 @@ export async function endServerSession(
   if (oidcLogoutUrl) requestOidcLogout(oidcLogoutUrl);
 }
 
+type SignOut = {
+  everyAccount?: boolean;
+  /** Lands on this account's sign-in screen, whatever else is signed in. */
+  stay?: boolean;
+};
+
+/** Signs out. The next signed-in account opens, if there is one. */
 export function useLogout() {
   const {
     clearAuth,
+    clearOtherAuth,
     setRememberCredentials,
     setUseBiometrics,
     requestOidcLogout,
   } = useAuth();
-  const queryClient = useQueryClient();
 
-  return useMutation({
+  return useMutation<void, Error, SignOut | void>({
     mutationFn: () => endServerSession(requestOidcLogout),
-    onSettled: async () => {
+    onSettled: async (_data, _error, options) => {
+      if (options?.everyAccount) await clearOtherAuth();
       await setRememberCredentials(false);
       await setUseBiometrics(false);
       await SecureStorage.deleteCredentials();
-      await clearAuth();
-      queryClient.clear();
+      await clearAuth({ stay: options?.stay });
     },
   });
 }

@@ -14,7 +14,7 @@ internal object GatewayBridge {
 
   fun stop() {}
 
-  fun forget(context: Context, controlURL: String?) {}
+  fun forget(context: Context, controlURL: String?, node: String?) {}
 
   fun signIn() {}
 

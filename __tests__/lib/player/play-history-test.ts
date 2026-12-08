@@ -33,6 +33,7 @@ jest.mock("@/lib/tailscale", () => ({
 
 import { AppState, type AppStateStatus } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { setActiveScope } from "@/lib/account-scope";
 import { ApiError } from "@/lib/api/client";
 import { recordPlayEvent, sendNowPlaying } from "@/lib/api/play-events";
 import { forgetPlayHistory, startPlayHistory } from "@/lib/player/play-history";
@@ -636,6 +637,28 @@ describe("startPlayHistory", () => {
 
     expect(sentTrackIds()).toEqual(["1"]);
     expect(outbox()).toEqual([held("2", ACCOUNT_A)]);
+  });
+
+  it("keeps a server's plays from the same user id on another server", async () => {
+    stored = JSON.stringify([held("1", ACCOUNT_A), held("2", ACCOUNT_A)]);
+    let finishFirstSend: () => void = () => {};
+    mockRecord.mockImplementationOnce(
+      () => new Promise((resolve) => (finishFirstSend = () => resolve(null))),
+    );
+    start(ACCOUNT_A);
+    await settle();
+
+    setActiveScope({ accountId: "2", serverId: "2" });
+    try {
+      start(ACCOUNT_A);
+      finishFirstSend();
+      await settle();
+
+      expect(sentTrackIds()).toEqual(["1"]);
+      expect(outbox()).toEqual([held("2", ACCOUNT_A)]);
+    } finally {
+      setActiveScope({ accountId: "1", serverId: "1" });
+    }
   });
 
   it("sends a play saved without an account with whoever signs in", async () => {

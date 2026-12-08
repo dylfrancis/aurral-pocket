@@ -10,7 +10,6 @@ import {
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { useAuth } from "@/contexts/auth-context";
-import { useChangeServer } from "@/hooks/auth/use-change-server";
 import { useLibraryScan } from "@/hooks/library/use-library-scan";
 import { useRejoinTailnet } from "@/hooks/auth/use-rejoin-tailnet";
 import { useSaveCustomHeaders } from "@/hooks/auth/use-save-custom-headers";
@@ -23,7 +22,7 @@ const SCAN_NOTE =
   "A quick scan reads new and changed files. A full scan reads every file again, which takes longer. Either one also tries to match artists whose files have no MusicBrainz tags.";
 
 const TAILSCALE_NOTE =
-  "Aurral Pocket reaches this server over its own Tailscale connection, without the Tailscale app. Change Server removes this phone from your tailnet.";
+  "Aurral Pocket reaches this server over its own Tailscale connection, without the Tailscale app. Removing the account in Settings › Account takes this phone off your tailnet.";
 
 const AUTH_KEY_NOTE =
   "For a phone an admin added with an auth key. Aurral Pocket joins again with this key as a new device, with a new address, and you stay signed in to Aurral. The old device stays in your admin console until you remove it.";
@@ -43,27 +42,10 @@ const HEADERS_NOTE =
 
 export function ServerScreen() {
   const row = useSettingsRow();
-  const { serverUrl, tailscale } = useAuth();
-  const changeServer = useChangeServer();
+  const { serverUrl } = useAuth();
   const headersSections = useHeadersSections();
   const tailscaleSection = useTailscaleSection();
   const libraryScan = useLibraryScan();
-
-  const confirmChangeServer = () =>
-    Alert.alert(
-      "Change server?",
-      tailscale
-        ? "You’ll be signed out, and Aurral Pocket forgets this server, your saved sign-in and your custom headers, and removes this phone from your tailnet."
-        : "You’ll be signed out, and Aurral Pocket forgets this server, your saved sign-in and your custom headers.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Change Server",
-          style: "destructive",
-          onPress: () => changeServer.mutate(),
-        },
-      ],
-    );
 
   return (
     <Host style={{ flex: 1 }}>
@@ -114,14 +96,6 @@ export function ServerScreen() {
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
         {headersSections}
-        <FieldGroup.Section>
-          {row({
-            label: "Change Server",
-            destructive: true,
-            disabled: changeServer.isPending,
-            onPress: confirmChangeServer,
-          })}
-        </FieldGroup.Section>
       </FieldGroup>
     </Host>
   );

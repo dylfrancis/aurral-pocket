@@ -55,8 +55,7 @@ export function setDateTimeFormat(value: unknown): void {
  * cold launch already renders dates the server's way, before `/health` answers.
  */
 export async function restoreDateTimeFormat(): Promise<void> {
-  const stored = await AppStorage.getDateTimeFormat();
-  if (stored) apply(stored);
+  apply(await AppStorage.getDateTimeFormat());
 }
 
 /** Drops the remembered format when the user disconnects from the server. */

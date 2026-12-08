@@ -1,3 +1,43 @@
+diff --git a/node_modules/react-native-screens/ios/RNSBarButtonItem.mm b/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
+index c435fdd..9b95899 100644
+--- a/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
++++ b/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
+@@ -130,7 +130,14 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
+   if (@available(tvOS 17.0, *)) {
+     NSDictionary *menu = dict[@"menu"];
+     if (menu) {
+-      self.menu = [[self class] initUIMenuWithDict:menu menuAction:menuAction imageLoader:imageLoader];
++      UIMenu *itemMenu = [[self class] initUIMenuWithDict:menu menuAction:menuAction imageLoader:imageLoader];
++#if !TARGET_OS_TV
++      // Beside an action, the menu opens on a long press, and UIKit plays no haptic for it.
++      if (dict[@"buttonId"] != nil) {
++        itemMenu = [[self class] menuWithHapticOnOpen:itemMenu];
++      }
++#endif
++      self.menu = itemMenu;
+     }
+   }
+ #endif
+@@ -145,6 +152,19 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
+   return self;
+ }
+ 
++#if !TARGET_OS_TV
++// UIKit doesn't say when a bar button's menu opens, but it asks an uncached element for its items each time.
+++ (UIMenu *)menuWithHapticOnOpen:(UIMenu *)menu
++{
++  UIDeferredMenuElement *items =
++      [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
++        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy] impactOccurred];
++        completion(menu.children);
++      }];
++  return [menu menuByReplacingChildren:@[ items ]];
++}
++#endif
++
+ + (void)resolveImageFromConfig:(NSDictionary *)dict
+                    imageLoader:(RCTImageLoader *)imageLoader
+                completionBlock:(void (^)(UIImage *_Nullable))completionBlock
 diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
 index 5da1196..6e4ea89 100644
 --- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
@@ -14,3 +54,42 @@ index 5da1196..6e4ea89 100644
    [_controller removeFromParentViewController];
    [_controller setViewControllers:@[ [UIViewController new] ]];
  }
+diff --git a/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx b/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
+index 509d6cd..1b868ae 100644
+--- a/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
++++ b/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
+@@ -119,7 +119,7 @@ export const ScreenStackHeaderConfig = React.forwardRef<
+           ...(preparedHeaderRightBarButtonItems ?? []),
+         ];
+         for (const item of allItems) {
+-          if (item && item.type === 'menu' && item.menu) {
++          if (item && item.type !== 'spacing' && item.menu) {
+             const action = findInMenu(item.menu, event.nativeEvent.menuId);
+             if (action) {
+               action.onPress();
+diff --git a/node_modules/react-native-screens/src/components/helpers/prepareHeaderBarButtonItems.ts b/node_modules/react-native-screens/src/components/helpers/prepareHeaderBarButtonItems.ts
+index 19ab7bc..d7eb1e2 100644
+--- a/node_modules/react-native-screens/src/components/helpers/prepareHeaderBarButtonItems.ts
++++ b/node_modules/react-native-screens/src/components/helpers/prepareHeaderBarButtonItems.ts
+@@ -98,6 +98,8 @@ export const prepareHeaderBarButtonItems = (
+       return {
+         ...processedItem,
+         buttonId: `${index}-${side}`,
++        // UIKit opens a button's menu on a long press.
++        ...(item.menu ? { menu: prepareMenu(item.menu, index, side) } : {}),
+       };
+     }
+     if (item.type === 'menu') {
+diff --git a/node_modules/react-native-screens/src/types.tsx b/node_modules/react-native-screens/src/types.tsx
+index 3ec38fa..e638372 100644
+--- a/node_modules/react-native-screens/src/types.tsx
++++ b/node_modules/react-native-screens/src/types.tsx
+@@ -1280,6 +1280,8 @@ export interface HeaderBarButtonItemWithAction
+   extends SharedHeaderBarButtonItem {
+   type: 'button';
+   onPress: () => void;
++  /** Opens on a long press. */
++  menu?: HeaderBarButtonItemWithMenu['menu'] | undefined;
+   /**
+    * A Boolean value that indicates whether the item is in a selected state.
+    *

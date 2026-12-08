@@ -144,6 +144,17 @@ export function startQueueSync({
 }
 
 /**
+ * Stop keeping the queue in step, and remember how it stood for the account's
+ * return. Switching accounts calls this. Resolves once it's written.
+ */
+export function pauseQueueSync(): Promise<void> {
+  // A write still waiting is skipped once the sync ends.
+  return writes.then(() => {
+    if (sync) end(sync);
+  });
+}
+
+/**
  * Forget how the queue stood against the server's copy. Sign-out calls this.
  * The server's copy stays, for the account's other devices.
  */

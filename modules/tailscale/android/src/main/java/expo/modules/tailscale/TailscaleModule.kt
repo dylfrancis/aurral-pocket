@@ -11,6 +11,7 @@ import expo.modules.kotlin.records.Record
 
 class StartOptions : Record {
   @Field val upstream: String = ""
+  @Field val node: String? = null
   @Field val hostname: String = "aurral-pocket"
   @Field val controlURL: String? = null
   @Field val authKey: String? = null
@@ -54,8 +55,8 @@ class TailscaleModule : Module() {
         GatewayBridge.stop()
       }
 
-      AsyncFunction("forget") { controlURL: String? ->
-        GatewayBridge.forget(context, controlURL)
+      AsyncFunction("forget") { controlURL: String?, node: String? ->
+        GatewayBridge.forget(context, controlURL, node)
       }
 
       AsyncFunction("signIn") {

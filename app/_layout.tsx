@@ -27,6 +27,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useReloadWhenBackOnTailnet } from "@/hooks/tailscale/use-reload-when-back-on-tailnet";
 import { Colors } from "@/constants/theme";
 import { queryClient } from "@/lib/query-client";
+import { tabHomeHref } from "@/lib/tab-bar";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -65,12 +66,12 @@ const AurralLightTheme: Theme = {
 };
 
 function RootLayoutNav() {
-  const { serverUrl, token, isRestoring } = useAuth();
+  const { serverUrl, token, isRestoring, isSwitching } = useAuth();
   const { isThemeLoaded } = useThemePreference();
   const colorScheme = useColorScheme();
   useReloadWhenBackOnTailnet();
 
-  const isAuthenticated = !!serverUrl && !!token;
+  const isAuthenticated = !!serverUrl && !!token && !isSwitching;
   const statusBarStyle = colorScheme === "dark" ? "light" : "dark";
 
   useEffect(() => {
@@ -92,8 +93,12 @@ function RootLayoutNav() {
           Dark Mode with the app set to Light got white text. Nested screens
           inherit this one. */}
       <Stack screenOptions={{ headerShown: false, statusBarStyle }}>
-        {/* Auth screens — visible when NOT authenticated */}
-        <Stack.Protected guard={!isAuthenticated}>
+        {/* Auth screens — visible when NOT authenticated. With no redirect, the
+            router would open the tab group with the shortest name, Flows. */}
+        <Stack.Protected
+          guard={!isAuthenticated}
+          redirectTo={tabHomeHref("discover")}
+        >
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
 
@@ -102,7 +107,9 @@ function RootLayoutNav() {
             screen to land on. */}
         <Stack.Protected
           guard={isAuthenticated}
-          redirectTo={serverUrl ? "/login" : "/get-started"}
+          redirectTo={
+            isSwitching ? "/switching" : serverUrl ? "/login" : "/get-started"
+          }
         >
           <Stack.Screen name="(app)" />
         </Stack.Protected>

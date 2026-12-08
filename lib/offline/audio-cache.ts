@@ -37,7 +37,7 @@ import {
  *
  * Like offline saves, no session token is written: each download builds its
  * URL from the token of the moment, and a refused one waits for the next. The
- * cache goes with the queue at sign-out, Change Server and the 30-day reset.
+ * cache goes at sign-out, when another account opens and at the 30-day reset.
  */
 
 export type PrefetchTrack = {
@@ -502,7 +502,7 @@ export function clearAudioCache(): Promise<void> {
   });
 }
 
-/** Delete every fetched file and the record. Sign-out and the resets call this. */
+/** Deletes the record too. Leaving an account and the resets call this. */
 export function forgetAudioCache(): Promise<void> {
   return load()
     .catch(() => {})

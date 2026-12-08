@@ -18,6 +18,7 @@ import { useSaveCustomHeaders } from "@/hooks/auth/use-save-custom-headers";
 import {
   ApiError,
   customHeadersFor,
+  setAuthToken,
   setBaseUrl,
   setCustomHeaders,
 } from "@/lib/api/client";
@@ -89,4 +90,28 @@ describe("useSaveCustomHeaders", () => {
     expect(saveCustomHeaders).not.toHaveBeenCalled();
     expect(refreshQueueHeaders).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["answers", () => Promise.resolve()],
+    ["refuses them", () => Promise.reject(new ApiError(403, "Forbidden"))],
+  ])(
+    "never sends one server's headers to another when it %s after a switch",
+    async (_outcome, answer) => {
+      mockCheckServerLive.mockImplementation(() => {
+        setAuthToken(null);
+        setCustomHeaders({});
+        return answer();
+      });
+
+      const { result } = await renderHook(() => useSaveCustomHeaders(), {
+        wrapper,
+      });
+      await act(async () => {
+        await result.current.mutateAsync(NEW_HEADERS).catch(() => {});
+      });
+
+      expect(customHeadersFor(SERVER)).toEqual({});
+      expect(saveCustomHeaders).not.toHaveBeenCalled();
+    },
+  );
 });

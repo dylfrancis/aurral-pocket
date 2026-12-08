@@ -1,14 +1,24 @@
 import { Directory, File, Paths } from "expo-file-system";
+import { FIRST_ACCOUNT_ID, scopedName } from "@/lib/account-scope";
 import { deleteQuietly, fileName } from "@/lib/offline/download";
 import type { LyricLine, Lyrics } from "@/lib/types/lyrics";
 
 /**
- * One JSON file of lyrics per saved song. The saved library's record says
- * which tracks have one.
+ * One JSON file of lyrics per saved song, in a folder per server. The saved
+ * library's record says which tracks have one, and which server's folder is
+ * open.
  */
+let openServerId = FIRST_ACCOUNT_ID;
 
-function lyricsDirectory(): Directory {
-  return new Directory(Paths.document, "saved-offline-lyrics");
+export function openLyricsFolder(serverId: string): void {
+  openServerId = serverId;
+}
+
+function lyricsDirectory(serverId = openServerId): Directory {
+  return new Directory(
+    Paths.document,
+    scopedName("saved-offline-lyrics", serverId),
+  );
 }
 
 export function lyricsFileName(trackId: string): string {
@@ -49,6 +59,13 @@ export function lyricsFileExists(trackId: string): boolean {
 
 export function deleteLyricsFile(trackId: string): void {
   deleteQuietly(lyricsFile(trackId));
+}
+
+export function deleteLyricsFolder(serverId: string): void {
+  try {
+    const directory = lyricsDirectory(serverId);
+    if (directory.exists) directory.delete();
+  } catch {}
 }
 
 /** Every lyrics file but those named in `keep`. With no `keep`, the folder. */

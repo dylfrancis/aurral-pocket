@@ -43,6 +43,7 @@ jest.mock("@/lib/tailscale", () => ({
   forgetGateway: jest.fn(() => Promise.resolve()),
   gatewayUrlFor: jest.fn(() => "http://127.0.0.1:47862"),
   signInWhenAsked: jest.fn(() => () => {}),
+  stopGateway: jest.fn(() => Promise.resolve()),
 }));
 
 import React, { useCallback } from "react";
@@ -95,8 +96,8 @@ function TestConsumer() {
     await auth.setUseBiometrics(false);
   }, [auth]);
 
-  const handleClearAll = useCallback(async () => {
-    await auth.clearAll();
+  const handleRemoveAccount = useCallback(async () => {
+    await auth.removeAccount();
   }, [auth]);
 
   const handleClearAuth = useCallback(async () => {
@@ -127,7 +128,7 @@ function TestConsumer() {
       <Pressable testID="rememberOff" onPress={handleRememberOff} />
       <Pressable testID="biometricsOn" onPress={handleBiometricsOn} />
       <Pressable testID="biometricsOff" onPress={handleBiometricsOff} />
-      <Pressable testID="clearAll" onPress={handleClearAll} />
+      <Pressable testID="removeAccount" onPress={handleRemoveAccount} />
       <Pressable testID="clearAuth" onPress={handleClearAuth} />
       <Pressable testID="markOidc" onPress={handleMarkOidc} />
     </>
@@ -305,7 +306,7 @@ describe("AuthProvider — a server reached through Tailscale", () => {
     });
 
     await act(async () => {
-      await fireEvent.press(getByTestId("clearAll"));
+      await fireEvent.press(getByTestId("removeAccount"));
     });
 
     expect(forgetGateway).toHaveBeenCalledWith({
@@ -686,7 +687,7 @@ describe("AuthProvider — saveCredentials conditional", () => {
   });
 });
 
-describe("AuthProvider — clearAll", () => {
+describe("AuthProvider — removeAccount", () => {
   it("clears all state and storage including lastActiveAt", async () => {
     mockAsyncStorage.getItem.mockResolvedValue("https://my-server.com");
     mockSecureStore.getItemAsync.mockImplementation(async (key) => {
@@ -705,7 +706,7 @@ describe("AuthProvider — clearAll", () => {
     jest.clearAllMocks();
 
     await act(async () => {
-      await fireEvent.press(getByTestId("clearAll"));
+      await fireEvent.press(getByTestId("removeAccount"));
     });
 
     await waitFor(() => {
@@ -778,7 +779,7 @@ describe("AuthProvider — clearAuth", () => {
 describe("AuthProvider — sign-out", () => {
   // The car reads the stored session itself. Told any sooner, it would read
   // the token sign-out is still deleting and bring the session back.
-  it.each(["clearAuth", "clearAll"])(
+  it.each(["clearAuth", "removeAccount"])(
     "tells the car once %s has deleted the stored token",
     async (testID) => {
       mockAsyncStorage.getItem.mockResolvedValue("https://my-server.com");

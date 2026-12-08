@@ -85,7 +85,10 @@ describe("headlessSession", () => {
   it("opens the Tailscale gateway for a server reached through it", async () => {
     store({ serverUrl: "http://aurral-host:3002", tailscale: "{}" });
 
-    await expect(headlessSession()).resolves.toEqual({ userId: 7 });
+    await expect(headlessSession()).resolves.toEqual({
+      accountId: "1",
+      userId: 7,
+    });
 
     expect(startGateway).toHaveBeenCalledWith("http://aurral-host:3002", {});
     expect(getServerUrl()).toBe("http://127.0.0.1:47862");
@@ -96,7 +99,10 @@ describe("headlessSession", () => {
   it("restores the session when no screen has", async () => {
     store();
 
-    await expect(headlessSession()).resolves.toEqual({ userId: 7 });
+    await expect(headlessSession()).resolves.toEqual({
+      accountId: "1",
+      userId: 7,
+    });
 
     expect(getServerUrl()).toBe("https://aurral.test");
     expect(buildAuthenticatedUrl("/stream/1")).toBe(
@@ -114,7 +120,10 @@ describe("headlessSession", () => {
     setBaseUrl("https://aurral.test");
     setAuthToken("screen-token");
 
-    await expect(headlessSession()).resolves.toEqual({ userId: 7 });
+    await expect(headlessSession()).resolves.toEqual({
+      accountId: "1",
+      userId: 7,
+    });
 
     expect(buildAuthenticatedUrl("/stream/1")).toContain("token=screen-token");
     // The app layout already reports plays.

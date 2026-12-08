@@ -18,17 +18,32 @@ jest.mock("expo-haptics", () => ({
 
 jest.mock("@expo/ui", () => require("@/test-support/expo-ui"));
 
+// The switch is native. Its stand-in reports the other value on a press.
+jest.mock("@/components/settings/SettingsSwitch", () => {
+  const React = require("react");
+  const { Pressable } = require("react-native");
+  return {
+    SettingsSwitch: ({ value, onChange }: any) =>
+      React.createElement(Pressable, {
+        accessibilityRole: "switch",
+        accessibilityState: { checked: value },
+        onPress: () => onChange(!value),
+      }),
+  };
+});
+
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Burnt from "burnt";
 import * as SecureStore from "expo-secure-store";
 import { fetch } from "expo/fetch";
-import { Text } from "react-native";
+import { Alert, Text } from "react-native";
 import { AccountScreen } from "@/components/settings/AccountScreen";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { setAuthToken } from "@/lib/api/client";
+import { isSyncingSettings } from "@/lib/accounts";
 
 const SERVER = "https://aurral.example.com";
 const CURRENT = "Current-Password-1!";
@@ -294,5 +309,50 @@ describe("AccountScreen password change", () => {
       utils.getByText("New password and confirmation must match."),
     ).toBeTruthy();
     expect(calls).toEqual([]);
+  });
+});
+
+describe("AccountScreen settings sync", () => {
+  const account = (id: string, serverUrl: string) => ({
+    id,
+    serverId: id,
+    serverUrl,
+    node: null,
+    userId: 1,
+    username: "ada",
+    signedIn: true,
+  });
+
+  afterEach(() => AsyncStorage.clear());
+
+  it("isn't offered with one account", async () => {
+    serveAurral({ recent: true, hasPassword: true });
+    const utils = await renderSignedIn();
+
+    expect(utils.queryByText("Sync Settings")).toBeNull();
+  });
+
+  it("starts only once confirmed, since it replaces the other accounts' settings", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await AsyncStorage.setItem(
+      "accounts",
+      JSON.stringify({
+        activeId: "1",
+        accounts: [
+          account("1", SERVER),
+          account("2", "https://friend.example"),
+        ],
+      }),
+    );
+    serveAurral({ recent: true, hasPassword: true });
+    const utils = await renderSignedIn();
+
+    await fireEvent.press(utils.getByRole("switch"));
+    expect(isSyncingSettings()).toBe(false);
+
+    const sync = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Sync");
+    await act(async () => sync?.onPress?.());
+    expect(isSyncingSettings()).toBe(true);
+    expect(utils.queryByText("Copy to Other Accounts")).toBeNull();
   });
 });

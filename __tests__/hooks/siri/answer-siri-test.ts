@@ -179,7 +179,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   setBaseUrl("https://aurral.test");
   setAuthToken("token");
-  (headlessSession as jest.Mock).mockResolvedValue({ userId: 1 });
+  (headlessSession as jest.Mock).mockResolvedValue({
+    accountId: "1",
+    userId: 1,
+  });
   mockSavedStatuses.mockResolvedValue([]);
   mockIsOffline.mockReturnValue(false);
   searchFinds([]);
@@ -414,7 +417,10 @@ describe("playForSiri", () => {
   it("plays another account's item only if this account has it too", async () => {
     mockSavedStatuses.mockResolvedValue([savedKidA()]);
     const answer = await findForSiri(heard({ name: "Kid A" }));
-    (headlessSession as jest.Mock).mockResolvedValue({ userId: 2 });
+    (headlessSession as jest.Mock).mockResolvedValue({
+      accountId: "2",
+      userId: 1,
+    });
     mockSavedStatuses.mockResolvedValue([]);
 
     await expect(

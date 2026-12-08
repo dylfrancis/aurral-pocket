@@ -2,6 +2,7 @@ import {
   createSectionLayoutStore,
   useSectionLayout,
 } from "@/hooks/use-section-layout";
+import { LAYOUT_KEYS } from "@/lib/settings-sync";
 
 export type ArtistPageSectionId =
   "tags" | "favorites" | "songs" | "library" | "releases" | "similar" | "about";
@@ -24,7 +25,7 @@ export const DEFAULT_ARTIST_PAGE_SECTIONS: readonly ArtistPageSection[] = [
 ];
 
 const store = createSectionLayoutStore(
-  "artistPageLayout",
+  LAYOUT_KEYS.artistPage,
   DEFAULT_ARTIST_PAGE_SECTIONS,
 );
 

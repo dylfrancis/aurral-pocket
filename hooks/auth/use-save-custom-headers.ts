@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
-import { setCustomHeaders } from "@/lib/api/client";
+import { currentSession, setCustomHeaders } from "@/lib/api/client";
 import { checkServerLive } from "@/lib/api/health";
 import { refreshQueueHeaders } from "@/lib/player/player";
 
@@ -14,11 +14,14 @@ export function useSaveCustomHeaders() {
 
   return useMutation({
     mutationFn: async (headers: Record<string, string>) => {
+      const session = currentSession();
       setCustomHeaders(headers);
       try {
         await checkServerLive();
+        // One server's proxy secrets must never go to the next one's.
+        if (currentSession() !== session) throw new Error("Cancelled.");
       } catch (error) {
-        setCustomHeaders(savedHeaders);
+        if (currentSession() === session) setCustomHeaders(savedHeaders);
         throw error;
       }
       await saveCustomHeaders(headers);

@@ -1,3 +1,4 @@
+import { activeServerId } from "@/lib/account-scope";
 import { ApiError } from "@/lib/api/client";
 import { recordPlayEvent, sendNowPlaying } from "@/lib/api/play-events";
 import { onForeground } from "@/lib/foreground";
@@ -84,7 +85,10 @@ let work: Promise<void> = Promise.resolve();
 let nextNowPlaying: NowPlayingInput | null = null;
 let sendingNowPlaying = false;
 
-let reportingUserId: number | null = null;
+/** User ids repeat from one server to the next, so each comes with its own. */
+type Reporter = { userId: number; serverId: string };
+
+let reporting: Reporter | null = null;
 let stopReporting: (() => void) | null = null;
 
 /**
@@ -98,7 +102,8 @@ let stopReporting: (() => void) | null = null;
  */
 export function startPlayHistory(userId: number): () => void {
   stopReporting?.();
-  reportingUserId = userId;
+  const reporter = { userId, serverId: activeServerId() };
+  reporting = reporter;
   let tracker = createPlayTracker();
   const stopStarted = onTrackStarted(() => {
     tracker = createPlayTracker();
@@ -111,23 +116,23 @@ export function startPlayHistory(userId: number): () => void {
     if (heard.nowPlaying) announce(progress);
     if (!heard.played) return;
     const event = toPlayEvent(progress);
-    if (event) enqueue(event, userId);
+    if (event) enqueue(event, reporter);
   });
   const stopNetwork = onNetworkChange((offline) => {
-    if (!offline) flushSoon(userId);
+    if (!offline) flushSoon(reporter);
   });
   // iOS can suspend the app once the music stops, so it can miss the
   // connection coming back.
-  const stopForeground = onForeground(() => flushSoon(userId));
+  const stopForeground = onForeground(() => flushSoon(reporter));
   // The phone can be online but off the tailnet until Tailscale signs in again.
-  const stopTailnet = onBackOnTailnet(() => flushSoon(userId));
-  flushSoon(userId);
+  const stopTailnet = onBackOnTailnet(() => flushSoon(reporter));
+  flushSoon(reporter);
 
   const stop = (): void => {
     // A replaced start's stop leaves its replacement running.
     if (stopReporting !== stop) return;
     stopReporting = null;
-    reportingUserId = null;
+    reporting = null;
     // The client sends whichever token is current, so a waiting now playing
     // would go out as the next session: another account, or the same id on
     // another server.
@@ -200,13 +205,18 @@ function createPlayTracker(): PlayTracker {
 }
 
 /**
- * Drop every account's unsent plays. Change Server calls this: the plays
- * belong to the server they were played against. Sign-out keeps them for the
+ * Drop the unsent plays of the active account's server: one user's, or
+ * everyone's. Removing an account calls this. Sign-out keeps them for the
  * account to send when it signs back in.
  */
-export function forgetPlayHistory(): Promise<void> {
-  work = work.then(() => AppStorage.deletePlayEventOutbox()).catch(() => {});
-  return work;
+export async function forgetPlayHistory(userId?: number): Promise<void> {
+  const serverId = activeServerId();
+  // Not in turn with the sends: one can hang on a server out of reach.
+  const kept =
+    userId === undefined
+      ? []
+      : (await readPending(serverId)).filter((play) => play.userId !== userId);
+  await writePending(kept, serverId);
 }
 
 /** Never retried, like the web player's. */
@@ -265,18 +275,19 @@ function trackFields(track: PlayerTrack, duration: number) {
   };
 }
 
-function enqueue(event: PlayEventInput, userId: number): void {
+function enqueue(event: PlayEventInput, reporter: Reporter): void {
+  const { userId, serverId } = reporter;
   work = work
     .then(async () => {
-      const pending = await readPending();
-      await writePending([...pending, { ...event, userId }]);
+      const pending = await readPending(serverId);
+      await writePending([...pending, { ...event, userId }], serverId);
     })
     .catch(() => {});
-  flushSoon(userId);
+  flushSoon(reporter);
 }
 
-function flushSoon(userId: number): void {
-  work = work.then(() => flush(userId)).catch(() => {});
+function flushSoon(reporter: Reporter): void {
+  work = work.then(() => flush(reporter)).catch(() => {});
 }
 
 /**
@@ -284,19 +295,24 @@ function flushSoon(userId: number): void {
  * the server did not take. Stopping keeps the order: a later play must not
  * overtake one the server is still refusing.
  */
-async function flush(userId: number): Promise<void> {
-  const pending = await readPending();
-  const sent = new Set<PendingPlay>();
+async function flush({ userId, serverId }: Reporter): Promise<void> {
+  const pending = await readPending(serverId);
+  const sent = new Set<string>();
   for (const play of pending) {
     // The client sends whichever token is current, so a flush that outlives
     // its account's session must not send another play.
-    if (reportingUserId !== userId) break;
+    if (reporting?.userId !== userId || reporting.serverId !== serverId) break;
     if (!belongsTo(play, userId)) continue;
     if (!(await send(play))) break;
-    sent.add(play);
+    sent.add(JSON.stringify(play));
   }
   if (sent.size === 0) return;
-  await writePending(pending.filter((play) => !sent.has(play)));
+  // Read again: the account can be removed while a play is on its way.
+  const left = await readPending(serverId);
+  await writePending(
+    left.filter((play) => !sent.has(JSON.stringify(play))),
+    serverId,
+  );
 }
 
 /**
@@ -325,8 +341,8 @@ async function send({ userId: _, ...event }: PendingPlay): Promise<boolean> {
   }
 }
 
-async function readPending(): Promise<PendingPlay[]> {
-  const raw = await AppStorage.getPlayEventOutbox();
+async function readPending(serverId: string): Promise<PendingPlay[]> {
+  const raw = await AppStorage.getPlayEventOutbox(serverId);
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -336,12 +352,18 @@ async function readPending(): Promise<PendingPlay[]> {
   }
 }
 
-async function writePending(plays: PendingPlay[]): Promise<void> {
+async function writePending(
+  plays: PendingPlay[],
+  serverId: string,
+): Promise<void> {
   if (plays.length === 0) {
-    await AppStorage.deletePlayEventOutbox();
+    await AppStorage.deletePlayEventOutbox(serverId);
     return;
   }
-  await AppStorage.setPlayEventOutbox(JSON.stringify(capPerAccount(plays)));
+  await AppStorage.setPlayEventOutbox(
+    JSON.stringify(capPerAccount(plays)),
+    serverId,
+  );
 }
 
 /**

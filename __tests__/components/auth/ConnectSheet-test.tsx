@@ -26,6 +26,7 @@ jest.mock("@/lib/tailscale", () => ({
 }));
 
 jest.mock("@/lib/api/client", () => ({
+  currentSession: () => 1,
   ApiError: class ApiError extends Error {
     status: number;
     isNetworkError: boolean;

@@ -59,8 +59,8 @@ export function onLoudnessMeasured(
 }
 
 /**
- * Sign-out drops what's known: after Change Server, a stream path names another
- * server's file.
+ * Leaving an account drops what's known: on another server, a stream path
+ * names another file.
  */
 export function forgetLoudness(): void {
   asking.forEach((controller) => controller.abort());
