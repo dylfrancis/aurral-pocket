@@ -14,7 +14,7 @@ public final class CastDevicesModule: Module {
     Events("onChange")
 
     AsyncFunction("start") {
-      self.watcher.start()
+      try self.watcher.start()
     }.runOnQueue(.main)
 
     AsyncFunction("stop") {
@@ -66,8 +66,13 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
     GCKCastContext.isSharedInstanceInitialized() ? GCKCastContext.sharedInstance() : nil
   }
 
-  func start() {
-    guard let context, !isWatching else { return }
+  /// Throws rather than watch nothing: the sheet would wait for devices that
+  /// can never be reported.
+  func start() throws {
+    guard let context else {
+      throw Exception(name: "CastNotStarted", description: "Google Cast hasn't been started.")
+    }
+    guard !isWatching else { return }
     isWatching = true
     context.discoveryManager.add(self)
     if !context.discoveryManager.discoveryActive { context.discoveryManager.startDiscovery() }

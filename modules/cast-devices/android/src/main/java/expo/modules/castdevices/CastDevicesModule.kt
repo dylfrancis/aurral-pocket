@@ -8,12 +8,16 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlin.math.roundToInt
 
 private const val CONNECT_TIMEOUT_MS = 20_000L
+
+internal class CastUnavailableException :
+  CodedException("Google Cast isn't available on this device.")
 
 /**
  * The audio engine owns the Cast session. This lists the devices, picks one
@@ -80,6 +84,9 @@ class CastDevicesModule : Module() {
       Events("onChange")
 
       AsyncFunction("start") {
+        // Rather than watch nothing: the sheet would wait for devices that
+        // can never be reported.
+        if (castContext == null) throw CastUnavailableException()
         isWatching = true
         startScan()
       }.runOnQueue(Queues.MAIN)
