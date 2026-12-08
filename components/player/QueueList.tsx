@@ -159,15 +159,14 @@ export function QueueList() {
     [move],
   );
 
-  /** Hides the songs at once, until `takeOut` has had the player drop them. */
-  const hideWhile = useCallback(
+  const hideWhileRemoving = useCallback(
     (
       gone: PlayerTrack[],
-      takeOut: (ids: readonly string[]) => Promise<void>,
+      removeByIds: (ids: readonly string[]) => Promise<void>,
     ) => {
       const goneIds = gone.map(queueEntryId);
       setRemoving((ids) => new Set([...ids, ...goneIds]));
-      takeOut(goneIds)
+      removeByIds(goneIds)
         .catch(() => {})
         .then(() =>
           setRemoving((ids) => {
@@ -181,27 +180,27 @@ export function QueueList() {
   );
 
   const remove = useCallback(
-    (item: PlayerTrack) => hideWhile([item], removeFromQueue),
-    [hideWhile],
+    (item: PlayerTrack) => hideWhileRemoving([item], removeFromQueue),
+    [hideWhileRemoving],
   );
 
   // A song of the album's the listener went back past is listed in Your Queue
   // too, and stays.
   const clearAdded = useCallback(
     () =>
-      hideWhile(
+      hideWhileRemoving(
         latest.current.shown.added.filter((item) => item.added),
         (ids) => clearFromQueue(ids, "added"),
       ),
-    [hideWhile],
+    [hideWhileRemoving],
   );
 
   const clearSource = useCallback(
     () =>
-      hideWhile(latest.current.shown.source, (ids) =>
+      hideWhileRemoving(latest.current.shown.source, (ids) =>
         clearFromQueue(ids, "source"),
       ),
-    [hideWhile],
+    [hideWhileRemoving],
   );
 
   const onReorder = useCallback(
@@ -223,7 +222,7 @@ export function QueueList() {
             title="Your Queue"
             count={row.count}
             onClear={clearAdded}
-            top
+            isTop
           />
         ) : (
           <SongsHeading
@@ -275,7 +274,7 @@ export function QueueList() {
           title={sourceTitle}
           count={shown.source.length}
           onClear={clearSource}
-          top
+          isTop
         />
       )}
       {/* A core FlatList underneath, not FlashList: FlashList v2 sizes
@@ -342,7 +341,7 @@ function without(upNext: UpNext, item: PlayerTrack): UpNext {
 }
 
 function rowsOf(upNext: UpNext): QueueRow[] {
-  const [next] = playOrder(upNext);
+  const [firstTrack] = playOrder(upNext);
   const heading = (section: QueueSection): QueueRow => ({
     kind: "heading",
     section,
@@ -353,7 +352,7 @@ function rowsOf(upNext: UpNext): QueueRow[] {
       kind: "track",
       item,
       section,
-      isNext: item === next,
+      isNext: item === firstTrack,
       lastOfSection: index === list.length - 1,
     }));
   const { added, source } = upNext;
@@ -421,17 +420,17 @@ function SongsHeading({
   title,
   count,
   onClear,
-  top = false,
+  isTop = false,
 }: {
   title: string;
   count: number;
   onClear: () => void;
-  top?: boolean;
+  isTop?: boolean;
 }) {
   const colors = usePlayerColors();
   const textStyle = [styles.queueHeadingText, { color: colors.text }];
   return (
-    <View style={[styles.headingRow, top && styles.topHeading]}>
+    <View style={[styles.headingRow, isTop && styles.topHeading]}>
       <View
         style={styles.headingTitle}
         accessible

@@ -732,7 +732,7 @@ export async function playAlbumFromTrack(
 let addedBeforeClip: PlayerTrack[] = [];
 
 /** The listener's own queue, which a new album or playlist takes over. */
-function waitingAdded(): PlayerTrack[] {
+function addedToCarryOver(): PlayerTrack[] {
   const aside = standIn?.queue;
   if (aside) return addedAfter(aside.items, queueEntryId(aside.current));
   return queueAlbumContext
@@ -767,7 +767,7 @@ async function replaceAndPlay(
     getPlaybackSettings().queueLimit,
     shuffleOn,
   );
-  const waiting = waitingAdded();
+  const waiting = addedToCarryOver();
   const added = album
     ? asQueueEntries(waiting.map(withCurrentToken), source.queue)
     : [];
@@ -1426,16 +1426,16 @@ function appendRadioTracks(
 ): Promise<void> {
   const run = lastPlay.then(async () => {
     if (playlistId !== currentPlaylistId) return;
-    const wanted = autoplay
+    const isStillWanted = autoplay
       ? !queueStation && getPlaybackSettings().autoplay
       : queueStation !== null;
-    if (!wanted) return;
+    if (!isStillWanted) return;
     const items = withoutQueuedIds(radioTracks(tracks), [
       ...queueOrder,
       ...removedFromQueue,
     ]).map((item) => (autoplay ? { ...item, autoplay: true } : item));
     if (items.length === 0) {
-      allowClearedAgain();
+      topUpWithCleared();
       return;
     }
 
@@ -1461,7 +1461,7 @@ function appendRadioTracks(
  * With nothing else left to queue, as once the whole Library was cleared, the
  * cleared tracks may come back rather than the music end.
  */
-function allowClearedAgain(): void {
+function topUpWithCleared(): void {
   const removed = removedFromQueue.filter((item) => !item.cleared);
   if (removed.length === removedFromQueue.length) return;
   removedFromQueue = removed;
@@ -1775,7 +1775,7 @@ async function bringAddedAfter(
 }
 
 /** For a move the engine made by itself, as a tap in CarPlay's Up Next does. */
-function catchUpAdded(id: string, waiting: PlayerTrack[]): void {
+function bringAddedAfterEngineJump(id: string, waiting: PlayerTrack[]): void {
   if (waiting.length === 0) return;
   const run = lastPlay.then(async () => {
     if (!currentPlaylistId || entryIdOf(displayedTrack) !== id) return;
@@ -1877,8 +1877,9 @@ function editQueue(
       inSection(item, "added"),
     );
     const currentId = entryIdOf(displayedTrack);
-    const indexIn = position === "end" ? addedEndIndex : insertIndexAfter;
-    const insertAt = indexIn(queueOrder, currentId);
+    const findInsertIndex =
+      position === "end" ? addedEndIndex : insertIndexAfter;
+    const insertAt = findInsertIndex(queueOrder, currentId);
     const engineItems = items.map(toEngineTrack);
     if (insertAt === queueOrder.length) {
       await PlayerQueue.addTracksToPlaylist(currentPlaylistId, engineItems);
@@ -1894,7 +1895,7 @@ function editQueue(
     originalOrder = insertedAt(
       originalOrder,
       items,
-      indexIn(originalOrder, currentId),
+      findInsertIndex(originalOrder, currentId),
     );
     refreshQueueSnapshot();
     return items.length;
@@ -2998,7 +2999,7 @@ function wireEngineEvents(): void {
       streamRestarts = 0;
       const passedOver = addedPassedOver(engineTrack.id);
       setDisplayedTrack(started);
-      catchUpAdded(engineTrack.id, passedOver);
+      bringAddedAfterEngineJump(engineTrack.id, passedOver);
       markPlayed(started.id);
       // A queue rebuilt or restored partway through a track carries on the
       // same play rather than starting a new one.

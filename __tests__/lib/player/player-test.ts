@@ -1622,10 +1622,10 @@ describe("playback events", () => {
       [" after a preview clip", () => playItem(clip)],
       [" during a review preview", () => playInPlaceOfQueue(review)],
     ])("plays after the first song of a new album%s", async (_, before) => {
-      const next = songs(["91", "81", "93"]);
+      const newAlbum = songs(["91", "81", "93"]);
       await before();
 
-      await playAlbumFromTrack(next, next[0], album);
+      await playAlbumFromTrack(newAlbum, newAlbum[0], album);
 
       // The new album has 81 too, so the one added is a copy.
       expect(playlistIds).toEqual(["91", "81#2", "82", "81", "93"]);
