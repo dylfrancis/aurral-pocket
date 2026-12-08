@@ -15,6 +15,7 @@ import { nativeIcon } from "@/constants/icons";
 import { useLeavesTailnet } from "@/hooks/auth/use-leaves-tailnet";
 import { useLogout } from "@/hooks/auth/use-logout";
 import { useRemoveAccount } from "@/hooks/auth/use-remove-account";
+import { useSwitchAccount } from "@/hooks/auth/use-switch-account";
 import { useChangePassword } from "@/hooks/me/use-change-password";
 import { useColors } from "@/hooks/use-colors";
 import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
@@ -36,7 +37,8 @@ const SYNCED_SETTINGS_NOTE =
 export function AccountScreen() {
   const row = useSettingsRow();
   const colors = useColors();
-  const { user, switchAccount, addAccount } = useAuth();
+  const { user, addAccount } = useAuth();
+  const switchAccount = useSwitchAccount();
   const { accounts, activeId } = useAccounts();
   const active = accounts.find((account) => account.id === activeId);
   const leavesTailnet = useLeavesTailnet();
@@ -65,7 +67,7 @@ export function AccountScreen() {
               onPress:
                 account.id === activeId
                   ? undefined
-                  : () => void switchAccount(account.id),
+                  : () => switchAccount(account.id),
             }),
           )}
           {row({

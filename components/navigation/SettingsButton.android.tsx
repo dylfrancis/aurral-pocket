@@ -14,7 +14,6 @@ import {
   Shapes,
   size,
 } from "@expo/ui/jetpack-compose/modifiers";
-import * as Haptics from "expo-haptics";
 import { useState } from "react";
 import type { SettingsButtonProps } from "@/components/navigation/settings-button";
 import { drawable } from "@/constants/icons";
@@ -57,10 +56,8 @@ export function SettingsButton({
             clip(Shapes.Circle),
             combinedClickable({
               onClick: onPress,
-              onLongClick: () => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                setExpanded(true);
-              },
+              // Compose plays its own haptic for a long press.
+              onLongClick: () => setExpanded(true),
             }),
             semantics({ contentDescription: "Settings" }),
           ]}

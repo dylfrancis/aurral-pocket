@@ -1,4 +1,5 @@
 import { Alert } from "react-native";
+import * as Haptics from "expo-haptics";
 import { accountName, type SavedAccount } from "@/lib/accounts";
 import { hostOf } from "@/lib/url";
 
@@ -21,7 +22,14 @@ export function confirmRemoveAccount({
     } Nothing on the server changes.`,
     [
       { text: "Cancel", style: "cancel" },
-      { text: "Remove Account", style: "destructive", onPress: onConfirm },
+      {
+        text: "Remove Account",
+        style: "destructive",
+        onPress: () => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+          onConfirm();
+        },
+      },
     ],
   );
 }

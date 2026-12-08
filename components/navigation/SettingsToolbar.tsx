@@ -6,6 +6,7 @@ import { SettingsButton } from "@/components/navigation/SettingsButton";
 import { nativeIcon, sfSymbol } from "@/constants/icons";
 import { IS_IOS } from "@/constants/platform";
 import { useAuth } from "@/contexts/auth-context";
+import { useSwitchAccount } from "@/hooks/auth/use-switch-account";
 import { useIsFirstScreen } from "@/hooks/use-is-first-screen";
 import { useOpenSettings } from "@/hooks/use-open-settings";
 import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
@@ -19,7 +20,8 @@ import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
 export function SettingsToolbar() {
   const openSettings = useOpenSettings();
   const isFirstScreen = useIsFirstScreen();
-  const { switchAccount, addAccount } = useAuth();
+  const { addAccount } = useAuth();
+  const switchAccount = useSwitchAccount();
   const { accounts, activeId } = useAccounts();
 
   if (!isFirstScreen) return null;
@@ -27,7 +29,7 @@ export function SettingsToolbar() {
     accounts,
     activeId,
     onPress: openSettings,
-    onSwitch: (id) => void switchAccount(id),
+    onSwitch: switchAccount,
     onAdd: () => void addAccount(),
   };
   return (

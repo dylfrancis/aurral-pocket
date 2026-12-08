@@ -5,6 +5,7 @@ import { SettingsActionMenu } from "@/components/settings/SettingsActionMenu";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/auth-context";
 import { useLeavesTailnet } from "@/hooks/auth/use-leaves-tailnet";
+import { useSwitchAccount } from "@/hooks/auth/use-switch-account";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
 
@@ -14,7 +15,8 @@ import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
  */
 export function AccountOptions() {
   const scheme = useColorScheme();
-  const { switchAccount, addAccount, removeAccount } = useAuth();
+  const { addAccount, removeAccount } = useAuth();
+  const switchAccount = useSwitchAccount();
   const { accounts, activeId } = useAccounts();
   const leavesTailnet = useLeavesTailnet();
   const active = accounts.find((account) => account.id === activeId);
@@ -50,7 +52,7 @@ export function AccountOptions() {
               ...others.map((account) => ({
                 key: account.id,
                 label: `${accountName(account)} · ${accountSubtitle(account)}`,
-                onPress: () => void switchAccount(account.id),
+                onPress: () => switchAccount(account.id),
               })),
               {
                 key: "add",

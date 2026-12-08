@@ -1,3 +1,43 @@
+diff --git a/node_modules/react-native-screens/ios/RNSBarButtonItem.mm b/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
+index c435fdd..9b95899 100644
+--- a/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
++++ b/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
+@@ -130,7 +130,14 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
+   if (@available(tvOS 17.0, *)) {
+     NSDictionary *menu = dict[@"menu"];
+     if (menu) {
+-      self.menu = [[self class] initUIMenuWithDict:menu menuAction:menuAction imageLoader:imageLoader];
++      UIMenu *itemMenu = [[self class] initUIMenuWithDict:menu menuAction:menuAction imageLoader:imageLoader];
++#if !TARGET_OS_TV
++      // Beside an action, the menu opens on a long press, and UIKit plays no haptic for it.
++      if (dict[@"buttonId"] != nil) {
++        itemMenu = [[self class] menuWithHapticOnOpen:itemMenu];
++      }
++#endif
++      self.menu = itemMenu;
+     }
+   }
+ #endif
+@@ -145,6 +152,19 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
+   return self;
+ }
+ 
++#if !TARGET_OS_TV
++// UIKit doesn't say when a bar button's menu opens, but it asks an uncached element for its items each time.
+++ (UIMenu *)menuWithHapticOnOpen:(UIMenu *)menu
++{
++  UIDeferredMenuElement *items =
++      [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
++        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy] impactOccurred];
++        completion(menu.children);
++      }];
++  return [menu menuByReplacingChildren:@[ items ]];
++}
++#endif
++
+ + (void)resolveImageFromConfig:(NSDictionary *)dict
+                    imageLoader:(RCTImageLoader *)imageLoader
+                completionBlock:(void (^)(UIImage *_Nullable))completionBlock
 diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
 index 5da1196..6e4ea89 100644
 --- a/node_modules/react-native-screens/ios/RNSScreenStack.mm

@@ -1,5 +1,6 @@
 import { Alert } from "react-native";
 import { FieldGroup, Host } from "@expo/ui";
+import * as Haptics from "expo-haptics";
 import { Stack, useRouter } from "expo-router";
 import { useSettingsRow } from "@/components/settings/SettingsRows";
 import { IS_IOS } from "@/constants/platform";
@@ -53,6 +54,11 @@ export function SettingsScreen() {
   // Reads /auth/me, which renews the stored session expiry.
   useSession();
 
+  const signOut = (options?: { everyAccount: boolean }) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    logout.mutate(options);
+  };
+
   const confirmSignOutOfAll = () =>
     Alert.alert(
       "Sign out of all accounts?",
@@ -62,7 +68,7 @@ export function SettingsScreen() {
         {
           text: "Sign Out of All",
           style: "destructive",
-          onPress: () => logout.mutate({ everyAccount: true }),
+          onPress: () => signOut({ everyAccount: true }),
         },
       ],
     );
@@ -173,7 +179,7 @@ export function SettingsScreen() {
               label: logout.isPending ? "Signing Out…" : "Sign Out",
               destructive: true,
               disabled: logout.isPending,
-              onPress: () => logout.mutate(),
+              onPress: () => signOut(),
             })}
             {signedInCount > 1
               ? row({
