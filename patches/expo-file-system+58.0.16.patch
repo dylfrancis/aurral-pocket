@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
-index 8c3c6f8..ec4959d 100644
+index 64bf9d8..f3051e7 100644
 --- a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
 +++ b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
 @@ -118,7 +118,14 @@ final class NetworkTaskSessionDispatcher: NSObject, URLSessionDataDelegate, URLS
