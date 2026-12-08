@@ -7,14 +7,18 @@ public final class SiriModule: Module {
 
     Events("onRequest")
 
-    OnStartObserving { [weak self] in
-      SiriRequests.shared.listen { question in
+    OnStartObserving {
+      SiriRequests.shared.listen(for: self) { [weak self] question in
         self?.sendEvent("onRequest", question)
       }
     }
 
     OnStopObserving {
-      SiriRequests.shared.stopListening()
+      SiriRequests.shared.stopListening(for: self)
+    }
+
+    OnDestroy {
+      SiriRequests.shared.stopListening(for: self)
     }
 
     Function("answer") { (id: String, answer: [String: Any]) in

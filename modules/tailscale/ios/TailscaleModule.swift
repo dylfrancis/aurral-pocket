@@ -85,13 +85,17 @@ public final class TailscaleModule: Module {
     }
     self.relay = relay
     GatewaySetStatusListener(relay)
-    // iOS can take the loopback port while the app is suspended.
+    // iOS can take the loopback port while the app is suspended. The check
+    // waits on a lock a start can hold and on a connection to the port, so
+    // it stays off the main thread.
     foregroundObserver = NotificationCenter.default.addObserver(
       forName: UIApplication.willEnterForegroundNotification,
       object: nil,
       queue: nil
     ) { _ in
-      GatewayCheckListener()
+      DispatchQueue.global(qos: .userInitiated).async {
+        GatewayCheckListener()
+      }
     }
     #endif
   }

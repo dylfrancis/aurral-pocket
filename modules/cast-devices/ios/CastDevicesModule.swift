@@ -32,6 +32,12 @@ public final class CastDevicesModule: Module {
     AsyncFunction("setVolume") { (volume: Float) in
       self.watcher.setVolume(volume)
     }.runOnQueue(.main)
+
+    // The Cast SDK outlives this module and would keep calling its watcher.
+    OnDestroy {
+      let watcher = self.watcher
+      DispatchQueue.main.async { watcher.destroy() }
+    }
   }
 }
 
@@ -80,6 +86,14 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
 
   func stopDiscovery() {
     context?.discoveryManager.stopDiscovery()
+  }
+
+  func destroy() {
+    stop()
+    finish(false)
+    guard hearsSessions else { return }
+    hearsSessions = false
+    context?.sessionManager.remove(self)
   }
 
   func connect(to id: String, done: @escaping (Bool) -> Void) {

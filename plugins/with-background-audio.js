@@ -17,10 +17,11 @@ const {
  * the processor awake while the screen is off.
  *
  * The Nitro player's manifest also asks for FOREGROUND_SERVICE_DATA_SYNC, for
- * its offline-download worker. Pocket never downloads to the device, so the
- * permission is stripped from the merged manifest: Google Play makes every
- * foreground service type the app declares demonstrable in review. Put it back
- * if Pocket starts using the player's downloads.
+ * its offline-download worker. Pocket saves songs with its own downloader and
+ * Android's DownloadManager, never with that worker, so the permission is
+ * stripped from the merged manifest: Google Play makes every foreground
+ * service type the app declares demonstrable in review. Put it back if Pocket
+ * starts using the player's downloads.
  */
 
 const ANDROID_PLAYBACK_PERMISSIONS = [

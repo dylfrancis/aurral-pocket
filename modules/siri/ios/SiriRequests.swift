@@ -12,6 +12,9 @@ final class SiriRequests {
   private var waiting: [String: (Answer?) -> Void] = [:]
   private var unsent: [Answer] = []
   private var send: ((Answer) -> Void)?
+  /// Whose `send` it is. After a reload the old module stops listening later
+  /// than the new one starts, and must not take the new one's sender away.
+  private var listener: ObjectIdentifier?
   private var startReactNative: (() -> Void)?
 
   /// Starts React Native when no window has started it. The intent handler
@@ -47,8 +50,10 @@ final class SiriRequests {
     queue.async { self.finish(id, with: answer) }
   }
 
-  func listen(_ send: @escaping (Answer) -> Void) {
+  func listen(for owner: AnyObject, _ send: @escaping (Answer) -> Void) {
+    let owner = ObjectIdentifier(owner)
     queue.async {
+      self.listener = owner
       self.send = send
       let pending = self.unsent.filter { question in
         guard let id = question["id"] as? String else { return false }
@@ -59,8 +64,13 @@ final class SiriRequests {
     }
   }
 
-  func stopListening() {
-    queue.async { self.send = nil }
+  func stopListening(for owner: AnyObject) {
+    let owner = ObjectIdentifier(owner)
+    queue.async {
+      guard self.listener == owner else { return }
+      self.listener = nil
+      self.send = nil
+    }
   }
 
   /// Runs on `queue`.

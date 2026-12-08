@@ -110,7 +110,11 @@ class CastDevicesModule : Module() {
       }
 
       OnDestroy {
-        mainHandler.post { stopScan() }
+        mainHandler.post {
+          stopScan()
+          // The Cast SDK outlives this module and would keep its listener.
+          finish(false)
+        }
       }
     }
 
@@ -152,6 +156,11 @@ class CastDevicesModule : Module() {
     val route = castRoutes().firstOrNull { it.id == id }
     if (sessions == null || route == null) {
       promise.resolve(false)
+      return
+    }
+    // Selecting the route it's already on starts nothing to wait for.
+    if (route.isSelected && sessions.currentCastSession?.isConnected == true) {
+      promise.resolve(true)
       return
     }
     attempt = promise
