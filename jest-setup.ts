@@ -358,6 +358,7 @@ jest.mock("@/modules/shazam", () => ({
 // The Now Playing test drives a route of its own.
 jest.mock("@/modules/audio-output", () => ({
   outputPicker: "none",
+  iosPlaysOggOpus: jest.fn(() => false),
   OutputPickerView: null,
   getCurrentOutput: jest.fn(() => Promise.resolve(null)),
   addOutputListener: jest.fn(() => null),

@@ -12,6 +12,10 @@ public final class AudioOutputModule: Module {
     // its list opens from where the label sits.
     Constant("picker") { "view" }
 
+    Constant("playsOggOpus") {
+      AVURLAsset.isPlayableExtendedMIMEType("audio/ogg; codecs=\"opus\"")
+    }
+
     Events("onOutputChange")
 
     AsyncFunction("getCurrentOutput") { () -> [String: String]? in

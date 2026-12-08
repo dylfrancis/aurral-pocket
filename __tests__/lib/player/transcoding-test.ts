@@ -1,3 +1,9 @@
+let mockIosPlaysOggOpus = false;
+jest.mock("@/modules/audio-output", () => ({
+  iosPlaysOggOpus: () => mockIosPlaysOggOpus,
+}));
+
+import { IS_ANDROID } from "@/constants/platform";
 import {
   DEFAULT_TRANSCODING,
   estimatedSaveBytes,
@@ -52,6 +58,21 @@ it("prefers lossless on Wi-Fi and still allows fallback for an unsupported sourc
     kbps: 192,
     required: true,
   });
+});
+
+it("asks for Opus only on a phone that plays it", () => {
+  const opus = { format: "opus", kbps: 128, losslessOnly: false } as const;
+  const request = { format: "opus", kbps: 128 };
+  const settings = { ...DEFAULT_TRANSCODING, wifi: opus };
+
+  mockIosPlaysOggOpus = true;
+  expect(transcodeForSource(settings, false, flac)).toEqual(request);
+  expect(saveTranscodeFor(opus, flac)).toEqual(request);
+
+  mockIosPlaysOggOpus = false;
+  const withoutIosSupport = IS_ANDROID ? request : undefined;
+  expect(transcodeForSource(settings, false, flac)).toEqual(withoutIosSupport);
+  expect(saveTranscodeFor(opus, flac)).toEqual(withoutIosSupport);
 });
 
 describe("offline saves", () => {

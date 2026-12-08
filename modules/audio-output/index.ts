@@ -27,6 +27,8 @@ export type OutputPicker = "view" | "switcher" | "none";
 
 type AudioOutputNativeModule = {
   picker: OutputPicker;
+  /** iOS only. */
+  playsOggOpus?: boolean;
   getCurrentOutput(): Promise<AudioOutput | null>;
   /** Android only. False when the system has no switcher to show. */
   showOutputPicker?(): Promise<boolean>;
@@ -41,6 +43,14 @@ const AudioOutputModule =
   requireOptionalNativeModule<AudioOutputNativeModule>("AudioOutput");
 
 export const outputPicker: OutputPicker = AudioOutputModule?.picker ?? "none";
+
+/**
+ * Whether this iOS version plays Opus in Ogg. Always false on Android. The
+ * first call takes tens of milliseconds, so don't make it at launch.
+ */
+export function iosPlaysOggOpus(): boolean {
+  return AudioOutputModule?.playsOggOpus ?? false;
+}
 
 /** Null while a route has no outputs, which happens only mid-change. */
 export function getCurrentOutput(): Promise<AudioOutput | null> {
