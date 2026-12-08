@@ -3066,10 +3066,10 @@ index 3bc5794..8df0df5 100644
          self.isInterrupted = false
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift
 new file mode 100644
-index 0000000..60aeb21
+index 0000000..cc462cd
 --- /dev/null
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerStreamOffset.swift
-@@ -0,0 +1,232 @@
+@@ -0,0 +1,233 @@
 +//
 +//  TrackPlayerStreamOffset.swift
 +//  NitroPlayer
@@ -3104,7 +3104,8 @@ index 0000000..60aeb21
 +/// How long a seek past the loaded range has to land before the stream restarts there instead.
 +private let slackSeekWait: TimeInterval = 2
 +/// The furthest a converted stream is read ahead, so a long mix doesn't sit in memory whole. A
-+/// stream longer than this, or of unknown length, can still be asked for again past it.
++/// stream longer than this, or of unknown length, can still be asked for again past it, and then
++/// starts over.
 +private let maxStreamReadAhead: Double = 1800
 +
 +extension AVPlayerItem {
