@@ -77,6 +77,10 @@ export default function SettingsLayout() {
         options={{ title: "Discover", ...opaqueHeaderOptions(colors) }}
       />
       <Stack.Screen
+        name="settings/search"
+        options={{ title: "Search", ...opaqueHeaderOptions(colors) }}
+      />
+      <Stack.Screen
         name="settings/artist-page"
         options={{ title: "Artist Page", ...opaqueHeaderOptions(colors) }}
       />

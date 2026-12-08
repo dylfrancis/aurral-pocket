@@ -1,7 +1,14 @@
+let mockSearchLayout: { id: string; enabled: boolean }[] | null = null;
 jest.mock("@react-native-async-storage/async-storage", () => ({
   __esModule: true,
   default: {
-    getItem: jest.fn(() => Promise.resolve(null)),
+    getItem: jest.fn((key: string) =>
+      Promise.resolve(
+        mockSearchLayout && key.startsWith("searchLayout:")
+          ? JSON.stringify(mockSearchLayout)
+          : null,
+      ),
+    ),
     setItem: jest.fn(() => Promise.resolve()),
     removeItem: jest.fn(() => Promise.resolve()),
   },
@@ -68,8 +75,13 @@ jest.mock("@/lib/player/player", () => ({
   }),
 }));
 
+const mockUser = { id: 1 };
 jest.mock("@/contexts/auth-context", () => ({
-  useAuth: () => ({ serverUrl: "http://server", token: "token" }),
+  useAuth: () => ({
+    serverUrl: "http://server",
+    token: "token",
+    user: mockUser,
+  }),
 }));
 
 jest.mock("expo-image", () => {
@@ -329,6 +341,10 @@ afterAll(() => setAuthToken(null));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // The layout is kept for the session per account, so each test signs in as
+  // a new one.
+  mockUser.id += 1;
+  mockSearchLayout = null;
   // Artist rows read their artwork through the cache, and a default gcTime
   // timer would hold the Jest process open for five minutes after the run.
   client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
@@ -539,6 +555,93 @@ describe("SearchScreen", () => {
       "Massive Attack",
     );
     expect(pill("Artists").props.accessibilityState.selected).toBe(true);
+  });
+
+  describe("with a layout from Settings", () => {
+    const TAGS_AND_ARTISTS_OFF = [
+      { id: "songs", enabled: true },
+      { id: "albums", enabled: true },
+      { id: "playlists", enabled: true },
+      { id: "artists", enabled: false },
+      { id: "tags", enabled: false },
+    ];
+
+    it("shows the sections that are on and every pill, in its order", async () => {
+      mockSearchLayout = TAGS_AND_ARTISTS_OFF;
+      libraryResults([song("77", "Karma Police")], [playlist({})]);
+      catalogResults({
+        artists: [{ id: "a1", name: "Karma", disambiguation: null }],
+        albums: [catalogAlbum("rg-1", "Karma Album")],
+      });
+      mockUseTagSuggestions.mockReturnValue({ data: ["karma"] });
+      await renderSearch();
+      await typeQuery("karma");
+
+      const headings = () =>
+        screen.getAllByRole("header").map((heading) => heading.props.children);
+      expect(headings()).toEqual(["Songs", "Albums", "Playlists"]);
+
+      await pressSearch("karma");
+      expect(headings()).toEqual(["Songs", "Albums", "Playlists"]);
+      expect(
+        screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel),
+      ).toEqual(["All", "Songs", "Albums", "Playlists", "Artists"]);
+    });
+
+    it("finds nothing when only a section that's off matches", async () => {
+      mockSearchLayout = TAGS_AND_ARTISTS_OFF;
+      catalogResults({
+        artists: [{ id: "a1", name: "Karma", disambiguation: null }],
+      });
+      mockUseTagSuggestions.mockReturnValue({ data: ["karma"] });
+      await renderSearch();
+      await typeQuery("karma");
+
+      expect(screen.getByText("No results for “karma”")).toBeTruthy();
+    });
+
+    it("lists a section that's off from its pill, with the catalog notice", async () => {
+      mockSearchLayout = TAGS_AND_ARTISTS_OFF;
+      libraryResults([], [], {
+        artists: [
+          {
+            id: "a1",
+            libraryId: "1",
+            name: "Karma",
+            hasMbid: true,
+            image: null,
+          },
+        ],
+      });
+      catalogResults({ status: "unavailable" });
+      await renderSearch();
+      await typeQuery("karma");
+      await pressSearch("karma");
+      expect(screen.queryByText("Karma")).toBeNull();
+
+      await fireEvent.press(pill("Artists"));
+
+      expect(screen.getByText("Karma")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "The catalog didn’t answer, so only your Library shows.",
+        ),
+      ).toBeTruthy();
+    });
+
+    it("leaves out the catalog notice when no section on uses the catalog", async () => {
+      mockSearchLayout = TAGS_AND_ARTISTS_OFF.map(({ id }) => ({
+        id,
+        enabled: id === "playlists",
+      }));
+      libraryResults([], [playlist({})]);
+      catalogResults({ status: "unavailable" });
+      await renderSearch();
+      await typeQuery("karma");
+
+      expect(screen.getByText("Karma Mix")).toBeTruthy();
+      expect(screen.queryByText(/^The catalog didn’t answer/)).toBeNull();
+    });
   });
 
   it("opens a matching flow and playlist on their own pages", async () => {

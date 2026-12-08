@@ -19,6 +19,10 @@ jest.mock("@/hooks/search/use-catalog-search", () => ({
   })),
 }));
 
+jest.mock("@/contexts/auth-context", () => ({
+  useAuth: () => ({ user: { id: 1 } }),
+}));
+
 jest.mock("@/hooks/auth/use-has-permission", () => ({
   useHasPermission: () => () => true,
 }));

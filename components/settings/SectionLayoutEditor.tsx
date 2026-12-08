@@ -47,6 +47,8 @@ type EditorProps<Section extends LayoutSection> = {
    * turned on.
    */
   maxEnabled?: number;
+  /** How many must stay on. At the limit, no row can be turned off. */
+  minEnabled?: number;
   /** A line under the rows, above Save. */
   footnote?: string;
 };
@@ -62,6 +64,7 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
   scope,
   howTo = DEFAULT_HOW_TO,
   maxEnabled,
+  minEnabled = 0,
   footnote,
 }: EditorProps<Section>) {
   const colors = useColors();
@@ -76,9 +79,9 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
   const [draft, setDraft] = useState<Section[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const shown = draft ?? sections;
-  const atLimit =
-    maxEnabled !== undefined &&
-    shown.filter((section) => section.enabled).length >= maxEnabled;
+  const enabledCount = shown.filter((section) => section.enabled).length;
+  const atMax = maxEnabled !== undefined && enabledCount >= maxEnabled;
+  const atMin = enabledCount <= minEnabled;
 
   const handleReset = useCallback(() => {
     setDraft(defaults.map((section) => ({ ...section })));
@@ -122,7 +125,7 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
     ({ item }: ListRenderItemInfo<Section>) => (
       <Row
         section={item}
-        switchDisabled={!!item.locked || (atLimit && !item.enabled)}
+        switchDisabled={!!item.locked || (item.enabled ? atMin : atMax)}
         onToggle={handleToggle}
         textColor={colors.text}
         subtleColor={colors.subtle}
@@ -133,7 +136,8 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
       />
     ),
     [
-      atLimit,
+      atMin,
+      atMax,
       colors.brand,
       colors.separator,
       colors.subtle,

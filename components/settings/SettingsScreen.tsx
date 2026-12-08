@@ -8,6 +8,7 @@ import { useLogout } from "@/hooks/auth/use-logout";
 import { useSession } from "@/hooks/auth/use-session";
 import { useDiscoverLayout } from "@/hooks/discover/use-discover-layout";
 import { useArtistPageLayout } from "@/hooks/library/use-artist-page-layout";
+import { useSearchLayout } from "@/hooks/search/use-search-layout";
 import { setAuthToken } from "@/lib/api/client";
 import { hostOf } from "@/lib/url";
 import { APPEARANCE_LABELS } from "@/components/settings/appearance";
@@ -20,6 +21,7 @@ const ICONS = {
   appearance: nativeIcon("appearance"),
   tabBar: nativeIcon("tabBar"),
   discover: nativeIcon("discover"),
+  search: nativeIcon("search"),
   artistPage: nativeIcon("artist"),
   flows: nativeIcon("flow"),
   server: nativeIcon("server"),
@@ -35,6 +37,10 @@ export function SettingsScreen() {
   const row = useSettingsRow();
   const discoverLayout = useDiscoverLayout();
   const sectionsOn = discoverLayout.sections.filter((s) => s.enabled).length;
+  const searchLayout = useSearchLayout();
+  const searchSectionsOn = searchLayout.sections.filter(
+    (s) => s.enabled,
+  ).length;
   const artistPageLayout = useArtistPageLayout();
   const artistSectionsOn = artistPageLayout.sections.filter(
     (s) => s.enabled,
@@ -98,6 +104,15 @@ export function SettingsScreen() {
                 : null,
               opensPage: true,
               onPress: () => router.push("/settings/discover"),
+            })}
+            {row({
+              icon: ICONS.search,
+              label: "Search",
+              value: searchLayout.hydrated
+                ? `${searchSectionsOn} of ${searchLayout.sections.length}`
+                : null,
+              opensPage: true,
+              onPress: () => router.push("/settings/search"),
             })}
             {row({
               icon: ICONS.artistPage,
