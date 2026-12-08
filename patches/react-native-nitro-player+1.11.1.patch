@@ -1879,7 +1879,7 @@ index b0121f4..5d1940a 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
-index a2d1e0e..ac70bf0 100644
+index a2d1e0e..0d6ca2f 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 @@ -10,6 +10,12 @@ import AVFoundation
@@ -1945,6 +1945,22 @@ index a2d1e0e..ac70bf0 100644
      if !isLocal, let headers = httpHeaders(for: track) {
        // AVURLAssetHTTPHeaderFieldsKey is the de-facto mechanism for per-asset request
        // headers (also used by react-native-track-player). Applies to non-DRM HTTP(S).
+@@ -515,10 +526,13 @@ extension TrackPlayerCore {
+ 
+   /// Builds the AVURLAsset for a track URL. Cleartext-`http` remote URLs are routed through
+   /// `redirectResolver` so AVFoundation follows http→https redirects it would otherwise drop
+-  /// (issue #111). HTTPS and local URLs load natively, unchanged.
++  /// (issue #111). HTTPS and local URLs load natively, unchanged. So do converted streams: they
++  /// have no byte ranges, and AVFoundation then asks for the wrapped URL again without the
++  /// resolver, which fails as an unsupported URL.
+   func makeAsset(for track: TrackItem, url: URL, isLocal: Bool) -> AVURLAsset {
+     let options = assetOptions(for: track, isLocal: isLocal)
+-    guard !isLocal, let wrappedURL = TrackPlayerRedirectResolver.wrap(url) else {
++    guard !isLocal, !seeksByTimeOffset(track), let wrappedURL = TrackPlayerRedirectResolver.wrap(url)
++    else {
+       return AVURLAsset(url: url, options: options)
+     }
+     redirectResolver.registerHeaders(httpHeaders(for: track), for: wrappedURL)
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift
 index 3bc5794..374b13d 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift
