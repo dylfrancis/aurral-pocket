@@ -183,7 +183,7 @@ index a3e16c9..122769e 100644
          return when {
              path.endsWith(".m3u8") -> "application/x-mpegurl"
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt
-index 78470e6..3d98238 100644
+index 78470e6..8d90e45 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt
 @@ -1,7 +1,15 @@
@@ -220,7 +220,7 @@ index 78470e6..3d98238 100644
 +        Executors.newSingleThreadExecutor { task -> Thread(task, "NitroPlayerNotes").apply { isDaemon = true } }
 +
 +    // Only used on the note thread
-+    private val noteTime =
++    private val noteTimeFormat =
 +        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 +
 +    /**
@@ -228,11 +228,11 @@ index 78470e6..3d98238 100644
 +     * heard in the field can be traced afterwards. Never put an address, a header or a title in [message].
 +     */
 +    fun note(message: String) {
-+        val at = System.currentTimeMillis()
++        val notedAtMs = System.currentTimeMillis()
 +        try {
 +            noteExecutor.execute {
 +                try {
-+                    val line = "${noteTime.format(Date(at))} android $message"
++                    val line = "${noteTimeFormat.format(Date(notedAtMs))} android $message"
 +                    if (isEnabled) Log.d("NitroPlayer", line)
 +                    val folder = (noteContext ?: NitroModules.applicationContext)?.cacheDir ?: return@execute
 +                    val file = File(folder, NOTE_FILE)
@@ -248,10 +248,10 @@ index 78470e6..3d98238 100644
 +    }
 +
 +    /** Milliseconds as seconds with one decimal, for notes. */
-+    fun seconds(ms: Long): String = String.format(Locale.US, "%.1f", ms / 1000.0)
++    fun formatSeconds(ms: Long): String = String.format(Locale.US, "%.1f", ms / 1000.0)
  }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
-index 3b00b84..4b324db 100644
+index 3b00b84..adcd7bd 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
 @@ -10,6 +10,7 @@ import androidx.media3.common.Timeline
@@ -277,7 +277,7 @@ index 3b00b84..4b324db 100644
  
      isCastingField = true // before building items so makeMediaItem picks remote URLs
 +    streamOffsetsMs.clear()
-+    NitroPlayerLogger.note("cast hand-off to the receiver: id=${currentTrack?.id} at=${NitroPlayerLogger.seconds(positionMs)}s resumes=$canResumePosition playing=$wasPlaying")
++    NitroPlayerLogger.note("cast hand-off to the receiver: id=${currentTrack?.id} at=${NitroPlayerLogger.formatSeconds(positionMs)}s resumes=$canResumePosition playing=$wasPlaying")
      // Each session asks for fresh Cast URLs; resume where local playback was once the current one arrives.
      castUrls.clear()
      castUrlRequestedAt.clear()
@@ -303,7 +303,7 @@ index 3b00b84..4b324db 100644
 +    streamOffsetsMs.clear()
 +    // A converted stream can't be opened partway and sought: it is asked for from the receiver's position instead
 +    val streamed = currentTrack != null && positionMs != C.TIME_UNSET && startStreamAt(currentTrack, positionMs)
-+    NitroPlayerLogger.note("cast hand-off to the phone: id=${currentTrack?.id} at=${if (positionMs == C.TIME_UNSET) "live" else NitroPlayerLogger.seconds(positionMs) + "s"} stream=$streamed")
++    NitroPlayerLogger.note("cast hand-off to the phone: id=${currentTrack?.id} at=${if (positionMs == C.TIME_UNSET) "live" else NitroPlayerLogger.formatSeconds(positionMs) + "s"} stream=$streamed")
      lastCastWaitTrackId = null
      pendingCastAutoplay = null
      castUrls.clear()
@@ -398,7 +398,7 @@ index 528432b..c30bc13 100644
          // synchronously on the JNI thread during HybridObject creation.
          handler.post {
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
-index 9099e01..0d7ec62 100644
+index 9099e01..7462b2f 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
 @@ -29,8 +29,25 @@ internal class TrackPlayerEventListener(
@@ -432,7 +432,7 @@ index 9099e01..0d7ec62 100644
  
              // Re-determine temporary type for the new current item
              currentTemporaryType = determineCurrentTemporaryType()
-+            // After the line above: which track is current, and so whether it is a stream, depends on it
++            // Whether the current track is a stream depends on its temporary type
 +            updatePauseAtStreamEnd()
  
              // Update currentTrackIndex when landing on an original playlist track
@@ -567,7 +567,7 @@ index 3c9f718..4ef22c3 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-index e0639e4..350b421 100644
+index e0639e4..ac89698 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 @@ -36,10 +36,14 @@ internal fun TrackPlayerCore.isTrackCastable(track: TrackItem): Boolean =
@@ -616,7 +616,7 @@ index e0639e4..350b421 100644
 +    val playingId = exo.currentMediaItem?.mediaId?.let { extractTrackId(it) }
 +    if (firstId != null && firstId == playingId) {
 +        val droppedMs = streamOffsetsMs[firstId] ?: 0L
-+        NitroPlayerLogger.note("queue rebuilt onto the playing track, from its start: reason=$reason id=$firstId was=${NitroPlayerLogger.seconds(trackPositionMs())}s offset dropped=${NitroPlayerLogger.seconds(droppedMs)}s")
++        NitroPlayerLogger.note("queue rebuilt onto the playing track, from its start: reason=$reason id=$firstId was=${NitroPlayerLogger.formatSeconds(trackPositionMs())}s offset dropped=${NitroPlayerLogger.formatSeconds(droppedMs)}s")
 +    }
 +    streamOffsetsMs.clear()
 +    streamCutRestarts = 0
@@ -713,7 +713,7 @@ index e0639e4..350b421 100644
          .build()
  }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
-index ea646a3..d29ccc7 100644
+index ea646a3..c49557f 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
 @@ -18,21 +18,33 @@ internal const val MAX_CONSECUTIVE_SOURCE_ERRORS = 3
@@ -728,7 +728,7 @@ index ea646a3..d29ccc7 100644
          return
      }
 +    val stream = currentPlaysStream()
-+    NitroPlayerLogger.note("player error, STOPPED/ERROR to the app: code=${error.errorCodeName} id=${current?.id} at=${NitroPlayerLogger.seconds(trackPositionMs())}s stream=$stream")
++    NitroPlayerLogger.note("player error, STOPPED/ERROR to the app: code=${error.errorCodeName} id=${current?.id} at=${NitroPlayerLogger.formatSeconds(trackPositionMs())}s stream=$stream")
      lastEmittedPlaybackState = TrackPlayerState.STOPPED
      notifyPlaybackStateChange(TrackPlayerState.STOPPED, Reason.ERROR)
 +    // The app retries a converted stream itself, or moves on with a word on why. Before the wait for the network
@@ -762,7 +762,7 @@ index ea646a3..d29ccc7 100644
  }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerStreamOffset.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerStreamOffset.kt
 new file mode 100644
-index 0000000..3d9d8bc
+index 0000000..294327a
 --- /dev/null
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerStreamOffset.kt
 @@ -0,0 +1,250 @@
@@ -894,7 +894,7 @@ index 0000000..3d9d8bc
 +    if (item.localConfiguration?.uri == current.localConfiguration?.uri) {
 +        // A stream still opening at the target already starts there
 +        if (exo.playbackState != Player.STATE_IDLE && exo.currentPosition < STREAM_START_SLACK_MS) {
-+            NitroPlayerLogger.note("stream restart skipped, already opening there: reason=$reason id=${track.id} at=${NitroPlayerLogger.seconds(target)}s")
++            NitroPlayerLogger.note("stream restart skipped, already opening there: reason=$reason id=${track.id} at=${NitroPlayerLogger.formatSeconds(target)}s")
 +            notifySeek(target / 1000.0, track.duration)
 +            return true
 +        }
@@ -904,7 +904,7 @@ index 0000000..3d9d8bc
 +        streamSwapMediaId = current.mediaId
 +        exo.replaceMediaItem(index, item)
 +    }
-+    NitroPlayerLogger.note("stream restart: reason=$reason id=${track.id} at=${NitroPlayerLogger.seconds(target)}s asked=${NitroPlayerLogger.seconds(positionMs)}s state=${exo.playbackState}")
++    NitroPlayerLogger.note("stream restart: reason=$reason id=${track.id} at=${NitroPlayerLogger.formatSeconds(target)}s asked=${NitroPlayerLogger.formatSeconds(positionMs)}s state=${exo.playbackState}")
 +    // After an error ExoPlayer sits idle until prepared again
 +    exo.prepare()
 +    isManuallySeeked = true
@@ -922,7 +922,7 @@ index 0000000..3d9d8bc
 +) {
 +    if (exo.playbackState == Player.STATE_IDLE && exo.mediaItemCount > 0) {
 +        if (restartStreamAt(trackPositionMs(), reason, updated)) return
-+        NitroPlayerLogger.note("idle prepare: reason=$reason at=${NitroPlayerLogger.seconds(exo.currentPosition)}s")
++        NitroPlayerLogger.note("idle prepare: reason=$reason at=${NitroPlayerLogger.formatSeconds(exo.currentPosition)}s")
 +    }
 +    exo.prepare()
 +}
@@ -992,12 +992,12 @@ index 0000000..3d9d8bc
 +    val playedMs = exo.currentPosition
 +    val atMs = trackPositionMs()
 +    if (playedMs < MIN_STREAM_PLAYED_MS) {
-+        NitroPlayerLogger.note("stream ended under 1s, song taken as over: id=$id at=${NitroPlayerLogger.seconds(atMs)}s played=${NitroPlayerLogger.seconds(playedMs)}s")
++        NitroPlayerLogger.note("stream ended under 1s, song taken as over: id=$id at=${NitroPlayerLogger.formatSeconds(atMs)}s played=${NitroPlayerLogger.formatSeconds(playedMs)}s")
 +        return CutStream.OVER
 +    }
 +    if (playedMs >= STREAM_PLAYED_ON_MS) streamCutRestarts = 0
 +    if (streamCutRestarts >= MAX_STREAM_CUT_RESTARTS) {
-+        NitroPlayerLogger.note("stream cut, budget spent, STOPPED/ERROR to the app: id=$id at=${NitroPlayerLogger.seconds(atMs)}s played=${NitroPlayerLogger.seconds(playedMs)}s cuts=$streamCutRestarts")
++        NitroPlayerLogger.note("stream cut, budget spent, STOPPED/ERROR to the app: id=$id at=${NitroPlayerLogger.formatSeconds(atMs)}s played=${NitroPlayerLogger.formatSeconds(playedMs)}s cuts=$streamCutRestarts")
 +        // Idle, as after an error: the app's retry, or a tap on play, asks for a new stream from here.
 +        // The count stays, so the next short stream goes straight to the app too.
 +        exo.player.stop()
@@ -1005,7 +1005,7 @@ index 0000000..3d9d8bc
 +        notifyPlaybackStateChange(TrackPlayerState.STOPPED, Reason.ERROR)
 +        return CutStream.GAVE_UP
 +    }
-+    NitroPlayerLogger.note("stream cut: id=$id at=${NitroPlayerLogger.seconds(atMs)}s played=${NitroPlayerLogger.seconds(playedMs)}s cuts=${streamCutRestarts + 1}/$MAX_STREAM_CUT_RESTARTS")
++    NitroPlayerLogger.note("stream cut: id=$id at=${NitroPlayerLogger.formatSeconds(atMs)}s played=${NitroPlayerLogger.formatSeconds(playedMs)}s cuts=${streamCutRestarts + 1}/$MAX_STREAM_CUT_RESTARTS")
 +    if (!restartStreamAt(atMs - STREAM_CUT_OVERLAP_MS, "cut")) return CutStream.OVER
 +    streamCutRestarts++
 +    exo.play()
@@ -1746,15 +1746,13 @@ index 55ef62c..625f6a6 100644
      if let track = currentRemoteTrack(mediaStatus) {
        let previousId: String? = withState {
 diff --git a/node_modules/react-native-nitro-player/ios/core/NitroPlayerLogger.swift b/node_modules/react-native-nitro-player/ios/core/NitroPlayerLogger.swift
-index 3b6bd3a..92d083a 100644
+index 3b6bd3a..6ee5896 100644
 --- a/node_modules/react-native-nitro-player/ios/core/NitroPlayerLogger.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/NitroPlayerLogger.swift
-@@ -19,4 +19,46 @@ class NitroPlayerLogger {
+@@ -19,4 +19,44 @@ class NitroPlayerLogger {
              print("[\(header)] \(message())")
          }
      }
-+
-+    // MARK: - Breadcrumbs
 +
 +    /// Recovery decisions, kept in release builds too: a restart, a rebuild or a give-up leaves a
 +    /// line the app can hand over with a report. Lines carry ids, seconds and reasons only, never a
@@ -1765,7 +1763,7 @@ index 3b6bd3a..92d083a 100644
 +    private static let noteFile: URL? = FileManager.default
 +        .urls(for: .cachesDirectory, in: .userDomainMask).first?
 +        .appendingPathComponent("player-engine.log")
-+    private static let noteTime: ISO8601DateFormatter = {
++    private static let noteTimeFormatter: ISO8601DateFormatter = {
 +        let formatter = ISO8601DateFormatter()
 +        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 +        return formatter
@@ -1777,7 +1775,7 @@ index 3b6bd3a..92d083a 100644
 +        if isEnabled { print("[Note] \(text)") }
 +        noteQueue.async {
 +            guard let file = noteFile,
-+                let line = "\(noteTime.string(from: now)) ios \(text)\n".data(using: .utf8)
++                let line = "\(noteTimeFormatter.string(from: now)) ios \(text)\n".data(using: .utf8)
 +            else { return }
 +            if let handle = try? FileHandle(forWritingTo: file) {
 +                defer { try? handle.close() }

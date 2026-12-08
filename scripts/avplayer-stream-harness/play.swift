@@ -20,10 +20,10 @@ item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
 let player = AVQueuePlayer(items: [item])
 player.automaticallyWaitsToMinimizeStalling = true
 player.volume = 0
-let t0 = Date()
+let startedAt = Date()
 func log(_ s: String) {
   let ranges = item.loadedTimeRanges.map { r -> String in let x = r.timeRangeValue; return String(format: "%.0f-%.0f", x.start.seconds, CMTimeRangeGetEnd(x).seconds) }.joined(separator: ",")
-  print(String(format: "[%6.1fs] %@ | t=%.1f dur=%.1f status=%d tcs=%d loaded=[%@] seekable=%d", Date().timeIntervalSince(t0), s, item.currentTime().seconds, item.duration.seconds, item.status.rawValue, player.timeControlStatus.rawValue, ranges, item.seekableTimeRanges.count))
+  print(String(format: "[%6.1fs] %@ | t=%.1f dur=%.1f status=%d tcs=%d loaded=[%@] seekable=%d", Date().timeIntervalSince(startedAt), s, item.currentTime().seconds, item.duration.seconds, item.status.rawValue, player.timeControlStatus.rawValue, ranges, item.seekableTimeRanges.count))
   fflush(stdout)
 }
 NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: nil) { _ in log("DID PLAY TO END") }

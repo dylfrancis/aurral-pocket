@@ -10,13 +10,13 @@ it plays. See play.swift for the other half.
 import http.server, sys, time
 DATA = open(sys.argv[2], 'rb').read()
 MODE = sys.argv[3] if len(sys.argv) > 3 else 'fast'
-T0 = time.time()
-class H(http.server.BaseHTTPRequestHandler):
+STARTED_AT = time.time()
+class StreamHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(self, *a): pass
     def do_GET(self):
         rng = self.headers.get('Range')
-        print(f"[{time.time()-T0:6.1f}s] GET {self.path} Range={rng} UA={self.headers.get('User-Agent','')[:30]}", flush=True)
+        print(f"[{time.time()-STARTED_AT:6.1f}s] GET {self.path} Range={rng} UA={self.headers.get('User-Agent','')[:30]}", flush=True)
         self.send_response(200)
         self.send_header('Content-Type', 'audio/aac')
         self.send_header('Transfer-Encoding', 'chunked')
@@ -24,15 +24,14 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         sent = 0
         try:
-            # fast: whole file in ~3 s. slow: ~2x realtime
             step = 65536 if MODE == 'fast' else 6000
             delay = 0.03 if MODE == 'fast' else 0.125
             while sent < len(DATA):
-                c = DATA[sent:sent+step]
-                self.wfile.write(b"%x\r\n" % len(c) + c + b"\r\n"); self.wfile.flush()
-                sent += len(c); time.sleep(delay)
+                chunk = DATA[sent:sent+step]
+                self.wfile.write(b"%x\r\n" % len(chunk) + chunk + b"\r\n"); self.wfile.flush()
+                sent += len(chunk); time.sleep(delay)
             self.wfile.write(b"0\r\n\r\n"); self.wfile.flush()
-            print(f"[{time.time()-T0:6.1f}s]   done, sent {sent}", flush=True)
+            print(f"[{time.time()-STARTED_AT:6.1f}s]   done, sent {sent}", flush=True)
         except Exception as e:
-            print(f"[{time.time()-T0:6.1f}s]   client closed after {sent} bytes ({type(e).__name__})", flush=True)
-http.server.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
+            print(f"[{time.time()-STARTED_AT:6.1f}s]   client closed after {sent} bytes ({type(e).__name__})", flush=True)
+http.server.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), StreamHandler).serve_forever()

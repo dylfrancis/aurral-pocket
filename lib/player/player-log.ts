@@ -1,13 +1,9 @@
 import { File, Paths } from "expo-file-system";
 
 /**
- * What the player decided, for a bug report. Playback problems mostly happen
- * away from a debugger, on a weak connection or in a car, and what the engine
- * did about a failed stream isn't visible from the screen.
- *
- * Two logs make one: the engine writes its own, on both platforms, and the
- * facade notes what it decided here. Lines hold ids, seconds and reasons,
- * never a URL, a token or a title.
+ * The player's recovery decisions, for a bug report: the engine's log and the
+ * facade's own notes in one. Lines hold ids, seconds and reasons, never a URL,
+ * a token or a title.
  */
 
 const LINES_KEPT = 200;
@@ -17,8 +13,7 @@ const APP_LOG = "player-app.log";
 
 let lines: string[] = [];
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-// An earlier run's lines come back before the first save writes over them.
-let earlier: Promise<void> | null = null;
+let earlierLinesLoaded: Promise<void> | null = null;
 
 function logFile(name: string): File {
   return new File(Paths.cache, name);
@@ -34,18 +29,18 @@ async function readLines(name: string): Promise<string[]> {
   }
 }
 
-function loadEarlier(): Promise<void> {
-  earlier ??= readLines(APP_LOG).then((saved) => {
+function loadEarlierLines(): Promise<void> {
+  earlierLinesLoaded ??= readLines(APP_LOG).then((saved) => {
     lines = [...saved, ...lines].slice(-LINES_KEPT);
   });
-  return earlier;
+  return earlierLinesLoaded;
 }
 
 function saveSoon(): void {
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    void loadEarlier()
+    void loadEarlierLines()
       .then(() => logFile(APP_LOG).write(`${lines.join("\n")}\n`))
       .catch(() => {});
   }, SAVE_DELAY_MS);
@@ -60,7 +55,7 @@ export function notePlayer(message: string): void {
 
 /** Both logs in time order, oldest first. Empty when nothing was noted. */
 export async function readPlayerLog(): Promise<string> {
-  await loadEarlier().catch(() => {});
+  await loadEarlierLines().catch(() => {});
   const engine = await readLines(ENGINE_LOG);
   // Each line starts with an ISO time, which sorts as text. Lines of the same
   // millisecond stay in the order they were noted.
