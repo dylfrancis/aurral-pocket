@@ -18,9 +18,11 @@ export type {
 type ShazamNativeModule = {
   /**
    * Begin listening on the microphone and matching against the Shazam catalog.
-   * Resolves once capture has started; results arrive via `onMatch` /
-   * `onNoMatch` / `onError` events. On Android a `developerToken` is required;
-   * on iOS it is ignored (catalog access rides the app entitlement).
+   * Asks for the microphone the first time. Resolves once capture has started;
+   * results arrive via `onMatch` / `onNoMatch` / `onError` events. A start
+   * that fails sends `onError`, and on iOS rejects as well. On Android a
+   * `developerToken` is required; on iOS it is ignored (catalog access rides
+   * the app entitlement).
    */
   startListening(developerToken: string | null): Promise<void>;
   /** Stop the microphone and tear down the session. Safe to call when idle. */

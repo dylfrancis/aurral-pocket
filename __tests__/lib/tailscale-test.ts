@@ -16,7 +16,7 @@ jest.mock("@/modules/tailscale", () => ({
   forgetTailscale: (controlURL?: string) => mockForget(controlURL),
   signInTailscale: () => mockSignIn(),
   closeBrowserTab: () => mockCloseBrowserTab(),
-  getTailscaleStatus: () => ({ state: "NoState" }),
+  getTailscaleStatus: () => Promise.resolve({ state: "NoState" }),
   addTailscaleStatusListener: (listener: (status: TailscaleStatus) => void) => {
     mockPush = listener;
     return { remove() {} };

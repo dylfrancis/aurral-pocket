@@ -1,7 +1,11 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { Directory, File, Paths } from "expo-file-system";
 import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
-import { fetchTranscodedAudio, flacCopyUrl } from "@/lib/api/transcoding";
+import {
+  conversionHasEndedBy,
+  fetchTranscodedAudio,
+  flacCopyUrl,
+} from "@/lib/api/transcoding";
 import {
   MAX_ATTEMPTS,
   RETRY_DELAY_MS,
@@ -302,6 +306,31 @@ export async function checkConversion(
     }
   } catch (error) {
     noteRefusal(error);
+    return false;
+  } finally {
+    clearTimeout(stall);
+  }
+}
+
+/**
+ * Whether a conversion Aurral does make has nothing left `seconds` in, for a
+ * player whose stream from there failed. False when the server doesn't say.
+ */
+export async function conversionEndsBefore(
+  streamPath: string,
+  quality: TranscodeRequest,
+  seconds: number,
+): Promise<boolean> {
+  const controller = new AbortController();
+  const stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
+  try {
+    return await conversionHasEndedBy(
+      streamPath,
+      quality,
+      seconds,
+      controller.signal,
+    );
+  } catch {
     return false;
   } finally {
     clearTimeout(stall);

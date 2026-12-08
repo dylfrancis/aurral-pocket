@@ -5,9 +5,15 @@ import Intents
 /// couldn't read its saved music or session. JS matches and plays; this turns
 /// Siri's request into a question for JS, and the answer into what Siri says.
 @objc public final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
-  /// Covers a cold start: JS has to load the bundle and read the session
-  /// before it can search.
-  private static let answerTimeout: TimeInterval = 10
+  /// Apple gives no number, only "within a few seconds", and Siri gives up on
+  /// its own at around ten. A cold start can take longer than this, since JS
+  /// has to load the bundle and read the session before it can search, so
+  /// each step answers with the best it has when the time is up.
+  private static let answerTimeout: TimeInterval = 5
+
+  /// Stands for a search JS hadn't answered in time. Playing it searches
+  /// again by what Siri heard.
+  private static let lateIdentifierPrefix = "aurral:late:"
 
   /// Every identifier JS hands out starts with this, so a request Siri sends
   /// back with one of ours needs no second search.
@@ -34,7 +40,13 @@ import Intents
       return
     }
 
-    SiriRequests.shared.ask(Self.findQuestion(for: intent), timeout: Self.answerTimeout) { answer in
+    SiriRequests.shared.ask(Self.findQuestion(for: intent), timeout: Self.answerTimeout) { answer, _ in
+      // Out of time is not "unavailable": Siri moves on to playing, which
+      // gives JS as long again to start and find it.
+      if answer == nil, let item = Self.lateItem(for: intent) {
+        completion([INPlayMediaMediaItemResolutionResult(mediaItemResolutionResult: .success(with: item))])
+        return
+      }
       // Never a disambiguation: Siri sends the listener's pick back as a new
       // request, which asks again, and never plays.
       completion([Self.resolution(from: answer)])
@@ -61,7 +73,13 @@ import Intents
     if let artist = item.artist { question["artist"] = artist }
     if let shuffled = intent.playShuffled { question["shuffle"] = shuffled }
 
-    SiriRequests.shared.ask(question, timeout: Self.answerTimeout) { answer in
+    SiriRequests.shared.ask(question, timeout: Self.answerTimeout) { answer, handed in
+      // JS has the request and is still starting the music: Siri hears that
+      // it's on its way rather than that it failed.
+      if answer == nil, handed {
+        completion(INPlayMediaIntentResponse(code: .inProgress, userActivity: nil))
+        return
+      }
       guard (answer?["status"] as? String) == "playing" else {
         completion(INPlayMediaIntentResponse(code: .failure, userActivity: nil))
         return
@@ -92,6 +110,37 @@ import Intents
     if let album = search?.albumName { question["album"] = album }
     if let shuffled = intent.playShuffled { question["shuffle"] = shuffled }
     return question
+  }
+
+  /// What Siri heard as an item, for the requests JS can find again from a
+  /// title, or that need none: "play music" and "play a station".
+  private static func lateItem(for intent: INPlayMediaIntent) -> INMediaItem? {
+    let search = intent.mediaSearch
+    let type = search?.mediaType ?? .unknown
+    let name = search?.mediaName
+    if name == nil {
+      let asksForAnything =
+        search?.artistName == nil && search?.albumName == nil
+        && (search?.genreNames ?? []).isEmpty
+        // JS searches for Siri's own guesses when it has their titles.
+        && (intent.mediaItems ?? []).allSatisfy { $0.title == nil }
+      let station = typeName(type) == "station"
+      guard asksForAnything, station || type == .music || type == .unknown else { return nil }
+      return INMediaItem(
+        identifier: lateIdentifierPrefix + UUID().uuidString,
+        title: nil,
+        type: station ? .musicStation : .music,
+        artwork: nil,
+        artist: nil
+      )
+    }
+    return INMediaItem(
+      identifier: lateIdentifierPrefix + UUID().uuidString,
+      title: name,
+      type: type,
+      artwork: nil,
+      artist: search?.artistName
+    )
   }
 
   private static func resolution(from answer: [String: Any]?) -> INPlayMediaMediaItemResolutionResult {

@@ -178,6 +178,11 @@ function OutputSheetContent({ sheet, output, network }: OutputSheetProps) {
           />
         )}
         {!casting && network.status === "searching" && <DevicesSkeleton />}
+        {!casting && network.status === "failed" && (
+          <Text variant="caption" style={styles.noDevices}>
+            {"Couldn't look for Cast devices"}
+          </Text>
+        )}
         {!casting &&
           network.status === "searched" &&
           network.devices.length === 0 && (

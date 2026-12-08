@@ -17,9 +17,10 @@ const SEARCH_MS = 10_000;
 export type CastSearch = CastNetwork & {
   /**
    * "unavailable" for a server that Cast devices can't reach, and "searching"
-   * while nothing's found and it's too soon to say there's nothing.
+   * while nothing's found and it's too soon to say there's nothing. "failed"
+   * when Cast couldn't be started or watched, so no device will ever show.
    */
-  status: "unavailable" | "off" | "searching" | "searched";
+  status: "unavailable" | "off" | "searching" | "searched" | "failed";
 };
 
 export function useCastDevices(): CastSearch {
@@ -27,6 +28,7 @@ export function useCastDevices(): CastSearch {
   const [canReachServer] = useState(castCanReachServer);
   const [network, setNetwork] = useState(NONE);
   const [isEarly, setIsEarly] = useState(true);
+  const [failed, setFailed] = useState(false);
   const looks = googleCast && canReachServer;
 
   useEffect(() => {
@@ -36,7 +38,9 @@ export function useCastDevices(): CastSearch {
     const timer = setTimeout(() => setIsEarly(false), SEARCH_MS);
     lookForCastDevices()
       .then(() => (live ? startCastWatch() : undefined))
-      .catch(() => {});
+      .catch(() => {
+        if (live) setFailed(true);
+      });
     return () => {
       live = false;
       clearTimeout(timer);
@@ -44,11 +48,13 @@ export function useCastDevices(): CastSearch {
       stopCastWatch().catch(() => {});
       setNetwork(NONE);
       setIsEarly(true);
+      setFailed(false);
     };
   }, [looks]);
 
   if (!canReachServer) return { ...NONE, status: "unavailable" };
   if (!googleCast) return { ...NONE, status: "off" };
+  if (failed) return { ...network, status: "failed" };
   const searching = isEarly && network.devices.length === 0;
   return { ...network, status: searching ? "searching" : "searched" };
 }

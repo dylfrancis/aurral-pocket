@@ -48,7 +48,7 @@ type TailscaleNativeModule = {
   signIn(): Promise<void>;
   /** Android only. */
   closeBrowserTab?(): Promise<void>;
-  getStatus(): string;
+  getStatus(): Promise<string>;
   addListener(
     event: "onStatus",
     listener: (event: { status: string }) => void,
@@ -117,9 +117,10 @@ export function closeBrowserTab(): Promise<void> {
     : Promise.resolve();
 }
 
-export function getTailscaleStatus(): TailscaleStatus {
+/** Asked of the gateway, which can take as long as a start does to answer. */
+export async function getTailscaleStatus(): Promise<TailscaleStatus> {
   return isTailscaleAvailable && Tailscale
-    ? parse(Tailscale.getStatus())
+    ? parse(await Tailscale.getStatus())
     : { state: "Off" };
 }
 

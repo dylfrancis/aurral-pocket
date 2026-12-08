@@ -27,6 +27,7 @@ const mockCheckConversion = jest.fn((..._: unknown[]) =>
 jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => false,
   cachedFilePath: () => null,
+  conversionEndsBefore: () => Promise.resolve(false),
   checkConversion: (...args: unknown[]) => mockCheckConversion(...args),
   cachedTranscode: () => undefined,
   cancelTranscodes: () => {},

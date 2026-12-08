@@ -1873,6 +1873,19 @@ describe("NowPlayingScreen Google Cast", () => {
     );
   });
 
+  it("says so when Cast devices can't be looked for", async () => {
+    (startCastWatch as jest.Mock).mockRejectedValueOnce(
+      new Error("Google Cast hasn't been started."),
+    );
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const { findByLabelText, findByText, queryByLabelText } =
+      await renderPlaying();
+    await fireEvent.press(await findByLabelText("Audio output"));
+
+    expect(await findByText("Couldn't look for Cast devices")).toBeTruthy();
+    expect(queryByLabelText("Looking for Cast devices")).toBeNull();
+  });
+
   it("shows a skeleton until a device is found, or none was in time", async () => {
     const skeleton = "Looking for Cast devices";
     mockOutput = { kind: "phone", name: "iPhone" };

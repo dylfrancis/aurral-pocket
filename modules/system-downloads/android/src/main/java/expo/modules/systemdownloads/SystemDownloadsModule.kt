@@ -63,7 +63,10 @@ class SystemDownloadsModule : Module() {
           allowMetered: Boolean,
           key: String,
         ->
-        val name = fileOf(destination).name
+        // Each account saves to a folder of its own, and two accounts can
+        // hold a song under the same file name.
+        val to = fileOf(destination)
+        val name = "${to.parentFile?.name.orEmpty()}-${to.name}"
         val incoming = File(context.getExternalFilesDir(null), INCOMING)
         incoming.mkdirs()
         // The provider gives a download a new name rather than replace a file.
@@ -83,7 +86,9 @@ class SystemDownloadsModule : Module() {
       }
 
       AsyncFunction("listAsync") {
-        val rows = query(DownloadManager.Query())
+        // No answer isn't an empty list: the provider can be turned off for
+        // a while, and its downloads are still there when it comes back.
+        val rows = query(DownloadManager.Query()) ?: return@AsyncFunction emptyList<Map<String, Any?>>()
         // A record whose download the system no longer has is let go.
         val listed = rows.map { it["id"].toString() }.toSet()
         val editor = records.edit()
@@ -94,7 +99,7 @@ class SystemDownloadsModule : Module() {
 
       AsyncFunction("statusAsync") { id: Long ->
         if (!records.contains(id.toString())) return@AsyncFunction null
-        query(DownloadManager.Query().setFilterById(id)).firstOrNull()
+        query(DownloadManager.Query().setFilterById(id))?.firstOrNull()
       }
 
       AsyncFunction("finishAsync") { id: Long ->
@@ -139,10 +144,10 @@ class SystemDownloadsModule : Module() {
   private fun recordOf(id: Long): JSONObject? =
     records.getString(id.toString(), null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-  /** This module's downloads only. */
-  private fun query(query: DownloadManager.Query): List<Map<String, Any?>> {
+  /** This module's downloads only. Null when the provider gives no answer. */
+  private fun query(query: DownloadManager.Query): List<Map<String, Any?>>? {
     val rows = mutableListOf<Map<String, Any?>>()
-    manager.query(query)?.use { cursor ->
+    (manager.query(query) ?: return null).use { cursor ->
       while (cursor.moveToNext()) {
         val id = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
         val record = recordOf(id) ?: continue

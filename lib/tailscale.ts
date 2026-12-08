@@ -241,7 +241,7 @@ async function start(
   lastControlURL = settings.controlURL;
   setRunningGateway({ serverUrl, node, port });
   const gateway = loopbackUrl(port);
-  setStatus(getTailscaleStatus());
+  setStatus(await getTailscaleStatus());
   return gateway;
 }
 

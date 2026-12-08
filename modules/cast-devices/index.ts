@@ -34,7 +34,11 @@ type CastDevicesNativeModule = {
 const CastDevicesModule =
   requireOptionalNativeModule<CastDevicesNativeModule>("CastDevices");
 
-/** Report the devices around, now and as they change, until stopped. */
+/**
+ * Report the devices around, now and as they change, until stopped. Rejects
+ * when Cast can't be watched: not started yet on iOS, or no Google Play
+ * services on Android.
+ */
 export async function startCastWatch(): Promise<void> {
   await CastDevicesModule?.start();
 }

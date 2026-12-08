@@ -14,7 +14,7 @@ public final class CastDevicesModule: Module {
     Events("onChange")
 
     AsyncFunction("start") {
-      self.watcher.start()
+      try self.watcher.start()
     }.runOnQueue(.main)
 
     AsyncFunction("stop") {
@@ -32,6 +32,12 @@ public final class CastDevicesModule: Module {
     AsyncFunction("setVolume") { (volume: Float) in
       self.watcher.setVolume(volume)
     }.runOnQueue(.main)
+
+    // The Cast SDK outlives this module and would keep calling its watcher.
+    OnDestroy {
+      let watcher = self.watcher
+      DispatchQueue.main.async { watcher.destroy() }
+    }
   }
 }
 
@@ -60,8 +66,13 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
     GCKCastContext.isSharedInstanceInitialized() ? GCKCastContext.sharedInstance() : nil
   }
 
-  func start() {
-    guard let context, !isWatching else { return }
+  /// Throws rather than watch nothing: the sheet would wait for devices that
+  /// can never be reported.
+  func start() throws {
+    guard let context else {
+      throw Exception(name: "CastNotStarted", description: "Google Cast hasn't been started.")
+    }
+    guard !isWatching else { return }
     isWatching = true
     context.discoveryManager.add(self)
     if !context.discoveryManager.discoveryActive { context.discoveryManager.startDiscovery() }
@@ -80,6 +91,14 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
 
   func stopDiscovery() {
     context?.discoveryManager.stopDiscovery()
+  }
+
+  func destroy() {
+    stop()
+    finish(false)
+    guard hearsSessions else { return }
+    hearsSessions = false
+    context?.sessionManager.remove(self)
   }
 
   func connect(to id: String, done: @escaping (Bool) -> Void) {
