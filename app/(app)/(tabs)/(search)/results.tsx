@@ -10,7 +10,6 @@ import {
 } from "expo-router";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import {
-  SEARCH_FILTERS,
   SearchResults,
   type SearchFilter,
 } from "@/components/search/SearchResults";
@@ -67,10 +66,7 @@ export default function SearchResultsScreen() {
   return isTagSearch ? (
     <TagResults tag={query.slice(1).trim()} />
   ) : (
-    <TextResults
-      query={query}
-      initialFilter={filter && SEARCH_FILTERS.includes(filter) ? filter : "all"}
-    />
+    <TextResults query={query} initialFilter={filter ?? "all"} />
   );
 }
 

@@ -25,9 +25,12 @@ import { SkeletonRows } from "@/components/search/SkeletonRows";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { PillRow } from "@/components/ui/PillRow";
 import type { PillRowItem } from "@/components/ui/pill-row";
-import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useLibraryAlbumLookup } from "@/hooks/search/use-library-album-lookup";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
+import {
+  useSearchLayout,
+  type SearchSectionId,
+} from "@/hooks/search/use-search-layout";
 import type { SearchResultsData } from "@/hooks/search/use-search-results";
 import { useSearchSongActions } from "@/hooks/search/use-search-song-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
@@ -42,34 +45,13 @@ import {
 } from "@/lib/search-results";
 import type { SearchArtist } from "@/lib/types/search";
 
-export type SearchFilter = "all" | "artists" | "songs" | "playlists" | "albums";
-export type SearchSection = Exclude<SearchFilter, "all">;
+/** The sections with a pill and a whole list of their own. */
+type ResultSection = Exclude<SearchSectionId, "tags">;
+export type SearchFilter = "all" | ResultSection;
 
-/** The order of both the sections and their pills. */
-const SECTION_ORDER: readonly SearchSection[] = [
-  "artists",
-  "albums",
-  "songs",
-  "playlists",
-];
-
-export const SEARCH_FILTERS: readonly SearchFilter[] = [
-  "all",
-  ...SECTION_ORDER,
-];
-
-const FILTER_LABELS: Record<SearchFilter, string> = {
-  all: "All",
-  artists: "Artists",
-  albums: "Albums",
-  songs: "Songs",
-  playlists: "Playlists",
-};
-
-const FILTER_ITEMS: PillRowItem<SearchFilter>[] = SEARCH_FILTERS.map((id) => ({
-  id,
-  label: FILTER_LABELS[id],
-}));
+const isResultSection = (id: SearchSectionId): id is ResultSection =>
+  id !== "tags";
+const usesCatalog = (id: ResultSection) => id !== "playlists";
 
 const PREVIEW_ROWS = 3;
 const ALL_ROWS = 5;
@@ -83,6 +65,7 @@ type SearchResultsProps = {
    * filter pills, longer sections, and each section's whole list.
    */
   view: "preview" | "full";
+  /** One without a pill shows All. */
   filter: SearchFilter;
   onFilterChange: (filter: SearchFilter) => void;
   onTagPress: (tag: string) => void;
@@ -107,7 +90,7 @@ export function SearchResults({
   const itemActions = useItemActions();
   const colors = useColors();
   const openArtist = useOpenArtist();
-  const hasPermission = useHasPermission();
+  const layout = useSearchLayout();
   const songActions = useSearchSongActions();
   useBackSwipeStrip();
   const trimmedQuery = query.trim();
@@ -121,7 +104,6 @@ export function SearchResults({
     pending,
     catalogDown,
     retryCatalog,
-    nothingFound,
   } = results;
 
   const { isInLibrary } = useLibraryLookup(
@@ -144,14 +126,26 @@ export function SearchResults({
     [onArtistOpen, openArtist],
   );
 
-  if (!results.hasQuery || results.isTagSearch) {
+  if (!results.hasQuery || results.isTagSearch || !layout.hydrated) {
     return null;
   }
 
-  const filterItems = hasPermission("accessPlaylists")
-    ? FILTER_ITEMS
-    : FILTER_ITEMS.filter((item) => item.id !== "playlists");
-  const activeFilter = view === "full" ? filter : "all";
+  // The sections and their pills share the order Settings › Search keeps. A
+  // section that's off leaves the preview and All but keeps its pill.
+  const shownSections = layout.sections.filter((section) => section.enabled);
+  const shownResultSections = shownSections
+    .map(({ id }) => id)
+    .filter(isResultSection);
+  const filterItems: PillRowItem<SearchFilter>[] = [
+    { id: "all", label: "All" },
+    ...layout.sections.flatMap(({ id, label }) =>
+      isResultSection(id) ? [{ id, label }] : [],
+    ),
+  ];
+  const activeFilter =
+    view === "full" && filterItems.some((item) => item.id === filter)
+      ? filter
+      : "all";
 
   const artistRow = (row: ArtistResult) => (
     <SearchArtistRow
@@ -233,9 +227,8 @@ export function SearchResults({
   );
 
   const sections: Record<
-    SearchSection,
+    ResultSection,
     {
-      title: string;
       rows: ReactNode[];
       pending: boolean;
       skeleton: "artist" | "album";
@@ -243,14 +236,12 @@ export function SearchResults({
     }
   > = {
     artists: {
-      title: "Artists",
       rows: artists.map(artistRow),
       pending,
       skeleton: "artist",
       emptyMessage: `No artists match “${trimmedQuery}”`,
     },
     songs: {
-      title: "Songs",
       rows: songs.map(songRow),
       pending,
       skeleton: "album",
@@ -258,21 +249,29 @@ export function SearchResults({
     },
     // Most searches match no playlist, so the section gets no skeleton.
     playlists: {
-      title: "Playlists",
       rows: playlists.map(playlistRow),
       pending: false,
       skeleton: "album",
       emptyMessage: `None of your playlists match “${trimmedQuery}”`,
     },
     albums: {
-      title: "Albums",
       rows: albums.map(albumRow),
       pending,
       skeleton: "album",
       emptyMessage: `No albums match “${trimmedQuery}”`,
     },
   };
-  const usesCatalog = (key: SearchFilter) => key !== "playlists";
+  const showsTags =
+    tags.length > 0 && shownSections.some(({ id }) => id === "tags");
+  const nothingInAll =
+    activeFilter === "all" &&
+    !pending &&
+    shownResultSections.every((id) => sections[id].rows.length === 0);
+  const missesCatalog =
+    catalogDown &&
+    (activeFilter === "all" ? shownResultSections : [activeFilter]).some(
+      usesCatalog,
+    );
 
   let content: ReactNode;
   if (activeFilter !== "all") {
@@ -285,8 +284,8 @@ export function SearchResults({
       ) : (
         <EmptyState icon="search" message={section.emptyMessage} />
       );
-  } else if (nothingFound && tags.length === 0) {
-    content = catalogDown ? (
+  } else if (nothingInAll && !showsTags) {
+    content = missesCatalog ? (
       <EmptyState
         icon="offline"
         message={`The catalog didn’t answer, and nothing in your Library matches “${trimmedQuery}”`}
@@ -298,11 +297,11 @@ export function SearchResults({
     );
   } else {
     const limit = view === "full" ? ALL_ROWS : PREVIEW_ROWS;
-    content = (
-      <>
-        {tags.length > 0 && (
-          <View>
-            <SearchSectionLabel text="Tags" />
+    content = shownSections.map(({ id, label }) => {
+      if (!isResultSection(id)) {
+        return showsTags ? (
+          <View key={id}>
+            <SearchSectionLabel text={label} />
             {tags.slice(0, PREVIEW_ROWS).map((tag) => (
               <SearchPreviewRow
                 key={`tag-${tag}`}
@@ -313,30 +312,28 @@ export function SearchResults({
               />
             ))}
           </View>
-        )}
-        {SECTION_ORDER.map((key) => {
-          const section = sections[key];
-          const showSkeleton = section.pending && section.rows.length === 0;
-          if (!showSkeleton && section.rows.length === 0) return null;
-          return (
-            <View key={key}>
-              <SearchSectionLabel text={section.title} />
-              {showSkeleton ? (
-                <SkeletonRows count={limit} variant={section.skeleton} />
-              ) : (
-                section.rows.slice(0, limit)
-              )}
-              {section.rows.length > limit && (
-                <SeeAllRow
-                  label={`See all ${section.title.toLowerCase()}`}
-                  onPress={() => onFilterChange(key)}
-                />
-              )}
-            </View>
-          );
-        })}
-      </>
-    );
+        ) : null;
+      }
+      const section = sections[id];
+      const showSkeleton = section.pending && section.rows.length === 0;
+      if (!showSkeleton && section.rows.length === 0) return null;
+      return (
+        <View key={id}>
+          <SearchSectionLabel text={label} />
+          {showSkeleton ? (
+            <SkeletonRows count={limit} variant={section.skeleton} />
+          ) : (
+            section.rows.slice(0, limit)
+          )}
+          {section.rows.length > limit && (
+            <SeeAllRow
+              label={`See all ${label.toLowerCase()}`}
+              onPress={() => onFilterChange(id)}
+            />
+          )}
+        </View>
+      );
+    });
   }
 
   return (
@@ -350,7 +347,7 @@ export function SearchResults({
           />
         </View>
       )}
-      {catalogDown && usesCatalog(activeFilter) && !nothingFound && (
+      {missesCatalog && !nothingInAll && (
         <CatalogNotice onRetry={retryCatalog} />
       )}
       {content}

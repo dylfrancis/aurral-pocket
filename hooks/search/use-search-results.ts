@@ -67,8 +67,6 @@ export function useSearchResults(query: string) {
   );
 
   const pending = catalogPending || libraryPending;
-  const isEmpty =
-    artists.length + albums.length + songs.length + playlists.length === 0;
 
   return {
     isTagSearch,
@@ -83,8 +81,6 @@ export function useSearchResults(query: string) {
     catalogDown,
     retryCatalog,
     refetch,
-    /** Every source answered, and no artist, album, song or playlist matched. */
-    nothingFound: isTextSearch && !pending && isEmpty,
   };
 }
 
