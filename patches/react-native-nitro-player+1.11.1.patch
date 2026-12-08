@@ -1061,18 +1061,41 @@ index f6271e4..660a634 100644
          }
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
-index c0d98f5..2414b24 100644
+index c0d98f5..1fdbf4b 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
-@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
+@@ -3,12 +3,22 @@ package com.margelo.nitro.nitroplayer.media
+ import android.content.Context
+ import androidx.media3.common.AudioAttributes
+ import androidx.media3.common.C
++import androidx.media3.common.Timeline
+ import androidx.media3.common.util.UnstableApi
+ import androidx.media3.datasource.DefaultDataSource
+ import androidx.media3.exoplayer.DefaultLoadControl
  import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.exoplayer.LoadControl
++import androidx.media3.exoplayer.analytics.PlayerId
++import androidx.media3.exoplayer.source.MediaSource
++import androidx.media3.exoplayer.source.TrackGroupArray
++import androidx.media3.exoplayer.trackselection.ExoTrackSelection
++import androidx.media3.exoplayer.upstream.Allocator
++import com.margelo.nitro.nitroplayer.core.NitroPlayerLogger
++import com.margelo.nitro.nitroplayer.core.STREAM_CACHE_KEY
  import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
  import androidx.media3.exoplayer.source.ShuffleOrder
 +import com.margelo.nitro.nitroplayer.core.StreamLoadErrorPolicy
  
  /**
   * Builds an [ExoPlayer] with the standard NitroPlayer configuration.
-@@ -47,7 +48,10 @@ object ExoPlayerBuilder {
+@@ -36,6 +46,7 @@ object ExoPlayerBuilder {
+                 .setTargetBufferBytes(C.LENGTH_UNSET)
+                 .setPrioritizeTimeOverSizeThresholds(true)
+                 .build()
++                .let { StreamLoadControl(it) }
+ 
+         val audioAttrs =
+             AudioAttributes
+@@ -47,7 +58,10 @@ object ExoPlayerBuilder {
          // DefaultDataSource routes http/https through AuthAwareHttpDataSourceFactory (so custom
          // request headers can be injected) while handling file://, content:// and asset:// natively.
          val dataSourceFactory = DefaultDataSource.Factory(context, AuthAwareHttpDataSourceFactory())
@@ -1084,6 +1107,84 @@ index c0d98f5..2414b24 100644
  
          return ExoPlayer
              .Builder(context)
+@@ -64,3 +78,77 @@ object ExoPlayerBuilder {
+             .apply { setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0)) }
+     }
+ }
++
++/**
++ * A converted stream can't be picked up after its connection closes, and a full buffer stops the reading for a
++ * minute or more, long enough for a proxy to close a connection nothing is read from. So a converted stream is
++ * read to its end as fast as it comes, a few megabytes for a song. Every other track is buffered as [delegate] says.
++ *
++ * Forwards every method ExoPlayer calls: the ones left out are older forms it no longer uses.
++ */
++@UnstableApi
++private class StreamLoadControl(
++    private val delegate: LoadControl,
++) : LoadControl {
++    // Only read and written on the playback thread, where ExoPlayer asks
++    private val window = Timeline.Window()
++    private val period = Timeline.Period()
++    private var cappedPeriodUid: Any? = null
++
++    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
++        // Asked first every time: it keeps its own state of whether it is loading
++        if (delegate.shouldContinueLoading(parameters)) return true
++        if (!loadsStream(parameters)) return false
++        val heldBytes = delegate.getAllocator(parameters.playerId).totalBytesAllocated
++        if (parameters.bufferedDurationUs < MAX_STREAM_BUFFER_US && heldBytes < MAX_STREAM_BUFFER_BYTES) return true
++        // A stream that never ends must not fill the memory
++        val periodUid = parameters.mediaPeriodId.periodUid
++        if (cappedPeriodUid != periodUid) {
++            cappedPeriodUid = periodUid
++            NitroPlayerLogger.note("stream read ahead capped, buffering as other tracks: buffered=${NitroPlayerLogger.formatSeconds(parameters.bufferedDurationUs / 1000)}s held=${heldBytes / 1024}KB")
++        }
++        return false
++    }
++
++    /** Whether the item being loaded is a converted stream, by the mark its media item was built with. */
++    private fun loadsStream(parameters: LoadControl.Parameters): Boolean {
++        val timeline = parameters.timeline
++        if (timeline.isEmpty) return false
++        val periodIndex = timeline.getIndexOfPeriod(parameters.mediaPeriodId.periodUid)
++        if (periodIndex == C.INDEX_UNSET) return false
++        val windowIndex = timeline.getPeriod(periodIndex, period).windowIndex
++        return timeline.getWindow(windowIndex, window).mediaItem.localConfiguration?.customCacheKey == STREAM_CACHE_KEY
++    }
++
++    override fun onPrepared(playerId: PlayerId) = delegate.onPrepared(playerId)
++
++    override fun onTracksSelected(
++        parameters: LoadControl.Parameters,
++        trackGroups: TrackGroupArray,
++        trackSelections: Array<out ExoTrackSelection?>,
++    ) = delegate.onTracksSelected(parameters, trackGroups, trackSelections)
++
++    override fun onStopped(playerId: PlayerId) = delegate.onStopped(playerId)
++
++    override fun onReleased(playerId: PlayerId) = delegate.onReleased(playerId)
++
++    override fun getAllocator(playerId: PlayerId): Allocator = delegate.getAllocator(playerId)
++
++    override fun getBackBufferDurationUs(playerId: PlayerId): Long = delegate.getBackBufferDurationUs(playerId)
++
++    override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = delegate.retainBackBufferFromKeyframe(playerId)
++
++    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean = delegate.shouldStartPlayback(parameters)
++
++    override fun shouldContinuePreloading(
++        playerId: PlayerId,
++        timeline: Timeline,
++        mediaPeriodId: MediaSource.MediaPeriodId,
++        bufferedDurationUs: Long,
++    ): Boolean = delegate.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
++
++    private companion object {
++        const val MAX_STREAM_BUFFER_US = 45 * 60 * 1_000_000L
++        const val MAX_STREAM_BUFFER_BYTES = 64 * 1024 * 1024
++    }
++}
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
 index ff86b13..03207ef 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
