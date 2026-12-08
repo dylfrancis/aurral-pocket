@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { IS_ANDROID } from "@/constants/platform";
 import { audioFormatLabel } from "@/lib/player/audio-format";
 import type { Track } from "@/lib/types/library";
+import { iosPlaysOggOpus } from "@/modules/audio-output";
 
 export const TRANSCODE_FORMATS = ["mp3", "aac", "opus"] as const;
 export type TranscodeFormat = (typeof TRANSCODE_FORMATS)[number];
@@ -67,9 +68,8 @@ export const TRANSCODE_OUTPUT = {
 } as const;
 
 export function supportsTranscodeFormat(format: TranscodeFormat): boolean {
-  // Aurral serves Opus in Ogg. The Android engine supports this container;
-  // Pocket's iOS engine uses AVQueuePlayer rather than Safari's media engine.
-  return format !== "opus" || Platform.OS === "android";
+  // Aurral serves Opus in Ogg, which iOS plays from 18.4.
+  return format !== "opus" || IS_ANDROID || iosPlaysOggOpus();
 }
 
 /**
@@ -93,6 +93,8 @@ function sourceKind(source: AudioSource) {
   const unsupported =
     format !== undefined &&
     (["wma", "ape", "wv", "dsf", "dff"].includes(format) ||
+      // iOS misjudges the length of a streamed Ogg file. A conversion plays
+      // with Aurral's length, and a saved file is read whole.
       (Platform.OS === "ios" && ["ogg", "vorbis", "opus"].includes(format)));
   return { lossless, unsupported };
 }
