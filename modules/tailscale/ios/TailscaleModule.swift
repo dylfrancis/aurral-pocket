@@ -73,7 +73,9 @@ public final class TailscaleModule: Module {
       try Self.signIn()
     }
 
-    Function("getStatus") { () -> String in
+    // Not a synchronous function: the gateway answers under a lock that a
+    // start holds for as long as it takes, which would stop the JS thread.
+    AsyncFunction("getStatus") { () -> String in
       Self.status()
     }
   }
