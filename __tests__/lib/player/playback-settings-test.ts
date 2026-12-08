@@ -32,7 +32,7 @@ async function settle() {
 }
 
 describe("playback settings", () => {
-  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
+  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only and Google Cast off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
     await start();
 
     expect(settings.getPlaybackSettings()).toEqual({
@@ -44,6 +44,7 @@ describe("playback settings", () => {
       levelLoudTracks: true,
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
+      googleCast: false,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
   });
@@ -57,6 +58,7 @@ describe("playback settings", () => {
       levelLoudTracks: false,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
+      googleCast: true,
     });
     const transcoding = {
       ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
@@ -81,6 +83,7 @@ describe("playback settings", () => {
       levelLoudTracks: false,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
+      googleCast: true,
       transcoding,
     });
   });
@@ -123,6 +126,7 @@ describe("playback settings", () => {
       levelLoudTracks: true,
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
+      googleCast: false,
       transcoding: { ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding, wifi },
     });
   });

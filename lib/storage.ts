@@ -58,7 +58,6 @@ const KEYS = {
   DATE_TIME_FORMAT: "date_time_format",
   CUSTOM_HEADERS: "custom_headers",
   TAILSCALE: "tailscale",
-  CAST_DISCOVERY: "cast_discovery",
 } as const;
 
 export const SecureStorage = {
@@ -303,21 +302,6 @@ export const SecureStorage = {
 };
 
 export const AppStorage = {
-  /** Whether iOS has been asked for the local network to find Cast devices. */
-  async getCastDiscovery(): Promise<boolean> {
-    try {
-      return (await AsyncStorage.getItem(KEYS.CAST_DISCOVERY)) === "1";
-    } catch {
-      return false;
-    }
-  },
-
-  async setCastDiscovery(): Promise<void> {
-    try {
-      await AsyncStorage.setItem(KEYS.CAST_DISCOVERY, "1");
-    } catch {}
-  },
-
   async getServerUrl(): Promise<string | null> {
     try {
       return await AsyncStorage.getItem(KEYS.SERVER_URL);

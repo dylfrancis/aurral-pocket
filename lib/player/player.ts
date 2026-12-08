@@ -68,6 +68,7 @@ import {
   getPlaybackSettings,
   onPlaybackSettingsChange,
   playbackSettingsReady,
+  setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import {
   DEFAULT_TRANSCODING,
@@ -102,8 +103,7 @@ import {
 } from "@/lib/player/radio";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
-import { AppStorage } from "@/lib/storage";
-import { connectCastDevice } from "@/modules/cast-devices";
+import { connectCastDevice, stopCastDiscovery } from "@/modules/cast-devices";
 import { useSyncExternalStore } from "react";
 import {
   Cast,
@@ -3036,22 +3036,26 @@ function answerCastUrls([track]: TrackItem[]): void {
 }
 
 /**
- * iOS asks for the local network the first time, so this runs from the
- * player, and at launch only once that's been asked. Android's engine starts
- * Cast by itself.
+ * Starts Google's Cast SDK, if the listener turned Cast on. It rejoins a device
+ * an earlier run left playing, so at launch, call it after the queue is back:
+ * the engine can then tell which of its tracks the device is on.
  */
 export async function lookForCastDevices(): Promise<void> {
-  if (!IS_IOS || !castCanReachServer()) return;
-  await AppStorage.setCastDiscovery();
+  await playbackSettingsReady();
+  if (!getPlaybackSettings().googleCast || !castCanReachServer()) return;
   await Cast.configure();
 }
 
 /**
- * Find the Cast device an earlier run left playing. Call after the queue is
- * back, so the engine can tell which of its tracks the device is on.
+ * iOS asks for the local network the first time it's turned on. Turning it off
+ * stops a device that's playing, but the SDK stays loaded until the app closes.
  */
-export async function rejoinCastDevice(): Promise<void> {
-  if (await AppStorage.getCastDiscovery()) await lookForCastDevices();
+export async function setGoogleCast(on: boolean): Promise<void> {
+  setPlaybackSettings({ googleCast: on });
+  if (on) return lookForCastDevices();
+  // Also for a device still connecting.
+  await Cast.endCastSession();
+  await stopCastDiscovery();
 }
 
 /** Hear the name of a Cast device that never started playing. Returns unsubscribe. */

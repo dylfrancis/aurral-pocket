@@ -29,6 +29,7 @@ import {
   setPlaybackSettings,
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
+import { setGoogleCast } from "@/lib/player/player";
 
 export function PlaybackStorageScreen() {
   const router = useRouter();
@@ -213,6 +214,24 @@ export function PlaybackStorageScreen() {
               keeps playing similar music from your Library. Level Loud Tracks
               turns down tracks Aurral measures as loud, and never turns a quiet
               one up.
+            </SettingsNote>
+          </FieldGroup.SectionFooter>
+        </FieldGroup.Section>
+        <FieldGroup.Section title="Casting">
+          {row({
+            label: "Google Cast",
+            trailing: (
+              <SettingsSwitch
+                value={settings.googleCast}
+                onChange={(on) => void setGoogleCast(on).catch(() => {})}
+              />
+            ),
+          })}
+          <FieldGroup.SectionFooter>
+            <SettingsNote>
+              Plays on Cast speakers and TVs on your network. While it’s on,
+              Google may collect usage data. After you turn it off, that stops
+              once you close Aurral.
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>

@@ -18,8 +18,8 @@ type OutputButtonProps = {
 };
 
 /**
- * Looks for Cast devices before its sheet opens, since that takes a few
- * seconds.
+ * With Google Cast on, looks for devices before its sheet opens, since that
+ * takes a few seconds.
  */
 export function OutputButton({ color, activeColor }: OutputButtonProps) {
   const output = useAudioOutput();

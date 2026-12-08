@@ -183,7 +183,7 @@
           />
         </svg>
         <h1>Aurral Pocket Privacy Policy</h1>
-        <p class="muted">Last updated: November 19, 2026</p>
+        <p class="muted">Last updated: December 8, 2026</p>
       </header>
 
       <p>
@@ -202,8 +202,8 @@
       <p>
         This policy explains what data the app handles, where that data goes,
         and what choices you have. The short version: the app does not operate
-        any servers of its own, does not run analytics or tracking, and does
-        not send your data to us. It talks to the Aurral server that
+        any servers of its own, does not run analytics or tracking of its own,
+        and does not send your data to us. It talks to the Aurral server that
         <em>you</em> configure, and to a few other services only when you use
         the features that need them (see section 4).
       </p>
@@ -216,8 +216,10 @@
         uses single sign-on. On iPhone, it tells Siri your playlist names and
         what Siri played for you, so you can ask Siri to play your music.
         Credentials, your session token, and app preferences are stored on
-        your device. No analytics, telemetry,
-        advertising SDKs, or third-party trackers are included.
+        your device. Google Cast is off until you turn it on. While it's on,
+        Google's Cast software may send usage data to Google. No other
+        analytics or telemetry, and no advertising SDKs or third-party
+        trackers, are included.
       </div>
 
       <h2>1. About the Aurral ecosystem</h2>
@@ -422,11 +424,57 @@
         items from Siri.
       </p>
 
-      <h3>2.6 Information automatically collected</h3>
+      <h3>2.6 Google Cast</h3>
       <p>
-        <strong>None by the app.</strong> Aurral Pocket does not embed any
-        analytics, crash reporting, advertising, attribution, or tracking SDKs.
-        It does not read advertising or hardware identifiers, contacts,
+        Google Cast plays your music on Cast speakers and TVs. It is off until
+        you tap "Find Cast Devices" in the player or turn it on in
+        Settings &gt; Playback and Storage. Until then, Google's Cast software
+        does not start, and the app does not look for Cast devices.
+      </p>
+      <p>
+        While it's on, the app looks for Cast devices on your local network.
+        When you pick one, the app sends it your songs' titles, artists and
+        albums, and links to the songs and cover art on your Aurral server.
+        Those links contain your session token, so the device can load the
+        music from your server itself. Pick only devices you trust.
+      </p>
+      <p>
+        Google's Cast software, which is part of the app, may also send data
+        to Google:
+      </p>
+      <ul>
+        <li>
+          <strong>On Android,</strong> it reports when devices are found and
+          connected to, with information about your phone and the app. Google
+          <a
+            href="https://developers.google.com/cast/docs/android_sender/data_disclosure"
+            >says this data is anonymous</a
+          >
+          and that neither you nor the app can opt out of it while the
+          software is in use.
+        </li>
+        <li>
+          <strong>On iPhone,</strong> Google says it may collect a device
+          identifier, diagnostics and usage data, not linked to your identity
+          and not used to track you. The app turns off the diagnostic
+          reporting that Google lets it turn off.
+        </li>
+      </ul>
+      <p>
+        Google handles that data under
+        <a href="https://policies.google.com/privacy">its privacy policy</a>.
+        If you turn Google Cast off, the app disconnects from the device, and
+        Google's software no longer starts once you've closed the app. Some
+        earlier versions, up to 0.18.3, started this software whenever the app
+        opened, though they had no Google Cast feature.
+      </p>
+
+      <h3>2.7 Information automatically collected</h3>
+      <p>
+        <strong>None by the app itself.</strong> Apart from Google's Cast
+        software, which runs only if you turn on Google Cast (see 2.6), Aurral
+        Pocket does not embed any analytics, crash reporting, advertising,
+        attribution, or tracking SDKs. The app does not read advertising or hardware identifiers, contacts,
         calendars, photos, health data, or precise GPS location, and it uses
         the microphone only as described in 2.4.
       </p>
@@ -470,6 +518,10 @@
           play your requests.
         </li>
         <li>
+          Song details and links to your server are given to a Cast device
+          only so it can play the music you send to it.
+        </li>
+        <li>
           Biometric authentication (Face ID / Touch ID) is used only to
           re-unlock a saved session on your device. Biometric data itself
           never leaves your device - iOS and Android handle the match and only
@@ -511,6 +563,10 @@
           app, and signing out opens its sign-out page in the background. Your
           server's operator chooses the provider.
         </li>
+        <li>
+          <strong>Cast devices on your local network, and Google</strong>, only
+          if you turn on Google Cast, as described in 2.6.
+        </li>
       </ul>
       <p>
         Links you tap, such as concert tickets or artist pages on MusicBrainz
@@ -518,8 +574,9 @@
       </p>
       <p>
         The app does not contact any servers operated by the authors of Aurral
-        Pocket, and does not contact any third-party analytics or advertising
-        networks.
+        Pocket. Apart from what Google's Cast software may send while Google
+        Cast is on, it does not contact any third-party analytics or
+        advertising networks.
       </p>
 
       <h2>5. Device permissions</h2>
@@ -541,6 +598,13 @@
           2.5). You can turn Siri off for the app in your phone's settings.
         </li>
         <li>
+          <strong>Local network</strong> (iPhone, optional). Asked for when the
+          app first connects to a server on your own network, or when you turn
+          on Google Cast. If you decline, the app can't reach a server on your
+          own network or find Cast devices. You can change your answer in your
+          phone's settings.
+        </li>
+        <li>
           <strong>Location.</strong> The app does not request device location.
           The "Shows near you" feature uses IP-based geolocation performed by
           your Aurral server, or a postal code you type in - never GPS.
@@ -557,7 +621,9 @@
         sends data to the Aurral server whose address you enter, and, only for
         the features described in section 4, to Apple's Shazam service,
         MusicBrainz, and your server's identity provider. On iPhone, it also
-        gives Siri what section 2.5 lists. How your server uses
+        gives Siri what section 2.5 lists. If you turn on Google Cast, data
+        also goes to the Cast devices you pick and to Google, as section 2.6
+        describes. How your server uses
         or forwards data (for example, to Lidarr, MusicBrainz, ListenBrainz,
         Koito, or Navidrome) is determined by its operator and configuration,
         not by the app.
@@ -568,7 +634,8 @@
         <li>
           <strong>Signing out</strong> removes your session token, profile
           info, playback queue, audio loaded ahead of time, and the playlist
-          names and played items given to Siri. It keeps your
+          names and played items given to Siri. It also stops playback on a
+          connected Cast device. It keeps your
           server address, custom headers, saved sign-in (if you chose "Remember
           me"), songs saved offline, and plays not yet sent, which are sent
           when the same account signs back in.
@@ -634,6 +701,10 @@
         </li>
         <li>
           On iPhone, turn Siri off for the app in your phone's settings.
+        </li>
+        <li>
+          Leave Google Cast off, or turn it off in Settings &gt; Playback and
+          Storage.
         </li>
         <li>
           Remove anything you saved offline with "Remove from Phone", and empty

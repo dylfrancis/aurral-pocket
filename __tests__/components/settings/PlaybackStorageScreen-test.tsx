@@ -118,13 +118,14 @@ describe("PlaybackStorageScreen", () => {
     await choose("Queue Length", "50 Tracks");
     await choose("Cache Size", "2 GB");
     // Prefer Lossless on Wi-Fi, Wi-Fi Only, Autoplay, Level Loud Tracks,
-    // Keep Screen On with Lyrics, then Save Lyrics Offline, which with no
-    // lyrics saved has nothing to ask.
+    // Google Cast, Keep Screen On with Lyrics, then Save Lyrics Offline, which
+    // with no lyrics saved has nothing to ask.
     await fireEvent.press(screen.getAllByRole("switch")[1]);
     await fireEvent.press(screen.getAllByRole("switch")[2]);
     await fireEvent.press(screen.getAllByRole("switch")[3]);
     await fireEvent.press(screen.getAllByRole("switch")[4]);
     await fireEvent.press(screen.getAllByRole("switch")[5]);
+    await fireEvent.press(screen.getAllByRole("switch")[6]);
 
     expect(getPlaybackSettings()).toEqual({
       prefetchAhead: 3,
@@ -135,20 +136,22 @@ describe("PlaybackStorageScreen", () => {
       levelLoudTracks: false,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
+      googleCast: true,
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
     expect(Alert.alert).not.toHaveBeenCalled();
     expect(screen.getAllByRole("switch")[1]).toBeChecked();
     expect(screen.getAllByRole("switch")[2]).not.toBeChecked();
     expect(screen.getAllByRole("switch")[3]).not.toBeChecked();
-    expect(screen.getAllByRole("switch")[4]).not.toBeChecked();
+    expect(screen.getAllByRole("switch")[4]).toBeChecked();
     expect(screen.getAllByRole("switch")[5]).not.toBeChecked();
+    expect(screen.getAllByRole("switch")[6]).not.toBeChecked();
   });
 
   it("asks before turning Save Lyrics Offline off deletes the lyrics saved", async () => {
     mockHasSavedLyrics = true;
     await render(<PlaybackStorageScreen />);
-    const saveLyrics = () => screen.getAllByRole("switch")[5];
+    const saveLyrics = () => screen.getAllByRole("switch")[6];
     const answer = async (text: string) => {
       const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)[2];
       await act(async () =>
