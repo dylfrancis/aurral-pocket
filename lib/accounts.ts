@@ -31,15 +31,23 @@ export type SavedAccount = {
   signedIn: boolean;
   /** Its server was added, and nobody has signed in there yet. */
   isNew?: true;
+  /** A Discover layout copied from another account waits to go to its server. */
+  owesDiscoverLayout?: boolean;
 };
 
 type Accounts = {
   accounts: SavedAccount[];
   /** Isn't in `accounts` while a new account has no server yet. */
   activeId: string;
+  /** A change to one account's settings goes to the others too. */
+  syncsSettings: boolean;
 };
 
-let state: Accounts = { accounts: [], activeId: FIRST_ACCOUNT_ID };
+let state: Accounts = {
+  accounts: [],
+  activeId: FIRST_ACCOUNT_ID,
+  syncsSettings: false,
+};
 /**
  * Counts up while any account is left, so a new one never picks up what a
  * removed one left behind.
@@ -68,6 +76,7 @@ function write(): void {
     // A launch can't open an account that has no server yet.
     activeId: activeAccount() ? state.activeId : returnId,
     nextId,
+    syncsSettings: state.syncsSettings,
   });
   lastWrite = lastWrite.then(() => AppStorage.setAccounts(record));
 }
@@ -97,7 +106,11 @@ async function read(): Promise<void> {
     accounts.find((account) => account.signedIn) ??
     accounts[0];
   commit(
-    { accounts, activeId: active?.id ?? FIRST_ACCOUNT_ID },
+    {
+      accounts,
+      activeId: active?.id ?? FIRST_ACCOUNT_ID,
+      syncsSettings: accounts.length > 1 && !!stored?.syncsSettings,
+    },
     { persist: false },
   );
 }
@@ -182,7 +195,7 @@ export function activateNewAccount(): void {
   if (activeAccount()) returnId = state.activeId;
   if (accounts.length === 0) nextId = 2;
   const id = accounts.length === 0 ? FIRST_ACCOUNT_ID : takeId();
-  commit({ accounts, activeId: id });
+  commit({ ...state, activeId: id });
 }
 
 function takeId(): string {
@@ -208,8 +221,8 @@ export function saveAccountServer(
     isNew: true,
   };
   commit({
+    ...state,
     accounts: [...accounts.filter((other) => other.id !== activeId), account],
-    activeId,
   });
 }
 
@@ -244,6 +257,7 @@ export function accountForUser(user: {
     userId: user.id,
     username: user.username,
     signedIn: false,
+    isNew: true,
   };
   commit({ ...state, accounts: [...state.accounts, account] });
   return account;
@@ -280,10 +294,32 @@ function updateAccount(id: string, change: Partial<SavedAccount>): void {
 /** Takes an account off the list. The caller deletes what it kept. */
 export function dropAccount(id: string): void {
   if (!findAccount(id)) return;
+  const accounts = state.accounts.filter((account) => account.id !== id);
   commit({
     ...state,
-    accounts: state.accounts.filter((account) => account.id !== id),
+    accounts,
+    // With one left there's no switch to see, so the next one added starts
+    // out on its own.
+    syncsSettings: state.syncsSettings && accounts.length > 1,
   });
+}
+
+export function isSyncingSettings(): boolean {
+  return state.syncsSettings;
+}
+
+export function setSyncsSettings(syncsSettings: boolean): void {
+  commit({ ...state, syncsSettings });
+}
+
+export function owesDiscoverLayout(id: string): boolean {
+  return !!findAccount(id)?.owesDiscoverLayout;
+}
+
+export function markOwesDiscoverLayout(id: string, owes: boolean): void {
+  if (owesDiscoverLayout(id) !== owes) {
+    updateAccount(id, { owesDiscoverLayout: owes });
+  }
 }
 
 function subscribe(listener: () => void): () => void {
@@ -310,9 +346,12 @@ export function accountSubtitle(account: SavedAccount): string {
     : `${host} · Signed Out`;
 }
 
-function parse(
-  raw: string | null,
-): { accounts: SavedAccount[]; activeId: unknown; nextId: number } | null {
+function parse(raw: string | null): {
+  accounts: SavedAccount[];
+  activeId: unknown;
+  nextId: number;
+  syncsSettings: boolean;
+} | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -323,6 +362,7 @@ function parse(
       accounts,
       activeId: parsed.activeId,
       nextId: Math.max(Number(parsed.nextId) || 2, highest + 1),
+      syncsSettings: parsed.syncsSettings === true,
     };
   } catch {
     return null;

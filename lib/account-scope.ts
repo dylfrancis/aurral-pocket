@@ -31,8 +31,12 @@ export function setActiveScope(next: {
  * The key of something one user chose on the phone, such as a page's layout.
  * User ids repeat from one server to the next.
  */
-export function userKey(prefix: string, userId: number | null): string {
-  return scopedName(userId ? `${prefix}:${userId}` : prefix, serverId);
+export function userKey(
+  prefix: string,
+  userId: number | null,
+  server = serverId,
+): string {
+  return scopedName(userId ? `${prefix}:${userId}` : prefix, server);
 }
 
 /** A storage key or folder name for one account or server. */

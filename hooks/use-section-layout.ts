@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/auth-context";
-import { userKey } from "@/lib/account-scope";
+import { activeAccountId, userKey } from "@/lib/account-scope";
+import { onLayoutsCopied, settingsChanged } from "@/lib/settings-sync";
 
 type PageSection = { id: string; label: string; enabled: boolean };
 
@@ -52,6 +53,7 @@ export function createSectionLayoutStore<Section extends PageSection>(
   const listeners = new Set<() => void>();
 
   const notify = () => listeners.forEach((listener) => listener());
+  onLayoutsCopied((keys) => keys.forEach((key) => loaded.delete(key)));
 
   return {
     defaultSections: normalizeSections(null, defaults),
@@ -79,10 +81,12 @@ export function createSectionLayoutStore<Section extends PageSection>(
         });
     },
     save: async (key: string, next: Section[]) => {
+      const account = activeAccountId();
       const entries = next.map(({ id, enabled }) => ({ id, enabled }));
       await AsyncStorage.setItem(key, JSON.stringify(entries));
       loaded.set(key, next);
       notify();
+      settingsChanged(account);
     },
   };
 }

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { activeAccountId } from "@/lib/account-scope";
+import { settingsChanged } from "@/lib/settings-sync";
 import { AppStorage } from "@/lib/storage";
 import {
   DEFAULT_TRANSCODING,
@@ -9,8 +11,9 @@ import {
 } from "@/lib/player/transcoding";
 
 /**
- * Settings › Playback and Storage, kept on the phone for every account, not on
- * the server.
+ * Settings › Playback and Storage, kept on the phone, not on the server. Each
+ * account has its own listening choices (see accountChoices). The rest is
+ * about the phone, and the same for every account.
  */
 export type PlaybackSettings = {
   /** Upcoming tracks fetched to disk while one plays. Zero turns it off. */
@@ -94,13 +97,80 @@ export function getPlaybackSettings(): PlaybackSettings {
 }
 
 export function setPlaybackSettings(change: Partial<PlaybackSettings>): void {
+  const account = activeAccountId();
   edits = { ...edits, ...change };
   apply({ ...settings, ...change });
   // Written once the stored record is read, so its other settings survive.
   lastWrite = lastWrite
     .then(() => load())
-    .then(() => AppStorage.setPlaybackSettings(JSON.stringify(settings)))
+    .then(async () => {
+      await AppStorage.setPlaybackSettings(JSON.stringify(settings));
+      await writeAccountChoices(account);
+      settingsChanged(account);
+    })
     .catch(() => {});
+}
+
+export function playbackSettingsWritten(): Promise<void> {
+  return lastWrite;
+}
+
+function accountChoices({
+  queueLimit,
+  autoplay,
+  levelLoudTracks,
+  keepScreenOnWithLyrics,
+  transcoding: { offline: _offline, ...streaming },
+}: PlaybackSettings) {
+  return {
+    queueLimit,
+    autoplay,
+    levelLoudTracks,
+    keepScreenOnWithLyrics,
+    transcoding: streaming,
+  };
+}
+
+function writeAccountChoices(account: string): Promise<void> {
+  const choices = JSON.stringify(accountChoices(settings));
+  return AppStorage.setAccountPlayback(choices, account);
+}
+
+/**
+ * Applies the active account's listening choices. One without its own starts
+ * from the last account's, so a cellular limit isn't lost by adding one.
+ */
+export function openAccountPlayback(): Promise<void> {
+  const account = activeAccountId();
+  lastWrite = lastWrite
+    .then(() => load())
+    .then(async () => {
+      const own = withAccountChoices(
+        await AppStorage.getAccountPlayback(account),
+      );
+      if (!own) return writeAccountChoices(account);
+      apply(own);
+      await AppStorage.setPlaybackSettings(JSON.stringify(settings));
+    })
+    .catch(() => {});
+  return lastWrite;
+}
+
+function withAccountChoices(raw: string | null): PlaybackSettings | null {
+  try {
+    const own: unknown = JSON.parse(raw ?? "null");
+    if (typeof own !== "object" || own === null) return null;
+    const { transcoding } = own as { transcoding?: object };
+    return parse(
+      JSON.stringify({
+        ...settings,
+        ...own,
+        transcoding: { ...settings.transcoding, ...transcoding },
+      }),
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** Hear about any setting changing. Returns unsubscribe. */

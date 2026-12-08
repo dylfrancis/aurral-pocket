@@ -4,6 +4,7 @@ import {
   createSectionLayoutStore,
   useSectionLayout,
 } from "@/hooks/use-section-layout";
+import { LAYOUT_KEYS } from "@/lib/settings-sync";
 
 export type SearchSectionId =
   "tags" | "artists" | "albums" | "songs" | "playlists";
@@ -22,7 +23,10 @@ const DEFAULT_SEARCH_SECTIONS: readonly SearchSection[] = [
   { id: "playlists", label: "Playlists", enabled: true },
 ];
 
-const store = createSectionLayoutStore("searchLayout", DEFAULT_SEARCH_SECTIONS);
+const store = createSectionLayoutStore(
+  LAYOUT_KEYS.search,
+  DEFAULT_SEARCH_SECTIONS,
+);
 
 /**
  * Which sections Search's preview and All show, and the order of its pills.

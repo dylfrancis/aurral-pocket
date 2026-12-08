@@ -19,6 +19,7 @@ import {
   saveAccountServer,
   type SavedAccount,
 } from "@/lib/accounts";
+import { openAccountSettings } from "@/lib/account-settings";
 import { endSessionAt, getMe } from "@/lib/api/auth";
 import {
   getAuthToken,
@@ -46,6 +47,7 @@ import {
   forgetSavesOf,
   forgetSavesOfServer,
 } from "@/lib/offline/saved-library";
+import { copyLayoutsToNewAccount } from "@/lib/settings-sync";
 import { AppStorage, INACTIVITY_RESET_MS, SecureStorage } from "@/lib/storage";
 import {
   forgetGateway,
@@ -407,9 +409,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (lastActive && Date.now() - lastActive > INACTIVITY_RESET_MS) {
           forgetSiriAccount();
           await forgetEveryAccount();
+          await openAccountSettings();
           return;
         }
-        await restoreAccount();
+        await Promise.all([openAccountSettings(), restoreAccount()]);
       } finally {
         setIsRestoring(false);
       }
@@ -581,7 +584,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await forgetPlayback();
           queryClient.clear();
         }
-        if (movesAccount) await moveSignInTo(account);
+        if (movesAccount) {
+          await moveSignInTo(account);
+          await openAccountSettings();
+        }
+        if (account?.isNew) {
+          await copyLayoutsToNewAccount({ ...account, userId: newUser.id });
+        }
         setToken(newToken);
         setUser(newUser);
         setAuthToken(newToken);
@@ -656,8 +665,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             SecureStorage.deleteAccount(),
           ]);
         }
+        await openAccountSettings();
         return;
       }
+      await openAccountSettings();
       await restoreAccount();
       if (!getAuthToken()) markSignedOut(activeAccountId());
       void refreshUser().then(() => setUserRecoveryAttempted(true));

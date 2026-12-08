@@ -60,6 +60,8 @@ const KEYS = {
   SAVED_OFFLINE: "saved_offline",
   AUDIO_CACHE: "audio_cache",
   PLAYBACK_SETTINGS: "playback_settings",
+  ACCOUNT_THEME: "account_theme",
+  ACCOUNT_PLAYBACK: "account_playback",
   DATE_TIME_FORMAT: "date_time_format",
   CUSTOM_HEADERS: "custom_headers",
   TAILSCALE: "tailscale",
@@ -92,13 +94,24 @@ const APP_SESSION_KEYS = [
 /** Read by hooks/search/use-recent-searches.ts. */
 export const RECENT_SEARCHES_KEY = "recent_searches";
 
-/** What goes with the account: how its server is reached, and its searches. */
+/** What goes with the account: its server, its searches and its settings. */
 const APP_ACCOUNT_KEYS = [
+  KEYS.ACCOUNT_THEME,
+  KEYS.ACCOUNT_PLAYBACK,
   RECENT_SEARCHES_KEY,
   KEYS.SERVER_URL,
   KEYS.TAILSCALE,
   KEYS.DATE_TIME_FORMAT,
 ];
+
+async function readTheme(key: string): Promise<ThemePreference | null> {
+  try {
+    const value = await AsyncStorage.getItem(key);
+    return THEME_PREFERENCES.find((preference) => preference === value) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 async function deleteSecureKeys(
   keys: readonly string[],
@@ -500,15 +513,27 @@ export const AppStorage = {
     } catch {}
   },
 
+  /** The theme the phone last showed, for the first frame of a launch. */
   async getThemePreference(): Promise<ThemePreference | null> {
+    return readTheme(KEYS.THEME_PREFERENCE);
+  },
+
+  async getAccountTheme(
+    account = activeAccountId(),
+  ): Promise<ThemePreference | null> {
+    return readTheme(accountKey(KEYS.ACCOUNT_THEME, account));
+  },
+
+  async setAccountTheme(
+    preference: ThemePreference,
+    account = activeAccountId(),
+  ): Promise<void> {
     try {
-      const value = await AsyncStorage.getItem(KEYS.THEME_PREFERENCE);
-      return THEME_PREFERENCES.includes(value as ThemePreference)
-        ? (value as ThemePreference)
-        : null;
-    } catch {
-      return null;
-    }
+      await AsyncStorage.setItem(
+        accountKey(KEYS.ACCOUNT_THEME, account),
+        preference,
+      );
+    } catch {}
   },
 
   async setThemePreference(preference: ThemePreference): Promise<void> {
@@ -721,6 +746,31 @@ export const AppStorage = {
   async setPlaybackSettings(json: string): Promise<void> {
     try {
       await AsyncStorage.setItem(KEYS.PLAYBACK_SETTINGS, json);
+    } catch {}
+  },
+
+  /** The account's own choices. Their shape lives in lib/player/playback-settings.ts. */
+  async getAccountPlayback(
+    account = activeAccountId(),
+  ): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(
+        accountKey(KEYS.ACCOUNT_PLAYBACK, account),
+      );
+    } catch {
+      return null;
+    }
+  },
+
+  async setAccountPlayback(
+    json: string,
+    account = activeAccountId(),
+  ): Promise<void> {
+    try {
+      await AsyncStorage.setItem(
+        accountKey(KEYS.ACCOUNT_PLAYBACK, account),
+        json,
+      );
     } catch {}
   },
 

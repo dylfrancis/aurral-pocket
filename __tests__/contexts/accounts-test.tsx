@@ -25,8 +25,21 @@ import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { useLogin } from "@/hooks/auth/use-login";
 import { useAccounts, type SavedAccount } from "@/lib/accounts";
 import { getAuthToken, getServerUrl, setAuthToken } from "@/lib/api/client";
+import {
+  DEFAULT_PLAYBACK_SETTINGS,
+  getPlaybackSettings,
+  playbackSettingsWritten,
+  setPlaybackSettings,
+} from "@/lib/player/playback-settings";
 import { queryClient } from "@/lib/query-client";
+import {
+  copySettings,
+  setSettingsSync,
+  settingsCopied,
+} from "@/lib/settings-sync";
+import { AppStorage } from "@/lib/storage";
 import { forgetGateway } from "@/lib/tailscale";
+import { saveThemePreference } from "@/lib/theme-preference";
 import type { HealthResponse, User } from "@/lib/types/auth";
 
 const HOME = "https://home.example";
@@ -301,6 +314,111 @@ describe("signing out", () => {
     });
     expect(secure.has("auth_token")).toBe(false);
     expect(secure.has("saved_password")).toBe(false);
+  });
+});
+
+describe("settings", () => {
+  const ADA_TABS = "tabBar:1";
+  const BOB_TABS = "tabBar:2.2";
+
+  /** Lets changes, and the copies that follow them, reach storage. */
+  async function settle() {
+    await playbackSettingsWritten();
+    await settingsCopied();
+  }
+
+  async function choose(theme: "dark" | "light", queueLimit: number) {
+    await act(async () => {
+      await saveThemePreference(theme);
+      setPlaybackSettings({ queueLimit });
+      await settle();
+    });
+  }
+
+  const chosen = async () => [
+    await AppStorage.getThemePreference(),
+    getPlaybackSettings().queueLimit,
+  ];
+
+  beforeEach(async () => {
+    setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS);
+    await choose("dark", 50);
+    await AsyncStorage.setItem(ADA_TABS, "ada's tabs");
+    await addSignedIn(FRIEND, bob, "bob-friend");
+  });
+
+  it("start from the account one was added from, then go their own way", async () => {
+    expect(await chosen()).toEqual(["dark", 50]);
+    expect(await AsyncStorage.getItem(BOB_TABS)).toBeNull();
+
+    await choose("light", 25);
+    setPlaybackSettings({ wifiOnly: true });
+    await act(() => auth.switchAccount("1"));
+
+    expect(await chosen()).toEqual(["dark", 50]);
+    // It's about the phone, not the person.
+    expect(getPlaybackSettings().wifiOnly).toBe(true);
+    await act(() => auth.switchAccount("2"));
+    expect(await chosen()).toEqual(["light", 25]);
+  });
+
+  it("copy to the other accounts once, and no more", async () => {
+    await choose("light", 25);
+    await AsyncStorage.setItem(BOB_TABS, "bob's tabs");
+    await act(() => copySettings());
+    await choose("dark", 100);
+
+    await act(() => auth.switchAccount("1"));
+
+    expect(await chosen()).toEqual(["light", 25]);
+    expect(await AsyncStorage.getItem(ADA_TABS)).toBe("bob's tabs");
+  });
+
+  it("follow a change in any account while synced, and stay put once it's off", async () => {
+    await act(() => auth.switchAccount("1"));
+    await act(async () => {
+      setSettingsSync(true);
+      await settle();
+    });
+    expect(await AsyncStorage.getItem(BOB_TABS)).toBe("ada's tabs");
+
+    await act(() => auth.switchAccount("2"));
+    await choose("light", 25);
+    await act(() => auth.switchAccount("1"));
+    expect(await chosen()).toEqual(["light", 25]);
+
+    await act(async () => setSettingsSync(false));
+    await choose("dark", 100);
+    await act(() => auth.switchAccount("2"));
+    expect(await chosen()).toEqual(["light", 25]);
+  });
+
+  it("reach an account added while synced, whose server is owed the Discover layout", async () => {
+    await AsyncStorage.setItem("discoverLayout:1", "ada's Discover");
+    await act(() => auth.switchAccount("1"));
+    await act(async () => {
+      setSettingsSync(true);
+      await settle();
+    });
+
+    await addSignedIn("https://third.example", ada, "ada-third");
+
+    expect(await AsyncStorage.getItem("tabBar:1.3")).toBe("ada's tabs");
+    expect(await AsyncStorage.getItem("discoverLayout:1.3")).toBe(
+      "ada's Discover",
+    );
+    expect(
+      accounts.map(({ owesDiscoverLayout }) => !!owesDiscoverLayout),
+    ).toEqual([false, true, true]);
+  });
+
+  it("stop syncing once only one account is left", async () => {
+    await act(async () => setSettingsSync(true));
+    await act(() => auth.removeAccount());
+
+    await addSignedIn(FRIEND, bob, "bob-again");
+
+    expect(await AsyncStorage.getItem("tabBar:2.3")).toBeNull();
   });
 });
 

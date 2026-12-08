@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { Appearance } from "react-native";
 import { AppStorage } from "@/lib/storage";
+import { onAccountTheme, saveThemePreference } from "@/lib/theme-preference";
 import type { ThemePreference } from "@/lib/types/theme";
 
 type ThemeContextValue = {
@@ -47,10 +48,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  useEffect(
+    () =>
+      onAccountTheme((accountPreference) => {
+        setPreferenceState(accountPreference);
+        applyColorScheme(accountPreference);
+      }),
+    [],
+  );
+
   const setPreference = useCallback(async (next: ThemePreference) => {
     setPreferenceState(next);
     applyColorScheme(next);
-    await AppStorage.setThemePreference(next);
+    await saveThemePreference(next);
   }, []);
 
   const value = useMemo(

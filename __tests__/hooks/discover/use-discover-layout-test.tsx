@@ -12,6 +12,15 @@ jest.mock("@/lib/api/me", () => ({
   updateMyDiscoverLayout: jest.fn(),
 }));
 
+const mockOwed = { current: false };
+jest.mock("@/lib/accounts", () => ({
+  ...jest.requireActual("@/lib/accounts"),
+  owesDiscoverLayout: () => mockOwed.current,
+  markOwesDiscoverLayout: (_id: string, owes: boolean) => {
+    mockOwed.current = owes;
+  },
+}));
+
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: jest.fn(() => ({
     user: { id: 42, username: "test", role: "user", permissions: {} },
@@ -39,6 +48,7 @@ const mockUseAuth = useAuth as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOwed.current = false;
   mockUseAuth.mockReturnValue({
     user: { id: 42, username: "test", role: "user", permissions: {} },
   });
@@ -351,5 +361,52 @@ describe("useDiscoverLayout", () => {
 
     expect((caught as Error)?.message).toBe("offline");
     expect(mockStorage.removeItem).toHaveBeenCalledWith("discoverLayout:42");
+  });
+});
+
+it("stores the default once the server has none, so it can be copied", async () => {
+  mockGetLayout.mockResolvedValue({ layout: null });
+
+  await renderHook(() => useDiscoverLayout());
+
+  await waitFor(() =>
+    expect(mockStorage.setItem).toHaveBeenCalledWith(
+      "discoverLayout:42",
+      expect.stringContaining('"recommended"'),
+    ),
+  );
+});
+
+describe("a layout copied from another account", () => {
+  const COPIED = normalizeDiscoverLayout([
+    { id: "globalTop", enabled: false },
+  ])!;
+
+  beforeEach(() => {
+    mockOwed.current = true;
+    mockStorage.getItem.mockResolvedValue(JSON.stringify(COPIED));
+    mockGetLayout.mockResolvedValue({
+      layout: [{ id: "recommended", enabled: true }],
+    });
+  });
+
+  it("replaces the one on this account's server", async () => {
+    mockUpdateLayout.mockResolvedValue({ layout: COPIED });
+
+    const { result } = await renderHook(() => useDiscoverLayout());
+
+    await waitFor(() => expect(mockUpdateLayout).toHaveBeenCalledWith(COPIED));
+    expect(result.current.sections[0].id).toBe("globalTop");
+    expect(mockOwed.current).toBe(false);
+  });
+
+  it("stays, and is still owed, when the server can't be reached", async () => {
+    mockUpdateLayout.mockRejectedValue(new Error("offline"));
+
+    const { result } = await renderHook(() => useDiscoverLayout());
+
+    await waitFor(() => expect(mockUpdateLayout).toHaveBeenCalled());
+    expect(result.current.sections[0].id).toBe("globalTop");
+    expect(mockOwed.current).toBe(true);
   });
 });

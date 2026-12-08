@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/auth-context";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
-import { userKey } from "@/lib/account-scope";
+import { activeAccountId, userKey } from "@/lib/account-scope";
+import {
+  LAYOUT_KEYS,
+  onLayoutsCopied,
+  settingsChanged,
+} from "@/lib/settings-sync";
 import {
   DEFAULT_TAB_BAR,
   normalizeTabBar,
@@ -13,8 +18,6 @@ import {
   type TabId,
 } from "@/lib/tab-bar";
 
-const STORAGE_KEY_PREFIX = "tabBar";
-
 // Each account's bar once read, shared so a save reaches every reader and a
 // later mount has it on its first render: the tab bar can't change after it.
 const loaded = new Map<string, readonly TabBarEntry[]>();
@@ -22,6 +25,8 @@ const reading = new Set<string>();
 const listeners = new Set<() => void>();
 
 const notify = () => listeners.forEach((listener) => listener());
+
+onLayoutsCopied((keys) => keys.forEach((key) => loaded.delete(key)));
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -50,17 +55,19 @@ function load(key: string) {
  */
 export function useTabBarLayout() {
   const { user } = useAuth();
-  const key = userKey(STORAGE_KEY_PREFIX, user?.id ?? null);
+  const key = userKey(LAYOUT_KEYS.tabBar, user?.id ?? null);
   const stored = useSyncExternalStore(subscribe, () => loaded.get(key));
 
   useEffect(() => load(key), [key]);
 
   const saveLayout = useCallback(
     async (next: readonly TabBarEntry[]) => {
+      const account = activeAccountId();
       const entries = next.map(({ id, enabled }) => ({ id, enabled }));
       await AsyncStorage.setItem(key, JSON.stringify(entries));
       loaded.set(key, entries);
       notify();
+      settingsChanged(account);
     },
     [key],
   );

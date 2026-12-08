@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/auth-context";
-import { userKey } from "@/lib/account-scope";
+import { activeAccountId, userKey } from "@/lib/account-scope";
+import { currentSession } from "@/lib/api/client";
+import { markOwesDiscoverLayout, owesDiscoverLayout } from "@/lib/accounts";
+import { LAYOUT_KEYS, settingsChanged } from "@/lib/settings-sync";
 import { getMyDiscoverLayout, updateMyDiscoverLayout } from "@/lib/api/me";
 import type {
   DiscoverFeedStyle,
@@ -9,8 +12,6 @@ import type {
   DiscoverLayoutSectionId,
   DiscoverSection,
 } from "@/lib/types/me";
-
-const STORAGE_KEY_PREFIX = "discoverLayout";
 
 export const DEFAULT_DISCOVER_SECTIONS: readonly DiscoverSection[] = [
   { id: "recentlyAdded", label: "Recently Added", enabled: true },
@@ -148,7 +149,7 @@ export type UseDiscoverLayoutResult = {
 export function useDiscoverLayout(): UseDiscoverLayoutResult {
   const { user } = useAuth();
   const userId = user?.id ?? null;
-  const key = userKey(STORAGE_KEY_PREFIX, userId);
+  const key = userKey(LAYOUT_KEYS.discover, userId);
   const [layout, setLayout] = useState<DiscoverLayoutEntry[]>(defaultLayout);
   // Holds the key whose layout we've finished loading; `undefined` until the
   // first load completes. Deriving `hydrated` from it (rather than resetting a
@@ -175,6 +176,7 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
 
   useEffect(() => {
     let cancelled = false;
+    const account = activeAccountId();
     (async () => {
       const local = await readStoredLayout(key);
       if (cancelled) return;
@@ -182,12 +184,28 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
       setHydratedKey(key);
       if (!userId) return;
       try {
+        if (local && owesDiscoverLayout(account)) {
+          const session = currentSession();
+          await updateMyDiscoverLayout(local);
+          // A newer copy can be waiting once the account has been left.
+          if (currentSession() === session) {
+            markOwesDiscoverLayout(account, false);
+          }
+          return;
+        }
         const response = await getMyDiscoverLayout();
         if (cancelled) return;
         const normalized = normalizeDiscoverLayout(response?.layout);
         if (normalized) {
           setLayout(normalized);
           await writeStoredLayout(normalized, key);
+          // Changed on the web. A first read is no change.
+          if (local && JSON.stringify(local) !== JSON.stringify(normalized)) {
+            settingsChanged(account, { withDiscover: true });
+          }
+        } else if (!local) {
+          // Never customized. Stored, so a copy to another account has it.
+          await writeStoredLayout(defaultLayout(), key);
         }
       } catch {
         // keep local
@@ -200,6 +218,8 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
 
   const saveLayout = useCallback(
     async (next: DiscoverSection[]) => {
+      const account = activeAccountId();
+      const session = currentSession();
       const previousLayout = layoutRef.current;
       let previousStorage: string | null = null;
       try {
@@ -211,7 +231,11 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
       try {
         // Build on the server's current layout, so a News or style change
         // made on the web since this one loaded isn't overwritten.
-        const latest = await getMyDiscoverLayout();
+        // A copied layout the server hasn't had yet replaces its own.
+        const latest = owesDiscoverLayout(account)
+          ? null
+          : await getMyDiscoverLayout();
+        if (currentSession() !== session) throw new Error("Cancelled.");
         const merged = withSections(
           normalizeDiscoverLayout(latest?.layout) ?? previousLayout,
           next,
@@ -220,6 +244,8 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
         const saved = normalizeDiscoverLayout(response?.layout) ?? merged;
         shareLayout(key, saved);
         await writeStoredLayout(saved, key);
+        markOwesDiscoverLayout(account, false);
+        settingsChanged(account, { withDiscover: true });
       } catch (err) {
         shareLayout(key, previousLayout);
         try {
