@@ -1,12 +1,13 @@
 import { FieldGroup, Host } from "@expo/ui";
 import Constants from "expo-constants";
-import { Linking } from "react-native";
+import { Linking, Share } from "react-native";
 import {
   SettingsNote,
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { useServerHealth } from "@/hooks/auth/use-server-health";
 import { nativeIcon } from "@/constants/icons";
+import { readPlayerLog } from "@/lib/player/player-log";
 
 const REPO_URL = "https://github.com/dylfrancis/aurral-pocket";
 const NEW_ISSUE_URL = "https://github.com/dylfrancis/aurral-pocket/issues/new";
@@ -14,10 +15,18 @@ const NEW_ISSUE_URL = "https://github.com/dylfrancis/aurral-pocket/issues/new";
 const ICONS = {
   github: nativeIcon("sourceCode"),
   bug: nativeIcon("bug"),
+  share: nativeIcon("share"),
 };
 
 function openUrl(url: string) {
   Linking.openURL(url).catch(() => {});
+}
+
+async function sharePlayerLog(version: string): Promise<void> {
+  const log = await readPlayerLog();
+  await Share.share({
+    message: `Aurral Pocket ${version}\n${log || "Nothing noted yet."}`,
+  });
 }
 
 export function AboutScreen() {
@@ -68,6 +77,20 @@ export function AboutScreen() {
             label: "Report a bug",
             onPress: () => openUrl(NEW_ISSUE_URL),
           })}
+          {row({
+            icon: ICONS.share,
+            label: "Share Player Log",
+            onPress: () => {
+              sharePlayerLog(version).catch(() => {});
+            },
+          })}
+          <FieldGroup.SectionFooter>
+            <SettingsNote>
+              The player log lists what playback did about failed or dropped
+              streams. Add it to a bug report about playback. It holds no
+              addresses, passwords or song names.
+            </SettingsNote>
+          </FieldGroup.SectionFooter>
         </FieldGroup.Section>
       </FieldGroup>
     </Host>

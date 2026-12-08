@@ -6,6 +6,7 @@ import {
   toSavedTrack,
   type SavedQueue,
 } from "@/lib/player/saved-queue";
+import { notePlayer } from "@/lib/player/player-log";
 import {
   asQueueEntries,
   endIndexBeforeAutoplay,
@@ -995,6 +996,9 @@ function recoverConversion(wasPlaying: boolean): void {
     const streamPath = item?.streamPath;
     if (!quality || !streamPath || !wanted()) return;
     const restarts = streamRestarts;
+    notePlayer(
+      `conversion stream stopped entry=${entry} at=${Math.floor(currentPosition())}s restarts=${restarts}`,
+    );
     if (restarts >= CONVERSION_TRIES) {
       moveOnFrom(item, wanted);
       return;
@@ -1024,6 +1028,9 @@ function recoverConversion(wasPlaying: boolean): void {
     const resumes = wasPlaying && playbackState !== "paused";
     const position = currentPosition();
     streamRestarts++;
+    notePlayer(
+      `conversion stream restarting entry=${entry} at=${Math.floor(position)}s plays=${resumes}`,
+    );
     playingFrom = { entryId: entry, position };
     // The restarted stream can fail before these return.
     release();
@@ -1056,6 +1063,7 @@ function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
       !target ||
       skippedForConversion.size >= CONVERSION_FAILURES_IN_A_ROW ||
       skippedForConversion.has(`${playlistId}:${queueEntryId(target)}`);
+    notePlayer(`conversion given up entry=${entry} paused=${paused}`);
     conversionFailedListeners.forEach((listener) =>
       listener({ track: item, paused }),
     );
@@ -2332,6 +2340,9 @@ type QueueToLoad = {
  */
 async function loadQueueAt(queue: QueueToLoad): Promise<void> {
   const { items, current, position, duration, play } = queue;
+  notePlayer(
+    `queue loaded items=${items.length} entry=${queueEntryId(current)} at=${Math.floor(position)}s plays=${play}`,
+  );
   queueClaims++;
   standIn = null;
   // The repeat mode below puts the engine back in step.
@@ -2503,6 +2514,9 @@ export function refreshQueueUrls(): Promise<void> {
     const duration = progressSnapshot.duration;
     const previousPlaylistId = currentPlaylistId;
 
+    notePlayer(
+      `queue rebuilt for a new session at=${Math.floor(position)}s plays=${wasPlaying}`,
+    );
     restoringQueue = true;
     try {
       pendingRestoreSeek = {
@@ -2674,6 +2688,7 @@ function wireEngineEvents(): void {
   engineEventsWired = true;
 
   onNetworkChange((offline) => {
+    notePlayer(`network ${offline ? "offline" : "online"}`);
     if (offline) switchToLocalFiles();
     else topUpQueue();
     askQueueLoudness();
@@ -2880,6 +2895,9 @@ function wireEngineEvents(): void {
       // Other devices pick up from a pause, so it's saved with where it stopped.
       else if (state !== "buffering") persistQueue();
       if (state === "stopped" && reason === "error") {
+        notePlayer(
+          `engine stopped on an error entry=${entryIdOf(currentEventTrack)} at=${Math.floor(currentPosition())}s offline=${isOffline()}`,
+        );
         // A clip in the queue's place gives way to the queue.
         if (standsIn(currentEventTrack)) {
           const clipId = queueEntryId(currentEventTrack);
@@ -3551,6 +3569,7 @@ function refreshTranscoding(): void {
     queueTranscoding === getPlaybackSettings().transcoding
   )
     return;
+  notePlayer(`transcoding source changed metered=${isMetered()}`);
   const run = lastPlay.then(async () => {
     const qualityOf = (item: PlayerTrack) => {
       const request = transcodeFor(item);
