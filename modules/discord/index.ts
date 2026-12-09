@@ -90,7 +90,7 @@ export async function revokeDiscord(token: string): Promise<void> {
   return required().revoke(discordAppId, token);
 }
 
-/** Android: whether the Discord app the song goes through is there. */
+/** Android only. */
 export async function isDiscordAppInstalled(): Promise<boolean> {
   return required().isDiscordInstalled();
 }

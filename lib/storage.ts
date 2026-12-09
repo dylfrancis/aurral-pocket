@@ -73,7 +73,7 @@ function accountKey(key: string, account = activeAccountId()): string {
   return scopedName(key, account);
 }
 
-/** Not an account's name, so the first account's key can't take it. */
+/** Never an account's id, which are numbers. */
 export const SHARED_DISCORD_SLOT = "shared";
 
 function discordKey(slot: string): string {
@@ -157,8 +157,8 @@ export const SecureStorage = {
   },
 
   /**
-   * A Discord sign-in, saved as JSON for `account`, or for every account with
-   * "shared" while Sync Settings is on.
+   * A Discord link, as JSON, for an account's id, or `SHARED_DISCORD_SLOT`
+   * while Sync Settings is on.
    */
   async getDiscordLink(slot: string): Promise<string | null> {
     try {
