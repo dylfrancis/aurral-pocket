@@ -167,8 +167,8 @@ async function readLink(from: string): Promise<Link | null> {
   return parseLink(await SecureStorage.getDiscordLink(from));
 }
 
-/** Forgets a stored link, here and on Discord. */
-async function dropLink(from: string): Promise<void> {
+/** Revokes it on Discord too. */
+async function forgetStoredLink(from: string): Promise<void> {
   const old = await readLink(from);
   await SecureStorage.deleteDiscordLink(from);
   if (isSignIn(old)) await revokeDiscord(old.refreshToken).catch(() => {});
@@ -196,7 +196,7 @@ async function keep(
 function shareLink(from: string): Promise<void> {
   return inTurn(async () => {
     const own = await SecureStorage.getDiscordLink(from);
-    await dropLink(SHARED_DISCORD_SLOT);
+    await forgetStoredLink(SHARED_DISCORD_SLOT);
     if (!own) return;
     await SecureStorage.setDiscordLink(SHARED_DISCORD_SLOT, own);
     await SecureStorage.deleteDiscordLink(from);
@@ -212,7 +212,7 @@ if (isDiscordAvailable) onSettingsSyncStarted((from) => void shareLink(from));
 async function claimSharedLink(accountId: string): Promise<void> {
   const shared = await SecureStorage.getDiscordLink(SHARED_DISCORD_SLOT);
   if (!shared) return;
-  await dropLink(accountId);
+  await forgetStoredLink(accountId);
   await SecureStorage.setDiscordLink(accountId, shared);
   await SecureStorage.deleteDiscordLink(SHARED_DISCORD_SLOT);
 }
@@ -287,7 +287,7 @@ function lookUp(
 const covers = new Map<string, Lookup>();
 const trackLinks = new Map<string, Lookup>();
 
-async function answers(url: string): Promise<boolean> {
+async function isReachable(url: string): Promise<boolean> {
   const response = await fetch(url, { method: "HEAD" });
   return response.ok;
 }
@@ -301,9 +301,9 @@ function coverFor(track: PlayerTrack): string | undefined {
   if (!mbid) return undefined;
   const base = `https://coverartarchive.org/release-group/${mbid}/front`;
   return lookUp(covers, mbid, async () =>
-    (await answers(`${base}-500`))
+    (await isReachable(`${base}-500`))
       ? `${base}-500`
-      : (await answers(base))
+      : (await isReachable(base))
         ? base
         : null,
   );
@@ -464,7 +464,7 @@ export async function linkDiscord(): Promise<void> {
     const fresh = discordNeedsSignIn ? await authorizeDiscord() : null;
     const asOf = generation;
     await inTurn(async () => {
-      await dropLink(into);
+      await forgetStoredLink(into);
       await keep(fresh, into, asOf);
     });
     nextOpenAt = 0;
@@ -480,7 +480,7 @@ export async function unlinkDiscord(): Promise<void> {
   setState({ error: null });
   void clearDiscord().catch(() => {});
   leave();
-  await inTurn(() => dropLink(from));
+  await inTurn(() => forgetStoredLink(from));
 }
 
 /**
@@ -498,7 +498,7 @@ export function forgetDiscordLink(
     leave();
   }
   return inTurn(async () => {
-    for (const each of slots) await dropLink(each);
+    for (const each of slots) await forgetStoredLink(each);
   });
 }
 
