@@ -1,0 +1,12 @@
+# TestFlight Review each hour at minute 41
+[Unit]
+Description=TestFlight Review each hour at minute 41
+
+[Timer]
+OnCalendar=*-*-* *:41:00 UTC
+# Runs on boot if the server was off when the timer was due.
+Persistent=true
+Unit=aurral-dispatch@testflight-review.yml.service
+
+[Install]
+WantedBy=timers.target

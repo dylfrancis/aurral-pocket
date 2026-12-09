@@ -5,8 +5,7 @@ name: TestFlight Review
 # waits in its TestFlight group as Ready to Submit. This sends each external
 # group's newest build once the review ahead of it ends.
 on:
-  schedule:
-    - cron: "41 * * * *"
+  # Scheduled runs are dispatched from the home server: see scripts/scheduler.
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,12 @@
+# Shazam token rotation at 06:00 UTC on the 1st of each month
+[Unit]
+Description=Shazam token rotation at 06:00 UTC on the 1st of each month
+
+[Timer]
+OnCalendar=*-*-01 06:00:00 UTC
+# Runs on boot if the server was off when the timer was due.
+Persistent=true
+Unit=aurral-dispatch@rotate-shazam-token.yml.service
+
+[Install]
+WantedBy=timers.target
