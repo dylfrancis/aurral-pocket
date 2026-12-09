@@ -177,6 +177,9 @@ function engineCallbacks() {
     progress: lastCallback<(position: number, duration: number) => void>(
       mockManager.subscribeToPlaybackProgressChange,
     ),
+    stateChange: lastCallback<(state: string, reason?: string) => void>(
+      mockManager.subscribeToPlaybackState,
+    ),
   };
 }
 
@@ -432,6 +435,27 @@ describe("saving the queue", () => {
     expect(lastSavedQueue()).toMatchObject({
       positionSeconds: 42,
       durationSeconds: 300,
+    });
+  });
+
+  it("writes a queue that played out at the start of its last track, then where a scrub moves it", async () => {
+    await facade.playAlbumFromTrack(albumTracks, albumTracks[2], album);
+    engine.trackChange(engineTrack("73"));
+    engine.progress(299, 300);
+
+    engine.stateChange("stopped", "end");
+    await flush();
+    expect(lastSavedQueue()).toMatchObject({
+      currentId: "73",
+      positionSeconds: 0,
+      durationSeconds: 300,
+    });
+
+    await facade.seekTo(120);
+    await flush();
+    expect(lastSavedQueue()).toMatchObject({
+      currentId: "73",
+      positionSeconds: 120,
     });
   });
 

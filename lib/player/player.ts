@@ -576,8 +576,8 @@ function queueToSetAside(): SetAsideQueue | null {
     items: queueOrder,
     original: originalOrder,
     current,
-    // A queue that played out starts its last track over, as the button does.
-    position: endedAtQueueEnd ? 0 : (restored?.position ?? currentPosition()),
+    // A queue that played out comes back where its last track is parked.
+    position: restored?.position ?? currentPosition(),
     duration: progressSnapshot.duration,
     album,
     station: queueStation,
@@ -1116,9 +1116,9 @@ function playOnPast(
     }
     await TrackPlayer.pause();
     showSourceOf(heldEngineTrack(item));
-    currentEventTrack = null;
-    lastProgress = null;
-    endedAtQueueEnd = true;
+    parkAtQueueEnd();
+    // The pause's own save can land before the park, or not come at all.
+    persistQueue();
   });
   lastPlay = run.catch(() => {});
 }
@@ -1610,14 +1610,15 @@ export async function resume(): Promise<void> {
 /**
  * One control for a play/pause button. Pause when playing; resume when
  * paused mid-track. After the queue plays out, resume would produce
- * silence — restart the track the player shows instead.
+ * silence — play the track the player shows again instead, from where it's
+ * shown.
  */
 export function togglePlayback(): Promise<void> {
   if (playbackState === "playing" || playbackState === "buffering") {
     return pause();
   }
   if (endedAtQueueEnd && displayedTrack) {
-    return playQueueItem(queueEntryId(displayedTrack));
+    return playQueueItem(queueEntryId(displayedTrack), currentPosition());
   }
   return resume();
 }
@@ -1685,6 +1686,13 @@ export async function next(): Promise<void> {
 
 /** Move playback to a position, in seconds, within the current track. */
 export async function seekTo(positionSeconds: number): Promise<void> {
+  // A queue that played out has nothing on the engine to seek, so the
+  // position waits here for the tap on play.
+  if (endedAtQueueEnd) {
+    setProgress(positionSeconds, progressSnapshot.duration);
+    persistQueue(positionSeconds);
+    return;
+  }
   // A track still waiting for its source drops the seek, so the position
   // waits with it, and a restored track stays held for a tap on play.
   const current =
@@ -1713,19 +1721,42 @@ export async function seekTo(positionSeconds: number): Promise<void> {
  * Chained on the play queue for the same reason plays are: a jump inside a
  * playlist that a pending play is about to delete would land on the wrong
  * one.
+ * `from` starts it that many seconds in, as a new play.
  */
-export function playQueueItem(id: string): Promise<void> {
+export function playQueueItem(id: string, from = 0): Promise<void> {
   const run = lastPlay.then(async () => {
     if (!currentPlaylistId) return;
     await bringAddedAfter(id, addedPassedOver(id), currentPlaylistId);
     endedAtQueueEnd = false;
-    pendingRestoreSeek = null;
-    resetProgress();
     const jumpTo = queueOrder[entryIndex(id)];
+    const partway = from > 0 && jumpTo !== undefined;
+    if (partway) {
+      // Shown from there through the track change, and sent again with the
+      // first report if the engine drops the seek, as it does for a track
+      // still waiting for its source. The engine's length is the truer one,
+      // when it's for this track.
+      const duration =
+        entryIdOf(displayedTrack) === id
+          ? progressSnapshot.duration
+          : jumpTo.duration;
+      pendingRestoreSeek = {
+        trackId: id,
+        position: from,
+        duration,
+        resumesPlaying: true,
+        newPlay: true,
+      };
+      lastProgress = null;
+      setProgress(from, duration);
+    } else {
+      pendingRestoreSeek = null;
+      resetProgress();
+    }
     setDisplayedTrack(jumpTo ? shownTrack(jumpTo) : null);
     // The track shown may be the one starting over.
     levelFromTheTop();
     await TrackPlayer.playSong(id, currentPlaylistId);
+    if (partway) await TrackPlayer.seek(from);
     await TrackPlayer.play();
   });
   lastPlay = run.catch(() => {});
@@ -2159,7 +2190,8 @@ export type QueueSnapshot = {
 /**
  * The track the player UI shows. It follows the track-change events, but
  * unlike currentEventTrack it survives the natural end of the last track —
- * a finished queue still shows what just played, stopped at its end.
+ * a finished queue still shows what just played, paused at its start or
+ * wherever a scrub moved it.
  */
 let displayedTrack: PlayerTrack | null = null;
 /** The album behind the current queue, for the queue snapshot. */
@@ -2167,9 +2199,10 @@ let queueAlbumContext: PlayerAlbumContext | null = null;
 /** The engine's state per its last state-change event. */
 let playbackState: PlaybackState = "stopped";
 /**
- * True after the queue plays out. The engine then sits at the last track's
- * end, where resume produces silence — the toggle restarts the track
- * instead. Cleared the moment any track starts.
+ * True after the queue plays out. The engine has let go of the last track,
+ * so resume would produce silence and a seek has nothing to move. The track
+ * is shown paused at the position kept here instead, and the toggle plays it
+ * again from there. Cleared the moment any track starts.
  */
 let endedAtQueueEnd = false;
 /**
@@ -2191,6 +2224,8 @@ let pendingRestoreSeek: {
   duration: number;
   /** A rebuilt queue that was playing, so no tap on play will send the seek. */
   resumesPlaying?: boolean;
+  /** A new play starting partway, as a played-out queue's last track again. */
+  newPlay?: boolean;
 } | null = null;
 
 function setProgress(position: number, duration: number): void {
@@ -2494,6 +2529,19 @@ function resetProgress(): void {
 }
 
 /**
+ * The queue played out, so the engine has nothing left of its last track to
+ * play. The track stays on show, paused at its start, as in Apple Music: play
+ * starts it again, from wherever a scrub moved it.
+ */
+function parkAtQueueEnd(): void {
+  currentEventTrack = null;
+  lastProgress = null;
+  endedAtQueueEnd = true;
+  pendingRestoreSeek = null;
+  setProgress(0, progressSnapshot.duration);
+}
+
+/**
  * Bring back the queue the last session left, paused where it stopped. Call
  * once at start, after the session token is in place — the stream URLs are
  * built from it — and before any play, since it first clears the playlists
@@ -2759,8 +2807,8 @@ export function refreshQueueUrls(): Promise<void> {
 
     const wasPlaying =
       playbackState === "playing" || playbackState === "buffering";
-    // A queue that played out starts its last track over, as the button does.
-    const position = endedAtQueueEnd ? 0 : currentPosition();
+    // A queue that played out holds its last track where it's parked.
+    const position = currentPosition();
     const duration = progressSnapshot.duration;
     const previousPlaylistId = currentPlaylistId;
 
@@ -3015,7 +3063,8 @@ function wireEngineEvents(): void {
       // saved one, the way the player was going: "previous" moves one back.
       // A restored track is left where it is, paused, for a tap on play.
       if (
-        pendingRestoreSeek?.trackId !== engineTrack.id &&
+        (pendingRestoreSeek?.trackId !== engineTrack.id ||
+          pendingRestoreSeek.newPlay) &&
         isUnplayableNow(engineTrack.id)
       ) {
         const from = entryIndex(entryIdOf(displayedTrack));
@@ -3057,10 +3106,10 @@ function wireEngineEvents(): void {
       markPlayed(started.id);
       // A queue rebuilt or restored partway through a track carries on the
       // same play rather than starting a new one.
-      if (!restored?.position) {
+      if (!restored?.position || restored.newPlay) {
         trackStartedListeners.forEach((listener) => listener(started));
       }
-      if (!restored) topUpQueue();
+      if (!restored || restored.newPlay) topUpQueue();
     },
   );
   callbackManager.subscribeToPlaybackProgressChange(handleProgress);
@@ -3148,6 +3197,18 @@ function wireEngineEvents(): void {
       ) {
         currentTrackHeard = true;
       }
+      // The last track has no next track to change onto. Android reports its
+      // completion as the engine stopping, reason "end". iOS reports nothing:
+      // the player just pauses at the track's end with no reason, exactly
+      // like a user pause — the position tells them apart.
+      const endedNaturally = state === "stopped" && reason === "end";
+      const endedSilently =
+        (state === "stopped" || state === "paused") &&
+        reason === undefined &&
+        isAtTrackEnd();
+      const ended = endedNaturally || endedSilently ? currentEventTrack : null;
+      // Before the listeners and the save, so both have it at its start.
+      if (ended) parkAtQueueEnd();
       playbackStateListeners.forEach((listener) => listener());
       playbackStateChangeListeners.forEach((listener) => listener(state));
       updatePrefetchWindow();
@@ -3176,23 +3237,8 @@ function wireEngineEvents(): void {
         playbackFailedListeners.forEach((listener) => listener());
         recoverConversion(wasPlaying);
       }
-      // The last track has no next track to change onto. Android reports its
-      // completion as the engine stopping, reason "end". iOS reports nothing:
-      // the player just pauses at the track's end with no reason, exactly
-      // like a user pause — the position tells them apart.
-      const endedNaturally = state === "stopped" && reason === "end";
-      const endedSilently =
-        (state === "stopped" || state === "paused") &&
-        reason === undefined &&
-        isAtTrackEnd();
-      if (!endedNaturally && !endedSilently) return;
-      if (!currentEventTrack) return;
-      if (standsIn(currentEventTrack)) {
-        void returnToQueue(queueEntryId(currentEventTrack));
-      }
-      currentEventTrack = null;
-      lastProgress = null;
-      endedAtQueueEnd = true;
+      if (!ended) return;
+      if (standsIn(ended)) void returnToQueue(queueEntryId(ended));
       // Android's Cast player stops at the end instead of repeating the queue.
       if (casting && repeatMode === "all" && !standIn && queueOrder[0]) {
         void playQueueItem(queueEntryId(queueOrder[0])).catch(() => {});
@@ -3283,7 +3329,7 @@ function followCast(nowCasting: boolean): void {
   if (current) {
     pendingRestoreSeek = {
       trackId: queueEntryId(current),
-      position: endedAtQueueEnd ? 0 : currentPosition(),
+      position: currentPosition(),
       duration: progressSnapshot.duration,
       ...(playing ? { resumesPlaying: true } : {}),
     };
@@ -3752,6 +3798,10 @@ function showModesOnButtons(): void {
 }
 
 export async function previous(): Promise<void> {
+  // A queue that played out keeps its scrubbed place here, not on the engine.
+  if (endedAtQueueEnd && currentPosition() >= RESTART_THRESHOLD_SECONDS) {
+    return seekTo(0);
+  }
   if (casting && endedAtQueueEnd && displayedTrack) {
     return playQueueItem(queueEntryId(displayedTrack));
   }

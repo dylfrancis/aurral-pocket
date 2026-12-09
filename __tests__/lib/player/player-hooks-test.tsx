@@ -15,6 +15,8 @@ import {
   onTrackStarted,
   playItem,
   playQueueItem,
+  previous,
+  seekTo,
   setRepeatMode,
   setShuffle,
   togglePlayback,
@@ -270,7 +272,7 @@ describe("togglePlayback", () => {
     expect(player.playSong).not.toHaveBeenCalled();
   });
 
-  it.each([
+  const runOuts = [
     {
       platform: "iOS, which reports a plain pause at the end",
       runOut: () => {
@@ -280,9 +282,14 @@ describe("togglePlayback", () => {
     },
     {
       platform: "Android, which reports the engine stopping",
-      runOut: () => engine.stateChange("stopped", "end"),
+      runOut: () => {
+        engine.progress(239.5, 240, false);
+        engine.stateChange("stopped", "end");
+      },
     },
-  ])(
+  ];
+
+  it.each(runOuts)(
     "restarts the finished track instead of resuming into silence on $platform",
     async ({ runOut }) => {
       await act(() => playItem(clip));
@@ -297,6 +304,83 @@ describe("togglePlayback", () => {
       expect(player.playSong).toHaveBeenCalledWith("preview-9", "playlist-1");
     },
   );
+
+  // The engine has let go of the finished track, so a seek sent to it is lost.
+  it.each(runOuts)(
+    "plays the finished track again from where a scrub left it on $platform",
+    async ({ runOut }) => {
+      const { result } = await renderHook(useProgress);
+      await act(() => playItem(clip));
+      await act(async () => {
+        engine.trackChange(clip, "user_action");
+        runOut();
+      });
+      expect(result.current).toEqual({ position: 0, duration: 240 });
+
+      await act(() => seekTo(120));
+      expect(result.current).toEqual({ position: 120, duration: 240 });
+      expect(player.seek).not.toHaveBeenCalled();
+
+      player.playSong.mockClear();
+      player.play.mockClear();
+      await act(() => togglePlayback());
+
+      expect(player.playSong).toHaveBeenCalledWith("preview-9", "playlist-1");
+      expect(player.seek).toHaveBeenCalledWith(120);
+      const [loaded] = player.playSong.mock.invocationCallOrder;
+      const [sought] = player.seek.mock.invocationCallOrder;
+      const [played] = player.play.mock.invocationCallOrder;
+      expect(loaded).toBeLessThan(sought);
+      expect(sought).toBeLessThan(played);
+    },
+  );
+
+  it("counts the play from a scrub as a new one, shown from the scrub", async () => {
+    const { result } = await renderHook(useProgress);
+    await act(() => playItem(clip));
+    await act(async () => {
+      engine.trackChange(clip, "user_action");
+      runOuts[0].runOut();
+    });
+    await act(() => seekTo(120));
+    await act(() => togglePlayback());
+    const started: string[] = [];
+    const stopListening = onTrackStarted((track) => started.push(track.id));
+
+    await act(async () => {
+      engine.trackChange(clip, "user_action");
+    });
+    stopListening();
+
+    expect(started).toEqual(["preview-9"]);
+    expect(result.current).toEqual({ position: 120, duration: 240 });
+  });
+
+  it("takes Previous back to the start of a finished track after a scrub", async () => {
+    const { result } = await renderHook(useProgress);
+    await act(() => playItem(clip));
+    await act(async () => {
+      engine.trackChange(clip, "user_action");
+      runOuts[0].runOut();
+    });
+    await act(() => seekTo(120));
+    // What iOS answers once it has let go of the track.
+    player.getState.mockResolvedValueOnce({
+      currentTrack: null,
+      currentPosition: 0,
+      totalDuration: 0,
+      currentState: "paused",
+      currentPlaylistId: "playlist-1",
+      currentIndex: 0,
+      currentPlayingType: "playlist",
+    });
+
+    await act(() => previous());
+
+    expect(result.current).toEqual({ position: 0, duration: 240 });
+    expect(player.skipToPrevious).not.toHaveBeenCalled();
+    expect(player.seek).not.toHaveBeenCalled();
+  });
 });
 
 describe("usePlayerModes", () => {
