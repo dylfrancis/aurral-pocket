@@ -34,7 +34,7 @@ export function levelingChoice({
 
 /**
  * The share of full volume that brings a track to the target, as far as the
- * switches allow. Above 1 turns it up, which the engine does past volume 100.
+ * switches allow. Above 1 turns it up.
  */
 export function levelingGain(
   lufs: number,

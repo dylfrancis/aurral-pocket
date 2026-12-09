@@ -199,6 +199,27 @@ index a3e16c9..122769e 100644
          val path = url.substringBefore('?').substringBefore('#').lowercase()
          return when {
              path.endsWith(".m3u8") -> "application/x-mpegurl"
+diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
+index 94ba890..3daeb54 100644
+--- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
++++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
+@@ -26,6 +26,7 @@ import com.margelo.nitro.nitroplayer.core.reorderTemporaryTrackOnQueue
+ import com.margelo.nitro.nitroplayer.core.seekOnQueue
+ import com.margelo.nitro.nitroplayer.core.setPlayBackSpeedOnQueue
+ import com.margelo.nitro.nitroplayer.core.setRepeatModeOnQueue
++import com.margelo.nitro.nitroplayer.core.setTrackBoostsOnQueue
+ import com.margelo.nitro.nitroplayer.core.setVolumeOnQueue
+ import com.margelo.nitro.nitroplayer.core.skipToIndexInternal
+ import com.margelo.nitro.nitroplayer.core.skipToNextOnQueue
+@@ -92,6 +93,8 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
+ 
+     override fun setVolume(volume: Double): Promise<Unit> = enqueue { core.setVolumeOnQueue(volume) }
+ 
++    override fun setTrackBoosts(boosts: Map<String, Double>): Promise<Unit> = enqueue { core.setTrackBoostsOnQueue(boosts) }
++
+     override fun configure(config: PlayerConfig): Promise<Unit> = enqueue { core.configureOnQueue(config) }
+ 
+     // ── Queue / state reads ───────────────────────────────────────────────────
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt
 index 78470e6..8d90e45 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt
@@ -439,10 +460,10 @@ index 528432b..a4b2040 100644
          // synchronously on the JNI thread during HybridObject creation.
          handler.post {
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
-index 9099e01..fde8a3c 100644
+index 9099e01..7f3fcd3 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
-@@ -29,8 +29,30 @@ internal class TrackPlayerEventListener(
+@@ -29,8 +29,31 @@ internal class TrackPlayerEventListener(
          reason: Int,
      ) {
          with(core) {
@@ -462,8 +483,9 @@ index 9099e01..fde8a3c 100644
 +                updatePauseAtStreamEnd()
 +                return
 +            }
-+            // Another track starts without the last one's boost, until JS sets its own
-+            if (mediaItem?.mediaId != previousMediaItem?.mediaId) EqualizerCore.getInstance(context).setBoost(1.0)
++            if (mediaItem?.mediaId != previousMediaItem?.mediaId) {
++                EqualizerCore.getInstance(context).boostTrack(mediaItem?.mediaId?.let { extractTrackId(it) })
++            }
 +            // Another track's stream offset no longer applies
 +            val currentTrackId = mediaItem?.mediaId?.let { extractTrackId(it) }
 +            streamOffsetsMs.keys.retainAll { it == currentTrackId }
@@ -474,7 +496,7 @@ index 9099e01..fde8a3c 100644
              exo.holdLazyCurrent()
              // While a new receiver queue is on its way, a move on the queue it replaces (an auto-advance, or a
              // skip the receiver applied first) is ignored: the track picked meanwhile stays current
-@@ -67,6 +89,9 @@ internal class TrackPlayerEventListener(
+@@ -67,6 +90,9 @@ internal class TrackPlayerEventListener(
  
              // Re-determine temporary type for the new current item
              currentTemporaryType = determineCurrentTemporaryType()
@@ -484,7 +506,7 @@ index 9099e01..fde8a3c 100644
  
              // Update currentTrackIndex when landing on an original playlist track
              val previousTrackIndex = currentTrackIndex
-@@ -145,6 +170,7 @@ internal class TrackPlayerEventListener(
+@@ -145,6 +171,7 @@ internal class TrackPlayerEventListener(
          timeline: androidx.media3.common.Timeline,
          reason: Int,
      ) {
@@ -492,7 +514,7 @@ index 9099e01..fde8a3c 100644
          if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
              NitroPlayerMediaBrowserService.getInstance()?.onPlaylistsUpdated()
          }
-@@ -173,6 +199,11 @@ internal class TrackPlayerEventListener(
+@@ -173,6 +200,11 @@ internal class TrackPlayerEventListener(
          playWhenReady: Boolean,
          reason: Int,
      ) {
@@ -504,7 +526,7 @@ index 9099e01..fde8a3c 100644
          val r = if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) Reason.USER_ACTION else null
          core.updateJsKeepAlive()
          core.emitStateChange(r)
-@@ -180,7 +211,10 @@ internal class TrackPlayerEventListener(
+@@ -180,7 +212,10 @@ internal class TrackPlayerEventListener(
  
      override fun onPlaybackStateChanged(playbackState: Int) {
          with(core) {
@@ -515,7 +537,7 @@ index 9099e01..fde8a3c 100644
                  playNextStack.clear()
                  upNextQueue.clear()
                  currentTemporaryType = TrackPlayerCore.TemporaryType.NONE
-@@ -208,8 +242,8 @@ internal class TrackPlayerEventListener(
+@@ -208,8 +243,8 @@ internal class TrackPlayerEventListener(
      ) {
          if (reason == Player.DISCONTINUITY_REASON_SEEK) {
              core.isManuallySeeked = true
@@ -527,7 +549,7 @@ index 9099e01..fde8a3c 100644
          }
      }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt
-index a93c37a..10638ab 100644
+index a93c37a..1d3557a 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerPlayback.kt
 @@ -11,6 +11,7 @@ import com.margelo.nitro.nitroplayer.PlayerConfig
@@ -601,19 +623,18 @@ index a93c37a..10638ab 100644
          }
      }
      // One lookahead refresh for every arm above, the wrap included
-@@ -190,8 +192,11 @@ fun TrackPlayerCore.getRepeatMode(): RepeatMode = currentRepeatMode
- suspend fun TrackPlayerCore.setVolume(volume: Double) = withPlayerContext { setVolumeOnQueue(volume) }
- 
- internal fun TrackPlayerCore.setVolumeOnQueue(volume: Double) {
--    val clamped = volume.coerceIn(0.0, 100.0)
-+    // Past 100 turns the track up, to at most 200 (EqualizerCore.setBoost)
-+    val boosted = volume.coerceIn(0.0, 200.0)
-+    val clamped = boosted.coerceAtMost(100.0)
-     userVolume = (clamped / 100.0).toFloat()
-+    EqualizerCore.getInstance(context).setBoost(boosted / 100.0)
+@@ -195,6 +197,11 @@ internal fun TrackPlayerCore.setVolumeOnQueue(volume: Double) {
      exo.setVolume(userVolume * if (isDucked) DUCK_VOLUME_FACTOR else 1f)
  }
  
++internal fun TrackPlayerCore.setTrackBoostsOnQueue(boosts: Map<String, Double>) {
++    val playing = exo.player.currentMediaItem?.mediaId?.let { extractTrackId(it) }
++    EqualizerCore.getInstance(context).setTrackBoosts(boosts, playing)
++}
++
+ suspend fun TrackPlayerCore.configure(config: PlayerConfig) = withPlayerContext { configureOnQueue(config) }
+ 
+ internal fun TrackPlayerCore.configureOnQueue(config: PlayerConfig) {
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueue.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueue.kt
 index 3c9f718..4ef22c3 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueue.kt
@@ -1263,7 +1284,7 @@ index f6271e4..9af82b4 100644
          }
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/equalizer/EqualizerCore.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/equalizer/EqualizerCore.kt
-index d3327ad..834bb1c 100644
+index d3327ad..c23575b 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/equalizer/EqualizerCore.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/equalizer/EqualizerCore.kt
 @@ -5,6 +5,8 @@ import android.content.SharedPreferences
@@ -1275,10 +1296,11 @@ index d3327ad..834bb1c 100644
  import androidx.annotation.RequiresApi
  import com.margelo.nitro.core.NullType
  import com.margelo.nitro.nitroplayer.EqualizerBand
-@@ -29,6 +31,12 @@ class EqualizerCore private constructor(
+@@ -29,6 +31,13 @@ class EqualizerCore private constructor(
      private var isEqualizerEnabled: Boolean = false
      private var currentPresetName: String? = null
  
++    private var trackBoosts: Map<String, Double> = emptyMap()
 +    private var boostDb: Float = 0f
 +    private var appliedBoostDb: Float = 0f
 +    private var boostArmed: Boolean = false
@@ -1288,7 +1310,7 @@ index d3327ad..834bb1c 100644
      // Standard 10-band frequencies: 31Hz, 63Hz, 125Hz, 250Hz, 500Hz, 1kHz, 2kHz, 4kHz, 8kHz, 16kHz
      private val targetFrequencies = intArrayOf(31000, 63000, 125000, 250000, 500000, 1000000, 2000000, 4000000, 8000000, 16000000) // milliHz
      private val frequencyLabels = arrayOf("31 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz")
-@@ -47,6 +55,9 @@ class EqualizerCore private constructor(
+@@ -47,6 +56,9 @@ class EqualizerCore private constructor(
      companion object {
          private const val TAG = "EqualizerCore"
  
@@ -1298,7 +1320,7 @@ index d3327ad..834bb1c 100644
          @Volatile
          private var INSTANCE: EqualizerCore? = null
  
-@@ -121,15 +132,68 @@ class EqualizerCore private constructor(
+@@ -121,15 +133,79 @@ class EqualizerCore private constructor(
                      0, // MBC disabled
                      false,
                      0, // Post-EQ disabled
@@ -1315,12 +1337,23 @@ index d3327ad..834bb1c 100644
 +        applyBoost()
 +    }
 +
++    /** Each track's boost, by track id, from 1 to 2 (up to +6 dB). Applies the playing track's. */
++    fun setTrackBoosts(
++        boosts: Map<String, Double>,
++        playingTrackId: String?,
++    ) {
++        trackBoosts = boosts
++        boostTrack(playingTrackId)
++    }
++
++    fun boostTrack(trackId: String?) = setBoost(trackId?.let { trackBoosts[it] } ?: 1.0)
++
 +    /**
-+     * Turns the track up by `gain` (1 to 2, up to +6 dB), as ExoPlayer's volume stops at 1. The
-+     * effect stays on from the first boost, so later songs don't switch it on and off. At 0 dB, with
-+     * the limiter off and the bands flat (Pocket never sets them), it passes audio through.
++     * Through the input gain, as ExoPlayer's volume stops at 1. The effect stays on from the first
++     * boost, so later songs don't switch it on and off. At 0 dB, with the limiter off and the bands
++     * flat (Pocket never sets them), it passes audio through.
 +     */
-+    fun setBoost(gain: Double) {
++    private fun setBoost(gain: Double) {
 +        val db = if (gain > 1.0) (20.0 * kotlin.math.log10(gain.coerceAtMost(2.0))).toFloat() else 0f
 +        if (db == boostDb) return
 +        boostDb = db
@@ -1330,8 +1363,8 @@ index d3327ad..834bb1c 100644
 +        }
 +        boostHandler.removeCallbacks(boostRampStep)
 +        stepBoost()
-+    }
-+
+     }
+ 
 +    /** A change moves BOOST_STEP_DB at a time, so it doesn't click. */
 +    private fun stepBoost() {
 +        val gap = boostDb - appliedBoostDb
@@ -1339,8 +1372,8 @@ index d3327ad..834bb1c 100644
 +            if (kotlin.math.abs(gap) <= BOOST_STEP_DB) boostDb else appliedBoostDb + kotlin.math.sign(gap) * BOOST_STEP_DB
 +        applyBoost()
 +        if (appliedBoostDb != boostDb) boostHandler.postDelayed(boostRampStep, BOOST_STEP_MS)
-     }
- 
++    }
++
 +    private fun applyBoost() {
 +        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || isUsingFallbackSession) return
 +        val dp = dynamicsProcessing ?: return
@@ -1369,7 +1402,7 @@ index d3327ad..834bb1c 100644
      /**
       * Ensure equalizer is initialized, using audio session 0 (global output mix) if needed
       * This allows the equalizer to work even before TrackPlayer is used
-@@ -164,7 +228,7 @@ class EqualizerCore private constructor(
+@@ -164,7 +240,7 @@ class EqualizerCore private constructor(
      fun setEnabled(enabled: Boolean): Boolean =
          try {
              if (usingDynamicsProcessing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -1378,7 +1411,7 @@ index d3327ad..834bb1c 100644
              } else {
                  equalizer?.enabled = enabled
              }
-@@ -464,7 +528,7 @@ class EqualizerCore private constructor(
+@@ -464,7 +540,7 @@ class EqualizerCore private constructor(
  
          try {
              if (usingDynamicsProcessing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -1875,6 +1908,21 @@ index f9f8f76..72910d5 100644
      fun endCurrentSession() = Unit
  
      fun showCastPicker(activity: Activity) = Unit
+diff --git a/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift b/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift
+index 738910f..5dd011e 100644
+--- a/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift
++++ b/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift
+@@ -92,6 +92,10 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
+     enqueue { self.core.setVolumeOnQueue(volume: volume) }
+   }
+ 
++  func setTrackBoosts(boosts: Dictionary<String, Double>) throws -> Promise<Void> {
++    enqueue { LevelBoost.shared.setBoosts(boosts) }
++  }
++
+   func configure(config: PlayerConfig) throws -> Promise<Void> {
+     enqueueThrowing {
+       // Checked first: a bad button config rejects before anything else is applied
 diff --git a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift b/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
 index 3724978..1c085c3 100644
 --- a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
@@ -2846,7 +2894,7 @@ index 142fe1a..86c6992 100644
      if player.timeControlStatus == .playing {
        state = .playing
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
-index d45e7b0..763e818 100644
+index d45e7b0..71a147e 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerPlayback.swift
 @@ -74,7 +74,7 @@ extension TrackPlayerCore {
@@ -2858,31 +2906,7 @@ index d45e7b0..763e818 100644
      // A transient play-out (removed item finishing) must not loop, whatever the user picks.
      if isCasting { castManager?.setQueueRepeatMode(isTransientPlayOut() ? .off : mode) }
      if !isCasting, previousMode != mode, player?.currentItem != nil {
-@@ -89,15 +89,21 @@ extension TrackPlayerCore {
-   }
- 
-   func setVolumeOnQueue(volume: Double) {
--    let clamped = max(0.0, min(100.0, volume))
-+    // Past 100 turns the playing track up, to at most 200 (LevelBoost). A Cast device has only
-+    // its own volume.
-+    let boosted = max(0.0, min(200.0, volume))
-+    let clamped = min(100.0, boosted)
-     if isCasting {
-       castManager?.setVolume(Float(clamped / 100.0))
-       return
-     }
-+    // A track still waiting for its URL has no item yet: the one made for it later is turned up.
-+    let playing = player?.currentItem?.trackId ?? currentTracks[safe: currentTrackIndex]?.id
-+    LevelBoost.shared.setGain(Float(boosted / 100.0), forTrack: playing)
-     let normalized = Float(clamped / 100.0)
-     player?.volume = normalized
-     NitroPlayerLogger.log(
--      "TrackPlayerCore", "🔊 Volume set to \(Int(clamped))% (normalized: \(normalized))")
-+      "TrackPlayerCore", "🔊 Volume set to \(Int(boosted))% (normalized: \(normalized))")
-   }
-   func setVolume(volume: Double) async {
-     await withPlayerQueueNoThrow { self.setVolumeOnQueue(volume: volume) }
-@@ -179,10 +185,10 @@ extension TrackPlayerCore {
+@@ -179,10 +179,10 @@ extension TrackPlayerCore {
        return
      }
      guard let player = self.player else { return }
@@ -2895,7 +2919,7 @@ index d45e7b0..763e818 100644
        target = min(target, duration)
      }
      seekInternal(position: target)
-@@ -210,6 +216,13 @@ extension TrackPlayerCore {
+@@ -210,6 +210,13 @@ extension TrackPlayerCore {
      // interruption flag so a missed AVAudioSession `.ended` can't permanently
      // wedge recovery off.
      self.isInterrupted = false
@@ -2909,7 +2933,7 @@ index d45e7b0..763e818 100644
      if let player = self.player {
        NitroPlayerLogger.log("TrackPlayerCore", "▶️ Player status: \(player.status.rawValue)")
        if let currentItem = player.currentItem {
-@@ -240,6 +253,7 @@ extension TrackPlayerCore {
+@@ -240,6 +247,7 @@ extension TrackPlayerCore {
  
    func seekInternal(position: Double) {
      guard let player = self.player else { return }
@@ -2917,7 +2941,7 @@ index d45e7b0..763e818 100644
      // Seeking a loading item makes AVFoundation wait on the media server for its duration; a slow
      // stream runs that wait out and iOS kills the server, failing every player. Seek once ready.
      if let item = player.currentItem, item.status != .readyToPlay {
-@@ -264,6 +278,25 @@ extension TrackPlayerCore {
+@@ -264,6 +272,25 @@ extension TrackPlayerCore {
      }
    }
  
@@ -2943,7 +2967,7 @@ index d45e7b0..763e818 100644
    func skipToNextInternal() {
      guard let queuePlayer = self.player else { return }
  
-@@ -303,6 +336,8 @@ extension TrackPlayerCore {
+@@ -303,6 +330,8 @@ extension TrackPlayerCore {
      if queuePlayer.items().count > 1 {
        selfInitiatedItemChange = true
        queuePlayer.advanceToNextItem()
@@ -2952,7 +2976,7 @@ index d45e7b0..763e818 100644
      } else if currentRepeatMode == .playlist, !currentTracks.isEmpty {
        // Manual skip at the last track wraps, matching natural-end behavior
        _ = skipToIndexInternal(index: 0)
-@@ -329,8 +364,8 @@ extension TrackPlayerCore {
+@@ -329,8 +358,8 @@ extension TrackPlayerCore {
    func skipToPreviousInternal() {
      guard let queuePlayer = self.player else { return }
  
@@ -3542,7 +3566,7 @@ index 354a730..51a08bd 100644
              player.insert(newItem, after: lastItem)
              lastItem = newItem
 diff --git a/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift b/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift
-index c5591bc..2977024 100644
+index c5591bc..55f86ef 100644
 --- a/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift
 +++ b/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift
 @@ -165,9 +165,11 @@ class EqualizerCore {
@@ -3639,16 +3663,16 @@ index c5591bc..2977024 100644
    for bufferIndex in 0..<bufferList.count {
      guard let data = bufferList[bufferIndex].mData else { continue }
  
-@@ -697,3 +717,118 @@ private func tapProcessCallback(
+@@ -697,3 +717,119 @@ private func tapProcessCallback(
      }
    }
  }
 +
 +// MARK: - Turning a track up
 +
-+/// A volume past 100 turns the playing track up, to at most 200 (+6 dB), in the equalizer's tap,
-+/// as AVPlayer's volume stops at 1. Pocket keeps the equalizer flat and turns it on with Turn Up
-+/// Quiet Tracks. On a gapless move the next item starts at 1 until JS sets its own.
++/// Each track's boost (setTrackBoosts), applied in the equalizer's tap, as AVPlayer's volume stops
++/// at 1. Pocket keeps the equalizer flat and turns it on with Turn Up Quiet Tracks. Each tap reads
++/// its own track's boost, so a gapless move starts the next track at its level.
 +final class LevelBoost {
 +  static let shared = LevelBoost()
 +
@@ -3657,22 +3681,23 @@ index c5591bc..2977024 100644
 +    lock.initialize(to: os_unfair_lock())
 +    return lock
 +  }()
-+  private var trackKey: Int?
-+  private var gain: Float = 1
++  /// By the hash of the track id, as the render thread compares no strings.
++  private var gains: [Int: Float] = [:]
 +
-+  func setGain(_ newGain: Float, forTrack trackId: String?) {
++  func setBoosts(_ boosts: [String: Double]) {
++    var next: [Int: Float] = [:]
++    for (trackId, boost) in boosts where boost > 1 { next[trackId.hashValue] = Float(min(2, boost)) }
 +    os_unfair_lock_lock(lock)
 +    defer { os_unfair_lock_unlock(lock) }
-+    gain = max(1, min(2, newGain))
-+    trackKey = trackId?.hashValue
++    gains = next
 +  }
 +
 +  /// Read on the render thread, once per buffer.
 +  func gain(forKey key: Int?) -> Float {
 +    os_unfair_lock_lock(lock)
 +    defer { os_unfair_lock_unlock(lock) }
-+    guard let key, key == trackKey else { return 1 }
-+    return gain
++    guard let key else { return 1 }
++    return gains[key] ?? 1
 +  }
 +}
 +
@@ -3895,3 +3920,271 @@ index b5334d6..fc113d4 100644
        guard let data = data, let image = UIImage(data: data) else {
          DispatchQueue.main.async { completion(nil) }
          return
+diff --git a/node_modules/react-native-nitro-player/lib/mock.js b/node_modules/react-native-nitro-player/lib/mock.js
+index 25df551..9e35f80 100644
+--- a/node_modules/react-native-nitro-player/lib/mock.js
++++ b/node_modules/react-native-nitro-player/lib/mock.js
+@@ -91,6 +91,7 @@ export const TrackPlayer = {
+     setNotificationButtonState: noop(),
+     onNotificationButtonPress: noop(),
+     setVolume: resolved(undefined),
++    setTrackBoosts: resolved(undefined),
+     updateTracks: resolved(undefined),
+     getTracksById: resolvedEmpty(),
+     getTracksNeedingUrls: resolvedEmpty(),
+diff --git a/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts b/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts
+index d2c0878..fe0ea5e 100644
+--- a/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts
++++ b/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts
+@@ -76,6 +76,11 @@ export interface TrackPlayer extends HybridObject<{
+      */
+     onNotificationButtonPress(callback: (buttonId: string, track: TrackItem, event: NotificationButtonEvent) => void): void;
+     setVolume(volume: number): Promise<void>;
++    /**
++     * How far to turn each track up past full volume, by track id, from 1 to 2. A track left out
++     * plays at 1. Replaces the last set.
++     */
++    setTrackBoosts(boosts: Record<string, number>): Promise<void>;
+     /**
+      * Update entire track objects across all playlists
+      * Matches by track.id and updates all properties (url, artwork, title, etc.)
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
+index 7ea1657..0da4f63 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
+@@ -103,6 +103,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
+ #include "NotificationButtonEvent.hpp"
+ #include "JFunc_void_std__string_TrackItem_NotificationButtonEvent.hpp"
+ #include "JNotificationButtonEvent.hpp"
++#include <unordered_map>
+ #include "JFunc_void_std__vector_TrackItem__double.hpp"
+ #include "JFunc_void_std__vector_TrackItem__std__vector_TrackItem_.hpp"
+ 
+@@ -407,6 +408,27 @@ namespace margelo::nitro::nitroplayer {
+       return __promise;
+     }();
+   }
++  std::shared_ptr<Promise<void>> JHybridTrackPlayerSpec::setTrackBoosts(const std::unordered_map<std::string, double>& boosts) {
++    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JMap<jni::JString, jni::JDouble>> /* boosts */)>("setTrackBoosts");
++    auto __result = method(_javaPart, [&]() -> jni::local_ref<jni::JMap<jni::JString, jni::JDouble>> {
++      auto __map = jni::JHashMap<jni::JString, jni::JDouble>::create(boosts.size());
++      for (const auto& __entry : boosts) {
++        __map->put(jni::make_jstring(__entry.first), jni::JDouble::valueOf(__entry.second));
++      }
++      return __map;
++    }());
++    return [&]() {
++      auto __promise = Promise<void>::create();
++      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& /* unit */) {
++        __promise->resolve();
++      });
++      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
++        jni::JniException __jniError(__throwable);
++        __promise->reject(std::make_exception_ptr(__jniError));
++      });
++      return __promise;
++    }();
++  }
+   std::shared_ptr<Promise<void>> JHybridTrackPlayerSpec::updateTracks(const std::vector<TrackItem>& tracks) {
+     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayClass<JTrackItem>> /* tracks */)>("updateTracks");
+     auto __result = method(_javaPart, [&](auto&& __input) {
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
+index 5b21692..496f67d 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
+@@ -79,6 +79,7 @@ namespace margelo::nitro::nitroplayer {
+     void setNotificationButtonState(const NotificationButtonState& state) override;
+     void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) override;
+     std::shared_ptr<Promise<void>> setVolume(double volume) override;
++    std::shared_ptr<Promise<void>> setTrackBoosts(const std::unordered_map<std::string, double>& boosts) override;
+     std::shared_ptr<Promise<void>> updateTracks(const std::vector<TrackItem>& tracks) override;
+     std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksById(const std::vector<std::string>& trackIds) override;
+     std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksNeedingUrls() override;
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt b/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
+index 608d410..813c36b 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
+@@ -169,6 +169,10 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
+   @Keep
+   abstract fun setVolume(volume: Double): Promise<Unit>
+   
++  @DoNotStrip
++  @Keep
++  abstract fun setTrackBoosts(boosts: Map<String, Double>): Promise<Unit>
++  
+   @DoNotStrip
+   @Keep
+   abstract fun updateTracks(tracks: Array<TrackItem>): Promise<Unit>
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/ios/NitroPlayer-Swift-Cxx-Bridge.hpp b/node_modules/react-native-nitro-player/nitrogen/generated/ios/NitroPlayer-Swift-Cxx-Bridge.hpp
+index fffa76c..2c03959 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/ios/NitroPlayer-Swift-Cxx-Bridge.hpp
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/ios/NitroPlayer-Swift-Cxx-Bridge.hpp
+@@ -2165,6 +2165,31 @@ namespace margelo::nitro::nitroplayer::bridge::swift {
+     return Func_void_std__string_TrackItem_NotificationButtonEvent_Wrapper(std::move(value));
+   }
+   
++  // pragma MARK: std::unordered_map<std::string, double>
++  /**
++   * Specialized version of `std::unordered_map<std::string, double>`.
++   */
++  using std__unordered_map_std__string__double_ = std::unordered_map<std::string, double>;
++  inline std::unordered_map<std::string, double> create_std__unordered_map_std__string__double_(size_t size) noexcept {
++    std::unordered_map<std::string, double> map;
++    map.reserve(size);
++    return map;
++  }
++  inline std::vector<std::string> get_std__unordered_map_std__string__double__keys(const std__unordered_map_std__string__double_& map) noexcept {
++    std::vector<std::string> keys;
++    keys.reserve(map.size());
++    for (const auto& entry : map) {
++      keys.push_back(entry.first);
++    }
++    return keys;
++  }
++  inline double get_std__unordered_map_std__string__double__value(const std__unordered_map_std__string__double_& map, const std::string& key) noexcept {
++    return map.find(key)->second;
++  }
++  inline void emplace_std__unordered_map_std__string__double_(std__unordered_map_std__string__double_& map, const std::string& key, const double& value) noexcept {
++    map.emplace(key, value);
++  }
++  
+   // pragma MARK: std::function<void(const std::vector<TrackItem>& /* tracks */, double /* lookahead */)>
+   /**
+    * Specialized version of `std::function<void(const std::vector<TrackItem>&, double)>`.
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp b/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
+index 05f3225..a90e5d2 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
+@@ -75,6 +75,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
+ #include "TimedMetadata.hpp"
+ #include "NotificationButtonState.hpp"
+ #include "NotificationButtonEvent.hpp"
++#include <unordered_map>
+ 
+ #include "NitroPlayer-Swift-Cxx-Umbrella.hpp"
+ 
+@@ -308,6 +309,14 @@ namespace margelo::nitro::nitroplayer {
+       auto __value = std::move(__result.value());
+       return __value;
+     }
++    inline std::shared_ptr<Promise<void>> setTrackBoosts(const std::unordered_map<std::string, double>& boosts) override {
++      auto __result = _swiftPart.setTrackBoosts(boosts);
++      if (__result.hasError()) [[unlikely]] {
++        std::rethrow_exception(__result.error());
++      }
++      auto __value = std::move(__result.value());
++      return __value;
++    }
+     inline std::shared_ptr<Promise<void>> updateTracks(const std::vector<TrackItem>& tracks) override {
+       auto __result = _swiftPart.updateTracks(tracks);
+       if (__result.hasError()) [[unlikely]] {
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
+index 8b84c45..317d162 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
+@@ -38,6 +38,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
+   func setNotificationButtonState(state: NotificationButtonState) throws -> Void
+   func onNotificationButtonPress(callback: @escaping (_ buttonId: String, _ track: TrackItem, _ event: NotificationButtonEvent) -> Void) throws -> Void
+   func setVolume(volume: Double) throws -> Promise<Void>
++  func setTrackBoosts(boosts: Dictionary<String, Double>) throws -> Promise<Void>
+   func updateTracks(tracks: [TrackItem]) throws -> Promise<Void>
+   func getTracksById(trackIds: [String]) throws -> Promise<[TrackItem]>
+   func getTracksNeedingUrls() throws -> Promise<[TrackItem]>
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
+index f799a5a..b743ed1 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
+@@ -584,6 +584,33 @@ open class HybridTrackPlayerSpec_cxx {
+     }
+   }
+   
++  @inline(__always)
++  public final func setTrackBoosts(boosts: bridge.std__unordered_map_std__string__double_) -> bridge.Result_std__shared_ptr_Promise_void___ {
++    do {
++      let __result = try self.__implementation.setTrackBoosts(boosts: { () -> Dictionary<String, Double> in
++        var __dictionary = Dictionary<String, Double>(minimumCapacity: boosts.size())
++        let __keys = bridge.get_std__unordered_map_std__string__double__keys(boosts)
++        for __key in __keys {
++          let __value = bridge.get_std__unordered_map_std__string__double__value(boosts, __key)
++          __dictionary[String(__key)] = __value
++        }
++        return __dictionary
++      }())
++      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_void__ in
++        let __promise = bridge.create_std__shared_ptr_Promise_void__()
++        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_void__(__promise)
++        __result
++          .then({ __result in __promiseHolder.resolve() })
++          .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
++        return __promise
++      }()
++      return bridge.create_Result_std__shared_ptr_Promise_void___(__resultCpp)
++    } catch (let __error) {
++      let __exceptionPtr = __error.toCpp()
++      return bridge.create_Result_std__shared_ptr_Promise_void___(__exceptionPtr)
++    }
++  }
++  
+   @inline(__always)
+   public final func updateTracks(tracks: bridge.std__vector_TrackItem_) -> bridge.Result_std__shared_ptr_Promise_void___ {
+     do {
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
+index c77060f..fbf2ca9 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
+@@ -39,6 +39,7 @@ namespace margelo::nitro::nitroplayer {
+       prototype.registerHybridMethod("setNotificationButtonState", &HybridTrackPlayerSpec::setNotificationButtonState);
+       prototype.registerHybridMethod("onNotificationButtonPress", &HybridTrackPlayerSpec::onNotificationButtonPress);
+       prototype.registerHybridMethod("setVolume", &HybridTrackPlayerSpec::setVolume);
++      prototype.registerHybridMethod("setTrackBoosts", &HybridTrackPlayerSpec::setTrackBoosts);
+       prototype.registerHybridMethod("updateTracks", &HybridTrackPlayerSpec::updateTracks);
+       prototype.registerHybridMethod("getTracksById", &HybridTrackPlayerSpec::getTracksById);
+       prototype.registerHybridMethod("getTracksNeedingUrls", &HybridTrackPlayerSpec::getTracksNeedingUrls);
+diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
+index 36427f2..e85702d 100644
+--- a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
++++ b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
+@@ -46,6 +46,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
+ #include "TimedMetadata.hpp"
+ #include "NotificationButtonState.hpp"
+ #include "NotificationButtonEvent.hpp"
++#include <unordered_map>
+ 
+ namespace margelo::nitro::nitroplayer {
+ 
+@@ -103,6 +104,7 @@ namespace margelo::nitro::nitroplayer {
+       virtual void setNotificationButtonState(const NotificationButtonState& state) = 0;
+       virtual void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) = 0;
+       virtual std::shared_ptr<Promise<void>> setVolume(double volume) = 0;
++      virtual std::shared_ptr<Promise<void>> setTrackBoosts(const std::unordered_map<std::string, double>& boosts) = 0;
+       virtual std::shared_ptr<Promise<void>> updateTracks(const std::vector<TrackItem>& tracks) = 0;
+       virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksById(const std::vector<std::string>& trackIds) = 0;
+       virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksNeedingUrls() = 0;
+diff --git a/node_modules/react-native-nitro-player/src/mock.ts b/node_modules/react-native-nitro-player/src/mock.ts
+index e342a22..1cbe8be 100644
+--- a/node_modules/react-native-nitro-player/src/mock.ts
++++ b/node_modules/react-native-nitro-player/src/mock.ts
+@@ -163,6 +163,7 @@ export const TrackPlayer: MockedHybridObject<TrackPlayerType> = {
+   setNotificationButtonState: noop(),
+   onNotificationButtonPress: noop(),
+   setVolume: resolved(undefined),
++  setTrackBoosts: resolved(undefined),
+   updateTracks: resolved(undefined),
+   getTracksById: resolvedEmpty(),
+   getTracksNeedingUrls: resolvedEmpty(),
+diff --git a/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts b/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts
+index 1bc9994..c64c415 100644
+--- a/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts
++++ b/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts
+@@ -151,6 +151,11 @@ export interface TrackPlayer extends HybridObject<{
+   ): void
+ 
+   setVolume(volume: number): Promise<void>
++  /**
++   * How far to turn each track up past full volume, by track id, from 1 to 2. A track left out
++   * plays at 1. Replaces the last set.
++   */
++  setTrackBoosts(boosts: Record<string, number>): Promise<void>
+ 
+   /**
+    * Update entire track objects across all playlists

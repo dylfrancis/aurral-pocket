@@ -1556,41 +1556,43 @@ describe("playback events", () => {
       expect(engineVolume).toBe(100);
     });
 
-    it("turns a quiet track up past full volume from the moment Turn Up Quiet Tracks is on, by at most 6 dB", async () => {
+    /** The boosts the engine was last given. */
+    const lastBoosts = () => player.setTrackBoosts.mock.calls.at(-1)?.[0] ?? {};
+
+    it("turns a quiet track up by its own engine boost, by at most 6 dB, from the moment Turn Up Quiet Tracks is on, and back once it's off", async () => {
       serveLoudness({ "71": "-17", "72": "-24" });
       await playAlbumFromTrack(albumTracks.slice(0, 2), albumTracks[0], album);
-      engine.trackChange({ ...clip, id: "71" }, "user_action");
       await settle();
-      expect(engineVolume).toBe(100);
+      expect(lastBoosts()).toEqual({});
 
       setPlaybackSettings({ turnUpQuietTracks: true });
-      // 3 dB under the target.
-      expect(engineVolume).toBeCloseTo(141.3, 1);
 
-      engine.trackChange({ ...clip, id: "72" }, "user_action");
-      expect(engineVolume).toBeCloseTo(199.5, 1);
+      // 3 dB under the target, and the next one at the 6 dB cap.
+      expect(lastBoosts()).toEqual({
+        "71": expect.closeTo(1.413, 3),
+        "72": expect.closeTo(1.995, 3),
+      });
+      expect(engineVolume).toBe(100);
+
+      setPlaybackSettings({ turnUpQuietTracks: false });
+      expect(lastBoosts()).toEqual({});
     });
 
-    it("holds a quiet track's boost until the engine reports it, as the engine turns up only the track playing", async () => {
-      serveLoudness({ "71": "-24", "72": "-24", "73": "-24" });
+    it("gives the engine each track's boost as soon as it's measured, the next one's ahead of it, so a gapless move starts it turned up", async () => {
+      serveLoudness({ "71": "-20", "72": "-17" }, { late: true });
       setPlaybackSettings({ turnUpQuietTracks: true });
-      await playAlbumFromTrack(albumTracks, albumTracks[0], album);
-      engine.trackChange({ ...clip, id: "71" }, "user_action");
+      await playAlbumFromTrack(albumTracks.slice(0, 2), albumTracks[0], album);
+      lateAnswers.get("71")!();
       await settle();
-      expect(engineVolume).toBeCloseTo(199.5, 1);
+      expect(lastBoosts()).toEqual({ "71": expect.closeTo(1.995, 3) });
 
-      // Shown at once, while the engine still plays 71.
-      await playQueueItem("72");
-      expect(engineVolume).toBe(100);
-
-      engine.trackChange({ ...clip, id: "72" }, "user_action");
-      expect(engineVolume).toBeCloseTo(199.5, 1);
+      lateAnswers.get("72")!();
       await settle();
 
-      // The engine moves on by itself to one as quiet: the same boost again.
-      player.setVolume.mockClear();
-      engine.trackChange({ ...clip, id: "73" }, "end");
-      expect(player.setVolume).toHaveBeenCalledWith(expect.closeTo(199.5, 1));
+      expect(lastBoosts()).toEqual({
+        "71": expect.closeTo(1.995, 3),
+        "72": expect.closeTo(1.413, 3),
+      });
     });
 
     it("on iOS, turns the engine's flat equalizer on with Turn Up Quiet Tracks, which puts its audio tap on every item, and leaves it alone on Android", () => {

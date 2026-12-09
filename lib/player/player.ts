@@ -2237,7 +2237,7 @@ function refreshQueueSnapshot(): void {
   queueChangedListeners.forEach((listener) => listener());
   persistQueue();
   updatePrefetchWindow();
-  askQueueLoudness();
+  levelCurrentAndNext();
   sendCastUrls();
 }
 
@@ -2247,21 +2247,22 @@ function notifyModesChanged(): void {
   if (configureOnce) showModesOnButtons();
   persistQueue();
   updatePrefetchWindow();
-  askQueueLoudness();
+  levelCurrentAndNext();
 }
 
 /*
  * Levelling. The engine has one volume for the player, so it's set again at
- * every track change: full, lower for a track Aurral measured as loud, or past
- * 100 for a quiet one turned up.
+ * every track change: full, or lower for a track Aurral measured as loud. A
+ * quiet track turned up gets its own boost from the engine, and the next
+ * track's is sent ahead, so a gapless move starts it at its level.
  */
 
-/**
- * The engine's volume as last set: 0 to 100, or up to about 200 for a quiet
- * track turned up. Null until it's set.
- */
+/** The engine's volume as last set, from 0 to 100. Null until it's set. */
 let engineVolume: number | null = null;
-let displayedTrackVolume: number | null = null;
+/** Over 1 when the track shown is turned up. Chosen with its volume. */
+let shownTrackBoost = 1;
+/** The boosts last sent, to skip sending the same again. */
+let sentBoosts: string | null = null;
 /**
  * Once the current track has played, a measurement waits for it to start again
  * rather than turn it down mid-song, as on the web.
@@ -2279,37 +2280,48 @@ function loudnessOf(item: PlayerTrack): number | null | undefined {
   return savedLoudness(item.id) ?? knownLoudness(item.streamPath);
 }
 
-function volumeFor(item: PlayerTrack | null): number {
+/** The share of full volume that levels the track. Over 1 turns it up. */
+function levelFor(item: PlayerTrack | null): number {
   const leveling = levelingChoice(getPlaybackSettings());
   const lufs = item && leveling ? loudnessOf(item) : null;
   return typeof lufs === "number" && leveling
-    ? levelingGain(lufs, leveling) * 100
-    : 100;
+    ? levelingGain(lufs, leveling)
+    : 1;
 }
 
 function applyVolume(): void {
   // A Cast device plays on while iOS suspends the app, when nothing could
   // level its next track, so it plays every track at full.
   if (casting) return;
-  displayedTrackVolume = volumeFor(displayedTrack);
-  sendVolume();
-}
-
-/**
- * The engine turns up only the track playing as it hears the volume. So a
- * boost waits until the engine reports the track shown, and is sent again each
- * time the engine moves.
- */
-function sendVolume(engineMoved = false): void {
-  if (casting || displayedTrackVolume === null) return;
-  const engineOnIt = entryIdOf(displayedTrack) === lastTrackChange.entryId;
-  const volume = engineOnIt
-    ? displayedTrackVolume
-    : Math.min(displayedTrackVolume, 100);
-  if (volume === engineVolume && !(engineMoved && volume > 100)) return;
+  const level = levelFor(displayedTrack);
+  shownTrackBoost = Math.max(1, level);
+  sendBoosts();
+  const volume = Math.min(1, level) * 100;
+  if (volume === engineVolume) return;
   engineVolume = volume;
   TrackPlayer.setVolume(volume).catch(() => {
     if (engineVolume === volume) engineVolume = null;
+  });
+}
+
+function sendBoosts(): void {
+  const current = displayedTrack;
+  const next = current && trackAfter(current);
+  const boosts: Record<string, number> = {};
+  if (current && shownTrackBoost > 1) {
+    boosts[queueEntryId(current)] = shownTrackBoost;
+  }
+  const nextId = next && queueEntryId(next);
+  const nextBoost = levelFor(next);
+  // A track that repeats alone keeps the boost chosen as it started.
+  if (current && nextId && nextId !== queueEntryId(current) && nextBoost > 1) {
+    boosts[nextId] = nextBoost;
+  }
+  const sending = JSON.stringify(boosts);
+  if (sending === sentBoosts) return;
+  sentBoosts = sending;
+  TrackPlayer.setTrackBoosts(boosts).catch(() => {
+    if (sentBoosts === sending) sentBoosts = null;
   });
 }
 
@@ -2331,7 +2343,7 @@ function followTurnUpSwitch(): void {
 }
 
 /** The current track's and the next one's, so the next starts level. */
-function askQueueLoudness(): void {
+function levelCurrentAndNext(): void {
   const current = displayedTrack;
   const wanted =
     current && levelingChoice(getPlaybackSettings()) && !isOffline()
@@ -2344,6 +2356,7 @@ function askQueueLoudness(): void {
         : [],
     ),
   );
+  sendBoosts();
 }
 
 /** Repeat all wraps around to the top. */
@@ -2929,7 +2942,7 @@ function wireEngineEvents(): void {
     notePlayer(`network ${offline ? "offline" : "online"}`);
     if (offline) switchToLocalFiles();
     else topUpQueue();
-    askQueueLoudness();
+    levelCurrentAndNext();
   });
   onMeteredChange(refreshTranscoding);
   onCachedFilesChange(followCachedFiles);
@@ -2948,7 +2961,7 @@ function wireEngineEvents(): void {
       leveling = next;
       followTurnUpSwitch();
       applyVolume();
-      askQueueLoudness();
+      levelCurrentAndNext();
     }
     if (next.autoplay === autoplayOn) return;
     autoplayOn = next.autoplay;
@@ -2963,6 +2976,8 @@ function wireEngineEvents(): void {
   onLoudnessMeasured((streamPath) => {
     if (!currentTrackHeard && displayedTrack?.streamPath === streamPath) {
       applyVolume();
+    } else {
+      sendBoosts();
     }
   });
   void playbackSettingsReady().then(followTurnUpSwitch);
@@ -3038,7 +3053,6 @@ function wireEngineEvents(): void {
       streamRestarts = 0;
       const passedOver = addedPassedOver(engineTrack.id);
       setDisplayedTrack(started);
-      sendVolume(true);
       bringAddedAfterEngineJump(engineTrack.id, passedOver);
       markPlayed(started.id);
       // A queue rebuilt or restored partway through a track carries on the
