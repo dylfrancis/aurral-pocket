@@ -67,6 +67,7 @@ import {
   askLoudness,
   forgetLoudness,
   knownLoudness,
+  levelingChoice,
   levelingGain,
   onLoudnessMeasured,
 } from "@/lib/player/loudness";
@@ -113,6 +114,7 @@ import { connectCastDevice, stopCastDiscovery } from "@/modules/cast-devices";
 import { useSyncExternalStore } from "react";
 import {
   Cast,
+  Equalizer,
   PlayerQueue,
   TrackPlayer,
   useNowPlaying,
@@ -2235,7 +2237,7 @@ function refreshQueueSnapshot(): void {
   queueChangedListeners.forEach((listener) => listener());
   persistQueue();
   updatePrefetchWindow();
-  askQueueLoudness();
+  levelCurrentAndNext();
   sendCastUrls();
 }
 
@@ -2245,16 +2247,22 @@ function notifyModesChanged(): void {
   if (configureOnce) showModesOnButtons();
   persistQueue();
   updatePrefetchWindow();
-  askQueueLoudness();
+  levelCurrentAndNext();
 }
 
 /*
  * Levelling. The engine has one volume for the player, so it's set again at
- * every track change: full, or lower for a track Aurral measured as loud.
+ * every track change: full, or lower for a track Aurral measured as loud. A
+ * quiet track turned up gets its own boost from the engine, and the next
+ * track's is sent ahead, so a gapless move starts it at its level.
  */
 
 /** The engine's volume as last set, from 0 to 100. Null until it's set. */
 let engineVolume: number | null = null;
+/** Over 1 when the track shown is turned up. Chosen with its volume. */
+let shownTrackBoost = 1;
+/** The boosts last sent, to skip sending the same again. */
+let sentBoosts: string | null = null;
 /**
  * Once the current track has played, a measurement waits for it to start again
  * rather than turn it down mid-song, as on the web.
@@ -2272,17 +2280,23 @@ function loudnessOf(item: PlayerTrack): number | null | undefined {
   return savedLoudness(item.id) ?? knownLoudness(item.streamPath);
 }
 
-function volumeFor(item: PlayerTrack | null): number {
-  const lufs =
-    item && getPlaybackSettings().levelLoudTracks ? loudnessOf(item) : null;
-  return typeof lufs === "number" ? levelingGain(lufs) * 100 : 100;
+/** The share of full volume that levels the track. Over 1 turns it up. */
+function levelFor(item: PlayerTrack | null): number {
+  const leveling = levelingChoice(getPlaybackSettings());
+  const lufs = item && leveling ? loudnessOf(item) : null;
+  return typeof lufs === "number" && leveling
+    ? levelingGain(lufs, leveling)
+    : 1;
 }
 
 function applyVolume(): void {
   // A Cast device plays on while iOS suspends the app, when nothing could
   // level its next track, so it plays every track at full.
   if (casting) return;
-  const volume = volumeFor(displayedTrack);
+  const level = levelFor(displayedTrack);
+  shownTrackBoost = Math.max(1, level);
+  sendBoosts();
+  const volume = Math.min(1, level) * 100;
   if (volume === engineVolume) return;
   engineVolume = volume;
   TrackPlayer.setVolume(volume).catch(() => {
@@ -2290,11 +2304,49 @@ function applyVolume(): void {
   });
 }
 
+function sendBoosts(): void {
+  const current = displayedTrack;
+  const next = current && trackAfter(current);
+  const boosts: Record<string, number> = {};
+  if (current && shownTrackBoost > 1) {
+    boosts[queueEntryId(current)] = shownTrackBoost;
+  }
+  const nextId = next && queueEntryId(next);
+  const nextBoost = levelFor(next);
+  // A track that repeats alone keeps the boost chosen as it started.
+  if (current && nextId && nextId !== queueEntryId(current) && nextBoost > 1) {
+    boosts[nextId] = nextBoost;
+  }
+  const sending = JSON.stringify(boosts);
+  if (sending === sentBoosts) return;
+  sentBoosts = sending;
+  TrackPlayer.setTrackBoosts(boosts).catch(() => {
+    if (sentBoosts === sending) sentBoosts = null;
+  });
+}
+
+/** Equalizer.isEnabled answers the old state until a change lands. */
+let sentEqualizerOn: boolean | null = null;
+
+/**
+ * On iOS the engine turns a track up in its audio tap, which it puts on queued
+ * items only while its equalizer is on. Pocket keeps the equalizer flat.
+ */
+function followTurnUpSwitch(): void {
+  if (!IS_IOS) return;
+  const on = getPlaybackSettings().turnUpQuietTracks;
+  if (on === (sentEqualizerOn ?? Equalizer.isEnabled())) return;
+  sentEqualizerOn = on;
+  Equalizer.setEnabled(on).catch(() => {
+    if (sentEqualizerOn === on) sentEqualizerOn = null;
+  });
+}
+
 /** The current track's and the next one's, so the next starts level. */
-function askQueueLoudness(): void {
+function levelCurrentAndNext(): void {
   const current = displayedTrack;
   const wanted =
-    current && getPlaybackSettings().levelLoudTracks && !isOffline()
+    current && levelingChoice(getPlaybackSettings()) && !isOffline()
       ? [current, trackAfter(current)]
       : [];
   askLoudness(
@@ -2304,6 +2356,7 @@ function askQueueLoudness(): void {
         : [],
     ),
   );
+  sendBoosts();
 }
 
 /** Repeat all wraps around to the top. */
@@ -2889,7 +2942,7 @@ function wireEngineEvents(): void {
     notePlayer(`network ${offline ? "offline" : "online"}`);
     if (offline) switchToLocalFiles();
     else topUpQueue();
-    askQueueLoudness();
+    levelCurrentAndNext();
   });
   onMeteredChange(refreshTranscoding);
   onCachedFilesChange(followCachedFiles);
@@ -2897,14 +2950,18 @@ function wireEngineEvents(): void {
   // Read early, so an offline start knows which tracks are on the phone.
   void audioCacheReady();
   let autoplayOn = getPlaybackSettings().autoplay;
-  let levelingOn = getPlaybackSettings().levelLoudTracks;
+  let leveling = getPlaybackSettings();
   onPlaybackSettingsChange((next) => {
     refreshTranscoding();
     updatePrefetchWindow();
-    if (next.levelLoudTracks !== levelingOn) {
-      levelingOn = next.levelLoudTracks;
+    if (
+      next.levelLoudTracks !== leveling.levelLoudTracks ||
+      next.turnUpQuietTracks !== leveling.turnUpQuietTracks
+    ) {
+      leveling = next;
+      followTurnUpSwitch();
       applyVolume();
-      askQueueLoudness();
+      levelCurrentAndNext();
     }
     if (next.autoplay === autoplayOn) return;
     autoplayOn = next.autoplay;
@@ -2919,8 +2976,11 @@ function wireEngineEvents(): void {
   onLoudnessMeasured((streamPath) => {
     if (!currentTrackHeard && displayedTrack?.streamPath === streamPath) {
       applyVolume();
+    } else {
+      sendBoosts();
     }
   });
+  void playbackSettingsReady().then(followTurnUpSwitch);
 
   callbackManager.subscribeToTrackChange(
     function handleTrackChange(engineTrack): void {

@@ -130,12 +130,13 @@ import {
 } from "@/lib/player/playback-settings";
 import type { Track } from "@/lib/types/library";
 import type { PlayerTrack } from "@/lib/player/track-item";
-import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
+import { Equalizer, PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 
 const mockFetch = fetch as jest.MockedFunction<typeof fetch>;
 const queue = PlayerQueue as jest.Mocked<typeof PlayerQueue>;
 const player = TrackPlayer as jest.Mocked<typeof TrackPlayer>;
+const equalizer = Equalizer as jest.Mocked<typeof Equalizer>;
 const manager = callbackManager as jest.Mocked<typeof callbackManager>;
 
 function track(overrides: Partial<Track> = {}): Track {
@@ -1553,6 +1554,54 @@ describe("playback events", () => {
 
       engine.trackChange({ ...clip, id: "72" }, "user_action");
       expect(engineVolume).toBe(100);
+    });
+
+    /** The boosts the engine was last given. */
+    const lastBoosts = () => player.setTrackBoosts.mock.calls.at(-1)?.[0] ?? {};
+
+    it("turns a quiet track up by its own engine boost, by at most 6 dB, from the moment Turn Up Quiet Tracks is on, and back once it's off", async () => {
+      serveLoudness({ "71": "-17", "72": "-24" });
+      await playAlbumFromTrack(albumTracks.slice(0, 2), albumTracks[0], album);
+      await settle();
+      expect(lastBoosts()).toEqual({});
+
+      setPlaybackSettings({ turnUpQuietTracks: true });
+
+      // 3 dB under the target, and the next one at the 6 dB cap.
+      expect(lastBoosts()).toEqual({
+        "71": expect.closeTo(1.413, 3),
+        "72": expect.closeTo(1.995, 3),
+      });
+      expect(engineVolume).toBe(100);
+
+      setPlaybackSettings({ turnUpQuietTracks: false });
+      expect(lastBoosts()).toEqual({});
+    });
+
+    it("gives the engine each track's boost as soon as it's measured, the next one's ahead of it, so a gapless move starts it turned up", async () => {
+      serveLoudness({ "71": "-20", "72": "-17" }, { late: true });
+      setPlaybackSettings({ turnUpQuietTracks: true });
+      await playAlbumFromTrack(albumTracks.slice(0, 2), albumTracks[0], album);
+      lateAnswers.get("71")!();
+      await settle();
+      expect(lastBoosts()).toEqual({ "71": expect.closeTo(1.995, 3) });
+
+      lateAnswers.get("72")!();
+      await settle();
+
+      expect(lastBoosts()).toEqual({
+        "71": expect.closeTo(1.995, 3),
+        "72": expect.closeTo(1.413, 3),
+      });
+    });
+
+    it("on iOS, turns the engine's flat equalizer on with Turn Up Quiet Tracks, which puts its audio tap on every item, and leaves it alone on Android", () => {
+      equalizer.setEnabled.mockClear();
+
+      setPlaybackSettings({ turnUpQuietTracks: true });
+
+      if (IS_IOS) expect(equalizer.setEnabled).toHaveBeenCalledWith(true);
+      else expect(equalizer.setEnabled).not.toHaveBeenCalled();
     });
 
     it("offline, levels a saved track by the measurement kept with it", async () => {

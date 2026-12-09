@@ -1,11 +1,48 @@
+import { Platform } from "react-native";
+import { IS_ANDROID } from "@/constants/platform";
 import { getStreamLoudness } from "@/lib/api/loudness";
+import type { PlaybackSettings } from "@/lib/player/playback-settings";
 
 /** The web player's target. */
 const TARGET_LUFS = -14;
+/**
+ * Covers tracks down to -20 LUFS. Past that, the limiter would flatten too much
+ * of a dynamic recording.
+ */
+const MOST_TURNED_UP_DB = 6;
 
-/** The share of full volume that brings a track to the target. Never above 1. */
-export function levelingGain(lufs: number): number {
-  return Math.min(1, 10 ** ((TARGET_LUFS - lufs) / 20));
+/** The engine's Android effect for it came in Android 9. */
+export const CAN_TURN_UP_QUIET_TRACKS = !(
+  IS_ANDROID && Number(Platform.Version) < 28
+);
+
+export type Leveling = { turnDown: boolean; turnUp: boolean };
+
+/** Null when neither switch levels anything. */
+export function levelingChoice({
+  levelLoudTracks,
+  turnUpQuietTracks,
+}: Pick<
+  PlaybackSettings,
+  "levelLoudTracks" | "turnUpQuietTracks"
+>): Leveling | null {
+  const turnUp = turnUpQuietTracks && CAN_TURN_UP_QUIET_TRACKS;
+  return levelLoudTracks || turnUp
+    ? { turnDown: levelLoudTracks, turnUp }
+    : null;
+}
+
+/**
+ * The share of full volume that brings a track to the target, as far as the
+ * switches allow. Above 1 turns it up.
+ */
+export function levelingGain(
+  lufs: number,
+  { turnDown, turnUp }: Leveling,
+): number {
+  const gain = 10 ** ((TARGET_LUFS - lufs) / 20);
+  const most = turnUp ? 10 ** (MOST_TURNED_UP_DB / 20) : 1;
+  return Math.min(most, turnDown ? gain : Math.max(1, gain));
 }
 
 /** Aurral's answers by stream path: a measurement, or null for none. */

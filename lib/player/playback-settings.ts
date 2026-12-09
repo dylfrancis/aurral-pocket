@@ -27,8 +27,10 @@ export type PlaybackSettings = {
   wifiOnly: boolean;
   /** When the queue ends, keep playing similar music from the Library. */
   autoplay: boolean;
-  /** Turn down tracks Aurral measures as loud. Quiet ones stay as they are. */
+  /** Turn down tracks Aurral measures as loud. */
   levelLoudTracks: boolean;
+  /** By up to 6 dB, with a limiter. Android before 9 ignores it. */
+  turnUpQuietTracks: boolean;
   /** The screen stays on while lyrics show and a song plays. */
   keepScreenOnWithLyrics: boolean;
   /** Offline saves keep each song's lyrics on the phone too. */
@@ -52,9 +54,10 @@ export const CACHE_SIZE_OPTIONS: readonly number[] = [
 
 /**
  * One track ahead and a gigabyte, so a short drop doesn't stop the music.
- * Autoplay and levelling start on, as they do on the web. The screen stays on
- * for lyrics, and saved songs keep theirs, as in other music apps. Google Cast
- * waits to be asked for, since its SDK reports to Google.
+ * Autoplay and levelling start on, as they do on the web. Turning quiet tracks
+ * up starts off: the web never does, and its limiter can be heard. The screen
+ * stays on for lyrics, and saved songs keep theirs, as in other music apps.
+ * Google Cast waits to be asked for, since its SDK reports to Google.
  */
 export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   prefetchAhead: 1,
@@ -63,6 +66,7 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   wifiOnly: false,
   autoplay: true,
   levelLoudTracks: true,
+  turnUpQuietTracks: false,
   keepScreenOnWithLyrics: true,
   saveLyrics: true,
   googleCast: false,
@@ -126,6 +130,7 @@ function accountChoices({
   queueLimit,
   autoplay,
   levelLoudTracks,
+  turnUpQuietTracks,
   keepScreenOnWithLyrics,
   discordTrackLinks,
   transcoding: { offline: _offline, ...streaming },
@@ -134,6 +139,7 @@ function accountChoices({
     queueLimit,
     autoplay,
     levelLoudTracks,
+    turnUpQuietTracks,
     keepScreenOnWithLyrics,
     discordTrackLinks,
     transcoding: streaming,
@@ -251,6 +257,10 @@ function parse(raw: string | null): PlaybackSettings {
         typeof value.levelLoudTracks === "boolean"
           ? value.levelLoudTracks
           : DEFAULT_PLAYBACK_SETTINGS.levelLoudTracks,
+      turnUpQuietTracks:
+        typeof value.turnUpQuietTracks === "boolean"
+          ? value.turnUpQuietTracks
+          : DEFAULT_PLAYBACK_SETTINGS.turnUpQuietTracks,
       keepScreenOnWithLyrics:
         typeof value.keepScreenOnWithLyrics === "boolean"
           ? value.keepScreenOnWithLyrics

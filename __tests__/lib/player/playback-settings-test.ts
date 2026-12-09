@@ -32,7 +32,7 @@ async function settle() {
 }
 
 describe("playback settings", () => {
-  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only, Google Cast and Discord song links off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
+  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only, Turn Up Quiet Tracks, Google Cast and Discord song links off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
     await start();
 
     expect(settings.getPlaybackSettings()).toEqual({
@@ -42,6 +42,7 @@ describe("playback settings", () => {
       wifiOnly: false,
       autoplay: true,
       levelLoudTracks: true,
+      turnUpQuietTracks: false,
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
       googleCast: false,
@@ -57,6 +58,7 @@ describe("playback settings", () => {
       wifiOnly: true,
       autoplay: false,
       levelLoudTracks: false,
+      turnUpQuietTracks: true,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
       googleCast: true,
@@ -83,6 +85,7 @@ describe("playback settings", () => {
       wifiOnly: true,
       autoplay: false,
       levelLoudTracks: false,
+      turnUpQuietTracks: true,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
       googleCast: true,
@@ -156,6 +159,7 @@ describe("playback settings", () => {
       wifiOnly: false,
       autoplay: true,
       levelLoudTracks: true,
+      turnUpQuietTracks: false,
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
       googleCast: false,

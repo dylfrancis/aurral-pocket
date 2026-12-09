@@ -36,12 +36,47 @@ beforeEach(() => {
 });
 
 describe("levelingGain", () => {
+  const DOWN = { turnDown: true, turnUp: false };
+  const UP = { turnDown: false, turnUp: true };
+  const BOTH = { turnDown: true, turnUp: true };
+
   it.each([
-    { lufs: -8, gain: 0.501 },
-    { lufs: -14, gain: 1 },
-    { lufs: -21.8, gain: 1 },
-  ])("is $gain for a track at $lufs LUFS", ({ lufs, gain }) => {
-    expect(levelingGain(lufs)).toBeCloseTo(gain, 3);
+    { lufs: -8, how: "turning down", leveling: DOWN, gain: 0.501 },
+    { lufs: -14, how: "turning down", leveling: DOWN, gain: 1 },
+    { lufs: -21.8, how: "turning down", leveling: DOWN, gain: 1 },
+    { lufs: -8, how: "turning up", leveling: UP, gain: 1 },
+    { lufs: -17, how: "turning up", leveling: UP, gain: 1.413 },
+    // 6 dB at most.
+    { lufs: -21.8, how: "turning up", leveling: UP, gain: 1.995 },
+    { lufs: -8, how: "both", leveling: BOTH, gain: 0.501 },
+    { lufs: -17, how: "both", leveling: BOTH, gain: 1.413 },
+  ])("is $gain for a track at $lufs LUFS, $how", ({ lufs, leveling, gain }) => {
+    expect(levelingGain(lufs, leveling)).toBeCloseTo(gain, 3);
+  });
+});
+
+describe("levelingChoice", () => {
+  it("ignores Turn Up Quiet Tracks on Android before 9, which has no effect to do it with", () => {
+    jest.isolateModules(() => {
+      jest.doMock("@/constants/platform", () => ({
+        IS_IOS: false,
+        IS_ANDROID: true,
+      }));
+      const { Platform } = require("react-native");
+      Object.defineProperty(Platform, "Version", {
+        get: () => 27,
+        configurable: true,
+      });
+      const { levelingChoice } = require("@/lib/player/loudness");
+
+      expect(
+        levelingChoice({ levelLoudTracks: false, turnUpQuietTracks: true }),
+      ).toBeNull();
+      expect(
+        levelingChoice({ levelLoudTracks: true, turnUpQuietTracks: true }),
+      ).toEqual({ turnDown: true, turnUp: false });
+    });
+    jest.dontMock("@/constants/platform");
   });
 });
 

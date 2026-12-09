@@ -46,7 +46,11 @@ import {
   takeSystemDownloads,
 } from "@/lib/offline/system-downloads";
 import { audioFormatLabel } from "@/lib/player/audio-format";
-import { knownLoudness, onLoudnessMeasured } from "@/lib/player/loudness";
+import {
+  knownLoudness,
+  levelingChoice,
+  onLoudnessMeasured,
+} from "@/lib/player/loudness";
 import { lyricsLookupFor } from "@/lib/player/lyrics";
 import {
   getPlaybackSettings,
@@ -1619,7 +1623,7 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     });
     if (replaces) retire(trackId, current);
     if (
-      getPlaybackSettings().levelLoudTracks &&
+      levelingChoice(getPlaybackSettings()) &&
       snapshot.files[trackId]?.loudness === undefined
     ) {
       measureSavedFile(file.streamPath);
