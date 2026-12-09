@@ -1,11 +1,23 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import type { NativeSyntheticEvent } from "react-native";
 import type {
   SearchBarCommands,
   SearchBarTextEventData,
 } from "react-native-screens";
-import { Stack, useRouter, type ErrorBoundaryProps } from "expo-router";
+import {
+  Stack,
+  useNavigation,
+  useRouter,
+  type ErrorBoundaryProps,
+} from "expo-router";
+import type { EventConsumer } from "expo-router/react-navigation";
 import { useSheet } from "@/components/ui/AppSheet";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { EmptyState } from "@/components/library/EmptyState";
@@ -36,11 +48,27 @@ import { useColors } from "@/hooks/use-colors";
 
 const TAG_PREVIEW_LIMIT = 5;
 
+type TabPressEvents = { tabPress: { data: unknown } };
+
 export default function SearchScreen() {
   const router = useRouter();
   const openArtist = useOpenArtist();
   const colors = useColors();
   const searchBarRef = useRef<SearchBarCommands>(null);
+
+  // Tapping Search again while on this page puts the cursor in the bar. The
+  // tab reports the press before it switches, so the tap that opens Search,
+  // or pops a pushed page back to this one, finds this page unfocused.
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation
+        .getParent<EventConsumer<TabPressEvents> | undefined>()
+        ?.addListener("tabPress", () => {
+          if (navigation.isFocused()) searchBarRef.current?.focus();
+        }),
+    [navigation],
+  );
 
   const [query, setQuery] = useState("");
   // The type-ahead until Search is pressed or a See all row is tapped. Then
