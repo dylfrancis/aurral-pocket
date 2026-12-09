@@ -29,7 +29,18 @@ import {
   setPlaybackSettings,
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
+import { CAN_TURN_UP_QUIET_TRACKS } from "@/lib/player/loudness";
 import { setGoogleCast } from "@/lib/player/player";
+
+const PLAYBACK_NOTE = [
+  "Prefetch keeps the next tracks on your phone while one plays, so a drop in signal doesn’t stop the music.",
+  "With Wi-Fi Only, prefetch and offline saves wait for Wi-Fi.",
+  "When the queue ends, Autoplay keeps playing similar music from your Library.",
+  "Level Loud Tracks turns down tracks Aurral measures as loud.",
+  CAN_TURN_UP_QUIET_TRACKS
+    ? "Turn Up Quiet Tracks raises quiet ones by up to 6 dB, holding back their loudest peaks."
+    : "Quiet tracks stay as they are.",
+].join(" ");
 
 export function PlaybackStorageScreen() {
   const router = useRouter();
@@ -206,15 +217,21 @@ export function PlaybackStorageScreen() {
               />
             ),
           })}
+          {CAN_TURN_UP_QUIET_TRACKS
+            ? row({
+                label: "Turn Up Quiet Tracks",
+                trailing: (
+                  <SettingsSwitch
+                    value={settings.turnUpQuietTracks}
+                    onChange={(turnUpQuietTracks) =>
+                      setPlaybackSettings({ turnUpQuietTracks })
+                    }
+                  />
+                ),
+              })
+            : null}
           <FieldGroup.SectionFooter>
-            <SettingsNote>
-              Prefetch keeps the next tracks on your phone while one plays, so a
-              drop in signal doesn’t stop the music. With Wi-Fi Only, prefetch
-              and offline saves wait for Wi-Fi. When the queue ends, Autoplay
-              keeps playing similar music from your Library. Level Loud Tracks
-              turns down tracks Aurral measures as loud, and never turns a quiet
-              one up.
-            </SettingsNote>
+            <SettingsNote>{PLAYBACK_NOTE}</SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
         <FieldGroup.Section title="Casting">

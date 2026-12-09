@@ -67,6 +67,7 @@ import {
   askLoudness,
   forgetLoudness,
   knownLoudness,
+  levelingChoice,
   levelingGain,
   onLoudnessMeasured,
 } from "@/lib/player/loudness";
@@ -113,6 +114,7 @@ import { connectCastDevice, stopCastDiscovery } from "@/modules/cast-devices";
 import { useSyncExternalStore } from "react";
 import {
   Cast,
+  Equalizer,
   PlayerQueue,
   TrackPlayer,
   useNowPlaying,
@@ -2250,11 +2252,16 @@ function notifyModesChanged(): void {
 
 /*
  * Levelling. The engine has one volume for the player, so it's set again at
- * every track change: full, or lower for a track Aurral measured as loud.
+ * every track change: full, lower for a track Aurral measured as loud, or past
+ * 100 for a quiet one turned up.
  */
 
-/** The engine's volume as last set, from 0 to 100. Null until it's set. */
+/**
+ * The engine's volume as last set: 0 to 100, or up to about 200 for a quiet
+ * track turned up. Null until it's set.
+ */
 let engineVolume: number | null = null;
+let displayedTrackVolume: number | null = null;
 /**
  * Once the current track has played, a measurement waits for it to start again
  * rather than turn it down mid-song, as on the web.
@@ -2273,20 +2280,53 @@ function loudnessOf(item: PlayerTrack): number | null | undefined {
 }
 
 function volumeFor(item: PlayerTrack | null): number {
-  const lufs =
-    item && getPlaybackSettings().levelLoudTracks ? loudnessOf(item) : null;
-  return typeof lufs === "number" ? levelingGain(lufs) * 100 : 100;
+  const leveling = levelingChoice(getPlaybackSettings());
+  const lufs = item && leveling ? loudnessOf(item) : null;
+  return typeof lufs === "number" && leveling
+    ? levelingGain(lufs, leveling) * 100
+    : 100;
 }
 
 function applyVolume(): void {
   // A Cast device plays on while iOS suspends the app, when nothing could
   // level its next track, so it plays every track at full.
   if (casting) return;
-  const volume = volumeFor(displayedTrack);
-  if (volume === engineVolume) return;
+  displayedTrackVolume = volumeFor(displayedTrack);
+  sendVolume();
+}
+
+/**
+ * The engine turns up only the track playing as it hears the volume. So a
+ * boost waits until the engine reports the track shown, and is sent again each
+ * time the engine moves.
+ */
+function sendVolume(engineMoved = false): void {
+  if (casting || displayedTrackVolume === null) return;
+  const engineOnIt = entryIdOf(displayedTrack) === lastTrackChange.entryId;
+  const volume = engineOnIt
+    ? displayedTrackVolume
+    : Math.min(displayedTrackVolume, 100);
+  if (volume === engineVolume && !(engineMoved && volume > 100)) return;
   engineVolume = volume;
   TrackPlayer.setVolume(volume).catch(() => {
     if (engineVolume === volume) engineVolume = null;
+  });
+}
+
+/** Equalizer.isEnabled answers the old state until a change lands. */
+let sentEqualizerOn: boolean | null = null;
+
+/**
+ * On iOS the engine turns a track up in its audio tap, which it puts on queued
+ * items only while its equalizer is on. Pocket keeps the equalizer flat.
+ */
+function followTurnUpSwitch(): void {
+  if (!IS_IOS) return;
+  const on = getPlaybackSettings().turnUpQuietTracks;
+  if (on === (sentEqualizerOn ?? Equalizer.isEnabled())) return;
+  sentEqualizerOn = on;
+  Equalizer.setEnabled(on).catch(() => {
+    if (sentEqualizerOn === on) sentEqualizerOn = null;
   });
 }
 
@@ -2294,7 +2334,7 @@ function applyVolume(): void {
 function askQueueLoudness(): void {
   const current = displayedTrack;
   const wanted =
-    current && getPlaybackSettings().levelLoudTracks && !isOffline()
+    current && levelingChoice(getPlaybackSettings()) && !isOffline()
       ? [current, trackAfter(current)]
       : [];
   askLoudness(
@@ -2897,12 +2937,16 @@ function wireEngineEvents(): void {
   // Read early, so an offline start knows which tracks are on the phone.
   void audioCacheReady();
   let autoplayOn = getPlaybackSettings().autoplay;
-  let levelingOn = getPlaybackSettings().levelLoudTracks;
+  let leveling = getPlaybackSettings();
   onPlaybackSettingsChange((next) => {
     refreshTranscoding();
     updatePrefetchWindow();
-    if (next.levelLoudTracks !== levelingOn) {
-      levelingOn = next.levelLoudTracks;
+    if (
+      next.levelLoudTracks !== leveling.levelLoudTracks ||
+      next.turnUpQuietTracks !== leveling.turnUpQuietTracks
+    ) {
+      leveling = next;
+      followTurnUpSwitch();
       applyVolume();
       askQueueLoudness();
     }
@@ -2921,6 +2965,7 @@ function wireEngineEvents(): void {
       applyVolume();
     }
   });
+  void playbackSettingsReady().then(followTurnUpSwitch);
 
   callbackManager.subscribeToTrackChange(
     function handleTrackChange(engineTrack): void {
@@ -2993,6 +3038,7 @@ function wireEngineEvents(): void {
       streamRestarts = 0;
       const passedOver = addedPassedOver(engineTrack.id);
       setDisplayedTrack(started);
+      sendVolume(true);
       bringAddedAfterEngineJump(engineTrack.id, passedOver);
       markPlayed(started.id);
       // A queue rebuilt or restored partway through a track carries on the

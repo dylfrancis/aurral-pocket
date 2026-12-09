@@ -117,15 +117,12 @@ describe("PlaybackStorageScreen", () => {
     await choose("Prefetch Ahead", "3 Tracks");
     await choose("Queue Length", "50 Tracks");
     await choose("Cache Size", "2 GB");
-    // Prefer Lossless on Wi-Fi, Wi-Fi Only, Autoplay, Level Loud Tracks,
-    // Google Cast, Keep Screen On with Lyrics, then Save Lyrics Offline, which
-    // with no lyrics saved has nothing to ask.
-    await fireEvent.press(screen.getAllByRole("switch")[1]);
-    await fireEvent.press(screen.getAllByRole("switch")[2]);
-    await fireEvent.press(screen.getAllByRole("switch")[3]);
-    await fireEvent.press(screen.getAllByRole("switch")[4]);
-    await fireEvent.press(screen.getAllByRole("switch")[5]);
-    await fireEvent.press(screen.getAllByRole("switch")[6]);
+    // Prefer Lossless on Wi-Fi, Wi-Fi Only, Autoplay, Level Loud Tracks, Turn
+    // Up Quiet Tracks, Google Cast, Keep Screen On with Lyrics, then Save
+    // Lyrics Offline, which with no lyrics saved has nothing to ask.
+    for (const index of [1, 2, 3, 4, 5, 6, 7]) {
+      await fireEvent.press(screen.getAllByRole("switch")[index]);
+    }
 
     expect(getPlaybackSettings()).toEqual({
       prefetchAhead: 3,
@@ -134,6 +131,7 @@ describe("PlaybackStorageScreen", () => {
       wifiOnly: true,
       autoplay: false,
       levelLoudTracks: false,
+      turnUpQuietTracks: true,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
       googleCast: true,
@@ -141,18 +139,18 @@ describe("PlaybackStorageScreen", () => {
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
     expect(Alert.alert).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("switch")[1]).toBeChecked();
-    expect(screen.getAllByRole("switch")[2]).not.toBeChecked();
-    expect(screen.getAllByRole("switch")[3]).not.toBeChecked();
-    expect(screen.getAllByRole("switch")[4]).toBeChecked();
-    expect(screen.getAllByRole("switch")[5]).not.toBeChecked();
-    expect(screen.getAllByRole("switch")[6]).not.toBeChecked();
+    const checked = [1, 4, 5];
+    for (const index of [1, 2, 3, 4, 5, 6, 7]) {
+      const toggle = screen.getAllByRole("switch")[index];
+      if (checked.includes(index)) expect(toggle).toBeChecked();
+      else expect(toggle).not.toBeChecked();
+    }
   });
 
   it("asks before turning Save Lyrics Offline off deletes the lyrics saved", async () => {
     mockHasSavedLyrics = true;
     await render(<PlaybackStorageScreen />);
-    const saveLyrics = () => screen.getAllByRole("switch")[6];
+    const saveLyrics = () => screen.getAllByRole("switch")[7];
     const answer = async (text: string) => {
       const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)[2];
       await act(async () =>
