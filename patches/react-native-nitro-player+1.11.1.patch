@@ -2641,7 +2641,7 @@ index 6f03f10..49ee3f0 100644
    }
  
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
-index 142fe1a..86c6992 100644
+index 142fe1a..6fb8c23 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerListener.swift
 @@ -51,6 +51,11 @@ extension TrackPlayerCore {
@@ -2817,7 +2817,15 @@ index 142fe1a..86c6992 100644
        NitroPlayerLogger.log("TrackPlayerCore",
          "⏱️ No buffer progress for \(Int(Constants.stallWatchdogDelay))s — recreating item")
        self.recoverFailedItem(item, countsAgainstRetryBudget: false)
-@@ -402,12 +459,28 @@ extension TrackPlayerCore {
+@@ -393,6 +450,7 @@ extension TrackPlayerCore {
+   }
+ 
+   func currentItemDidChange() {
++    LevelBoost.shared.play(trackId: player?.currentItem?.trackId)
+     // Clear old item observers
+     currentItemObservers.removeAll()
+ 
+@@ -402,12 +460,28 @@ extension TrackPlayerCore {
      // A recovery replace (recoverFailedItem) swaps the current item in place for the
      // SAME track. It must not look like a track change: don't emit onChangeTrack and
      // don't reset per-track state that recovery still depends on.
@@ -2847,7 +2855,7 @@ index 142fe1a..86c6992 100644
        // Genuine new track — reset per-track state.
        // Resume position is per-track; recovery captured what it needs before the swap.
        lastKnownPosition = 0
-@@ -418,10 +491,16 @@ extension TrackPlayerCore {
+@@ -418,10 +492,16 @@ extension TrackPlayerCore {
        stallWatchdogRecoveries = 0
      }
  
@@ -2864,7 +2872,7 @@ index 142fe1a..86c6992 100644
        // Queue exhausted — handle PLAYLIST repeat
        if currentRepeatMode == .playlist && !currentTracks.isEmpty, let player = self.player {
          NitroPlayerLogger.log("TrackPlayerCore", "🔁 PLAYLIST repeat — rebuilding original queue and restarting")
-@@ -429,7 +508,7 @@ extension TrackPlayerCore {
+@@ -429,7 +509,7 @@ extension TrackPlayerCore {
          upNextQueue.removeAll()
          currentTemporaryType = .none
  
@@ -2873,7 +2881,7 @@ index 142fe1a..86c6992 100644
          let allItems = windowed.compactMap { createGaplessPlayerItem(for: $0, isPreload: false) }
          var lastItem: AVPlayerItem? = nil
          for item in allItems {
-@@ -633,6 +712,9 @@ extension TrackPlayerCore {
+@@ -633,6 +713,9 @@ extension TrackPlayerCore {
          } else if item.status == .failed {
            NitroPlayerLogger.log("TrackPlayerCore",
              "❌ Item failed — \(item.error?.localizedDescription ?? "unknown error")")
@@ -2883,7 +2891,7 @@ index 142fe1a..86c6992 100644
            self?.recoverFailedItem(item)
          }
        }
-@@ -726,7 +808,8 @@ extension TrackPlayerCore {
+@@ -726,7 +809,8 @@ extension TrackPlayerCore {
    }
  
    func emitStateChange(reason: Reason? = nil) {
@@ -3010,7 +3018,7 @@ index b0121f4..5d1940a 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
-index a2d1e0e..fc08a17 100644
+index a2d1e0e..77af8d1 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueueBuild.swift
 @@ -10,6 +10,12 @@ import AVFoundation
@@ -3104,6 +3112,18 @@ index a2d1e0e..fc08a17 100644
  
      item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
      item.trackId = track.id
+@@ -587,11 +602,6 @@ extension TrackPlayerCore {
+     // stops JS timers). Asset warm-up still happens in preloadUpcomingTracks, which only
+     // publishes assets into `preloadedAssets` once every key has finished loading, so a
+     // reused preloaded asset has nothing in flight either.
+-    //
+-    // Caveat: with the equalizer ENABLED, applyAudioMix still loads the "tracks" key
+-    // asynchronously for assets that don't have it yet, so a small window remains. That
+-    // is unchanged from before (it was already the non-preload path) and is strictly
+-    // less in-flight work than the previous 4-key preload on every queued item.
+     EqualizerCore.shared.applyAudioMix(to: item)
+ 
+     return item
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift
 index 3bc5794..8df0df5 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerRecovery.swift
@@ -3566,69 +3586,141 @@ index 354a730..51a08bd 100644
              player.insert(newItem, after: lastItem)
              lastItem = newItem
 diff --git a/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift b/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift
-index c5591bc..55f86ef 100644
+index c5591bc..ce45524 100644
 --- a/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift
 +++ b/node_modules/react-native-nitro-player/ios/equalizer/EqualizerCore.swift
-@@ -165,9 +165,11 @@ class EqualizerCore {
-     let inputParams = AVMutableAudioMixInputParameters(track: audioTrack)
+@@ -92,79 +92,47 @@ class EqualizerCore {
  
-     // Create the audio processing tap
-+    // The tap knows its item's track, to turn up only that one (LevelBoost).
-+    let clientInfo = TapClientInfo(eqCore: self, trackKey: playerItem.trackId?.hashValue)
+   // MARK: - Initialization
+ 
++  private var sharedTap: MTAudioProcessingTap?
++
+   private init() {
+     restoreSettings()
++    sharedTap = makeTap()
+     NitroPlayerLogger.log("EqualizerCore", "✅ Initialized with MTAudioProcessingTap support")
+   }
+ 
+   // MARK: - Audio Mix Creation for AVPlayerItem
+ 
+-  /// Applies an AVAudioMix with equalizer processing for the given AVPlayerItem.
+-  /// No-ops when the equalizer is disabled so that AVPlayerItems remain tap-free,
+-  /// keeping the audio pipeline configuration identical across all queued items
+-  /// and allowing AVQueuePlayer to perform seamless gapless transitions.
++  /// Applies the equalizer's tap to the item, or clears it while the equalizer is off.
+   ///
+-  /// When the asset's "tracks" key is already loaded (e.g. from preloading),
+-  /// the mix is applied **synchronously** so the item enters AVQueuePlayer with
+-  /// the correct tap from the start — avoiding a pipeline reconfiguration that
+-  /// causes an audible gap at the transition.
++  /// One tap serves every item. AVQueuePlayer runs an item with a tap of its own through a
++  /// pipeline of its own, and starts the next only once the last has drained: about a second of
++  /// silence at each track change. The mix goes on as the item is made, without loading its
++  /// tracks, as a mix set on an item already queued rebuilds the pipeline.
+   func applyAudioMix(to playerItem: AVPlayerItem) {
+-    guard isEqualizerEnabled else {
++    guard isEqualizerEnabled, let sharedTap else {
+       // Ensure no stale tap remains from a previous enable/disable cycle
+       if playerItem.audioMix != nil {
+         playerItem.audioMix = nil
+       }
+       return
+     }
+-
+-    let asset = playerItem.asset
+-
+-    // Fast path: "tracks" already loaded (from preloadUpcomingTracks) — apply synchronously.
++    let inputParams = AVMutableAudioMixInputParameters()
++    // An audio file's track is 1, unless its tracks are already loaded and say otherwise.
+     var keyError: NSError?
+-    if asset.statusOfValue(forKey: "tracks", error: &keyError) == .loaded {
+-      buildAndApplyAudioMix(to: playerItem, asset: asset)
+-      NitroPlayerLogger.log("EqualizerCore", "✅ Applied audio mix with EQ tap to player item (sync — preloaded)")
+-      return
+-    }
+-
+-    // Slow path: load "tracks" key asynchronously to avoid blocking
+-    asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
+-      guard let self = self else { return }
+-
+-      var error: NSError?
+-      let status = asset.statusOfValue(forKey: "tracks", error: &error)
+-
+-      if status == .failed {
+-          NitroPlayerLogger.log("EqualizerCore", "⚠️ Failed to load tracks key: \(error?.localizedDescription ?? "unknown")")
+-        return
+-      }
+-
+-      // Proceed only if loaded successfully
+-      guard status == .loaded else {
+-        NitroPlayerLogger.log("EqualizerCore", "⚠️ Tracks not loaded, status: \(status.rawValue)")
+-        return
+-      }
+-
+-      // Apply directly — audioMix is thread-safe and applying on the
+-      // loadValues completion queue avoids a main-thread hop that would
+-      // delay tap attachment and risk a pipeline mismatch at pre-roll time.
+-      self.buildAndApplyAudioMix(to: playerItem, asset: asset)
+-      NitroPlayerLogger.log("EqualizerCore", "✅ Applied audio mix with EQ tap to player item (async)")
++    let asset = playerItem.asset
++    if asset.statusOfValue(forKey: "tracks", error: &keyError) == .loaded,
++      let audioTrack = asset.tracks(withMediaType: .audio).first {
++      inputParams.trackID = audioTrack.trackID
++    } else {
++      inputParams.trackID = 1
+     }
++    inputParams.audioTapProcessor = sharedTap
++    let audioMix = AVMutableAudioMix()
++    audioMix.inputParameters = [inputParams]
++    playerItem.audioMix = audioMix
+   }
+ 
+-  /// Creates an MTAudioProcessingTap-backed AVAudioMix and sets it on the player item.
+-  /// Must be called when the asset's "tracks" key is already loaded.
+-  private func buildAndApplyAudioMix(to playerItem: AVPlayerItem, asset: AVAsset) {
+-    guard let audioTrack = asset.tracks(withMediaType: .audio).first else {
+-      NitroPlayerLogger.log("EqualizerCore", "⚠️ No audio track found in asset")
+-      return
+-    }
+-
+-    // Create audio mix input parameters
+-    let inputParams = AVMutableAudioMixInputParameters(track: audioTrack)
+-
+-    // Create the audio processing tap
++  private func makeTap() -> MTAudioProcessingTap? {
      var callbacks = MTAudioProcessingTapCallbacks(
        version: kMTAudioProcessingTapCallbacksVersion_0,
--      clientInfo: UnsafeMutableRawPointer(Unmanaged.passRetained(self).toOpaque()),
-+      clientInfo: UnsafeMutableRawPointer(Unmanaged.passRetained(clientInfo).toOpaque()),
-       init: tapInitCallback,
-       finalize: tapFinalizeCallback,
-       prepare: tapPrepareCallback,
-@@ -483,11 +485,23 @@ class EqualizerCore {
+       clientInfo: UnsafeMutableRawPointer(Unmanaged.passRetained(self).toOpaque()),
+@@ -183,17 +151,11 @@ class EqualizerCore {
+       &tap
+     )
  
- // MARK: - MTAudioProcessingTap Context
+-    guard createStatus == noErr, let audioTap = tap else {
++    guard createStatus == noErr, let tap else {
+       NitroPlayerLogger.log("EqualizerCore", "❌ Failed to create audio processing tap, status: \(createStatus)")
+-      return
++      return nil
+     }
+-
+-    inputParams.audioTapProcessor = audioTap
+-
+-    // Create and apply audio mix
+-    let audioMix = AVMutableAudioMix()
+-    audioMix.inputParameters = [inputParams]
+-    playerItem.audioMix = audioMix
++    return tap
+   }
  
-+/// Retained for the tap, and released by its init callback.
-+private final class TapClientInfo {
-+  let eqCore: EqualizerCore
-+  let trackKey: Int?
-+
-+  init(eqCore: EqualizerCore, trackKey: Int?) {
-+    self.eqCore = eqCore
-+    self.trackKey = trackKey
-+  }
-+}
-+
- /// Context passed to the audio processing tap
- private class TapContext {
+   // MARK: - Public Methods
+@@ -488,6 +450,7 @@ private class TapContext {
    weak var eqCore: EqualizerCore?
    var sampleRate: Float = 44100.0
    var channelCount: Int = 2
-+  let boost: BoostLimiter
++  let boost = BoostLimiter()
  
    // Biquad filter states for 10 bands
    // Each band needs 4 delay elements per channel (x[n-1], x[n-2], y[n-1], y[n-2])
-@@ -497,8 +511,9 @@ private class TapContext {
-   // Each band: [b0, b1, b2, a1, a2] (normalized, a0 = 1)
-   var filterCoeffs: [[Double]] = []
- 
--  init(eqCore: EqualizerCore) {
-+  init(eqCore: EqualizerCore, trackKey: Int?) {
-     self.eqCore = eqCore
-+    self.boost = BoostLimiter(trackKey: trackKey)
-     // Initialize 10 bands with flat coefficients
-     for _ in 0..<10 {
-       filterCoeffs.append([1.0, 0.0, 0.0, 0.0, 0.0])  // Flat/bypass
-@@ -566,8 +581,8 @@ private func tapInitCallback(
- ) {
-   guard let clientInfo = clientInfo else { return }
- 
--  let eqCore = Unmanaged<EqualizerCore>.fromOpaque(clientInfo).takeUnretainedValue()
--  let context = TapContext(eqCore: eqCore)
-+  let info = Unmanaged<TapClientInfo>.fromOpaque(clientInfo).takeRetainedValue()
-+  let context = TapContext(eqCore: info.eqCore, trackKey: info.trackKey)
-   tapStorageOut.pointee = Unmanaged.passRetained(context).toOpaque()
- 
-   NitroPlayerLogger.log("EqualizerCore", "🎛️ Tap initialized")
-@@ -591,11 +606,14 @@ private func tapPrepareCallback(
+@@ -591,11 +554,14 @@ private func tapPrepareCallback(
    context.channelCount = Int(processingFormat.pointee.mChannelsPerFrame)
    context.updateCoefficients()
    context.resetFilterStates()
@@ -3643,18 +3735,36 @@ index c5591bc..55f86ef 100644
    NitroPlayerLogger.log("EqualizerCore", "🎛️ Tap unprepared")
  }
  
-@@ -626,6 +644,10 @@ private func tapProcessCallback(
+@@ -612,12 +578,13 @@ private func tapProcessCallback(
+ 
+   // Get source audio
+   var sourceFlags = MTAudioProcessingTapFlags()
++  var sourceRange = CMTimeRange()
+   let status = MTAudioProcessingTapGetSourceAudio(
+     tap,
+     numberFrames,
+     bufferListInOut,
+     &sourceFlags,
+-    nil,
++    &sourceRange,
+     numberFramesOut
+   )
+ 
+@@ -626,6 +593,13 @@ private func tapProcessCallback(
      return
    }
  
 +  // A turned-up track goes through the limiter after the equalizer.
 +  let bufferList = UnsafeMutableAudioBufferListPointer(bufferListInOut)
-+  defer { context.boost.process(bufferList, frames: Int(numberFramesOut.pointee)) }
++  defer {
++    context.boost.process(
++      bufferList, frames: Int(numberFramesOut.pointee), sourceStart: sourceRange.start.seconds)
++  }
 +
    // Check if equalizer is enabled
    guard let eqCore = context.eqCore, eqCore.isEqualizerEnabled else {
      // Bypass - audio is already in bufferListInOut
-@@ -638,8 +660,6 @@ private func tapProcessCallback(
+@@ -638,8 +612,6 @@ private func tapProcessCallback(
    }
  
    // Process each buffer (channel)
@@ -3663,7 +3773,7 @@ index c5591bc..55f86ef 100644
    for bufferIndex in 0..<bufferList.count {
      guard let data = bufferList[bufferIndex].mData else { continue }
  
-@@ -697,3 +717,119 @@ private func tapProcessCallback(
+@@ -697,3 +669,175 @@ private func tapProcessCallback(
      }
    }
  }
@@ -3671,68 +3781,104 @@ index c5591bc..55f86ef 100644
 +// MARK: - Turning a track up
 +
 +/// Each track's boost (setTrackBoosts), applied in the equalizer's tap, as AVPlayer's volume stops
-+/// at 1. Pocket keeps the equalizer flat and turns it on with Turn Up Quiet Tracks. Each tap reads
-+/// its own track's boost, so a gapless move starts the next track at its level.
++/// at 1. Pocket keeps the equalizer flat and turns it on with Turn Up Quiet Tracks. Pocket gives the
++/// playing track's boost and the next one's, so the next is whichever isn't playing.
 +final class LevelBoost {
 +  static let shared = LevelBoost()
++
++  struct Gains {
++    let playing: Float
++    let next: Float
++    /// Bumped each time the player moves to another item.
++    let moves: UInt32
++  }
 +
 +  private let lock: UnsafeMutablePointer<os_unfair_lock> = {
 +    let lock = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
 +    lock.initialize(to: os_unfair_lock())
 +    return lock
 +  }()
-+  /// By the hash of the track id, as the render thread compares no strings.
-+  private var gains: [Int: Float] = [:]
++  private var boosts: [String: Float] = [:]
++  private var playingTrackId: String?
++  private var current = Gains(playing: 1, next: 1, moves: 0)
 +
-+  func setBoosts(_ boosts: [String: Double]) {
-+    var next: [Int: Float] = [:]
-+    for (trackId, boost) in boosts where boost > 1 { next[trackId.hashValue] = Float(min(2, boost)) }
++  func setBoosts(_ newBoosts: [String: Double]) {
 +    os_unfair_lock_lock(lock)
 +    defer { os_unfair_lock_unlock(lock) }
-+    gains = next
++    boosts = newBoosts.mapValues { Float(max(1, min(2, $0))) }
++    refresh(moves: current.moves)
++  }
++
++  func play(trackId: String?) {
++    os_unfair_lock_lock(lock)
++    defer { os_unfair_lock_unlock(lock) }
++    let moved = trackId != playingTrackId
++    playingTrackId = trackId
++    refresh(moves: moved ? current.moves &+ 1 : current.moves)
 +  }
 +
 +  /// Read on the render thread, once per buffer.
-+  func gain(forKey key: Int?) -> Float {
++  var gains: Gains {
 +    os_unfair_lock_lock(lock)
 +    defer { os_unfair_lock_unlock(lock) }
-+    guard let key else { return 1 }
-+    return gains[key] ?? 1
++    return current
++  }
++
++  private func refresh(moves: UInt32) {
++    let playing = playingTrackId.flatMap { boosts[$0] } ?? 1
++    let next = boosts.first { $0.key != playingTrackId }?.value ?? 1
++    current = Gains(playing: playing, next: next, moves: moves)
 +  }
 +}
 +
-+/// Keeps every peak the boost raises under `ceiling`, looking ahead within each buffer so it adds
-+/// no delay, and takes back only what the boost added. A new gain ramps in over one buffer, and
-+/// what the limiter takes back returns over about half a second.
++/// Turns the tap's audio up and keeps every peak it raises under `ceiling`, looking ahead within
++/// each buffer so it adds no delay, and takes back only what the boost added. The one tap serves
++/// every item, so it finds where the next one starts itself: about a second before an item ends,
++/// the player counts the source time up from below zero to the next item's start. The player
++/// reports the move about half a second after the tap has passed it.
 +final class BoostLimiter {
 +  /// -0.3 dBFS.
 +  private let ceiling: Float = 0.966
-+  private let trackKey: Int?
-+  /// Per frame, the share of the gain a peak allows, never below 1/gain.
++  /// Per frame, the gain the boost moves to, and the share of it a peak allows (never below
++  /// 1/gain).
++  private var gainAt: UnsafeMutablePointer<Float>?
 +  private var allowed: UnsafeMutablePointer<Float>?
 +  private var capacity = 0
++  private var sampleRate: Double = 44100
 +  private var attackStep: Float = 0
 +  private var releaseCoef: Float = 0
++  private var smoothCoef: Float = 0
 +  private var reduction: Float = 1
-+  private var appliedGain: Float = 1
-+
-+  init(trackKey: Int?) {
-+    self.trackKey = trackKey
-+  }
++  private var gain: Float = 1
++  private var seenMoves: UInt32 = 0
++  private var awaitingNext = false
++  private var aheadOfPlayer = false
 +
 +  func prepare(maxFrames: Int, sampleRate: Double) {
 +    unprepare()
 +    capacity = max(0, maxFrames)
-+    if capacity > 0 { allowed = UnsafeMutablePointer<Float>.allocate(capacity: capacity) }
-+    let rate = Float(max(8000, sampleRate))
-+    // The full 6 dB in 2 ms ahead of a peak, back with a 150 ms time constant after it.
++    if capacity > 0 {
++      gainAt = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
++      allowed = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
++    }
++    self.sampleRate = max(8000, sampleRate)
++    let rate = Float(self.sampleRate)
++    // The full 6 dB in 2 ms ahead of a peak, back with a 150 ms time constant after it, and a
++    // new gain in with a 10 ms one.
 +    attackStep = 0.5 / (0.002 * rate)
 +    releaseCoef = 1 - exp(-1 / (0.15 * rate))
++    smoothCoef = 1 - exp(-1 / (0.01 * rate))
 +    reduction = 1
-+    appliedGain = LevelBoost.shared.gain(forKey: trackKey)
++    let gains = LevelBoost.shared.gains
++    seenMoves = gains.moves
++    gain = gains.playing
++    awaitingNext = false
++    aheadOfPlayer = false
 +  }
 +
 +  func unprepare() {
++    gainAt?.deallocate()
++    gainAt = nil
 +    allowed?.deallocate()
 +    allowed = nil
 +    capacity = 0
@@ -3740,16 +3886,36 @@ index c5591bc..55f86ef 100644
 +
 +  deinit { unprepare() }
 +
-+  func process(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int) {
-+    let target = LevelBoost.shared.gain(forKey: trackKey)
-+    let start = appliedGain
-+    appliedGain = target
-+    if start == 1, target == 1, reduction == 1 { return }
-+    guard frames > 0, frames <= capacity, let allowed else { return }
++  func process(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int, sourceStart: Double) {
++    let gains = LevelBoost.shared.gains
++    if gains.moves != seenMoves {
++      // The player caught up with the move, or moved elsewhere (a skip or a seek).
++      seenMoves = gains.moves
++      awaitingNext = false
++      aheadOfPlayer = false
++    }
++    var boundary = frames
++    if sourceStart.isFinite {
++      if sourceStart < 0 {
++        let toNext = Int((-sourceStart * sampleRate).rounded())
++        awaitingNext = toNext >= frames
++        if toNext < frames { boundary = toNext }
++      } else if awaitingNext {
++        awaitingNext = false
++        boundary = 0
++      }
++    }
++    let before = aheadOfPlayer ? gains.next : gains.playing
++    let after = boundary < frames ? gains.next : before
++    if boundary < frames { aheadOfPlayer = true }
 +
-+    let step = (target - start) / Float(frames)
++    if gain == 1, before == 1, after == 1, reduction == 1 { return }
++    guard frames > 0, frames <= capacity, let gainAt, let allowed else { return }
++
 +    for i in 0..<frames {
-+      let gain = start + step * Float(i + 1)
++      let target = i < boundary ? before : after
++      gain += (target - gain) * smoothCoef
++      gainAt[i] = gain
 +      var peak: Float = 0
 +      for buffer in buffers {
 +        guard let data = buffer.mData else { continue }
@@ -3768,10 +3934,9 @@ index c5591bc..55f86ef 100644
 +    }
 +    var reduction = self.reduction
 +    for i in 0..<frames {
-+      let gain = start + step * Float(i + 1)
 +      // Held back no further than the gain it's under now, which may have come down.
-+      reduction = max(1 / gain, min(allowed[i], reduction + (1 - reduction) * releaseCoef))
-+      let total = gain * reduction
++      reduction = max(1 / gainAt[i], min(allowed[i], reduction + (1 - reduction) * releaseCoef))
++      let total = gainAt[i] * reduction
 +      for buffer in buffers {
 +        guard let data = buffer.mData else { continue }
 +        let channels = Int(buffer.mNumberChannels)
@@ -3781,6 +3946,7 @@ index c5591bc..55f86ef 100644
 +    }
 +    // Close enough to pass audio through untouched again.
 +    self.reduction = reduction > 0.9999 ? 1 : reduction
++    if Swift.abs(gain - after) < 0.0001 { gain = after }
 +  }
 +}
 diff --git a/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift b/node_modules/react-native-nitro-player/ios/media/MediaSessionManager.swift
