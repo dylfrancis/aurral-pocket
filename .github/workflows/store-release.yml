@@ -18,11 +18,7 @@ name: Store Release
 on:
   release:
     types: [published]
-  schedule:
-    # Minute 17 of hour 7 UTC: 2:17 AM Eastern in winter, 3:17 AM in summer.
-    # Off the hour, when GitHub's scheduler is busiest. GitHub can still
-    # start it hours late.
-    - cron: "17 7 * * *"
+  # Scheduled runs are dispatched from the home server: see scripts/scheduler.
   workflow_dispatch:
     inputs:
       tag:

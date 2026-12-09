@@ -1,0 +1,12 @@
+# Nightly Store Release at 07:17 UTC (2:17 AM Eastern in winter, 3:17 AM in summer)
+[Unit]
+Description=Nightly Store Release at 07:17 UTC (2:17 AM Eastern in winter, 3:17 AM in summer)
+
+[Timer]
+OnCalendar=*-*-* 07:17:00 UTC
+# Runs on boot if the server was off when the timer was due.
+Persistent=true
+Unit=aurral-dispatch@store-release.yml.service
+
+[Install]
+WantedBy=timers.target

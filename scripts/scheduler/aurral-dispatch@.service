@@ -1,0 +1,17 @@
+# Starts the GitHub Actions workflow named by the instance, such as
+# aurral-dispatch@store-release.yml, on main. The work runs on GitHub's runners;
+# this only replaces GitHub's cron, which starts runs hours late.
+[Unit]
+Description=Dispatch %i in dylfrancis/aurral-pocket
+Wants=network-online.target
+After=network-online.target
+# Stops retrying after four tries in an hour.
+StartLimitBurst=4
+StartLimitIntervalSec=1h
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/gh workflow run %i --repo dylfrancis/aurral-pocket --ref main
+# A failed dispatch (network blip, GitHub outage) tries again a few times.
+Restart=on-failure
+RestartSec=5min

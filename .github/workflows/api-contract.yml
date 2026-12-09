@@ -11,10 +11,8 @@ on:
       - ".github/workflows/api-contract.yml"
   push:
     branches: [main]
+  # Scheduled runs are dispatched from the home server: see scripts/scheduler.
   workflow_dispatch:
-  schedule:
-    # Weekly, to surface upstream drift even when pocket is not being changed.
-    - cron: "0 6 * * 1"
 
 permissions:
   contents: read

@@ -4,8 +4,7 @@ name: Rotate Shazam developer token
 # month and store it as an EAS environment variable so the next Android build
 # embeds a valid token. iOS does not use it (it relies on the app entitlement).
 on:
-  schedule:
-    - cron: "0 6 1 * *" # 06:00 UTC on the 1st of each month
+  # Scheduled runs are dispatched from the home server: see scripts/scheduler.
   workflow_dispatch:
 
 jobs:

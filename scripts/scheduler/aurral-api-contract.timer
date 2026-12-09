@@ -1,0 +1,12 @@
+# API contract check each Monday at 06:00 UTC
+[Unit]
+Description=API contract check each Monday at 06:00 UTC
+
+[Timer]
+OnCalendar=Mon *-*-* 06:00:00 UTC
+# Runs on boot if the server was off when the timer was due.
+Persistent=true
+Unit=aurral-dispatch@api-contract.yml.service
+
+[Install]
+WantedBy=timers.target
