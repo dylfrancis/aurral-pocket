@@ -45,6 +45,7 @@ export function ListeningScreen() {
   const row = useSettingsRow();
   const history = useListeningHistory();
   const status = useScrobbleStatus();
+  const discordSection = useDiscordSection();
   const failed = history.isError || status.isError;
 
   return (
@@ -85,7 +86,7 @@ export function ListeningScreen() {
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
-        {isDiscordAvailable ? <DiscordSection /> : null}
+        {isDiscordAvailable ? discordSection : null}
       </FieldGroup>
     </Host>
   );
@@ -110,7 +111,7 @@ function discordNote(
  * Returns the section element itself: Android wraps any FieldGroup child that
  * isn't a Section in a section of its own.
  */
-function DiscordSection() {
+function useDiscordSection() {
   const row = useSettingsRow();
   const discord = useDiscord();
   const { syncsSettings } = useAccounts();
