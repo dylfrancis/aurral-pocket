@@ -14,8 +14,9 @@
     "prepare": "husky",
     "postinstall": "patch-package",
     "shazam:aar": "node scripts/setup-shazam-aar.mjs",
+    "discord:sdk": "node scripts/setup-discord-sdk.mjs",
     "gateway:build": "bash scripts/build-tailscale-gateway.sh",
-    "eas-build-pre-install": "node scripts/setup-shazam-aar.mjs && bash scripts/eas-build-gateway.sh"
+    "eas-build-pre-install": "node scripts/setup-shazam-aar.mjs && node scripts/setup-discord-sdk.mjs && bash scripts/eas-build-gateway.sh"
   },
   "jest": {
     "preset": "jest-expo",

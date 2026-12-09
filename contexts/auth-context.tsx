@@ -36,6 +36,7 @@ import { forgetDateTimeFormat, restoreDateTimeFormat } from "@/lib/date-time";
 import { onForeground } from "@/lib/foreground";
 import { sessionChanged } from "@/lib/headless-session";
 import { forgetPlayHistory } from "@/lib/player/play-history";
+import { forgetDiscordLink } from "@/lib/discord";
 import { forgetQueue, putAwayQueue } from "@/lib/player/player";
 import { forgetQueueSync, pauseQueueSync } from "@/lib/player/queue-sync";
 import { queryClient } from "@/lib/query-client";
@@ -222,7 +223,11 @@ async function forgetEveryAccount(): Promise<void> {
   );
   await Promise.all([
     ...[activeAccountId(), ...accounts.map((account) => account.id)].flatMap(
-      (id) => [AppStorage.deleteAccount(id), SecureStorage.deleteAccount(id)],
+      (id) => [
+        AppStorage.deleteAccount(id),
+        SecureStorage.deleteAccount(id),
+        forgetDiscordLink(id, { shared: true }),
+      ],
     ),
     SecureStorage.deleteLastActiveAt(),
     AppStorage.deletePlayEventOutbox(openServerId),
@@ -256,6 +261,7 @@ async function endOtherSession(account: SavedAccount): Promise<string | null> {
   await Promise.all([
     SecureStorage.deleteSession(account.id),
     AppStorage.deleteSession(account.id),
+    forgetDiscordLink(account.id),
   ]);
   markSignedOut(account.id);
   return oidcLogoutUrl;
@@ -721,9 +727,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const next = stay ? null : nextSignedInAccount();
       await changeAccount(async () => {
         leaveSession();
-        markSignedOut(activeAccountId());
+        const id = activeAccountId();
+        markSignedOut(id);
         await Promise.all([
           forgetPlayback(),
+          // Staying is the same person signing back in, as after a new
+          // password. The last account out takes a shared link with it.
+          stay ? undefined : forgetDiscordLink(id, { shared: next === null }),
           SecureStorage.deleteToken(),
           SecureStorage.deleteUser(),
           SecureStorage.deleteExpiresAt(),
@@ -772,6 +782,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         await Promise.all([
           forgetDateTimeFormat(),
+          forgetDiscordLink(id, { shared: others.length === 0 }),
           AppStorage.deleteAccount(id),
           SecureStorage.deleteAccount(id),
           others.length === 0 ? SecureStorage.deleteLastActiveAt() : undefined,

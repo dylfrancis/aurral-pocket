@@ -7,6 +7,7 @@ import { LockScreenFavorite } from "@/components/player/LockScreenFavorite";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { IS_IOS } from "@/constants/platform";
 import { useAuth } from "@/contexts/auth-context";
+import { useAccounts } from "@/lib/accounts";
 import { NowPlayingProvider } from "@/contexts/now-playing-context";
 import { useDiscoveryUpdates } from "@/hooks/discover/use-discovery-updates";
 import { useActiveDownloadsPoll } from "@/hooks/library/use-add-track-to-library";
@@ -19,6 +20,7 @@ import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
 import { useQueueSync } from "@/hooks/player/use-queue-sync";
 import { useSiriVocabulary } from "@/hooks/siri/use-siri-vocabulary";
+import { startDiscordPresence } from "@/lib/discord";
 import { startPlayHistory } from "@/lib/player/play-history";
 import { lookForCastDevices, restoreSavedQueue } from "@/lib/player/player";
 
@@ -38,6 +40,12 @@ export default function AppLayout() {
   useEffect(
     () => (userId === undefined ? undefined : startPlayHistory(userId)),
     [userId],
+  );
+
+  const { activeId, syncsSettings } = useAccounts();
+  useEffect(
+    () => startDiscordPresence({ accountId: activeId, syncs: syncsSettings }),
+    [activeId, syncsSettings],
   );
 
   useQueueFollowsSession();

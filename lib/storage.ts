@@ -65,11 +65,21 @@ const KEYS = {
   DATE_TIME_FORMAT: "date_time_format",
   CUSTOM_HEADERS: "custom_headers",
   TAILSCALE: "tailscale",
+  DISCORD_LINK: "discord_link",
   ACCOUNTS: "accounts",
 } as const;
 
 function accountKey(key: string, account = activeAccountId()): string {
   return scopedName(key, account);
+}
+
+/** Not an account's name, so the first account's key can't take it. */
+export const SHARED_DISCORD_SLOT = "shared";
+
+function discordKey(slot: string): string {
+  return slot === SHARED_DISCORD_SLOT
+    ? `${KEYS.DISCORD_LINK}_shared`
+    : accountKey(KEYS.DISCORD_LINK, slot);
 }
 
 /** What signs an account in, kept in the keychain. */
@@ -144,6 +154,28 @@ export const SecureStorage = {
       [...SECURE_SESSION_KEYS, KEYS.CUSTOM_HEADERS],
       account,
     );
+  },
+
+  /**
+   * A Discord sign-in, saved as JSON for `account`, or for every account with
+   * "shared" while Sync Settings is on.
+   */
+  async getDiscordLink(slot: string): Promise<string | null> {
+    try {
+      return await SecureStore.getItemAsync(discordKey(slot), THIS_DEVICE);
+    } catch {
+      return null;
+    }
+  },
+
+  async setDiscordLink(slot: string, link: string): Promise<void> {
+    await SecureStore.setItemAsync(discordKey(slot), link, THIS_DEVICE);
+  },
+
+  async deleteDiscordLink(slot: string): Promise<void> {
+    try {
+      await SecureStore.deleteItemAsync(discordKey(slot));
+    } catch {}
   },
 
   async getToken(account = activeAccountId()): Promise<string | null> {

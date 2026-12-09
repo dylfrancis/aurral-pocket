@@ -59,3 +59,8 @@ modules/*/android/.cxx/
 gateway/.bin/
 modules/tailscale/ios/Gateway.xcframework/
 modules/tailscale/android/libs/
+
+# Discord's Social SDK: its terms bar redistributing it
+# (see scripts/setup-discord-sdk.mjs)
+modules/discord/ios/discord_partner_sdk.xcframework/
+modules/discord/android/libs/

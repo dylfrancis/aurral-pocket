@@ -137,6 +137,7 @@ describe("PlaybackStorageScreen", () => {
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
       googleCast: true,
+      discordTrackLinks: false,
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
     expect(Alert.alert).not.toHaveBeenCalled();

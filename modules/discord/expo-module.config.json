@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["DiscordModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.discord.DiscordModule"]
+  }
+}

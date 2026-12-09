@@ -1,0 +1,9 @@
+{
+  "name": "discord",
+  "version": "0.1.0",
+  "description": "Local Expo module that shows the playing song on the listener's Discord profile through Discord's Social SDK.",
+  "main": "index.ts",
+  "author": "Dylan Francis",
+  "license": "MIT",
+  "homepage": "https://github.com/dylfrancis/aurral-pocket"
+}

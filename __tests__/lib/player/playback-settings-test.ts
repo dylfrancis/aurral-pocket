@@ -32,7 +32,7 @@ async function settle() {
 }
 
 describe("playback settings", () => {
-  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only and Google Cast off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
+  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only, Google Cast and Discord song links off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
     await start();
 
     expect(settings.getPlaybackSettings()).toEqual({
@@ -45,6 +45,7 @@ describe("playback settings", () => {
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
       googleCast: false,
+      discordTrackLinks: false,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
   });
@@ -59,6 +60,7 @@ describe("playback settings", () => {
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
       googleCast: true,
+      discordTrackLinks: true,
     });
     const transcoding = {
       ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
@@ -84,6 +86,7 @@ describe("playback settings", () => {
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
       googleCast: true,
+      discordTrackLinks: true,
       transcoding,
     });
   });
@@ -102,6 +105,35 @@ describe("playback settings", () => {
       expect.objectContaining({ prefetchAhead: 10, queueLimit: 50 }),
     );
   });
+
+  // The switch makes a public page for every song, so one account turning it
+  // on mustn't turn it on for another.
+  it.each([
+    [
+      "choices from before the switch existed",
+      JSON.stringify({ autoplay: false }),
+    ],
+    ["no choices of its own yet", null],
+  ])(
+    "leave Share Track Details off for an account with %s",
+    async (_case, own) => {
+      await start(
+        JSON.stringify({
+          ...settings?.DEFAULT_PLAYBACK_SETTINGS,
+          discordTrackLinks: true,
+        }),
+      );
+      if (own) await storage.setItem("account_playback.2", own);
+      require("@/lib/account-scope").setActiveScope({
+        accountId: "2",
+        serverId: "2",
+      });
+
+      await settings.openAccountPlayback();
+
+      expect(settings.getPlaybackSettings().discordTrackLinks).toBe(false);
+    },
+  );
 
   it("fall back to the default for a value no longer offered, or not yet stored", async () => {
     const wifi = { format: "aac", kbps: 192, losslessOnly: false };
@@ -127,6 +159,7 @@ describe("playback settings", () => {
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
       googleCast: false,
+      discordTrackLinks: false,
       transcoding: { ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding, wifi },
     });
   });
