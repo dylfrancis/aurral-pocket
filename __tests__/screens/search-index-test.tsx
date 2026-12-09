@@ -141,7 +141,14 @@ let mockSearchBar: {
   onChangeText: (e: TextEvent) => void;
   onSearchButtonPress: (e: TextEvent) => void;
 };
-const mockSearchBarCommands = { setText: jest.fn(), blur: jest.fn() };
+const mockSearchBarCommands = {
+  setText: jest.fn(),
+  blur: jest.fn(),
+  focus: jest.fn(),
+};
+// The Search tab's presses, and whether this page was showing for them.
+const mockTabPress = new Set<() => void>();
+let mockIsFocused = true;
 // The Settings button reads its place in the stack, which these mocks lack.
 jest.mock("@/hooks/use-is-first-screen", () => ({
   useIsFirstScreen: () => true,
@@ -150,7 +157,16 @@ jest.mock("@/hooks/use-is-first-screen", () => ({
 jest.mock("expo-router", () => {
   const React = require("react");
   return {
-    useNavigation: jest.fn(() => ({ setOptions: jest.fn() })),
+    useNavigation: jest.fn(() => ({
+      setOptions: jest.fn(),
+      isFocused: () => mockIsFocused,
+      getParent: () => ({
+        addListener: (_type: "tabPress", listener: () => void) => {
+          mockTabPress.add(listener);
+          return () => mockTabPress.delete(listener);
+        },
+      }),
+    })),
     useRouter: jest.fn(() => ({ push: mockPush })),
     Stack: {
       SearchBar: React.forwardRef(function MockSearchBar(
@@ -345,6 +361,7 @@ beforeEach(() => {
   // a new one.
   mockUser.id += 1;
   mockSearchLayout = null;
+  mockIsFocused = true;
   // Artist rows read their artwork through the cache, and a default gcTime
   // timer would hold the Jest process open for five minutes after the run.
   client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
@@ -555,6 +572,19 @@ describe("SearchScreen", () => {
       "Massive Attack",
     );
     expect(pill("Artists").props.accessibilityState.selected).toBe(true);
+  });
+
+  it("puts the cursor in the bar when Search is tapped again, not when it opens", async () => {
+    await renderSearch();
+    const pressSearchTab = () => mockTabPress.forEach((listener) => listener());
+
+    mockIsFocused = false;
+    pressSearchTab();
+    expect(mockSearchBarCommands.focus).not.toHaveBeenCalled();
+
+    mockIsFocused = true;
+    pressSearchTab();
+    expect(mockSearchBarCommands.focus).toHaveBeenCalledTimes(1);
   });
 
   describe("with a layout from Settings", () => {
