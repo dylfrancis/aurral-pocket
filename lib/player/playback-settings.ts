@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { activeAccountId } from "@/lib/account-scope";
+import { isSyncingSettings } from "@/lib/accounts";
 import { settingsChanged } from "@/lib/settings-sync";
 import { AppStorage } from "@/lib/storage";
 import {
@@ -34,6 +35,11 @@ export type PlaybackSettings = {
   saveLyrics: boolean;
   /** Google's Cast SDK runs only with this on. Change it with setGoogleCast. */
   googleCast: boolean;
+  /**
+   * The Discord status gets a View on Aurral button, through a public
+   * aurral.org link made for each song.
+   */
+  discordTrackLinks: boolean;
   transcoding: TranscodingSettings;
 };
 
@@ -60,6 +66,7 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   keepScreenOnWithLyrics: true,
   saveLyrics: true,
   googleCast: false,
+  discordTrackLinks: false,
   transcoding: DEFAULT_TRANSCODING,
 };
 
@@ -120,6 +127,7 @@ function accountChoices({
   autoplay,
   levelLoudTracks,
   keepScreenOnWithLyrics,
+  discordTrackLinks,
   transcoding: { offline: _offline, ...streaming },
 }: PlaybackSettings) {
   return {
@@ -127,6 +135,7 @@ function accountChoices({
     autoplay,
     levelLoudTracks,
     keepScreenOnWithLyrics,
+    discordTrackLinks,
     transcoding: streaming,
   };
 }
@@ -148,7 +157,13 @@ export function openAccountPlayback(): Promise<void> {
       const own = withAccountChoices(
         await AppStorage.getAccountPlayback(account),
       );
-      if (!own) return writeAccountChoices(account);
+      if (!own) {
+        // Public song links are each account's own to agree to, unless
+        // every account follows one.
+        if (!isSyncingSettings())
+          apply({ ...settings, discordTrackLinks: false });
+        return writeAccountChoices(account);
+      }
       apply(own);
       await AppStorage.setPlaybackSettings(JSON.stringify(settings));
     })
@@ -160,11 +175,16 @@ function withAccountChoices(raw: string | null): PlaybackSettings | null {
   try {
     const own: unknown = JSON.parse(raw ?? "null");
     if (typeof own !== "object" || own === null) return null;
-    const { transcoding } = own as { transcoding?: object };
+    const { transcoding, discordTrackLinks } = own as {
+      transcoding?: object;
+      discordTrackLinks?: unknown;
+    };
     return parse(
       JSON.stringify({
         ...settings,
         ...own,
+        // Choices saved before the switch existed never agreed to it.
+        discordTrackLinks: discordTrackLinks === true,
         transcoding: { ...settings.transcoding, ...transcoding },
       }),
     );
@@ -240,6 +260,7 @@ function parse(raw: string | null): PlaybackSettings {
           ? value.saveLyrics
           : DEFAULT_PLAYBACK_SETTINGS.saveLyrics,
       googleCast: value.googleCast === true,
+      discordTrackLinks: value.discordTrackLinks === true,
       transcoding: parseTranscoding(value.transcoding),
     };
   } catch {

@@ -26,6 +26,15 @@ export const LAYOUT_KEYS = {
 
 let copying: Promise<void> = Promise.resolve();
 const listeners = new Set<(layoutKeys: string[]) => void>();
+const syncStartListeners = new Set<(from: string) => void>();
+
+/**
+ * Hear Sync Settings turned on, before the accounts change: for what's shared
+ * rather than copied.
+ */
+export function onSettingsSyncStarted(listener: (from: string) => void) {
+  syncStartListeners.add(listener);
+}
 
 /** Hear which stored layouts a copy replaced, to read them again. */
 export function onLayoutsCopied(listener: (layoutKeys: string[]) => void) {
@@ -64,6 +73,7 @@ export function settingsChanged(
 
 /** Turning it on gives the other accounts this one's settings. */
 export function setSettingsSync(on: boolean): void {
+  if (on) syncStartListeners.forEach((listener) => listener(activeAccountId()));
   setSyncsSettings(on);
   if (on) void copySettings();
 }

@@ -4,7 +4,8 @@ describe("redirectSystemPath", () => {
   it.each([
     "aurralpocket://sso#code=code-123",
     "aurralpocket://sso#error=OIDC%20login%20failed",
-  ])("keeps the auth browser's return, %s, off the router", (path) => {
+    "discord-1570436651749085264:/authorize/callback?code=code-123",
+  ])("keeps the sign-in return %s off the router", (path) => {
     expect(redirectSystemPath({ path })).toBeNull();
   });
 

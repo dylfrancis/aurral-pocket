@@ -78,6 +78,7 @@
         }
       ],
       "./modules/siri/app.plugin.js",
+      "./modules/discord/app.plugin.js",
       [
         "react-native-nitro-player",
         {

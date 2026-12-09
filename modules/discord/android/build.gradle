@@ -1,0 +1,63 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+group = 'expo.modules.discord'
+version = '0.1.0'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useDefaultAndroidSdkVersions()
+useExpoPublishing()
+
+// Discord's Social SDK, installed by scripts/setup-discord-sdk.mjs and
+// git-ignored, since its terms bar redistributing it. Without it the module
+// compiles a stub that reports Discord unavailable.
+def discordAar = file("libs/discord_partner_sdk.aar")
+def architectures = (findProperty("reactNativeArchitectures") ?: "armeabi-v7a,arm64-v8a,x86,x86_64").split(",")
+
+android {
+  namespace "expo.modules.discord"
+  defaultConfig {
+    minSdkVersion 24
+    consumerProguardFiles "consumer-rules.pro"
+    if (discordAar.exists()) {
+      externalNativeBuild {
+        cmake {
+          arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+          abiFilters(*architectures)
+        }
+      }
+    }
+  }
+  sourceSets {
+    main {
+      java.srcDirs += discordAar.exists() ? "src/sdk/java" : "src/stub/java"
+    }
+  }
+  if (discordAar.exists()) {
+    externalNativeBuild {
+      cmake {
+        path "CMakeLists.txt"
+      }
+    }
+    buildFeatures {
+      prefab true
+    }
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+dependencies {
+  if (discordAar.exists()) {
+    implementation files(discordAar)
+  }
+}

@@ -71,6 +71,16 @@ npm run shazam:aar -- ~/Downloads/ShazamKitAndroid2.1.1.zip
 
 Song matching on Android also needs a developer token. Set `SHAZAM_KEY_ID`, `SHAZAM_TEAM_ID` and `SHAZAM_PRIVATE_KEY_PATH` in `.env.local`. [`modules/shazam/android/libs/README.md`](./modules/shazam/android/libs/README.md) has the details.
 
+### Discord's Social SDK
+
+Discord Rich Presence on iOS uses Discord's Social SDK, whose terms bar redistributing it. Without it the app builds and leaves Discord out. Someone on the Discord app's team downloads the C++ SDK from its Downloads page in Discord's developer portal, then:
+
+```bash
+npm run discord:sdk -- ~/Downloads/DiscordSocialSdk-1.11.24259.zip
+```
+
+Run `pod install` in `ios/` afterwards. Release builds fetch a zip holding only `discord_partner_sdk.xcframework` from the `DISCORD_SDK_URL` secret, with `DISCORD_SDK_TOKEN` for a private host and `DISCORD_SDK_SHA256` to check it.
+
 ### Tailscale gateway
 
 The in-app Tailscale connection is a Go library in [`gateway/`](./gateway), built with gomobile into `modules/tailscale`. Building it needs the Go version in `gateway/go.mod`, plus Xcode for iOS, and the Android SDK, NDK and JDK 17 for Android:
@@ -95,6 +105,7 @@ Run it again after changing anything in `gateway/`, then rebuild the app. Withou
 | `test:android`       | Run the Jest suite with the Android preset                  |
 | `check:api-contract` | Check every endpoint pocket calls against pinned Aurral     |
 | `shazam:aar`         | Install the ShazamKit for Android `.aar` from a zip or file |
+| `discord:sdk`        | Install Discord's Social SDK for iOS from its zip           |
 | `gateway:build`      | Build the Tailscale gateway for iOS, Android or both        |
 
 CI runs both `npm test` and `npm run test:android`, so run both before pushing. It also runs the gateway's Go tests (`go test ./...` in `gateway/`).

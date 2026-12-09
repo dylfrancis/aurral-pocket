@@ -162,6 +162,10 @@ jobs:
           SHAZAM_AAR_URL: ${{ secrets.SHAZAM_AAR_URL }}
           SHAZAM_AAR_TOKEN: ${{ secrets.SHAZAM_AAR_TOKEN }}
           SHAZAM_AAR_SHA256: ${{ secrets.SHAZAM_AAR_SHA256 }}
+          # Discord's SDK, which can't be committed (scripts/setup-discord-sdk.mjs).
+          DISCORD_SDK_URL: ${{ secrets.DISCORD_SDK_URL }}
+          DISCORD_SDK_TOKEN: ${{ secrets.DISCORD_SDK_TOKEN }}
+          DISCORD_SDK_SHA256: ${{ secrets.DISCORD_SDK_SHA256 }}
           # The heap EAS's servers give Gradle. Without it Gradle gets the
           # 2 GB in prebuild's gradle.properties, and R8 needs more.
           GRADLE_OPTS: '-Dorg.gradle.jvmargs="-XX:MaxMetaspaceSize=1g -Xmx4g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false'
@@ -279,6 +283,10 @@ jobs:
       - name: Build
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          # Discord's SDK, which can't be committed (scripts/setup-discord-sdk.mjs).
+          DISCORD_SDK_URL: ${{ secrets.DISCORD_SDK_URL }}
+          DISCORD_SDK_TOKEN: ${{ secrets.DISCORD_SDK_TOKEN }}
+          DISCORD_SDK_SHA256: ${{ secrets.DISCORD_SDK_SHA256 }}
           PROFILE: ${{ needs.plan.outputs.channel == 'test' && 'test' || 'production' }}
         run: |
           eas build --local --non-interactive --platform ios \
