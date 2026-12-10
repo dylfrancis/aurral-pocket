@@ -13,6 +13,7 @@ import {
   shazamReducer,
   type ShazamState,
 } from "@/lib/shazam/listening-machine";
+import { recordShazamMatch } from "@/lib/shazam/history";
 import {
   holdPlayback,
   resumeAfterHold,
@@ -92,6 +93,14 @@ export function useShazam(): UseShazam {
       subscriptions.forEach((sub) => sub?.remove());
     };
   }, [endListening]);
+
+  // Kept for later, so closing the sheet doesn't lose the song. A match that
+  // came after the session ended was never shown, so it isn't kept.
+  useEffect(() => {
+    if (state.status === "matched" && state.match) {
+      void recordShazamMatch(state.match);
+    }
+  }, [state.status, state.match]);
 
   // The session ends with the sheet, and a song that listening paused plays on.
   useEffect(() => {

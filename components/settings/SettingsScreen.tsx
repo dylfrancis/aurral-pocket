@@ -13,6 +13,8 @@ import { useArtistPageLayout } from "@/hooks/library/use-artist-page-layout";
 import { useSearchLayout } from "@/hooks/search/use-search-layout";
 import { useAccounts } from "@/lib/accounts";
 import { setAuthToken } from "@/lib/api/client";
+import { useShazamHistory } from "@/lib/shazam/history";
+import { isShazamAvailable } from "@/modules/shazam";
 import { hostOf } from "@/lib/url";
 import { APPEARANCE_LABELS } from "@/components/settings/appearance";
 import { nativeIcon } from "@/constants/icons";
@@ -27,6 +29,7 @@ const ICONS = {
   search: nativeIcon("search"),
   artistPage: nativeIcon("artist"),
   flows: nativeIcon("flow"),
+  shazamHistory: nativeIcon("shazamHistory"),
   server: nativeIcon("server"),
   about: nativeIcon("info"),
   signOut: nativeIcon("leave"),
@@ -51,6 +54,7 @@ export function SettingsScreen() {
   const artistSectionsOn = artistPageLayout.sections.filter(
     (s) => s.enabled,
   ).length;
+  const shazamHistory = useShazamHistory();
   // Reads /auth/me, which renews the stored session expiry.
   useSession();
 
@@ -158,6 +162,20 @@ export function SettingsScreen() {
                 })
               : null}
           </FieldGroup.Section>
+          {isShazamAvailable ? (
+            <FieldGroup.Section>
+              {row({
+                icon: ICONS.shazamHistory,
+                label: "Shazam History",
+                value:
+                  shazamHistory.entries.length > 0
+                    ? String(shazamHistory.entries.length)
+                    : null,
+                opensPage: true,
+                onPress: () => router.push("/settings/shazam-history"),
+              })}
+            </FieldGroup.Section>
+          ) : null}
           <FieldGroup.Section>
             {row({
               icon: ICONS.server,

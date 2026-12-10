@@ -8,12 +8,14 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
+  type ScrollViewInstance,
   type ScrollViewProps,
 } from "react-native";
 import { BottomSheet, RNHostView, type SnapPoint } from "@expo/ui";
@@ -153,7 +155,10 @@ export function AppSheet({
  * Scrolls a sheet's content: fills a sheet with snap points, and stops a
  * fitted sheet from growing past most of the screen.
  */
-export function AppSheetScrollView({ style, ...props }: ScrollViewProps) {
+export function AppSheetScrollView({
+  style,
+  ...props
+}: ScrollViewProps & { ref?: Ref<ScrollViewInstance> }) {
   const fitted = useContext(FittedContext);
   const { height } = useWindowDimensions();
   return (

@@ -6,6 +6,7 @@ import {
   editorialPlaylistScreen,
   flowScreens,
   playlistScreens,
+  shazamHistoryScreen,
 } from "@/components/navigation/tab-screens";
 import { SEARCH_PLACEHOLDERS, layoutSearchBar } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
@@ -35,6 +36,7 @@ export default function SearchLayout() {
         {flowScreens(colors)}
         {playlistScreens(colors)}
         {editorialPlaylistScreen()}
+        {shazamHistoryScreen()}
       </TabStack>
     </MiniPlayerHost>
   );
