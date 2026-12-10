@@ -31,6 +31,7 @@ import {
   currentPosition,
   entryIdOf,
   entryIndex,
+  inTurn,
   isPlaybackActive,
   player,
   trackAfter,
@@ -268,12 +269,10 @@ onEngineConfigured(() => {
  * leftover playlists the car could still play while nothing is queued.
  */
 export function preparePlayer(): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     await configureEngine();
     if (player.queueOrder.length === 0) await deleteEnginePlaylists();
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -310,12 +309,9 @@ async function deleteEnginePlaylists(): Promise<void> {
 export function playItem(item: PlayerClip): Promise<void> {
   const track = clipTrack(item);
   player.queueClaims++;
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     await replaceAndPlay([track], track.id, null);
   });
-  // A failed play must not wedge every later one.
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -343,12 +339,10 @@ function clipTrack(item: PlayerClip): PlayerTrack {
 export function playInPlaceOfQueue(item: PlayerClip): Promise<void> {
   const track = clipTrack(item);
   player.queueClaims++;
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     const aside = player.standIn ? player.standIn.queue : queueToSetAside();
     await replaceAndPlay([track], track.id, null, null, aside);
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /** The queue as it stands, or null when there's no library queue. */
@@ -398,7 +392,7 @@ function putQueueBack(
   clipId: string | undefined,
   play: boolean,
 ): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     const from = player.standIn;
     if (!from || (clipId !== undefined && from.clipId !== clipId)) return;
     const aside = from.queue;
@@ -436,8 +430,6 @@ function putQueueBack(
       await restoreOriginalOrder();
     }
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /** Nothing to give back: the player stops and shows nothing. */
@@ -508,15 +500,10 @@ export async function playAlbumFromTrack(
     : [startItem];
 
   player.queueClaims++;
-  const run = player.lastPlay.then(() => {
+  await inTurn(() => {
     setShuffleFor(shuffle);
     return replaceAndPlay(queued, startItem.id, album);
   });
-  player.lastPlay = run.then(
-    () => {},
-    () => {},
-  );
-  await run;
   return true;
 }
 
@@ -775,7 +762,7 @@ function playOnPast(
   wanted: () => boolean,
   resumes: boolean,
 ): void {
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     if (!player.currentPlaylistId || !wanted()) return;
     const entry = queueEntryId(item);
     const onEngine = (await TrackPlayer.getState()).currentTrack;
@@ -800,7 +787,6 @@ function playOnPast(
     // The pause's own save can land before the park, or not come at all.
     persistQueue();
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 /**
@@ -810,7 +796,7 @@ function playOnPast(
  * Both skips keep a paused player paused.
  */
 function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId || !wanted()) return;
     const entry = queueEntryId(item);
@@ -842,7 +828,6 @@ function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
     await TrackPlayer.skipToIndex(at);
     if (toEngineTrack(target).url === "") askForSource(target);
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 /**
@@ -851,7 +836,7 @@ function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
  */
 function withdrawStream(entryId: string): void {
   player.streamed = null;
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     const item = player.queueOrder[entryIndex(entryId)];
     // Unless the engine came back to it, holding its stream again.
     if (
@@ -862,7 +847,6 @@ function withdrawStream(entryId: string): void {
       return;
     await TrackPlayer.updateTracks([toEngineTrack(item)]);
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 /**
@@ -940,15 +924,10 @@ export async function playQueueFrom(
   // Now, while the account that started it is still open: one removed while
   // the engine loads must not get the play written back.
   if (context.playlistId) void recordPlaylistPlay(context.playlistId);
-  const run = player.lastPlay.then(() => {
+  await inTurn(() => {
     setShuffleFor(shuffle);
     return replaceAndPlay(playable, startId, context);
   });
-  player.lastPlay = run.then(
-    () => {},
-    () => {},
-  );
-  await run;
   return true;
 }
 
@@ -971,17 +950,12 @@ export async function startRadio(
     // Awaited below, once the track plays; until then a failure must not
     // count as unhandled.
     answer.catch(() => {});
-    const run = player.lastPlay.then(async () => {
+    const playlistId = await inTurn(async () => {
       await replaceAndPlay([first], first.id, radioContext(station), station);
       // The first batch is already on its way.
       player.lastTopUpKey = topUpKey();
       return player.currentPlaylistId;
     });
-    player.lastPlay = run.then(
-      () => {},
-      () => {},
-    );
-    const playlistId = await run;
     const key = player.lastTopUpKey;
     let tracks: LibraryQueueTrack[];
     try {
@@ -998,15 +972,10 @@ export async function startRadio(
 
   const items = radioTracks(await getLibraryRadio(station.seed));
   if (items.length === 0) return "empty";
-  const run = player.lastPlay.then(async () => {
+  await inTurn(async () => {
     if (claim !== player.queueClaims) return;
     await replaceAndPlay(items, items[0].id, radioContext(station), station);
   });
-  player.lastPlay = run.then(
-    () => {},
-    () => {},
-  );
-  await run;
   return "started";
 }
 
@@ -1075,7 +1044,7 @@ function appendRadioTracks(
   playlistId: string,
   autoplay: boolean,
 ): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     if (playlistId !== player.currentPlaylistId) return;
     const isStillWanted = autoplay
       ? !player.queueStation && getPlaybackSettings().autoplay
@@ -1104,8 +1073,6 @@ function appendRadioTracks(
       await TrackPlayer.play();
     }
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -1122,7 +1089,7 @@ function topUpWithCleared(): void {
 
 /** Turning Autoplay off takes back the tracks it queued and hasn't played. */
 function dropAutoplayTracks(): void {
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
     const currentIndex = entryIndex(entryIdOf(player.displayedTrack));
@@ -1143,7 +1110,6 @@ function dropAutoplayTracks(): void {
     player.lastTopUpKey = null;
     refreshQueueSnapshot();
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 /**
@@ -1170,7 +1136,7 @@ function isUnplayableNow(entryId: string): boolean {
 export function setQueuedAlbumCovers(
   covers: Map<string, string>,
 ): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     // Given to each copy as it is, so the track shown keeps the format it
     // plays in: a converted one shows its file's, not the queue's.
     const withCover = (item: PlayerTrack): PlayerTrack => {
@@ -1188,8 +1154,6 @@ export function setQueuedAlbumCovers(
     // playing track carries on, and the lock screen picks up its new image.
     await TrackPlayer.updateTracks(updates.map(heldEngineTrack));
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 function mapQueuedTracks(update: (item: PlayerTrack) => PlayerTrack): void {
@@ -1377,7 +1341,7 @@ export async function seekTo(positionSeconds: number): Promise<void> {
  * `from` starts it that many seconds in, as a new play.
  */
 export function playQueueItem(id: string, from = 0): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     if (!player.currentPlaylistId) return;
     await bringAddedAfter(id, addedPassedOver(id), player.currentPlaylistId);
     player.endedAtQueueEnd = false;
@@ -1412,8 +1376,6 @@ export function playQueueItem(id: string, from = 0): Promise<void> {
     if (partway) await TrackPlayer.seek(from);
     await TrackPlayer.play();
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -1462,13 +1424,12 @@ async function bringAddedAfter(
 /** CarPlay's Up Next jumps inside the engine, without playQueueItem. */
 function bringAddedAfterEngineJump(id: string, waiting: PlayerTrack[]): void {
   if (waiting.length === 0) return;
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     if (!player.currentPlaylistId || entryIdOf(player.displayedTrack) !== id)
       return;
     await bringAddedAfter(id, waiting, player.currentPlaylistId);
     refreshQueueSnapshot();
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 /**
@@ -1544,7 +1505,7 @@ function editQueue(
   album: PlayerAlbumContext,
   position: "afterCurrent" | "end",
 ): Promise<number> {
-  const run = player.lastPlay.then(async (): Promise<number> => {
+  return inTurn(async (): Promise<number> => {
     const playable = playableNow(toItems());
     if (playable.length === 0) return 0;
 
@@ -1589,11 +1550,6 @@ function editQueue(
     refreshQueueSnapshot();
     return items.length;
   });
-  player.lastPlay = run.then(
-    () => {},
-    () => {},
-  );
-  return run;
 }
 
 /**
@@ -1603,7 +1559,7 @@ function editQueue(
 export function removeLibraryTrackFromQueue(
   libraryTrackId: string,
 ): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
     const gone = new Set(
@@ -1617,8 +1573,6 @@ export function removeLibraryTrackFromQueue(
     if (gone.size === 0) return;
     await dropEntries(playlistId, gone);
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -1626,7 +1580,7 @@ export function removeLibraryTrackFromQueue(
  * does. This queue's station and Autoplay won't queue them again.
  */
 export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
     const picked = new Set(entryIds);
@@ -1641,8 +1595,6 @@ export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
     player.lastTopUpKey = null;
     topUpQueue();
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -1653,7 +1605,7 @@ export function clearFromQueue(
   entryIds: readonly string[],
   section: "added" | "source",
 ): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
     const picked = new Set(entryIds);
@@ -1670,8 +1622,6 @@ export function clearFromQueue(
     player.lastTopUpKey = null;
     topUpQueue();
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -1684,7 +1634,7 @@ export function moveInQueue(
   beforeId: string | null,
   section: QueueSection,
 ): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
     const currentId = entryIdOf(player.displayedTrack);
@@ -1714,8 +1664,6 @@ export function moveInQueue(
       topUpQueue();
     }
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -1912,12 +1860,7 @@ function parkAtQueueEnd(): void {
  */
 export function restoreSavedQueue(): Promise<boolean> {
   const { signal } = player.restoreAbort;
-  const run = player.lastPlay.then(() => restoreNow(signal));
-  player.lastPlay = run.then(
-    () => {},
-    () => {},
-  );
-  return run;
+  return inTurn(() => restoreNow(signal));
 }
 
 async function restoreNow(signal: AbortSignal): Promise<boolean> {
@@ -2081,7 +2024,7 @@ export function takeOverQueue(
   { items, startId, positionSeconds, durationSeconds, album }: QueueElsewhere,
   { play, idleSince }: { play: boolean; idleSince?: number },
 ): Promise<TakeOver> {
-  const run = player.lastPlay.then(async (): Promise<TakeOver> => {
+  return inTurn(async (): Promise<TakeOver> => {
     if (idleSince !== undefined) {
       if (isPlaybackActive() || player.listenerPlays !== idleSince)
         return "playing";
@@ -2116,11 +2059,6 @@ export function takeOverQueue(
     persistQueue(position, true);
     return "loaded";
   });
-  player.lastPlay = run.then(
-    () => {},
-    () => {},
-  );
-  return run;
 }
 
 function inSavedOrder(items: PlayerTrack[], ids: string[]): PlayerTrack[] {
@@ -2144,7 +2082,7 @@ const RESUME_TOLERANCE_SECONDS = 2;
  * has already failed comes back paused there.
  */
 export function refreshQueueUrls(): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     if (!player.currentPlaylistId || !player.displayedTrack) return;
     if (player.queueOrder.every((item) => withCurrentToken(item) === item))
       return;
@@ -2201,8 +2139,6 @@ export function refreshQueueUrls(): Promise<void> {
     }
     persistQueue(position);
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -2211,12 +2147,10 @@ export function refreshQueueUrls(): Promise<void> {
  * headers.
  */
 export function refreshQueueHeaders(): Promise<void> {
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     if (!player.currentPlaylistId || player.queueOrder.length === 0) return;
     await TrackPlayer.updateTracks(player.queueOrder.map(heldEngineTrack));
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /** Nothing queued and nothing shown. Shuffle and repeat stay as they are. */
@@ -2266,7 +2200,7 @@ function emptyPlayer(forgetSaved?: () => void): Promise<void> {
   // An unreachable server takes seconds a track to check a restored queue.
   player.restoreAbort.abort();
   player.restoreAbort = new AbortController();
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     if (!forgetSaved) persistQueue();
     clearQueueState();
     player.shuffleOn = false;
@@ -2296,8 +2230,6 @@ function emptyPlayer(forgetSaved?: () => void): Promise<void> {
     forgetSaved?.();
     await player.lastSave;
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -2654,12 +2586,10 @@ function showSourceOf(engineTrack: TrackItem): void {
 export function setShuffle(on: boolean): Promise<void> {
   player.shuffleOn = on;
   notifyModesChanged();
-  const run = player.lastPlay.then(function reorder(): Promise<void> {
+  return inTurn(function reorder(): Promise<void> {
     if (on) return shuffleUpcoming();
     return restoreOriginalOrder();
   });
-  player.lastPlay = run.catch(() => {});
-  return run;
 }
 
 /** The mode alone, for a play that is about to build its queue in it. */
@@ -2830,7 +2760,7 @@ function skipUnplayable(
   direction: 1 | -1,
   play: boolean,
 ): void {
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
     const target = nearestPlayable(fromId, direction);
@@ -2841,7 +2771,6 @@ function skipUnplayable(
     await TrackPlayer.playSong(queueEntryId(target), playlistId);
     if (play) await TrackPlayer.play();
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 function nearestPlayable(

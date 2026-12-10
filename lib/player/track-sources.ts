@@ -28,7 +28,12 @@ import {
 import { castConversion } from "@/lib/player/cast";
 import { getPlaybackSettings } from "@/lib/player/playback-settings";
 import { notePlayer } from "@/lib/player/player-log";
-import { entryIdOf, entryIndex, player } from "@/lib/player/player-state";
+import {
+  entryIdOf,
+  entryIndex,
+  inTurn,
+  player,
+} from "@/lib/player/player-state";
 import { queueEntryId, type PlayerTrack } from "@/lib/player/track-item";
 import {
   DEFAULT_TRANSCODING,
@@ -330,7 +335,7 @@ export function asPlayerTrack(engineTrack: TrackItem): PlayerTrack {
  * one it's playing as it is, and loads the rest from the new URLs.
  */
 export function switchToLocalFiles(): void {
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     if (!player.currentPlaylistId) return;
     const local = player.queueOrder.filter(
       (item) =>
@@ -340,7 +345,6 @@ export function switchToLocalFiles(): void {
     if (local.length === 0) return;
     await TrackPlayer.updateTracks(local.map(toEngineTrack));
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 /**
@@ -350,7 +354,7 @@ export function switchToLocalFiles(): void {
  */
 export function followCachedFiles(trackIds: string[]): void {
   const changed = new Set(trackIds);
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     if (!player.currentPlaylistId || !player.queueAlbumContext) return;
     const items = player.queueOrder.filter(
       (item) =>
@@ -360,7 +364,6 @@ export function followCachedFiles(trackIds: string[]): void {
     if (items.length === 0) return;
     await TrackPlayer.updateTracks(items.map(toEngineTrack));
   });
-  player.lastPlay = run.catch(() => {});
 }
 
 /** Keep playing the current track and select fresh sources for the rest. */
@@ -371,7 +374,7 @@ export function refreshTranscoding(): void {
   )
     return;
   notePlayer(`transcoding source changed metered=${isMetered()}`);
-  const run = player.lastPlay.then(async () => {
+  void inTurn(async () => {
     const qualityOf = (item: PlayerTrack) => {
       const request = transcodeFor(item);
       const saved = savedCopyOf(item, request) !== null;
@@ -390,5 +393,4 @@ export function refreshTranscoding(): void {
       updatePrefetchWindow();
     }
   });
-  player.lastPlay = run.catch(() => {});
 }
