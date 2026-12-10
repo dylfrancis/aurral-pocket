@@ -9,6 +9,7 @@ import type {
   TrackMenuAction,
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
+import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { ApiError } from "@/lib/api/client";
 import {
   cancelTrackJob,
@@ -18,7 +19,7 @@ import {
   type TrackJobControlResult,
 } from "@/lib/api/flow";
 import { confirmDestructive, notifyError } from "@/lib/feedback";
-import { activityKeys, flowKeys } from "@/lib/query-keys";
+import { flowKeys } from "@/lib/query-keys";
 import { flowJobControls } from "@/lib/track-job-controls";
 import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
 
@@ -95,11 +96,7 @@ function useTrackJobControl(
       }
       toastControlError(errorTitle, err);
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: flowKeys.jobsAll() });
-      void queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-      void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
-    },
+    onSettled: () => invalidateDownloadState(queryClient, { flow: true }),
   });
 }
 
@@ -135,10 +132,8 @@ export function useDownloadSavedTrack(kind: "flow" | "shared") {
       await queryClient.cancelQueries({ queryKey: flowKeys.jobsAll() });
       setCachedJobStatus(queryClient, job.id, "pending");
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-      void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
-    },
+    onSuccess: () =>
+      invalidateDownloadState(queryClient, { flow: true, jobs: false }),
     onError: (err, job) => {
       setCachedJobStatus(queryClient, job.id, "saved");
       void queryClient.invalidateQueries({ queryKey: flowKeys.jobsAll() });

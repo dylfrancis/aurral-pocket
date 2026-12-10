@@ -4,20 +4,12 @@ import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
+import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { cancelQueuedDownloads } from "@/lib/api/activity";
 import { updateWorkerSettings } from "@/lib/api/flow";
 import { notifyError } from "@/lib/feedback";
-import { activityKeys, flowKeys, libraryKeys } from "@/lib/query-keys";
+import { activityKeys, flowKeys } from "@/lib/query-keys";
 import type { ActivityPage } from "@/lib/types/activity";
-
-function invalidateDownloads(queryClient: QueryClient) {
-  void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
-  void queryClient.invalidateQueries({ queryKey: flowKeys.jobsAll() });
-  void queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-  void queryClient.invalidateQueries({
-    queryKey: libraryKeys.downloadStatusesAll(),
-  });
-}
 
 export function useCancelQueuedDownloads() {
   const queryClient = useQueryClient();
@@ -25,7 +17,8 @@ export function useCancelQueuedDownloads() {
   return useMutation({
     mutationFn: (cause: string | null) => cancelQueuedDownloads(cause),
     onError: () => notifyError("Couldn't cancel the downloads"),
-    onSettled: () => invalidateDownloads(queryClient),
+    onSettled: () =>
+      invalidateDownloadState(queryClient, { library: true, flow: true }),
   });
 }
 

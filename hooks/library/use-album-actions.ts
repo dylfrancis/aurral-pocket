@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
   invalidateFilteredLists,
@@ -108,13 +109,8 @@ export function useResearchAlbum({
     // Settled, not success: the server can monitor the album and still answer
     // an error when queueing its tracks fails.
     onSettled: () => {
-      void queryClient.invalidateQueries({
-        queryKey: libraryKeys.downloadStatusesAll(),
-      });
       // So the album's missing songs show as downloading.
-      void queryClient.invalidateQueries({
-        queryKey: libraryKeys.activeDownloads(),
-      });
+      invalidateDownloadState(queryClient, { library: true });
       // Re-searching an unmonitored Aurral album monitored it.
       if (aurralAlbum && !aurralAlbum.monitored) {
         void queryClient.invalidateQueries({

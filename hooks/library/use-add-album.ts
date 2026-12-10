@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { invalidateEditionReads } from "@/hooks/library/use-album-editions";
 import { formatReleaseWait } from "@/lib/album-status";
@@ -84,13 +85,8 @@ export function useAddAlbum({
       invalidateLibraryLists(queryClient);
       // The album now has a Library edition.
       void invalidateEditionReads(queryClient, mbid);
-      void queryClient.invalidateQueries({
-        queryKey: libraryKeys.downloadStatusesAll(),
-      });
       // So the release page's songs show as downloading.
-      void queryClient.invalidateQueries({
-        queryKey: libraryKeys.activeDownloads(),
-      });
+      invalidateDownloadState(queryClient, { library: true });
       const artistRef = libraryAlbumsRef({
         artistId: libraryArtistId ?? undefined,
         artistMbid: artistMbid ?? undefined,

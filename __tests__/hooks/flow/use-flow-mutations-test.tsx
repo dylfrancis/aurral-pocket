@@ -11,8 +11,12 @@ jest.mock("@/lib/api/client", () => ({
 jest.mock("burnt", () => ({ toast: jest.fn() }));
 
 import React from "react";
-import { act, renderHook } from "@testing-library/react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { api, ApiError } from "@/lib/api/client";
 import { flowKeys } from "@/lib/query-keys";
@@ -21,11 +25,17 @@ import {
   useCreateFlow,
   useCreateFlowFromTemplate,
   useCreateSharedPlaylist,
+  useDownloadSavedFlowTracks,
   useSetFlowEnabled,
   useStartFlow,
   useUpdateFlow,
 } from "@/hooks/flow/use-flow-mutations";
-import type { FlowFormValues, FlowStatusSnapshot } from "@/lib/types/flow";
+import { playlistJobsQueryOptions } from "@/hooks/flow/use-flow-status";
+import type {
+  FlowFormValues,
+  FlowJob,
+  FlowStatusSnapshot,
+} from "@/lib/types/flow";
 
 const mockGet = api.get as jest.Mock;
 const mockPut = api.put as jest.Mock;
@@ -305,5 +315,38 @@ describe("name conflicts", () => {
     const error = await saveError(useCreate);
 
     expect(error?.message).toBe(reason);
+  });
+});
+
+describe("useDownloadSavedFlowTracks", () => {
+  it("keeps the rows downloading once the server answers, before its jobs move", async () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { gcTime: Infinity, retry: false },
+        mutations: { retry: false, gcTime: 0 },
+      },
+    });
+    // Until its jobs move, the server still lists the track as saved.
+    mockGet.mockResolvedValue({ data: [{ id: "job-1", status: "saved" }] });
+    const { result } = await renderHook(
+      () => {
+        useQuery(playlistJobsQueryOptions("flow-1"));
+        return useDownloadSavedFlowTracks();
+      },
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.mutateAsync("flow-1"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(
+      client.getQueryData<FlowJob[]>(flowKeys.jobs("flow-1"))?.[0].status,
+    ).toBe("pending");
   });
 });
