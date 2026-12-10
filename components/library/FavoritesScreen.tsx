@@ -48,7 +48,7 @@ import {
   albumTrackArtist,
   albumTrackContext,
 } from "@/hooks/library/album-track-context";
-import { usePlayTrack } from "@/hooks/library/use-play-track";
+import { usePlaySongs } from "@/hooks/library/use-play-songs";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import {
@@ -322,7 +322,8 @@ function FavoritesList({
   const toggleFavorite = useToggleFavorite();
   const trackActions = useTrackActions({ showArtist });
   const queue = useQueueActions();
-  const play = usePlayTrack();
+  // The list plays on from a tapped song, so Autoplay waits for its end.
+  const playFrom = usePlaySongs(FAVORITES);
   useBackSwipeStrip();
   const {
     playSongs,
@@ -463,9 +464,7 @@ function FavoritesList({
             // Every song here is a favorite.
             markFavorite={false}
             markSaved={markSaved}
-            onPress={() =>
-              void play([track], track, albumTrackContext(track, queryClient))
-            }
+            onPress={() => void playFrom(shown.tracks, track)}
             onOpenActions={() =>
               trackActions.open(track, albumTrackContext(track, queryClient))
             }
