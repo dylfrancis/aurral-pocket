@@ -72,7 +72,7 @@ import { useLocalSearchParams } from "expo-router";
 import { createFlow, updateFlow } from "@/lib/api/flow";
 import { flowKeys } from "@/lib/query-keys";
 import type { Flow, FlowStatusSnapshot } from "@/lib/types/flow";
-import FlowEditScreen from "@/app/(app)/(tabs)/(flow)/flow-edit";
+import FlowEditScreen from "@/app/(app)/(tabs)/(flow,library,playlists,search)/flow-edit";
 
 const mockUseLocalSearchParams = useLocalSearchParams as jest.Mock;
 const mockUpdateFlow = updateFlow as jest.Mock;

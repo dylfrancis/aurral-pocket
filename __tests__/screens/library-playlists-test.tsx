@@ -66,7 +66,7 @@ import LibraryPlaylistsScreen, {
 } from "@/app/(app)/(tabs)/(library)/playlists";
 import PlaylistRoute, {
   ErrorBoundary as PlaylistErrorBoundary,
-} from "@/app/(app)/(tabs)/(library)/playlist/[id]";
+} from "@/app/(app)/(tabs)/(library,offline,playlists,search)/playlist/[id]";
 import { api } from "@/lib/api/client";
 import {
   headerMenuItems,
