@@ -1,5 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import type { CloseThen } from "@/components/ui/AppSheet";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useSongAdd } from "@/hooks/library/use-add-track-to-library";
@@ -69,7 +70,7 @@ export function AddToLibraryAction({
   closeThen,
 }: {
   song: LibraryRequest;
-  closeThen: (action: () => void) => () => void;
+  closeThen: CloseThen;
 }) {
   const { canAdd, state, add } = useSongAdd(song.request, song);
   if (!canAdd) return null;

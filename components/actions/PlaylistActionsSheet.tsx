@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import {
   ActionsSheetHeader,
@@ -7,7 +7,11 @@ import {
 } from "@/components/actions/ActionsSheetHeader";
 import { EditorialArtwork } from "@/components/discover/EditorialArtwork";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
-import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import {
+  AppSheet,
+  useTargetSheet,
+  type CloseThen,
+} from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -35,8 +39,6 @@ import type {
 /** A Discover playlist as its card shows it: Made for You, or an editor's. */
 export type PlaylistActionsTarget = EditorialPlaylistSummary;
 
-type CloseThen = (action: () => void) => () => void;
-
 /** Mounted while a card's long press has a target. */
 export function PlaylistActionsSheet({
   target,
@@ -45,14 +47,7 @@ export function PlaylistActionsSheet({
   target: PlaylistActionsTarget;
   onClose: () => void;
 }) {
-  const sheet = useSheet({ presented: true, onClosed: onClose });
-  const { present } = sheet;
-  // On every open, not just on mount: a card pressed while the sheet is still
-  // closing reopens it for that card.
-  useEffect(() => {
-    present();
-  }, [target, present]);
-  const closeThen: CloseThen = (action) => () => sheet.close(action);
+  const { sheet, closeThen } = useTargetSheet(target, onClose);
 
   const offline = useIsOffline();
   // The page's read, so a visit there has it ready.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -10,7 +10,11 @@ import {
   AddToLibraryAction,
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
-import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import {
+  AppSheet,
+  useTargetSheet,
+  type CloseThen,
+} from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
 import {
@@ -198,8 +202,7 @@ function TrackActionsContent({
   const router = useRouter();
   const openArtist = useOpenArtist();
   const offline = useIsOffline();
-  const sheet = useSheet({ presented: true, onClosed: onClose });
-  const { present } = sheet;
+  const { sheet, closeThen } = useTargetSheet(target, onClose);
   const queue = useQueueActions();
   const songSave = useSongSave();
   const startRadio = useStartRadio();
@@ -283,15 +286,6 @@ function TrackActionsContent({
     target.showArtist === false ? NO_LINKS : links,
   );
   const albumHref = useSongAlbumHref(albumLink);
-
-  // On every open, not just on mount: a row tapped while the sheet is still
-  // closing reopens it for that row.
-  useEffect(() => {
-    present();
-  }, [target, present]);
-
-  // Once the sheet has gone, as an alert or another sheet can't open sooner.
-  const closeThen = (action: () => void) => () => sheet.close(action);
 
   return (
     <AppSheet sheet={sheet}>
@@ -430,7 +424,7 @@ function FavoriteAction({
 }: {
   favorite: TrackFavorite;
   isFavorite: boolean;
-  closeThen: (action: () => void) => () => void;
+  closeThen: CloseThen;
 }) {
   const toggleFavorite = useToggleFavorite();
   return (
@@ -455,7 +449,7 @@ function QueuedFavoriteAction({
 }: {
   favorite: TrackFavorite;
   trackMbid: string | null;
-  closeThen: (action: () => void) => () => void;
+  closeThen: CloseThen;
 }) {
   const { data: isFavorite, isPending } = useIsFavoriteTrack(
     favorite,

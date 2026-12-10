@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -7,7 +6,11 @@ import {
   PlayShuffleButtons,
 } from "@/components/actions/ActionsSheetHeader";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
-import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import {
+  AppSheet,
+  useTargetSheet,
+  type CloseThen,
+} from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -55,8 +58,6 @@ export type ArtistSheetHandoffs = {
   onRescan: (artist: { libraryArtistId: string; name: string }) => void;
 };
 
-type CloseThen = (action: () => void) => () => void;
-
 /** Mounted while a tile's long press has a target. */
 export function ArtistActionsSheet({
   target,
@@ -67,14 +68,7 @@ export function ArtistActionsSheet({
   handoffs: ArtistSheetHandoffs;
   onClose: () => void;
 }) {
-  const sheet = useSheet({ presented: true, onClosed: onClose });
-  const { present } = sheet;
-  // On every open, not just on mount: a tile pressed while the sheet is still
-  // closing reopens it for that tile.
-  useEffect(() => {
-    present();
-  }, [target, present]);
-  const closeThen: CloseThen = (action) => () => sheet.close(action);
+  const { sheet, closeThen } = useTargetSheet(target, onClose);
 
   const offline = useIsOffline();
   // Every metadata read needs the MBID. Only a Library artist has a Library id.

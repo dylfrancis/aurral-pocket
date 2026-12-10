@@ -107,6 +107,26 @@ export function useSheet({
   );
 }
 
+/** Wraps a sheet's action to run once the sheet has gone. */
+export type CloseThen = (action: () => void) => () => void;
+
+/**
+ * A sheet mounted only while it has a target, such as a long-pressed tile.
+ * `closeThen` holds each action until the sheet has gone, as an alert or
+ * another sheet can't open sooner.
+ */
+export function useTargetSheet(target: unknown, onClose: () => void) {
+  const sheet = useSheet({ presented: true, onClosed: onClose });
+  const { present, close } = sheet;
+  // On every new target, not just on mount: an item pressed while the sheet
+  // is still closing reopens it for that item.
+  useEffect(() => {
+    present();
+  }, [target, present]);
+  const closeThen: CloseThen = (action) => () => close(action);
+  return { sheet, closeThen };
+}
+
 const FittedContext = createContext(false);
 
 type AppSheetProps = {

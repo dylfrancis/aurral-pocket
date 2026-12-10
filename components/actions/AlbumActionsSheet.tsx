@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IconKey } from "@/constants/icons";
@@ -10,7 +9,11 @@ import {
 import type { PlaylistSelection } from "@/components/flow/AddToPlaylistSheet";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { libraryPlaylistTrack } from "@/components/library/TrackActionsSheet";
-import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import {
+  AppSheet,
+  useTargetSheet,
+  type CloseThen,
+} from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -68,8 +71,6 @@ export type AlbumActionsTarget = {
   showArtist?: boolean;
 };
 
-type CloseThen = (action: () => void) => () => void;
-
 /** Mounted while a tile's long press has a target. */
 export function AlbumActionsSheet({
   target,
@@ -82,15 +83,7 @@ export function AlbumActionsSheet({
   onAddToPlaylist: (selection: PlaylistSelection) => void;
   onClose: () => void;
 }) {
-  const sheet = useSheet({ presented: true, onClosed: onClose });
-  const { present } = sheet;
-  // On every open, not just on mount: a tile pressed while the sheet is still
-  // closing reopens it for that tile.
-  useEffect(() => {
-    present();
-  }, [target, present]);
-  // Once the sheet has gone, as an alert or another sheet can't open sooner.
-  const closeThen: CloseThen = (action) => () => sheet.close(action);
+  const { sheet, closeThen } = useTargetSheet(target, onClose);
 
   const offline = useIsOffline();
   // Trending charts name albums without MBIDs. Shared with the tap's lookup.
