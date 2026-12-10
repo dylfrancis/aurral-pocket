@@ -1,8 +1,8 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
-import { AppIcon } from "@/components/ui/AppIcon";
-import type { IconKey } from "@/constants/icons";
+import { StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
+import { ActionsSheet } from "@/components/actions/ActionsSheet";
+import type { Sheet } from "@/components/ui/AppSheet";
+import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useActivityJobControls } from "@/hooks/activity/use-activity-job-controls";
@@ -72,105 +72,60 @@ export function ActivityActionsSheet({
   };
 
   return (
-    <AppSheet sheet={sheet}>
-      <View style={styles.content}>
-        {request && (
-          <View style={styles.header}>
-            <Text
-              variant="subtitle"
-              numberOfLines={1}
-              style={[styles.title, { color: colors.text }]}
-            >
-              {trackJob ? trackJob.trackName : request.albumName}
-            </Text>
-            <Text variant="caption" numberOfLines={1}>
-              {request.artistName}
-            </Text>
-          </View>
-        )}
-
-        {canStop && (
-          <SheetAction
-            icon="stopDownload"
-            label="Stop Download"
-            color={colors.error}
-            pending={cancelMutation.isPending}
-            onPress={handleStop}
-          />
-        )}
-
-        {trackJob && (
-          <SheetAction
-            icon="refresh"
-            label={trackJob.restarts ? "Restart Download" : "Retry Download"}
-            color={colors.brand}
-            pending={retryTrackMutation.isPending}
-            onPress={handleRetryTrack}
-          />
-        )}
-
-        {trackJob?.canStop && (
-          <SheetAction
-            icon="stopDownload"
-            label="Stop Download"
-            color={colors.error}
-            pending={stopTrackMutation.isPending}
-            onPress={handleStopTrack}
-          />
-        )}
-      </View>
-    </AppSheet>
-  );
-}
-
-function SheetAction({
-  icon,
-  label,
-  color,
-  pending,
-  onPress,
-}: {
-  icon: IconKey;
-  label: string;
-  color: string;
-  pending: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={pending}
-      style={({ pressed }) => [styles.action, { opacity: pressed ? 0.5 : 1 }]}
-    >
-      {pending ? (
-        <ActivityIndicator size={18} color={color} />
-      ) : (
-        <AppIcon name={icon} size={18} color={color} />
+    <ActionsSheet sheet={sheet}>
+      {request && (
+        <View style={styles.header}>
+          <Text
+            variant="subtitle"
+            numberOfLines={1}
+            style={[styles.title, { color: colors.text }]}
+          >
+            {trackJob ? trackJob.trackName : request.albumName}
+          </Text>
+          <Text variant="caption" numberOfLines={1}>
+            {request.artistName}
+          </Text>
+        </View>
       )}
-      <Text variant="body" style={{ color }}>
-        {label}
-      </Text>
-    </Pressable>
+
+      {canStop && (
+        <SheetAction
+          icon="stopDownload"
+          label="Stop Download"
+          destructive
+          pending={cancelMutation.isPending}
+          onPress={handleStop}
+        />
+      )}
+
+      {trackJob && (
+        <SheetAction
+          icon="refresh"
+          label={trackJob.restarts ? "Restart Download" : "Retry Download"}
+          pending={retryTrackMutation.isPending}
+          onPress={handleRetryTrack}
+        />
+      )}
+
+      {trackJob?.canStop && (
+        <SheetAction
+          icon="stopDownload"
+          label="Stop Download"
+          destructive
+          pending={stopTrackMutation.isPending}
+          onPress={handleStopTrack}
+        />
+      )}
+    </ActionsSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 16,
-  },
   header: {
     paddingVertical: 8,
     gap: 2,
   },
   title: {
     ...Fonts.semiBold,
-  },
-  action: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 14,
   },
 });

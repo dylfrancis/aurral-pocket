@@ -185,4 +185,27 @@ describe("ActivityActionsSheet", () => {
     expect(retryTrackJob).toHaveBeenCalledWith("j1");
     expect(screen.queryByText("Idioteque")).toBeNull();
   });
+
+  it("holds Retry while the retry is sent, so a second tap sends nothing", async () => {
+    let answer: () => void = () => {};
+    (retryTrackJob as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ jobId: "j1", status: "pending" });
+        }),
+    );
+    await openSheet(failedDownload);
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Retry Download"));
+    });
+    const retry = screen.getByRole("button", { name: "Retry Download" });
+    expect(retry).toBeBusy();
+    await act(async () => {
+      fireEvent.press(retry);
+    });
+
+    expect(retryTrackJob).toHaveBeenCalledTimes(1);
+    await act(async () => answer());
+  });
 });
