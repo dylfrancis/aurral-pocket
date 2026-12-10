@@ -41,6 +41,20 @@ import {
   writeLyricsFile,
 } from "@/lib/offline/saved-lyrics";
 import {
+  parseRecord,
+  stringifyRecord,
+  type FavoritesSaveMode,
+  type FileSource,
+  type FileVersion,
+  type LyricsMark,
+  type SavedAlbum,
+  type SavedAlbumRoute,
+  type SavedFile,
+  type SavedItem,
+  type SavedPlaylist,
+  type StoredFile,
+} from "@/lib/offline/saved-record";
+import {
   createSystemDownloadTask,
   forgetSystemDownloads,
   systemDownloadsAvailable,
@@ -67,11 +81,7 @@ import {
   type TranscodeProfile,
   type TranscodeRequest,
 } from "@/lib/player/transcoding";
-import {
-  toSavedTrack,
-  upgradeStreamPath,
-  type SavedTrack,
-} from "@/lib/player/saved-queue";
+import { toSavedTrack, type SavedTrack } from "@/lib/player/saved-queue";
 import { libraryTrackFields, type PlayerTrack } from "@/lib/player/track-item";
 import { AppStorage } from "@/lib/storage";
 import { isGatewayRunning } from "@/lib/tailscale";
@@ -115,79 +125,16 @@ import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
  * then plays from its old copy until the new one is whole.
  */
 
+export type {
+  FavoritesSaveMode,
+  SavedAlbum,
+  SavedAlbumRoute,
+  SavedItem,
+  SavedPlaylist,
+  SavedSong,
+} from "@/lib/offline/saved-record";
+
 export type SavedKind = "album" | "playlist" | "song";
-
-/** What the album page was opened with, so the Offline screen can reopen it. */
-export type SavedAlbumRoute = {
-  title: string;
-  artistName: string;
-  artistMbid: string;
-  albumMbid: string;
-  coverUrl: string;
-  libraryAlbumId: string;
-  artistId: string;
-};
-
-/**
- * A stored route; before Aurral 3.0 it held `canonicalAlbumId` and
- * `lidarrAlbumId`.
- */
-type StoredAlbumRoute = Omit<SavedAlbumRoute, "libraryAlbumId"> & {
-  libraryAlbumId?: string;
-  canonicalAlbumId?: string;
-  lidarrAlbumId?: string;
-};
-
-type ItemBase = {
-  id: string;
-  userId: number;
-  savedAt: number;
-  /** Favorites keeps it on the phone. */
-  favorite?: boolean;
-  /**
-   * False when only Favorites keeps it. A save from before Favorites kept
-   * anything has neither field, and was saved by hand.
-   */
-  byHand?: boolean;
-  /**
-   * Its place in Recently Favorited, newest first, as Favorites last read
-   * it, so Favorites lists it in that order offline.
-   */
-  favoriteRank?: number;
-};
-
-/**
- * `id` is the album page's `ref`. `tracks` lets the page play offline, and
- * `album`, the library's record when the page had it, draws its card.
- */
-export type SavedAlbum = ItemBase & {
-  kind: "album";
-  route: SavedAlbumRoute;
-  tracks: Track[];
-  album?: Album;
-};
-
-/** `jobs` are the playlist's finished tracks, which are the ones saved. */
-export type SavedPlaylist = ItemBase & {
-  kind: "playlist";
-  playlist: SharedPlaylist;
-  jobs: FlowJob[];
-  /** Tracks the playlist gains are saved too, and ones it loses go. */
-  keepUpdated?: boolean;
-};
-
-/** One song saved on its own, as the queue keeps a track. `id` is the track's. */
-export type SavedSong = ItemBase & {
-  kind: "song";
-  track: SavedTrack;
-  /** A favorite's row as Favorites read it, which Favorites shows offline. */
-  row?: AlbumTrack;
-};
-
-export type SavedItem = SavedAlbum | SavedPlaylist | SavedSong;
-
-/** What Favorites keeps on the phone. An account without one keeps nothing. */
-export type FavoritesSaveMode = "songs" | "songs-and-albums";
 
 /** A favorite song, as the queue keeps it and as Favorites lists it. */
 export type FavoriteSongSave = { track: SavedTrack; row: AlbumTrack };
@@ -210,60 +157,6 @@ export type TrackSave =
   | { kind: "own"; state: SaveState }
   /** On the phone only as part of a saved album or playlist. */
   | { kind: "held"; by: string };
-
-/** The file on the server, which the copy on the phone is made from. */
-type FileSource = {
-  /** What the original is called on the phone. */
-  name: string;
-  /** The server's size for it. Zero when it didn't say. */
-  bytes: number;
-  /** As the player names it, such as "FLAC". */
-  format: string | null;
-  kbps: number | null;
-};
-
-/**
- * A file as one quality keeps it. Its name says which, so a new copy can sit
- * beside the one it replaces.
- */
-type FileVersion = {
-  name: string;
-  /** The size it should come to. Zero when that isn't known. */
-  expectedBytes: number;
-  /** Saved as Aurral's FLAC copy, for an original the phone can't decode. */
-  flacCopy?: true;
-  /** Saved as a conversion at this quality. */
-  transcode?: TranscodeRequest;
-};
-
-/** One audio file, shared by every item that holds its track. */
-type SavedFile = FileVersion & {
-  streamPath: string;
-  source: FileSource;
-  /** The size on disk. Null until the file is saved. */
-  bytes: number | null;
-  /** The server refused or lost the file. Try Again clears it. */
-  failed: boolean;
-  /**
-   * Saved again at the Offline Saves quality. The copy on the phone plays
-   * until the new one is whole.
-   */
-  resave?: true;
-  /** Aurral's measurement in LUFS, for levelling the file offline. */
-  loudness?: number;
-  /**
-   * Whether the song's lyrics are kept on the phone, or Aurral had none when
-   * last asked. Absent until it's asked, once the file is saved.
-   */
-  lyrics?: LyricsMark;
-};
-
-/** A file as the record keeps it. One saved before files kept a source has none. */
-type StoredFile = Omit<SavedFile, "source"> & { source?: FileSource };
-
-type LyricsMark =
-  | { found: true; checkedAt: number }
-  | { found: false; checkedAt: number; missesInARow: number };
 
 export type SaveState = "saving" | "waiting" | "saved" | "incomplete";
 
@@ -288,8 +181,6 @@ type Snapshot = {
   userId: number | null;
   blocked: "session" | "network" | null;
 };
-
-const RECORD_VERSION = 1;
 
 /**
  * Files handed at once to iOS's background session or Android's
@@ -443,15 +334,15 @@ function commit(next: Partial<Snapshot>, { persist = true } = {}): void {
 }
 
 function write(): void {
-  const record = {
-    version: RECORD_VERSION,
-    items: snapshot.items,
-    files: snapshot.files,
-    favorites: snapshot.favorites,
-  };
+  const { items, files, favorites } = snapshot;
   const serverId = openServerId;
   lastWrite = lastWrite
-    .then(() => AppStorage.setSavedOffline(JSON.stringify(record), serverId))
+    .then(() =>
+      AppStorage.setSavedOffline(
+        stringifyRecord({ items, files, favorites }),
+        serverId,
+      ),
+    )
     .catch(() => {});
 }
 
@@ -2361,148 +2252,4 @@ function statusesOf(state: Snapshot): SaveStatus[] {
   return itemsOf(state)
     .map((item) => statusOf(state, item))
     .sort((a, b) => b.item.savedAt - a.item.savedAt);
-}
-
-function parseRecord(raw: string | null): {
-  items: SavedItem[];
-  files: Record<string, StoredFile>;
-  favorites: Record<string, FavoritesSaveMode>;
-} {
-  const empty = { items: [], files: {}, favorites: {} };
-  if (!raw) return empty;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || parsed.version !== RECORD_VERSION) return empty;
-    // The launch writes the record back, so an old one is upgraded once.
-    const items = Array.isArray(parsed.items)
-      ? parsed.items.filter(isSavedItem).map(upgradeItem)
-      : [];
-    const files: Record<string, StoredFile> = {};
-    if (isRecord(parsed.files)) {
-      for (const [id, file] of Object.entries(parsed.files)) {
-        if (isSavedFile(file)) {
-          const { loudness, lyrics, source, transcode, resave, ...rest } = file;
-          files[id] = {
-            ...rest,
-            streamPath: upgradeStreamPath(file.streamPath),
-            ...(Number.isFinite(loudness) ? { loudness } : {}),
-            ...(isLyricsMark(lyrics) ? { lyrics } : {}),
-            ...(isFileSource(source) ? { source } : {}),
-            ...(isTranscode(transcode) ? { transcode } : {}),
-            ...(resave === true ? { resave } : {}),
-          };
-        }
-      }
-    }
-    const favorites: Record<string, FavoritesSaveMode> = {};
-    if (isRecord(parsed.favorites)) {
-      for (const [userId, mode] of Object.entries(parsed.favorites)) {
-        if (mode === "songs" || mode === "songs-and-albums") {
-          favorites[userId] = mode;
-        }
-      }
-    }
-    return { items, files, favorites };
-  } catch {
-    return empty;
-  }
-}
-
-/**
- * Moves an item saved before Aurral 3.0 onto the new stream route and
- * `libraryAlbumId`.
- */
-function upgradeItem(item: SavedItem): SavedItem {
-  if (item.kind === "album") {
-    const { canonicalAlbumId, lidarrAlbumId, ...route } =
-      item.route as StoredAlbumRoute;
-    return {
-      ...item,
-      route: {
-        ...route,
-        libraryAlbumId: route.libraryAlbumId ?? canonicalAlbumId ?? "",
-      },
-      tracks: item.tracks.map((track) =>
-        track.streamPath
-          ? { ...track, streamPath: upgradeStreamPath(track.streamPath) }
-          : track,
-      ),
-    };
-  }
-  if (item.kind === "song") {
-    return {
-      ...item,
-      track: {
-        ...item.track,
-        streamPath: upgradeStreamPath(item.track.streamPath),
-      },
-    };
-  }
-  return item;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isSavedItem(value: unknown): value is SavedItem {
-  if (!isRecord(value)) return false;
-  if (typeof value.id !== "string" || typeof value.userId !== "number") {
-    return false;
-  }
-  if (value.kind === "album") {
-    return isRecord(value.route) && Array.isArray(value.tracks);
-  }
-  if (value.kind === "playlist") {
-    return isRecord(value.playlist) && Array.isArray(value.jobs);
-  }
-  if (value.kind === "song") {
-    return isRecord(value.track) && typeof value.track.streamPath === "string";
-  }
-  return false;
-}
-
-function isLyricsMark(value: unknown): value is LyricsMark {
-  if (
-    !isRecord(value) ||
-    typeof value.checkedAt !== "number" ||
-    !Number.isFinite(value.checkedAt)
-  ) {
-    return false;
-  }
-  return (
-    value.found === true ||
-    (value.found === false &&
-      typeof value.missesInARow === "number" &&
-      Number.isInteger(value.missesInARow) &&
-      value.missesInARow >= 1)
-  );
-}
-
-function isFileSource(value: unknown): value is FileSource {
-  return (
-    isRecord(value) &&
-    typeof value.name === "string" &&
-    typeof value.bytes === "number" &&
-    (value.format === null || typeof value.format === "string") &&
-    (value.kbps === null || typeof value.kbps === "number")
-  );
-}
-
-function isTranscode(value: unknown): value is TranscodeRequest {
-  return (
-    isRecord(value) &&
-    typeof value.format === "string" &&
-    Object.hasOwn(TRANSCODE_OUTPUT, value.format) &&
-    typeof value.kbps === "number"
-  );
-}
-
-function isSavedFile(value: unknown): value is StoredFile {
-  return (
-    isRecord(value) &&
-    typeof value.streamPath === "string" &&
-    typeof value.name === "string" &&
-    (value.bytes === null || typeof value.bytes === "number")
-  );
 }
