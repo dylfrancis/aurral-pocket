@@ -1,0 +1,147 @@
+import { useCallback } from "react";
+import { Alert, RefreshControl, StyleSheet, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
+import { Stack, useRouter } from "expo-router";
+import { EmptyState } from "@/components/library/EmptyState";
+import { FlowCard } from "@/components/flow/FlowCard";
+import { FlowAccessGate } from "@/components/flow/FlowAccessGate";
+import {
+  useCreateFlowFromTemplate,
+  useFlowStatusSuspense,
+  useFlowTemplates,
+  useSetFlowEnabled,
+} from "@/hooks/flow";
+import { nativeIcon } from "@/constants/icons";
+import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
+import type { Flow } from "@/lib/types/flow";
+import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
+import { useColors } from "@/hooks/use-colors";
+
+/**
+ * Without `accessPlaylists`, `/playlists/status` answers 403, and a link can
+ * still open this screen, so it guards its own read.
+ */
+export function FlowsScreen() {
+  return (
+    <FlowAccessGate message="You don't have access to Flows">
+      <FlowScreenContent />
+    </FlowAccessGate>
+  );
+}
+
+function FlowScreenContent() {
+  const colors = useColors();
+  const router = useRouter();
+  const { data, refetch } = useFlowStatusSuspense();
+  const setEnabled = useSetFlowEnabled();
+
+  const { refreshing, onRefresh } = usePullToRefresh(
+    refetch,
+    "Couldn't refresh flows",
+  );
+
+  const flowStats = data.flowStats;
+  const renderItem = useCallback(
+    ({ item: flow }: { item: Flow }) => (
+      <View style={styles.cardWrap}>
+        <FlowCard
+          flow={flow}
+          stats={flowStats?.[flow.id]}
+          onPress={() =>
+            router.push({ pathname: "/flow/[id]", params: { id: flow.id } })
+          }
+          onToggleEnabled={(next) =>
+            setEnabled.mutate({ flowId: flow.id, enabled: next })
+          }
+        />
+      </View>
+    ),
+    [flowStats, router, setEnabled],
+  );
+
+  const openCreateFlow = useCallback(() => router.push("/flow-edit"), [router]);
+
+  const { data: templates } = useFlowTemplates();
+  const createFromTemplate = useCreateFlowFromTemplate();
+  const pickTemplate = (templateId: string) =>
+    createFromTemplate.mutate(templateId, {
+      onSuccess: (flow) =>
+        router.push({ pathname: "/flow/[id]", params: { id: flow.id } }),
+      onError: (err) => Alert.alert("Could not create", err.message),
+    });
+
+  return (
+    <>
+      <SettingsToolbar />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          icon={nativeIcon("add")}
+          accessibilityLabel="Create flow"
+          disabled={createFromTemplate.isPending}
+        >
+          <Stack.Toolbar.MenuAction
+            icon={nativeIcon("customFlow")}
+            onPress={openCreateFlow}
+          >
+            Custom Flow
+          </Stack.Toolbar.MenuAction>
+          {templates?.length ? (
+            <Stack.Toolbar.Menu inline title="Start from a template">
+              {templates.map((template) => (
+                <Stack.Toolbar.MenuAction
+                  key={template.id}
+                  icon={nativeIcon("flow")}
+                  disabled={!template.available}
+                  onPress={() => pickTemplate(template.id)}
+                >
+                  {template.name}
+                </Stack.Toolbar.MenuAction>
+              ))}
+            </Stack.Toolbar.Menu>
+          ) : null}
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+      <FlashList
+        data={data.flows}
+        renderItem={renderItem}
+        keyExtractor={(flow) => flow.id}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{
+          ...styles.listContent,
+          backgroundColor: colors.background,
+        }}
+        ListEmptyComponent={
+          <View style={styles.emptyWrap}>
+            <EmptyState
+              icon="flow"
+              message="No flows yet"
+              actionLabel="Create Flow"
+              onAction={openCreateFlow}
+            />
+          </View>
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.brand}
+          />
+        }
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 32,
+  },
+  cardWrap: {
+    paddingBottom: 12,
+  },
+  emptyWrap: {
+    paddingTop: 60,
+  },
+});
