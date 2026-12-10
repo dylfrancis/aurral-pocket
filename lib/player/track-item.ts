@@ -122,6 +122,8 @@ export type PlayerAlbumContext = {
   artistId?: string | null;
   /** The album page's `ref`; a collection has none. */
   albumRef?: string | null;
+  /** One of the account's playlists, which starting this queue marks as played. */
+  playlistId?: string | null;
 };
 
 /**
@@ -351,5 +353,6 @@ export function collectionPlayerContext(
     artworkUrl: null,
     albumMbid: null,
     artistMbid: null,
+    playlistId: collection.kind === "shared" ? collection.id : null,
   };
 }

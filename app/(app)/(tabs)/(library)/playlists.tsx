@@ -19,6 +19,7 @@ import { nativeIcon } from "@/constants/icons";
 import { useFlowStatusSuspense } from "@/hooks/flow";
 import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
 import { useIsOffline } from "@/lib/offline/network";
+import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { useSavedIds } from "@/lib/offline/saved-library";
 import type { SharedPlaylist } from "@/lib/types/flow";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
@@ -37,6 +38,8 @@ type Show = "all" | "saved";
 function LibraryPlaylistsContent() {
   const colors = useColors();
   const router = useRouter();
+  // Before the suspending read, so the play times load alongside it.
+  const plays = usePlaylistPlays();
   const { data, refetch } = useFlowStatusSuspense();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = usePlaylistSort();
@@ -45,8 +48,8 @@ function LibraryPlaylistsContent() {
   const savedIds = useSavedIds("playlist");
   const showSaved = show === "saved";
   const sorted = useMemo(
-    () => sortPlaylists(data.staticPlaylists, sort),
-    [data.staticPlaylists, sort],
+    () => sortPlaylists(data.staticPlaylists, sort, plays),
+    [data.staticPlaylists, sort, plays],
   );
   const playlists = showSaved
     ? sorted.filter((playlist) => savedIds.has(playlist.id))

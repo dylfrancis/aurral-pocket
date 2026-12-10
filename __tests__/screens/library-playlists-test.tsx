@@ -31,6 +31,14 @@ jest.mock("@/hooks/library/use-library-view", () =>
   require("@/test-support/library-view"),
 );
 
+// When each playlist was last played on the phone. Stored and kept per
+// account in lib/playlist-plays, whose own suite covers that.
+let mockPlays: Record<string, number> = {};
+jest.mock("@/lib/playlist-plays", () => ({
+  ...jest.requireActual("@/lib/playlist-plays"),
+  usePlaylistPlays: () => mockPlays,
+}));
+
 jest.mock("@shopify/flash-list", () => {
   const { FlatList } = require("react-native");
   return { FlashList: FlatList };
@@ -225,6 +233,7 @@ describe("Library > Playlists", () => {
         .map((row) => row.props.children);
 
     beforeEach(() => {
+      mockPlays = {};
       serve({ ...statusResponse, staticPlaylists: PLAYLISTS });
     });
 
@@ -250,6 +259,17 @@ describe("Library > Playlists", () => {
       await pressHeaderMenuItem(sort);
 
       expect(listedNames()).toEqual(names);
+    });
+
+    it("lists the playlists played last first, then the rest newest first", async () => {
+      // Road Trip is the oldest and was played last; chill was never played.
+      mockPlays = { "pl-3": 100, "pl-1": 200 };
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Morning")).toBeTruthy());
+
+      await pressHeaderMenuItem("Recently Played");
+
+      expect(listedNames()).toEqual(["Road Trip", "Morning", "chill"]);
     });
   });
 });

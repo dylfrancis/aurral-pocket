@@ -15,6 +15,7 @@ import { CollectionArtwork } from "./CollectionArtwork";
 import { useAddSharedPlaylistTracks } from "@/hooks/flow/use-flow-mutations";
 import { useSharedPlaylists } from "@/hooks/flow/use-flow-selectors";
 import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
+import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { usePlaylistsContaining } from "@/hooks/flow/use-playlists-containing";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -94,9 +95,10 @@ function AddToPlaylistSheetContent({
 
   const sharedPlaylists = useSharedPlaylists();
   const [sort] = usePlaylistSort();
+  const plays = usePlaylistPlays();
   const playlists = useMemo(
-    () => sortPlaylists(sharedPlaylists, sort),
-    [sharedPlaylists, sort],
+    () => sortPlaylists(sharedPlaylists, sort, plays),
+    [sharedPlaylists, sort, plays],
   );
   const search = query.trim().toLocaleLowerCase();
   const shown = search
