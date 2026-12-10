@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import { ActionsSheet } from "@/components/actions/ActionsSheet";
 import {
   AddToPlaylistSheet,
   useAddToPlaylist,
@@ -10,11 +11,7 @@ import {
   AddToLibraryAction,
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
-import {
-  AppSheet,
-  useTargetSheet,
-  type CloseThen,
-} from "@/components/ui/AppSheet";
+import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
 import {
@@ -288,132 +285,126 @@ function TrackActionsContent({
   const albumHref = useSongAlbumHref(albumLink);
 
   return (
-    <AppSheet sheet={sheet}>
-      <View style={styles.sheet}>
-        <View style={styles.sheetTitleRow}>
-          <Text variant="subtitle" numberOfLines={1} style={styles.sheetTitle}>
-            {title}
-          </Text>
-          {!!quality && (
-            <View
-              style={[
-                styles.qualityBadge,
-                { backgroundColor: `${colors.brand}20` },
-              ]}
+    <ActionsSheet sheet={sheet}>
+      <View style={styles.sheetTitleRow}>
+        <Text variant="subtitle" numberOfLines={1} style={styles.sheetTitle}>
+          {title}
+        </Text>
+        {!!quality && (
+          <View
+            style={[
+              styles.qualityBadge,
+              { backgroundColor: `${colors.brand}20` },
+            ]}
+          >
+            <Text
+              variant="caption"
+              style={[styles.qualityText, { color: colors.brand }]}
             >
-              <Text
-                variant="caption"
-                style={[styles.qualityText, { color: colors.brand }]}
-              >
-                {quality}
-              </Text>
-            </View>
-          )}
-        </View>
-        {queueTarget ? (
-          <>
-            <SheetAction
-              icon="playNext"
-              label="Play Next"
-              onPress={closeThen(
-                () => void queue.queueSong(queueTarget, "next"),
-              )}
-            />
-            <SheetAction
-              icon="addToQueue"
-              label="Add to Queue"
-              onPress={closeThen(
-                () => void queue.queueSong(queueTarget, "last"),
-              )}
-            />
-            {startTrackRadio && (
-              <SheetAction
-                icon="startRadio"
-                label="Start Radio"
-                onPress={closeThen(() => void startTrackRadio())}
-              />
-            )}
-          </>
-        ) : null}
-        {libraryRequest ? (
-          <AddToLibraryAction song={libraryRequest} closeThen={closeThen} />
-        ) : null}
-        {canAddToPlaylist && playlistTrack && (
-          <SheetAction
-            icon="addToPlaylist"
-            label="Add to Playlist"
-            onPress={closeThen(() => onAddToPlaylist(playlistTrack))}
-          />
+              {quality}
+            </Text>
+          </View>
         )}
-        {trackFavorite ? (
-          <FavoriteAction
-            favorite={trackFavorite}
-            isFavorite={isTrackFavorite}
-            closeThen={closeThen}
-          />
-        ) : item && itemFavorite ? (
-          <QueuedFavoriteAction
-            favorite={itemFavorite}
-            trackMbid={item.trackMbid}
-            closeThen={closeThen}
-          />
-        ) : null}
-        {saveAction && playerTrack ? (
-          <SheetAction
-            icon={TRACK_MENU_ICONS[saveAction.id]}
-            label={saveAction.title}
-            disabled={saveAction.disabled}
-            onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
-          />
-        ) : null}
-        {albumLink ? (
-          <SheetAction
-            icon="album"
-            label="Go to Album"
-            // Until the lookups say which page the album has.
-            disabled={!albumHref}
-            onPress={closeThen(() => albumHref && router.push(albumHref))}
-          />
-        ) : null}
-        {artistLink ? (
-          <SheetAction
-            icon="artist"
-            label="Go to Artist"
-            onPress={closeThen(() => openArtist(artistLink))}
-          />
-        ) : null}
-        {pluginActions.map((action) => (
-          <SheetAction
-            key={action.key}
-            icon="plugin"
-            label={action.label}
-            disabled={action.running}
-            onPress={closeThen(action.run)}
-          />
-        ))}
-        {options.extras?.actions.map((action) => (
-          <SheetAction
-            key={action.id}
-            icon={TRACK_MENU_ICONS[action.id]}
-            label={action.title}
-            destructive={action.destructive}
-            disabled={action.disabled}
-            onPress={closeThen(() => options.extras?.onAction(action.id))}
-          />
-        ))}
-        {deletableId ? (
-          <SheetAction
-            icon="delete"
-            label="Delete from Library"
-            destructive
-            disabled={deleteTrack.isDeleting(deletableId)}
-            onPress={closeThen(() =>
-              deleteTrack.confirmDelete(deletableId, title),
-            )}
-          />
-        ) : null}
       </View>
-    </AppSheet>
+      {queueTarget ? (
+        <>
+          <SheetAction
+            icon="playNext"
+            label="Play Next"
+            onPress={closeThen(() => void queue.queueSong(queueTarget, "next"))}
+          />
+          <SheetAction
+            icon="addToQueue"
+            label="Add to Queue"
+            onPress={closeThen(() => void queue.queueSong(queueTarget, "last"))}
+          />
+          {startTrackRadio && (
+            <SheetAction
+              icon="startRadio"
+              label="Start Radio"
+              onPress={closeThen(() => void startTrackRadio())}
+            />
+          )}
+        </>
+      ) : null}
+      {libraryRequest ? (
+        <AddToLibraryAction song={libraryRequest} closeThen={closeThen} />
+      ) : null}
+      {canAddToPlaylist && playlistTrack && (
+        <SheetAction
+          icon="addToPlaylist"
+          label="Add to Playlist"
+          onPress={closeThen(() => onAddToPlaylist(playlistTrack))}
+        />
+      )}
+      {trackFavorite ? (
+        <FavoriteAction
+          favorite={trackFavorite}
+          isFavorite={isTrackFavorite}
+          closeThen={closeThen}
+        />
+      ) : item && itemFavorite ? (
+        <QueuedFavoriteAction
+          favorite={itemFavorite}
+          trackMbid={item.trackMbid}
+          closeThen={closeThen}
+        />
+      ) : null}
+      {saveAction && playerTrack ? (
+        <SheetAction
+          icon={TRACK_MENU_ICONS[saveAction.id]}
+          label={saveAction.title}
+          disabled={saveAction.disabled}
+          onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
+        />
+      ) : null}
+      {albumLink ? (
+        <SheetAction
+          icon="album"
+          label="Go to Album"
+          // Until the lookups say which page the album has.
+          disabled={!albumHref}
+          onPress={closeThen(() => albumHref && router.push(albumHref))}
+        />
+      ) : null}
+      {artistLink ? (
+        <SheetAction
+          icon="artist"
+          label="Go to Artist"
+          onPress={closeThen(() => openArtist(artistLink))}
+        />
+      ) : null}
+      {pluginActions.map((action) => (
+        <SheetAction
+          key={action.key}
+          icon="plugin"
+          label={action.label}
+          disabled={action.running}
+          onPress={closeThen(action.run)}
+        />
+      ))}
+      {options.extras?.actions.map((action) => (
+        <SheetAction
+          key={action.id}
+          icon={TRACK_MENU_ICONS[action.id]}
+          label={action.title}
+          destructive={action.destructive}
+          disabled={action.disabled}
+          onPress={closeThen(() => options.extras?.onAction(action.id))}
+        />
+      ))}
+      {deletableId ? (
+        <SheetAction
+          icon="delete"
+          label="Delete from Library"
+          destructive
+          disabled={deleteTrack.isDeleting(deletableId)}
+          onPress={closeThen(() =>
+            deleteTrack.confirmDelete(deletableId, title),
+          )}
+        />
+      ) : null}
+    </ActionsSheet>
   );
 }
 
@@ -466,12 +457,6 @@ function QueuedFavoriteAction({
 }
 
 const styles = StyleSheet.create({
-  sheet: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 16,
-    gap: 4,
-  },
   sheetTitleRow: {
     flexDirection: "row",
     alignItems: "center",

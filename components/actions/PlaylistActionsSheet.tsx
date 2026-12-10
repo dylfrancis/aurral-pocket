@@ -1,19 +1,16 @@
 import { useMemo } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import {
+  ActionsSheet,
   ActionsSheetHeader,
   HEADER_ART_SIZE,
   PlayShuffleButtons,
-} from "@/components/actions/ActionsSheetHeader";
+  SheetLoading,
+  SheetNote,
+} from "@/components/actions/ActionsSheet";
 import { EditorialArtwork } from "@/components/discover/EditorialArtwork";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
-import {
-  AppSheet,
-  useTargetSheet,
-  type CloseThen,
-} from "@/components/ui/AppSheet";
+import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
-import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
   useAddEditorialPlaylist,
@@ -61,36 +58,34 @@ export function PlaylistActionsSheet({
     .join(" · ");
 
   return (
-    <AppSheet sheet={sheet}>
-      <View style={styles.sheet}>
-        <ActionsSheetHeader
-          art={
-            <EditorialArtwork
-              name={target.name}
-              coverUrl={target.artworkUrl}
-              size={HEADER_ART_SIZE}
-              radius={6}
-            />
-          }
-          title={target.name}
-          subtitle={caption}
-        />
-        {offline ? (
-          <Note>Needs a connection.</Note>
-        ) : playlist ? (
-          <PlaylistActions
-            target={target}
-            songs={editorialQueue(playlist)}
-            playlist={playlist}
-            closeThen={closeThen}
+    <ActionsSheet sheet={sheet}>
+      <ActionsSheetHeader
+        art={
+          <EditorialArtwork
+            name={target.name}
+            coverUrl={target.artworkUrl}
+            size={HEADER_ART_SIZE}
+            radius={6}
           />
-        ) : isPending ? (
-          <ActivityIndicator style={styles.loading} />
-        ) : isError ? (
-          <Note>{"Couldn't load this playlist."}</Note>
-        ) : null}
-      </View>
-    </AppSheet>
+        }
+        title={target.name}
+        subtitle={caption}
+      />
+      {offline ? (
+        <SheetNote>Needs a connection.</SheetNote>
+      ) : playlist ? (
+        <PlaylistActions
+          target={target}
+          songs={editorialQueue(playlist)}
+          playlist={playlist}
+          closeThen={closeThen}
+        />
+      ) : isPending ? (
+        <SheetLoading />
+      ) : isError ? (
+        <SheetNote>{"Couldn't load this playlist."}</SheetNote>
+      ) : null}
+    </ActionsSheet>
   );
 }
 
@@ -184,26 +179,3 @@ function PlaylistActions({
     </>
   );
 }
-
-function Note({ children }: { children: string }) {
-  return (
-    <Text variant="caption" style={styles.note}>
-      {children}
-    </Text>
-  );
-}
-
-const styles = StyleSheet.create({
-  sheet: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 16,
-    gap: 4,
-  },
-  loading: {
-    paddingVertical: 16,
-  },
-  note: {
-    paddingVertical: 12,
-  },
-});

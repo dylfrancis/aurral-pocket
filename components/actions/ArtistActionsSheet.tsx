@@ -1,18 +1,15 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ActionsSheet,
   ActionsSheetHeader,
   HEADER_ART_SIZE,
   PlayShuffleButtons,
-} from "@/components/actions/ActionsSheetHeader";
+  SheetLoading,
+  SheetNote,
+} from "@/components/actions/ActionsSheet";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
-import {
-  AppSheet,
-  useTargetSheet,
-  type CloseThen,
-} from "@/components/ui/AppSheet";
+import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
-import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useArtistFeedback } from "@/hooks/discover/use-artist-feedback";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
@@ -81,44 +78,42 @@ export function ArtistActionsSheet({
   );
 
   return (
-    <AppSheet sheet={sheet}>
-      <View style={styles.sheet}>
-        <ActionsSheetHeader
-          art={
-            <CoverArtImage
-              type="artist"
-              mbid={mbid ?? ""}
-              coverUrl={target.coverUrl}
-              size={HEADER_ART_SIZE}
-            />
-          }
-          title={target.name}
-          subtitle={albums ? formatAlbumCount(albums.length) : null}
+    <ActionsSheet sheet={sheet}>
+      <ActionsSheetHeader
+        art={
+          <CoverArtImage
+            type="artist"
+            mbid={mbid ?? ""}
+            coverUrl={target.coverUrl}
+            size={HEADER_ART_SIZE}
+          />
+        }
+        title={target.name}
+        subtitle={albums ? formatAlbumCount(albums.length) : null}
+      />
+      {offline ? (
+        <SheetNote>Needs a connection.</SheetNote>
+      ) : isLoading ? (
+        <SheetLoading />
+      ) : mbid && isError ? (
+        // Without an answer, a Library artist would be offered as new.
+        <SheetNote>{"Couldn't check your Library. Try again."}</SheetNote>
+      ) : inLibrary ? (
+        <LibraryArtistActions
+          target={target}
+          mbid={mbid}
+          handoffs={handoffs}
+          closeThen={closeThen}
         />
-        {offline ? (
-          <Note>Needs a connection.</Note>
-        ) : isLoading ? (
-          <ActivityIndicator style={styles.loading} />
-        ) : mbid && isError ? (
-          // Without an answer, a Library artist would be offered as new.
-          <Note>{"Couldn't check your Library. Try again."}</Note>
-        ) : inLibrary ? (
-          <LibraryArtistActions
-            target={target}
-            mbid={mbid}
-            handoffs={handoffs}
-            closeThen={closeThen}
-          />
-        ) : mbid ? (
-          <NewArtistActions
-            mbid={mbid}
-            name={target.name}
-            handoffs={handoffs}
-            closeThen={closeThen}
-          />
-        ) : null}
-      </View>
-    </AppSheet>
+      ) : mbid ? (
+        <NewArtistActions
+          mbid={mbid}
+          name={target.name}
+          handoffs={handoffs}
+          closeThen={closeThen}
+        />
+      ) : null}
+    </ActionsSheet>
   );
 }
 
@@ -368,26 +363,3 @@ function FeedbackActions({
 function formatAlbumCount(count: number) {
   return count === 1 ? "1 album" : `${count} albums`;
 }
-
-function Note({ children }: { children: string }) {
-  return (
-    <Text variant="caption" style={styles.note}>
-      {children}
-    </Text>
-  );
-}
-
-const styles = StyleSheet.create({
-  sheet: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 16,
-    gap: 4,
-  },
-  loading: {
-    paddingVertical: 16,
-  },
-  note: {
-    paddingVertical: 12,
-  },
-});
