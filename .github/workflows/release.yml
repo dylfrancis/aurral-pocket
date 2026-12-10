@@ -19,6 +19,24 @@ jobs:
           client-id: ${{ secrets.SEMANTIC_RELEASE_APP_ID }}
           private-key: ${{ secrets.SEMANTIC_RELEASE_APP_PRIVATE_KEY }}
 
-      - uses: googleapis/release-please-action@v5
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          node-version: 24
+
+      # release-please-action@v5 (5.0.2) still runs a bundled release-please
+      # 17.6.1, which drops each commit's author even with
+      # include-commit-authors on. 17.12.0 keeps them.
+      - name: Run release-please
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          npx --yes release-please@17.12.0 github-release --repo-url "$GITHUB_REPOSITORY" --token "$TOKEN"
+          npx --yes release-please@17.12.0 release-pr --repo-url "$GITHUB_REPOSITORY" --token "$TOKEN"
+
+      - name: Mention the authors in the release notes
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/mention-release-authors.sh
