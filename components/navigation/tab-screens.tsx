@@ -12,7 +12,8 @@ import {
 } from "@/constants/navigation";
 
 // Bare paths resolve inside the current tab, so every tab that can reach a
-// page declares it.
+// page declares it. The page's route file sits once in a folder named for all
+// of those tabs, like `(library,search)`, which Expo Router gives each of them.
 
 type ScreenColors = { background: string; text: string; subtle: string };
 

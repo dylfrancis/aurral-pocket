@@ -27,7 +27,7 @@ import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderRouter, screen } from "expo-router/testing-library";
 import LibraryLayout from "@/app/(app)/(tabs)/(library)/_layout";
-import ReleasesRoute from "@/app/(app)/(tabs)/(library)/artist/releases";
+import ReleasesRoute from "@/app/(app)/(tabs)/(activity,discover,favorites,flow,library,offline,playlists,recent,search)/artist/releases";
 import { useArtistDetails } from "@/hooks/library/use-artist-details";
 import { useLibraryAlbums } from "@/hooks/library/use-library-albums";
 import { IS_IOS } from "@/constants/platform";

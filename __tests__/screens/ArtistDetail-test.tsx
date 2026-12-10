@@ -337,8 +337,7 @@ import {
 } from "@/lib/api/library";
 import ArtistDetailScreen, {
   ErrorBoundary,
-} from "@/app/(app)/(tabs)/(library)/artist/[mbid]";
-import ActivityArtistScreen from "@/app/(app)/(tabs)/(activity)/artist/[mbid]";
+} from "@/app/(app)/(tabs)/(activity,discover,favorites,flow,library,offline,playlists,recent,search)/artist/[mbid]";
 import {
   useCanonicalArtist,
   useLibraryArtist,
@@ -363,7 +362,7 @@ const mockGetArtistPreviewTracks = getArtistPreviewTracks as jest.Mock;
 const mockGetCanonicalLibraryPage = getCanonicalLibraryPage as jest.Mock;
 const mockPlayQueueFrom = playQueueFrom as jest.Mock;
 
-async function renderScreen(Screen: React.ComponentType = ArtistDetailScreen) {
+async function renderScreen() {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity },
@@ -372,7 +371,7 @@ async function renderScreen(Screen: React.ComponentType = ArtistDetailScreen) {
   });
   return await render(
     <QueryClientProvider client={queryClient}>
-      <Screen />
+      <ArtistDetailScreen />
     </QueryClientProvider>,
   );
 }
@@ -1465,28 +1464,23 @@ describe("the artist's songs", () => {
   });
 });
 
-describe.each([
-  ["Library", ArtistDetailScreen],
-  ["Activity", ActivityArtistScreen],
-])("the %s tab's artist page", (_tab, Screen) => {
-  it("opens an artist outside the library", async () => {
-    // Similar artists, release pages and activity rows link here too, and an
-    // artist outside the library has no library record to read.
-    (useLocalSearchParams as jest.Mock).mockReturnValue({
-      mbid: "0b2a1c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
-      name: "Outside Artist",
-    });
-    mockUseLibraryLookup.mockReturnValue({
-      isInLibrary: () => false,
-      isLoading: false,
-    });
-    mockUseLibraryArtist.mockReturnValue({ ...defaultArtistHook });
-
-    await renderScreen(Screen);
-
-    expect(screen.getAllByText("Outside Artist").length).toBeGreaterThan(0);
-    expect(screen.getByText("Add to Library")).toBeTruthy();
+it("opens an artist outside the library", async () => {
+  // Similar artists, release pages and activity rows link here too, and an
+  // artist outside the library has no library record to read.
+  (useLocalSearchParams as jest.Mock).mockReturnValue({
+    mbid: "0b2a1c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    name: "Outside Artist",
   });
+  mockUseLibraryLookup.mockReturnValue({
+    isInLibrary: () => false,
+    isLoading: false,
+  });
+  mockUseLibraryArtist.mockReturnValue({ ...defaultArtistHook });
+
+  await renderScreen();
+
+  expect(screen.getAllByText("Outside Artist").length).toBeGreaterThan(0);
+  expect(screen.getByText("Add to Library")).toBeTruthy();
 });
 
 describe("a Library artist with no MBID", () => {
