@@ -18,7 +18,6 @@ import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
@@ -68,7 +67,7 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
-import { usePageScroll } from "@/hooks/use-page-scroll";
+import { useDetailScroll } from "@/hooks/use-detail-scroll";
 import { useCoverTint } from "@/hooks/player/use-cover-color";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
@@ -144,7 +143,6 @@ export function AlbumDetailScreen() {
   const scheme = useColorScheme();
   const colors = Colors[scheme];
   const heroColors = PlayerColors[scheme];
-  const insets = useSafeAreaInsets();
   // The tint runs under the side rail; the cover, text and rows stay beside it.
   const sidePadding = useSidePadding();
   const coverSize = useHeroCoverSize();
@@ -334,7 +332,7 @@ export function AlbumDetailScreen() {
     [openArtistPage, artistRef, artistName],
   );
 
-  const { scrollY, scrollHandler } = usePageScroll();
+  const { scrollY, scrollProps } = useDetailScroll();
 
   // The Library can number a track by another edition, so tracks take their
   // places, and discs their names, from the Library's own edition. The server
@@ -703,17 +701,7 @@ export function AlbumDetailScreen() {
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
 
-      <Animated.ScrollView
-        // Content that starts under the bar gets the header's edge dimming
-        // even at rest, which darkened the tint there.
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          // The automatic inset already clears the iOS tab bar.
-          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
-        }}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-      >
+      <Animated.ScrollView {...scrollProps}>
         <View
           style={[
             styles.hero,

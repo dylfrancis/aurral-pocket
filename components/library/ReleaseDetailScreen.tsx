@@ -9,7 +9,6 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
@@ -50,12 +49,11 @@ import {
   type RequestAlbum,
 } from "@/lib/library-downloads";
 import { Fonts } from "@/constants/theme";
-import { IS_IOS } from "@/constants/platform";
 import type { AlbumStatus } from "@/lib/types/search";
 import { releaseYear } from "@/lib/date-time";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
-import { usePageScroll } from "@/hooks/use-page-scroll";
+import { useDetailScroll } from "@/hooks/use-detail-scroll";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 
 const ACTIVE_STATUSES: ReadonlySet<string> = new Set([
@@ -102,7 +100,6 @@ function formatDuration(ms: number | null) {
 export function ReleaseDetailScreen() {
   const colors = useColors();
   const coverSize = useHeroCoverSize();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<ReleaseRouteParams>();
 
   const hasPermission = useHasPermission();
@@ -263,20 +260,12 @@ export function ReleaseDetailScreen() {
     ? colors.subtle
     : colors.buttonPrimaryText;
 
-  const { scrollY, scrollHandler } = usePageScroll();
+  const { scrollY, scrollProps } = useDetailScroll();
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollHeaderTitle name={title} scrollY={scrollY} />
-      <Animated.ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          // The automatic inset already clears the iOS tab bar.
-          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
-        }}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-      >
+      <Animated.ScrollView {...scrollProps}>
         <View style={styles.hero}>
           <CoverArtImage
             type="album"

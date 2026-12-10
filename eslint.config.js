@@ -17,7 +17,7 @@ module.exports = defineConfig([
           name: "expo-router/react-navigation",
           importNames: ["useHeaderHeight"],
           message:
-            'It starts as a guess, so a page laid out with it jumps. Use contentInsetAdjustmentBehavior="automatic", with usePageScroll or useScrollHeaderHeight for scroll offsets.',
+            'It starts as a guess, so a page laid out with it jumps. Use contentInsetAdjustmentBehavior="automatic", with useDetailScroll or useScrollHeaderHeight for scroll offsets.',
         },
       ],
       "no-restricted-syntax": [
