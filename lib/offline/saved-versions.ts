@@ -2,12 +2,13 @@ import { buildAuthenticatedUrl } from "@/lib/api/client";
 import { getFlowStreamPath } from "@/lib/api/flow";
 import { flacCopyUrl, transcodedUrl } from "@/lib/api/transcoding";
 import { fileName } from "@/lib/offline/download";
-import type {
-  FileSource,
-  FileVersion,
-  SavedFile,
-  SavedItem,
-  StoredFile,
+import {
+  mapFiles,
+  type FileSource,
+  type FileVersion,
+  type SavedFile,
+  type SavedItem,
+  type StoredFile,
 } from "@/lib/offline/saved-record";
 import { audioFormatLabel } from "@/lib/player/audio-format";
 import { getPlaybackSettings } from "@/lib/player/playback-settings";
@@ -63,19 +64,15 @@ export function withSources(
 export function withFlacCopies(
   files: Record<string, SavedFile>,
 ): Record<string, SavedFile> {
-  let result = files;
-  for (const [id, file] of Object.entries(files)) {
-    if (file.flacCopy || file.transcode || !needsFlacCopy(file.source.format)) {
-      continue;
-    }
-    if (result === files) result = { ...files };
-    result[id] = {
-      ...withVersion(file, flacCopyVersion(id)),
-      bytes: null,
-      failed: false,
-    };
-  }
-  return result;
+  return mapFiles(files, (file, id) =>
+    file.flacCopy || file.transcode || !needsFlacCopy(file.source.format)
+      ? file
+      : {
+          ...withVersion(file, flacCopyVersion(id)),
+          bytes: null,
+          failed: false,
+        },
+  );
 }
 
 function filesOf(item: SavedItem): Record<string, SavedFile> {

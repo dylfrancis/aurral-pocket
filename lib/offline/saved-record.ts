@@ -144,6 +144,24 @@ export type SavedRecord = {
   favorites: Record<string, FavoritesSaveMode>;
 };
 
+/**
+ * `files` with each one as `change` returns it. The same object when every
+ * file comes back unchanged, so there's nothing to commit.
+ */
+export function mapFiles(
+  files: Record<string, SavedFile>,
+  change: (file: SavedFile, id: string) => SavedFile,
+): Record<string, SavedFile> {
+  let result = files;
+  for (const [id, file] of Object.entries(files)) {
+    const next = change(file, id);
+    if (next === file) continue;
+    if (result === files) result = { ...files };
+    result[id] = next;
+  }
+  return result;
+}
+
 const RECORD_VERSION = 1;
 
 export function stringifyRecord(record: SavedRecord): string {

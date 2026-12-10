@@ -35,6 +35,7 @@ import {
   writeLyricsFile,
 } from "@/lib/offline/saved-lyrics";
 import {
+  mapFiles,
   parseRecord,
   stringifyRecord,
   type FavoritesSaveMode,
@@ -906,13 +907,10 @@ function withNewFiles(
   current: Record<string, SavedFile>,
   added: Record<string, SavedFile>,
 ): Record<string, SavedFile> {
-  let files = current;
-  for (const [id, file] of Object.entries(added)) {
-    if (current[id]) continue;
-    if (files === current) files = { ...current };
-    files[id] = file;
-  }
-  return files;
+  const fresh = Object.entries(added).filter(([id]) => !current[id]);
+  return fresh.length === 0
+    ? current
+    : { ...current, ...Object.fromEntries(fresh) };
 }
 
 /**
@@ -1501,13 +1499,10 @@ function followSaveQuality(quality: TranscodeProfile): void {
   const was = followedSaveQuality;
   if (was === null || saveQualityKey(was) === saveQualityKey(quality)) return;
   followedSaveQuality = quality;
-  let files: Record<string, SavedFile> | null = null;
-  for (const [id, file] of Object.entries(snapshot.files)) {
-    if (!file.resave) continue;
-    files ??= { ...snapshot.files };
-    files[id] = withoutResave(file);
-  }
-  if (files) commit({ files });
+  const files = mapFiles(snapshot.files, (file) =>
+    file.resave ? withoutResave(file) : file,
+  );
+  if (files !== snapshot.files) commit({ files });
   // A file saving again stops with the rest. One not yet on the phone starts
   // again at the new quality.
   for (const [trackId, download] of [...inFlight]) {
@@ -1576,13 +1571,12 @@ function measureSavedFile(streamPath: string): void {
 }
 
 function rememberLoudness(streamPath: string, lufs: number): void {
-  let files: Record<string, SavedFile> | null = null;
-  for (const [id, file] of Object.entries(snapshot.files)) {
-    if (file.streamPath !== streamPath || file.loudness === lufs) continue;
-    files ??= { ...snapshot.files };
-    files[id] = { ...file, loudness: lufs };
-  }
-  if (files) commit({ files });
+  const files = mapFiles(snapshot.files, (file) =>
+    file.streamPath !== streamPath || file.loudness === lufs
+      ? file
+      : { ...file, loudness: lufs },
+  );
+  if (files !== snapshot.files) commit({ files });
 }
 
 /**
@@ -1787,15 +1781,12 @@ async function keepLyrics(
  */
 function writeLyricsMarks(): void {
   if (pendingLyricsMarks.size === 0) return;
-  let files: Record<string, SavedFile> | null = null;
-  for (const [id, mark] of pendingLyricsMarks) {
-    const file = snapshot.files[id];
-    if (!file) continue;
-    files ??= { ...snapshot.files };
-    files[id] = { ...file, lyrics: mark };
-  }
+  const files = mapFiles(snapshot.files, (file, id) => {
+    const mark = pendingLyricsMarks.get(id);
+    return mark ? { ...file, lyrics: mark } : file;
+  });
   pendingLyricsMarks.clear();
-  if (files) commit({ files });
+  if (files !== snapshot.files) commit({ files });
 }
 
 function hasLyricsMarked(state: Snapshot): boolean {
@@ -1815,13 +1806,10 @@ function followLyricsSetting(saveLyrics: boolean): void {
   }
   if (was === false) return;
   forgetLyrics();
-  let files: Record<string, SavedFile> | null = null;
-  for (const [id, file] of Object.entries(snapshot.files)) {
-    if (!file.lyrics) continue;
-    files ??= { ...snapshot.files };
-    files[id] = withoutLyrics(file);
-  }
-  if (files) commit({ files });
+  const files = mapFiles(snapshot.files, (file) =>
+    file.lyrics ? withoutLyrics(file) : file,
+  );
+  if (files !== snapshot.files) commit({ files });
 }
 
 /** Lookups out are dropped as they land, and the files go. */
