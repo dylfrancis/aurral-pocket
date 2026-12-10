@@ -9,8 +9,6 @@ export type ListenHistorySettings = {
   koito: string | null;
 };
 
-export type ListenHistoryProvider = keyof ListenHistorySettings;
-
 /** Only the providers to change. Null clears one. */
 export type UpdateListenHistoryPayload = Partial<ListenHistorySettings>;
 

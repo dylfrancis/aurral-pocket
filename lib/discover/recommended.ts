@@ -151,8 +151,6 @@ export function buildRecommendedRails(
   };
 }
 
-export type RecommendedRails = ReturnType<typeof buildRecommendedRails>;
-
 function matchesGenre(artist: DiscoveryArtist, genre: string): boolean {
   const needle = genre.toLowerCase();
   return artist.matchedTags.some((tag) => tag.toLowerCase().includes(needle));
