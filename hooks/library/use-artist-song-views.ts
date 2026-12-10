@@ -10,7 +10,10 @@ import {
   ARTIST_SONGS_SHOW_OPTIONS,
   type ArtistSongsShow,
 } from "@/components/artist/artist-songs-filter-types";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import {
+  albumTrackContext,
+  songsToPlayerTracks,
+} from "@/hooks/library/album-track-context";
 import {
   useArtistSongList,
   type ArtistSongOrder,
@@ -25,11 +28,7 @@ import {
   useTopTracksPlayback,
 } from "@/hooks/library/use-top-tracks-playback";
 import { useSavedTrackIds } from "@/lib/offline/saved-library";
-import {
-  toPlayerTrack,
-  type PlayerAlbumContext,
-  type PlayerTrack,
-} from "@/lib/player/track-item";
+import { artistPlayerContext } from "@/lib/player/track-item";
 import type { TopTrack } from "@/lib/top-tracks";
 import type { AlbumTrack } from "@/lib/types/library";
 
@@ -306,25 +305,13 @@ function useLibrarySongsPlayback(
   mbid: string | undefined,
 ) {
   const queryClient = useQueryClient();
-  const context = useMemo<PlayerAlbumContext>(
-    () => ({
-      albumTitle: artistName,
-      artistName,
-      coverPath: null,
-      artworkUrl: null,
-      albumMbid: null,
-      artistMbid: mbid ?? null,
-    }),
+  const context = useMemo(
+    () => artistPlayerContext(artistName, mbid),
     [artistName, mbid],
   );
   const itemIds = useMemo(() => songs.map((song) => song.id), [songs]);
   const items = useCallback(
-    () =>
-      songs
-        .map((song) =>
-          toPlayerTrack(song, albumTrackContext(song, queryClient)),
-        )
-        .filter((item): item is PlayerTrack => item !== null),
+    () => songsToPlayerTracks(songs, queryClient),
     [songs, queryClient],
   );
   return useQueuePlayback(itemIds, items, context);

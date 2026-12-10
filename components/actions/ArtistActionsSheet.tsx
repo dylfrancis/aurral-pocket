@@ -13,7 +13,7 @@ import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useArtistFeedback } from "@/hooks/discover/use-artist-feedback";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { useCanonicalArtist } from "@/hooks/library/use-library-artist";
 import { useLibraryAlbums } from "@/hooks/library/use-library-albums";
@@ -29,10 +29,8 @@ import { isValidMbid } from "@/lib/blocklist";
 import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import {
-  queueTrackToPlayerTrack,
-  toPlayerTrack,
-  type PlayerAlbumContext,
-  type PlayerTrack,
+  artistPlayerContext,
+  queueTracksToPlayerTracks,
 } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
 
@@ -157,34 +155,21 @@ function LibraryArtistActions({
       })();
     });
   const playArtist = async (shuffled: boolean) => {
-    const items: (PlayerTrack | null)[] = mbid
-      ? (
+    const items = mbid
+      ? queueTracksToPlayerTracks(
           await queryClient.fetchQuery({
             queryKey: libraryKeys.artistQueue(mbid),
             queryFn: () => getArtistQueue(mbid),
-          })
-        ).map((track) => queueTrackToPlayerTrack(track, null))
-      : (
+          }),
+        )
+      : songsToPlayerTracks(
           await queryClient.fetchQuery({
             queryKey: libraryKeys.artistSongs(target.ref),
             queryFn: () => readArtistSongs(target.ref),
-          })
-        ).map((song) =>
-          toPlayerTrack(song, albumTrackContext(song, queryClient)),
+          }),
+          queryClient,
         );
-    const context: PlayerAlbumContext = {
-      albumTitle: name,
-      artistName: name,
-      coverPath: null,
-      artworkUrl: null,
-      albumMbid: null,
-      artistMbid: mbid ?? null,
-    };
-    await startQueue(
-      items.filter((item): item is PlayerTrack => item !== null),
-      context,
-      { shuffled },
-    );
+    await startQueue(items, artistPlayerContext(name, mbid), { shuffled });
   };
 
   const canMatch = hasPermission("addArtist") && !!artist;

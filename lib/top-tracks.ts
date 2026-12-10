@@ -1,5 +1,5 @@
-import { authenticatedClipUrl } from "@/lib/api/client";
 import {
+  clipPlayerTrack,
   queueTrackToPlayerTrack,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -90,22 +90,12 @@ export function topTrackItem(
     return queueTrackToPlayerTrack(topTrack.library, null);
   }
   const { preview } = topTrack;
-  const url = preview.preview_url && authenticatedClipUrl(preview.preview_url);
-  if (!url) return null;
-  return {
+  return clipPlayerTrack(preview.preview_url, {
     id: topTrackClipId(preview),
     title: preview.title,
     artist: artist.name,
     album: preview.album ?? "",
-    duration: 0,
-    url,
     artwork: preview.artworkUrl ?? null,
-    streamPath: null,
-    coverPath: null,
-    trackMbid: null,
     artistMbid: artist.mbid,
-    albumMbid: null,
-    favorite: null,
-    isPreview: true,
-  };
+  });
 }

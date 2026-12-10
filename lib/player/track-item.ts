@@ -1,4 +1,4 @@
-import { buildAuthenticatedUrl } from "@/lib/api/client";
+import { authenticatedClipUrl, buildAuthenticatedUrl } from "@/lib/api/client";
 import { getFlowArtworkPath, getFlowStreamPath } from "@/lib/api/flow";
 import type { TrackFavorite } from "@/lib/api/library";
 import type { PlayQueueTrack } from "@/lib/api/play-queue";
@@ -214,6 +214,47 @@ export function queueTrackToPlayerTrack(
   };
 }
 
+/**
+ * Tracks Aurral sent ready for the queue, such as an artist's or a radio
+ * station's, with no stand-in covers. Any that can't play now are left out.
+ */
+export function queueTracksToPlayerTracks(
+  tracks: readonly LibraryQueueTrack[],
+): PlayerTrack[] {
+  return tracks
+    .map((track) => queueTrackToPlayerTrack(track, null))
+    .filter((item): item is PlayerTrack => item !== null);
+}
+
+/**
+ * A song's thirty-second clip as a queue item. It's a preview with no stream
+ * path, so no play of it is reported. Null for a song with no clip, or for a
+ * clip on the server while signed out.
+ */
+export function clipPlayerTrack(
+  clipPath: string | null | undefined,
+  song: Omit<PlayerClip, "duration" | "url"> & { artistMbid?: string | null },
+): PlayerTrack | null {
+  const url = clipPath ? authenticatedClipUrl(clipPath) : null;
+  if (!url) return null;
+  return {
+    id: song.id,
+    title: song.title,
+    artist: song.artist,
+    album: song.album,
+    duration: 0,
+    url,
+    artwork: song.artwork,
+    streamPath: null,
+    coverPath: null,
+    trackMbid: null,
+    artistMbid: song.artistMbid ?? null,
+    albumMbid: null,
+    favorite: null,
+    isPreview: true,
+  };
+}
+
 /** A Library song found by search, which plays as its album's track. */
 export function searchTrackContext(
   track: LibrarySearchTrack,
@@ -275,6 +316,24 @@ export function queueTrackContext(
     artistId:
       track.libraryArtistId == null ? null : String(track.libraryArtistId),
     albumRef: String(track.libraryAlbumId),
+  };
+}
+
+/**
+ * The queue an artist's Play or Shuffle starts, named for the artist. Each
+ * song keeps its own album.
+ */
+export function artistPlayerContext(
+  name: string,
+  mbid: string | null | undefined,
+): PlayerAlbumContext {
+  return {
+    albumTitle: name,
+    artistName: name,
+    coverPath: null,
+    artworkUrl: null,
+    albumMbid: null,
+    artistMbid: mbid ?? null,
   };
 }
 

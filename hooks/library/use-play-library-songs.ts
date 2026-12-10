@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import { libraryTracksQueryOptions } from "@/hooks/library/use-library-tracks";
 import { songsOfPages } from "@/hooks/library/use-song-list";
 import {
@@ -11,11 +11,7 @@ import { sortByDisc } from "@/lib/album-discs";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
 import { notifyError } from "@/lib/feedback";
 import { libraryTracksRef } from "@/lib/library-read";
-import {
-  toPlayerTrack,
-  type PlayerAlbumContext,
-  type PlayerTrack,
-} from "@/lib/player/track-item";
+import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import type {
   Album,
   AlbumTrack,
@@ -160,12 +156,11 @@ export function usePlayLibrarySongs() {
       context: PlayerAlbumContext,
       options?: StartQueueOptions,
     ) => {
-      const items = songs
-        .map((song) =>
-          toPlayerTrack(song, albumTrackContext(song, queryClient)),
-        )
-        .filter((item): item is PlayerTrack => item !== null);
-      return startQueue(items, context, options);
+      return startQueue(
+        songsToPlayerTracks(songs, queryClient),
+        context,
+        options,
+      );
     },
     [queryClient, startQueue],
   );

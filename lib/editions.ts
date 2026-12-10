@@ -1,9 +1,8 @@
 import { discOf, sortByDisc } from "@/lib/album-discs";
-import { authenticatedClipUrl } from "@/lib/api/client";
 import type { AlbumEdition, ReleaseGroupTrack } from "@/lib/api/library";
 import { releaseYear } from "@/lib/date-time";
 import { formatTrackCount } from "@/lib/discover/format";
-import type { PlayerTrack } from "@/lib/player/track-item";
+import { clipPlayerTrack, type PlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
 /** "Standard" reads as "Standard edition". A name that ends in edition stays. */
@@ -157,22 +156,12 @@ export function editionClipItem(
     artistMbid?: string | null;
   },
 ): PlayerTrack | null {
-  const url = track.preview_url && authenticatedClipUrl(track.preview_url);
-  if (!url) return null;
-  return {
+  return clipPlayerTrack(track.preview_url, {
     id: track.id,
     title: track.title,
     artist: editionTrackArtist(track, album.artistName),
     album: album.albumTitle,
-    duration: 0,
-    url,
     artwork: album.artwork,
-    streamPath: null,
-    coverPath: null,
-    trackMbid: null,
     artistMbid: album.artistMbid || null,
-    albumMbid: null,
-    favorite: null,
-    isPreview: true,
-  };
+  });
 }

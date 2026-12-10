@@ -20,7 +20,7 @@ import { AddArtistSheet } from "@/components/search/AddArtistSheet";
 import { useSheet } from "@/components/ui/AppSheet";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
 import { nativeIcon } from "@/constants/icons";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import { useAlbumsWithTypes } from "@/hooks/library/use-albums-with-types";
 import { useArtistDetails } from "@/hooks/library/use-artist-details";
 import { useArtistSongs } from "@/hooks/library/use-artist-queue";
@@ -65,10 +65,8 @@ import { deleteLibraryArtist } from "@/lib/api/library";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { libraryKeys } from "@/lib/query-keys";
 import {
-  queueTrackToPlayerTrack,
-  toPlayerTrack,
-  type PlayerAlbumContext,
-  type PlayerTrack,
+  artistPlayerContext,
+  queueTracksToPlayerTracks,
 } from "@/lib/player/track-item";
 import { groupReleasesBySection, librarySection } from "@/lib/release-groups";
 import type {
@@ -412,23 +410,10 @@ export function ArtistDetailLayout({
   const playableCount = mbid ? artistQueue?.length : artistSongs?.length;
   const playArtist = useCallback(
     (shuffled: boolean) => {
-      const items = (
-        mbid
-          ? (artistQueue ?? []).map((track) =>
-              queueTrackToPlayerTrack(track, null),
-            )
-          : (artistSongs ?? []).map((song) =>
-              toPlayerTrack(song, albumTrackContext(song, queryClient)),
-            )
-      ).filter((item): item is PlayerTrack => item !== null);
-      const context: PlayerAlbumContext = {
-        albumTitle: artistName,
-        artistName,
-        coverPath: null,
-        artworkUrl: null,
-        albumMbid: null,
-        artistMbid: mbid ?? null,
-      };
+      const items = mbid
+        ? queueTracksToPlayerTracks(artistQueue ?? [])
+        : songsToPlayerTracks(artistSongs ?? [], queryClient);
+      const context = artistPlayerContext(artistName, mbid);
       void startQueue(items, context, { shuffled });
     },
     [artistQueue, artistSongs, artistName, mbid, queryClient, startQueue],

@@ -1,6 +1,6 @@
 import { lastPlayedTrackIds, yourRadio } from "@/hooks/discover/use-your-radio";
 import { flowStatusQueryOptions } from "@/hooks/flow/use-flow-status";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import {
   readShuffleSongs,
   songListContext,
@@ -50,12 +50,12 @@ import {
 } from "@/lib/player/radio";
 import { toPlayableTrack } from "@/lib/player/saved-queue";
 import {
+  artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
-  queueTrackToPlayerTrack,
+  queueTracksToPlayerTracks,
   searchTrackContext,
   searchTrackToPlayerTrack,
-  toPlayerTrack,
   type PlaybackCollection,
   type PlayerAlbumContext,
   type PlayerTrack,
@@ -580,22 +580,11 @@ async function playArtist(
   artist: LibrarySearchArtist,
   shuffle: boolean,
 ): Promise<boolean> {
-  const tracks = await getArtistQueue(artist.id);
-  const items = tracks
-    .map((track) => queueTrackToPlayerTrack(track, null))
-    .filter(isTrack);
-  const context: PlayerAlbumContext = {
-    albumTitle: artist.name,
-    artistName: artist.name,
-    coverPath: null,
-    artworkUrl: null,
-    albumMbid: null,
-    artistMbid: artist.id,
-  };
+  const items = queueTracksToPlayerTracks(await getArtistQueue(artist.id));
   const result = await startQueue(
     queryClient,
     items,
-    context,
+    artistPlayerContext(artist.name, artist.id),
     siriShuffle(shuffle),
   );
   return result === "started";
@@ -606,9 +595,7 @@ async function playSongs(
   context: PlayerAlbumContext,
   shuffled: boolean,
 ): Promise<boolean> {
-  const items = songs
-    .map((song) => toPlayerTrack(song, albumTrackContext(song, queryClient)))
-    .filter(isTrack);
+  const items = songsToPlayerTracks(songs, queryClient);
   const result = await startQueue(
     queryClient,
     items,
