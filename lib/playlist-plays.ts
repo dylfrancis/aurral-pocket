@@ -17,6 +17,8 @@ const NONE: PlaylistPlays = {};
 // removing an account forgets its entry here as well as on disk.
 const loaded = new Map<string, PlaylistPlays>();
 const reads = new Map<string, Promise<void>>();
+// Writes go out in order, so an older set never lands after a newer one.
+const writes = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -55,6 +57,22 @@ function load(account: string): Promise<void> {
   return read;
 }
 
+function save(account: string, plays: PlaylistPlays): Promise<void> {
+  loaded.set(account, plays);
+  emit();
+  const write = (writes.get(account) ?? Promise.resolve()).then(() => {
+    // A newer set writes itself, and a removed account keeps nothing.
+    if (loaded.get(account) !== plays) return;
+    return AsyncStorage.setItem(
+      scopedName(PLAYLIST_PLAYS_KEY, account),
+      JSON.stringify(plays),
+    );
+  });
+  const settled = write.catch(() => {});
+  writes.set(account, settled);
+  return settled;
+}
+
 /** When the playlist last started playing, or undefined if it never has. */
 export function playlistPlayedAt(
   plays: PlaylistPlays,
@@ -72,15 +90,7 @@ export async function recordPlaylistPlay(
   await load(account);
   const plays = loaded.get(account);
   if (!plays) return;
-  const next = { ...plays, [playlistId]: at };
-  loaded.set(account, next);
-  emit();
-  try {
-    await AsyncStorage.setItem(
-      scopedName(PLAYLIST_PLAYS_KEY, account),
-      JSON.stringify(next),
-    );
-  } catch {}
+  await save(account, { ...plays, [playlistId]: at });
 }
 
 /** Drops the account's play times from memory; lib/storage.ts deletes them on disk. */

@@ -45,3 +45,26 @@ it("forgets a removed account's plays, so the next account given its id starts w
   expect(result.current).toEqual({});
   expect(await AsyncStorage.getItem("playlist_plays.8")).toBeNull();
 });
+
+it("never lets an older set of plays land after a newer one", async () => {
+  const setItem = AsyncStorage.setItem;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // The first write stalls, as a slow disk can.
+  const spy = jest
+    .spyOn(AsyncStorage, "setItem")
+    .mockImplementationOnce(async (key, value) => {
+      await held;
+      return setItem(key, value);
+    });
+
+  const first = recordPlaylistPlay("first", "9");
+  const second = recordPlaylistPlay("second", "9");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  release();
+  await Promise.all([first, second]);
+  spy.mockRestore();
+
+  const stored = JSON.parse((await AsyncStorage.getItem("playlist_plays.9"))!);
+  expect(Object.keys(stored).sort()).toEqual(["first", "second"]);
+});
