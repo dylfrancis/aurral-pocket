@@ -13,6 +13,7 @@ import {
   type PlayQueue,
   type PlayQueueSave,
 } from "@/lib/api/play-queue";
+import { createListeners } from "@/lib/listeners";
 import { isOffline, onNetworkChange } from "@/lib/offline/network";
 import {
   isPlaybackActive,
@@ -89,7 +90,7 @@ let listed: Listed | null = null;
 let pickingUp: Listed | null = null;
 /** Storage writes in order, so a forget can't be undone by a write behind it. */
 let writes: Promise<void> = Promise.resolve();
-const listedListeners = new Set<() => void>();
+const listedListeners = createListeners();
 
 /**
  * Starts keeping the queue in step for the signed-in account. Returns a
@@ -193,10 +194,7 @@ export function useOtherDevice(): OtherDevice | null {
 }
 
 function subscribeListed(listener: () => void): () => void {
-  listedListeners.add(listener);
-  return function unsubscribe(): void {
-    listedListeners.delete(listener);
-  };
+  return listedListeners.add(listener);
 }
 
 function getListed(): OtherDevice | null {
@@ -206,7 +204,7 @@ function getListed(): OtherDevice | null {
 function setListed(next: Listed | null): void {
   if (listed === next) return;
   listed = next;
-  listedListeners.forEach((listener) => listener());
+  listedListeners.emit();
 }
 
 function end(s: Sync): void {

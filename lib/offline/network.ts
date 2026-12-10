@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import * as Network from "expo-network";
+import { createListeners } from "@/lib/listeners";
 
 /**
  * Whether the phone has a connection, from the platform rather than from
@@ -11,8 +12,8 @@ import * as Network from "expo-network";
 let offline = false;
 let metered = false;
 let firstReading: Promise<void> | null = null;
-const listeners = new Set<(offline: boolean) => void>();
-const meteredListeners = new Set<(metered: boolean) => void>();
+const listeners = createListeners<[offline: boolean]>();
+const meteredListeners = createListeners<[metered: boolean]>();
 
 function isOfflineState(state: Network.NetworkState): boolean {
   return state.isConnected === false;
@@ -39,8 +40,8 @@ function applyState(state: Network.NetworkState): void {
   // Both are read before anyone hears, so a listener never sees half a change.
   offline = nextOffline;
   metered = nextMetered;
-  if (offlineChanged) listeners.forEach((listener) => listener(offline));
-  if (meteredChanged) meteredListeners.forEach((listener) => listener(metered));
+  if (offlineChanged) listeners.emit(offline);
+  if (meteredChanged) meteredListeners.emit(metered);
 }
 
 /** Starts watching once, for the life of the app. */
@@ -75,10 +76,7 @@ export function onNetworkChange(
   listener: (offline: boolean) => void,
 ): () => void {
   void watch();
-  listeners.add(listener);
-  return function unsubscribe(): void {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 /** Hear about moving between Wi-Fi and cellular. Returns unsubscribe. */
@@ -86,10 +84,7 @@ export function onMeteredChange(
   listener: (metered: boolean) => void,
 ): () => void {
   void watch();
-  meteredListeners.add(listener);
-  return function unsubscribe(): void {
-    meteredListeners.delete(listener);
-  };
+  return meteredListeners.add(listener);
 }
 
 function subscribe(onStoreChange: () => void): () => void {

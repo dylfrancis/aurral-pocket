@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { createTrackShareLink } from "@/lib/api/share-links";
+import { createListeners } from "@/lib/listeners";
 import { getPlaybackSettings } from "@/lib/player/playback-settings";
 import {
   isPlaybackActive,
@@ -103,11 +104,11 @@ let wanted = false;
 let leaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 let state: DiscordState = { linked: false, error: null, song: null };
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 function setState(change: Partial<DiscordState>): void {
   state = { ...state, ...change };
-  for (const listener of listeners) listener();
+  listeners.emit();
 }
 
 /** Discord's own error text is for developers, so it only goes to the console. */
@@ -503,8 +504,7 @@ export function forgetDiscordLink(
 }
 
 function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return listeners.add(listener);
 }
 
 export function useDiscord(): DiscordState {

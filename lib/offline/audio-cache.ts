@@ -6,6 +6,7 @@ import {
   fetchTranscodedAudio,
   flacCopyUrl,
 } from "@/lib/api/transcoding";
+import { createListeners } from "@/lib/listeners";
 import {
   MAX_ATTEMPTS,
   RETRY_DELAY_MS,
@@ -113,9 +114,9 @@ const gaveUp = new Set<string>();
  * again only to go back out.
  */
 const knownBytes = new Map<string, number>();
-const listeners = new Set<() => void>();
-const changeListeners = new Set<(trackIds: string[]) => void>();
-const refusedListeners = new Set<() => void>();
+const listeners = createListeners();
+const changeListeners = createListeners<[trackIds: string[]]>();
+const refusedListeners = createListeners();
 
 function cacheDirectory(): Directory {
   return new Directory(Paths.cache, "prefetch");
@@ -128,7 +129,7 @@ function fileFor(name: string): File {
 function commit(next: Snapshot, { persist = true } = {}): void {
   snapshot = next;
   if (persist) write();
-  listeners.forEach((listener) => listener());
+  listeners.emit();
 }
 
 function write(): void {
@@ -144,7 +145,7 @@ function write(): void {
 /** Tell the player which tracks gained or lost their file. */
 function announce(trackIds: string[]): void {
   if (trackIds.length === 0) return;
-  changeListeners.forEach((listener) => listener(trackIds));
+  changeListeners.emit(trackIds);
 }
 
 function load(): Promise<void> {
@@ -277,7 +278,7 @@ export function cacheTranscodedTrack(
 function noteRefusal(error: unknown): void {
   if (httpStatusOf(error) !== 401 || refused) return;
   refused = true;
-  refusedListeners.forEach((listener) => listener());
+  refusedListeners.emit();
 }
 
 /**
@@ -487,10 +488,7 @@ export function sessionRefused(): boolean {
 
 /** Hear about the server refusing the session mid-fetch. Returns unsubscribe. */
 export function onPrefetchRefused(listener: () => void): () => void {
-  refusedListeners.add(listener);
-  return function unsubscribe(): void {
-    refusedListeners.delete(listener);
-  };
+  return refusedListeners.add(listener);
 }
 
 /**
@@ -500,10 +498,7 @@ export function onPrefetchRefused(listener: () => void): () => void {
 export function onCachedFilesChange(
   listener: (trackIds: string[]) => void,
 ): () => void {
-  changeListeners.add(listener);
-  return function unsubscribe(): void {
-    changeListeners.delete(listener);
-  };
+  return changeListeners.add(listener);
 }
 
 /**
@@ -750,7 +745,7 @@ async function afterFailure(
   attempts.set(trackId, tries);
   if (status === 401 && tries < MAX_ATTEMPTS) {
     refused = true;
-    refusedListeners.forEach((listener) => listener());
+    refusedListeners.emit();
     return;
   }
   const transient = status === null || status === 429 || status >= 500;
@@ -773,11 +768,9 @@ function cancelInFlight(): void {
 }
 
 function subscribe(onStoreChange: () => void): () => void {
-  listeners.add(onStoreChange);
+  const unsubscribe = listeners.add(onStoreChange);
   void load();
-  return function unsubscribe(): void {
-    listeners.delete(onStoreChange);
-  };
+  return unsubscribe;
 }
 
 const getSnapshot = () => snapshot;

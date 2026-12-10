@@ -6,6 +6,7 @@ import {
   setBaseUrl,
   setCustomHeaders,
 } from "@/lib/api/client";
+import { createListeners } from "@/lib/listeners";
 import { setSavedLibraryUser } from "@/lib/offline/saved-library";
 import { startPlayHistory } from "@/lib/player/play-history";
 import { AppStorage, INACTIVITY_RESET_MS, SecureStorage } from "@/lib/storage";
@@ -74,7 +75,7 @@ async function gatewayOrServer(
 /** What the auth provider just stored. */
 export type SessionChange = "signedIn" | "renewed" | "signedOut";
 
-const changeListeners = new Set<(change: SessionChange) => void>();
+const changeListeners = createListeners<[change: SessionChange]>();
 
 /**
  * Hear when the phone signs in, renews its token or signs out, once storage
@@ -84,10 +85,7 @@ const changeListeners = new Set<(change: SessionChange) => void>();
 export function onSessionChanged(
   listener: (change: SessionChange) => void,
 ): () => void {
-  changeListeners.add(listener);
-  return () => {
-    changeListeners.delete(listener);
-  };
+  return changeListeners.add(listener);
 }
 
 /**
@@ -95,11 +93,7 @@ export function onSessionChanged(
  * is skipped, so it can't fail the sign-in or sign-out.
  */
 export function sessionChanged(change: SessionChange): void {
-  changeListeners.forEach((listener) => {
-    try {
-      listener(change);
-    } catch {}
-  });
+  changeListeners.emit(change);
 }
 
 function userIdOf(userJson: string | null): number | null {

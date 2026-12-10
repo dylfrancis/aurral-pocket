@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { IS_ANDROID } from "@/constants/platform";
 import { FIRST_ACCOUNT_ID } from "@/lib/account-scope";
 import { currentSession, setBaseUrl } from "@/lib/api/client";
+import { createListeners } from "@/lib/listeners";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
 import {
   addTailscaleStatusListener,
@@ -36,7 +37,7 @@ const CONNECT_TIMEOUT_MS = 5 * 60_000;
 const SIGN_IN_PAGE_TIMEOUT_MS = 15_000;
 
 let status: TailscaleStatus = { state: "Off" };
-const statusListeners = new Set<() => void>();
+const statusListeners = createListeners();
 let subscribed = false;
 
 type Gateway = { serverUrl: string; node: string; port: number };
@@ -110,7 +111,7 @@ function setStatus(next: TailscaleStatus) {
   if (next.state === "Running" && was !== "Running" && signInPageOpen) {
     dismissSignIn();
   }
-  statusListeners.forEach((listener) => listener());
+  statusListeners.emit();
 }
 
 function onStatus(next: TailscaleStatus) {
@@ -133,10 +134,7 @@ export function getTailscaleStatusSnapshot(): TailscaleStatus {
 }
 
 export function subscribeToTailscaleStatus(listener: () => void): () => void {
-  statusListeners.add(listener);
-  return () => {
-    statusListeners.delete(listener);
-  };
+  return statusListeners.add(listener);
 }
 
 export function useTailscaleStatus(): TailscaleStatus {

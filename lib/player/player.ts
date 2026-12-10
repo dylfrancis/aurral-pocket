@@ -811,9 +811,7 @@ function moveOnFrom(item: PlayerTrack, wanted: () => boolean): void {
       player.skippedForConversion.size >= CONVERSION_FAILURES_IN_A_ROW ||
       player.skippedForConversion.has(`${playlistId}:${queueEntryId(target)}`);
     notePlayer(`conversion given up entry=${entry} paused=${paused}`);
-    conversionFailedListeners.forEach((listener) =>
-      listener({ track: item, paused }),
-    );
+    conversionFailedListeners.emit({ track: item, paused });
     if (paused || !target) {
       await TrackPlayer.pause();
       showSourceOf(toEngineTrack(item));
@@ -1827,7 +1825,7 @@ function persistQueue(position?: number, baseline = false): void {
     .then(() => saveQueue(record))
     .catch(() => {});
   const saved = { queue: record, playing: isPlaybackActive(), baseline };
-  queueSavedListeners.forEach((listener) => listener(saved));
+  queueSavedListeners.emit(saved);
 }
 
 /** A new play saves and shows its position before the engine reports one. */
@@ -2367,7 +2365,7 @@ function wireEngineEvents(): void {
       // A queue rebuilt or restored partway through a track carries on the
       // same play rather than starting a new one.
       if (!restored?.position || restored.newPlay) {
-        trackStartedListeners.forEach((listener) => listener(started));
+        trackStartedListeners.emit(started);
       }
       if (!restored || restored.newPlay) topUpQueue();
     },
@@ -2423,9 +2421,9 @@ function wireEngineEvents(): void {
     const progress = { track, position, duration: totalDuration, seeked };
     player.lastProgress = progress;
     if (looped) {
-      trackStartedListeners.forEach((listener) => listener(track));
+      trackStartedListeners.emit(track);
     }
-    progressListeners.forEach((listener) => listener(progress));
+    progressListeners.emit(progress);
     // Whole-second resolution — see progressSnapshot.
     if (
       Math.floor(player.progressSnapshot.position) !== Math.floor(position) ||
@@ -2472,7 +2470,7 @@ function wireEngineEvents(): void {
       // Before the listeners and the save, so both have it at its start.
       if (ended) parkAtQueueEnd();
       publishPlaybackState();
-      playbackStateChangeListeners.forEach((listener) => listener(state));
+      playbackStateChangeListeners.emit(state);
       updatePrefetchWindow();
       if (state === "playing") topUpQueue();
       // Other devices pick up from a pause, so it's saved with where it stopped.
@@ -2484,7 +2482,7 @@ function wireEngineEvents(): void {
         // A clip in the queue's place gives way to the queue.
         if (standsIn(player.currentEventTrack)) {
           const clipId = queueEntryId(player.currentEventTrack);
-          playbackFailedListeners.forEach((listener) => listener());
+          playbackFailedListeners.emit();
           void returnToQueue(clipId);
           return;
         }
@@ -2496,7 +2494,7 @@ function wireEngineEvents(): void {
           skipUnplayable(queueEntryId(player.currentEventTrack), 1, true);
           return;
         }
-        playbackFailedListeners.forEach((listener) => listener());
+        playbackFailedListeners.emit();
         recoverConversion(wasPlaying);
       }
       if (!ended) return;

@@ -3,6 +3,7 @@ import { TrackPlayer, useNowPlaying } from "react-native-nitro-player";
 // Internal to the engine; player.ts says why the facade reaches into it.
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 import { IS_ANDROID } from "@/constants/platform";
+import { createListeners, type Listeners } from "@/lib/listeners";
 import {
   entryIdOf,
   player,
@@ -32,13 +33,13 @@ export function wireEngineOnSubscribe(wire: () => void): void {
   wireEngineEvents = wire;
 }
 
-export const trackStartedListeners = new Set<Listener<PlayerTrack>>();
-export const progressListeners = new Set<Listener<PlaybackProgress>>();
-export const playbackStateChangeListeners = new Set<Listener<PlaybackState>>();
-export const playbackFailedListeners = new Set<() => void>();
+export const trackStartedListeners = createListeners<[PlayerTrack]>();
+export const progressListeners = createListeners<[PlaybackProgress]>();
+export const playbackStateChangeListeners = createListeners<[PlaybackState]>();
+export const playbackFailedListeners = createListeners();
 /** A track moved past, or paused on, because its conversion never came. */
 export type ConversionFailure = { track: PlayerTrack; paused: boolean };
-export const conversionFailedListeners = new Set<Listener<ConversionFailure>>();
+export const conversionFailedListeners = createListeners<[ConversionFailure]>();
 
 /** A save of the queue, for keeping the server's copy in step. */
 export type QueueSaved = {
@@ -52,15 +53,12 @@ export type QueueSaved = {
   baseline: boolean;
 };
 
-export const queueSavedListeners = new Set<Listener<QueueSaved>>();
+export const queueSavedListeners = createListeners<[QueueSaved]>();
 
 /** Hear every save of the queue. Returns unsubscribe. */
 export function onQueueSaved(listener: Listener<QueueSaved>): () => void {
   wireEngineEvents();
-  queueSavedListeners.add(listener);
-  return function unsubscribe(): void {
-    queueSavedListeners.delete(listener);
-  };
+  return queueSavedListeners.add(listener);
 }
 
 /**
@@ -69,19 +67,13 @@ export function onQueueSaved(listener: Listener<QueueSaved>): () => void {
  */
 export function onTrackStarted(listener: Listener<PlayerTrack>): () => void {
   wireEngineEvents();
-  trackStartedListeners.add(listener);
-  return function unsubscribe(): void {
-    trackStartedListeners.delete(listener);
-  };
+  return trackStartedListeners.add(listener);
 }
 
 /** Hear how far the current track has played. Returns unsubscribe. */
 export function onProgress(listener: Listener<PlaybackProgress>): () => void {
   wireEngineEvents();
-  progressListeners.add(listener);
-  return function unsubscribe(): void {
-    progressListeners.delete(listener);
-  };
+  return progressListeners.add(listener);
 }
 
 /** Hear what playback is doing each time the engine reports it. Returns unsubscribe. */
@@ -89,19 +81,13 @@ export function onPlaybackStateChange(
   listener: Listener<PlaybackState>,
 ): () => void {
   wireEngineEvents();
-  playbackStateChangeListeners.add(listener);
-  return function unsubscribe(): void {
-    playbackStateChangeListeners.delete(listener);
-  };
+  return playbackStateChangeListeners.add(listener);
 }
 
 /** Hear about the engine giving up on a stream. Returns unsubscribe. */
 export function onPlaybackFailed(listener: () => void): () => void {
   wireEngineEvents();
-  playbackFailedListeners.add(listener);
-  return function unsubscribe(): void {
-    playbackFailedListeners.delete(listener);
-  };
+  return playbackFailedListeners.add(listener);
 }
 
 /**
@@ -111,21 +97,15 @@ export function onPlaybackFailed(listener: () => void): () => void {
 export function onConversionFailed(
   listener: Listener<ConversionFailure>,
 ): () => void {
-  conversionFailedListeners.add(listener);
-  return function unsubscribe(): void {
-    conversionFailedListeners.delete(listener);
-  };
+  return conversionFailedListeners.add(listener);
 }
 
-export const castFailedListeners = new Set<Listener<string>>();
+export const castFailedListeners = createListeners<[string]>();
 
 /** Hear the name of a Cast device that never started playing. Returns unsubscribe. */
 export function onCastFailed(listener: Listener<string>): () => void {
   wireEngineEvents();
-  castFailedListeners.add(listener);
-  return function unsubscribe(): void {
-    castFailedListeners.delete(listener);
-  };
+  return castFailedListeners.add(listener);
 }
 
 /** Shuffle and repeat together, for the controls that toggle them. */
@@ -143,12 +123,12 @@ export type QueueSnapshot = {
 // Wake-up calls for the player hooks. They carry no payload — each hook
 // re-reads its snapshot below, and useSyncExternalStore drops the render
 // when the snapshot did not change.
-const displayedTrackListeners = new Set<() => void>();
-const playbackStateListeners = new Set<() => void>();
-const queueChangedListeners = new Set<() => void>();
-const modesChangedListeners = new Set<() => void>();
-const progressTickListeners = new Set<() => void>();
-const castListeners = new Set<() => void>();
+const displayedTrackListeners = createListeners();
+const playbackStateListeners = createListeners();
+const queueChangedListeners = createListeners();
+const modesChangedListeners = createListeners();
+const progressTickListeners = createListeners();
+const castListeners = createListeners();
 
 let queueSnapshot: QueueSnapshot = {
   items: [],
@@ -160,15 +140,15 @@ let castDeviceName: string | null = null;
 
 export function setProgress(position: number, duration: number): void {
   player.progressSnapshot = { position, duration };
-  progressTickListeners.forEach((listener) => listener());
+  progressTickListeners.emit();
 }
 
 export function publishDisplayedTrack(): void {
-  displayedTrackListeners.forEach((listener) => listener());
+  displayedTrackListeners.emit();
 }
 
 export function publishPlaybackState(): void {
-  playbackStateListeners.forEach((listener) => listener());
+  playbackStateListeners.emit();
 }
 
 export function publishQueue(): void {
@@ -177,17 +157,17 @@ export function publishQueue(): void {
     currentId: entryIdOf(player.displayedTrack),
     album: player.queueAlbumContext,
   };
-  queueChangedListeners.forEach((listener) => listener());
+  queueChangedListeners.emit();
 }
 
 export function publishModes(): void {
   modesSnapshot = { shuffle: player.shuffleOn, repeat: player.repeatMode };
-  modesChangedListeners.forEach((listener) => listener());
+  modesChangedListeners.emit();
 }
 
 export function publishCastDevice(name: string | null): void {
   castDeviceName = name;
-  castListeners.forEach((listener) => listener());
+  castListeners.emit();
 }
 
 /** The Cast device playing. Null while the phone plays. */
@@ -233,13 +213,10 @@ export function usePlayerStatus(): PlayerStatus {
  * only reaches the components that display progress.
  */
 
-export function makeSubscribe(listeners: Set<() => void>) {
+export function makeSubscribe(listeners: Listeners) {
   return function subscribe(onStoreChange: () => void): () => void {
     wireEngineEvents();
-    listeners.add(onStoreChange);
-    return function unsubscribe(): void {
-      listeners.delete(onStoreChange);
-    };
+    return listeners.add(onStoreChange);
   };
 }
 

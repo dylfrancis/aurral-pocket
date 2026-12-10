@@ -1,3 +1,4 @@
+import { createListeners } from "@/lib/listeners";
 import { AppStorage } from "@/lib/storage";
 import { DATE_TIME_FORMATS } from "@/lib/types/date-time";
 import type { DateTimeFormat } from "@/lib/types/date-time";
@@ -16,7 +17,7 @@ import type { DateTimeFormat } from "@/lib/types/date-time";
  */
 
 let currentFormat: DateTimeFormat = "browser";
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 export function normalizeDateTimeFormat(value: unknown): DateTimeFormat {
   return DATE_TIME_FORMATS.includes(value as DateTimeFormat)
@@ -29,17 +30,14 @@ export function getDateTimeFormat(): DateTimeFormat {
 }
 
 export function subscribeToDateTimeFormat(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 function apply(value: unknown): boolean {
   const next = normalizeDateTimeFormat(value);
   if (next === currentFormat) return false;
   currentFormat = next;
-  listeners.forEach((listener) => listener());
+  listeners.emit();
   return true;
 }
 

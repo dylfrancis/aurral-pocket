@@ -2,6 +2,7 @@ import { TrackPlayer } from "react-native-nitro-player";
 // Internal to the engine; player.ts says why the facade reaches into it.
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 import { IS_IOS } from "@/constants/platform";
+import { createListeners } from "@/lib/listeners";
 import { CARPLAY_BUTTONS, configureEngine } from "@/lib/player/engine-setup";
 import type { Listener } from "@/lib/player/player-store";
 
@@ -13,7 +14,7 @@ export type FavoriteStar = { trackId: string; isFavorite: boolean };
 let favoriteStarShown = false;
 let favoriteStarChange: Promise<void> = Promise.resolve();
 let favoriteStarPressWired = false;
-const favoriteStarPressListeners = new Set<Listener<FavoriteStar>>();
+const favoriteStarPressListeners = createListeners<[FavoriteStar]>();
 
 /**
  * Fill or empty the iOS Lock Screen star for `star.trackId`, or hide it with
@@ -66,12 +67,9 @@ export function onLockScreenFavoritePress(
       (buttonId, track, event) => {
         if (buttonId !== FAVORITE_STAR_ID) return;
         const press = { trackId: track.id, isFavorite: !!event.isActive };
-        favoriteStarPressListeners.forEach((each) => each(press));
+        favoriteStarPressListeners.emit(press);
       },
     );
   }
-  favoriteStarPressListeners.add(listener);
-  return function unsubscribe(): void {
-    favoriteStarPressListeners.delete(listener);
-  };
+  return favoriteStarPressListeners.add(listener);
 }

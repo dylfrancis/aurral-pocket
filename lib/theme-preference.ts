@@ -1,18 +1,16 @@
 import { activeAccountId } from "@/lib/account-scope";
+import { createListeners } from "@/lib/listeners";
 import { settingsChanged } from "@/lib/settings-sync";
 import { AppStorage } from "@/lib/storage";
 import type { ThemePreference } from "@/lib/types/theme";
 
-const listeners = new Set<(preference: ThemePreference) => void>();
+const listeners = createListeners<[preference: ThemePreference]>();
 
 /** Hear the theme of each account as it opens. Returns unsubscribe. */
 export function onAccountTheme(
   listener: (preference: ThemePreference) => void,
 ): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 /**
@@ -25,7 +23,7 @@ export async function openAccountTheme(): Promise<void> {
   const preference = own ?? (await AppStorage.getThemePreference()) ?? "system";
   if (own) await AppStorage.setThemePreference(preference);
   else await AppStorage.setAccountTheme(preference, account);
-  listeners.forEach((listener) => listener(preference));
+  listeners.emit(preference);
 }
 
 export async function saveThemePreference(

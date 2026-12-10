@@ -2,6 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/auth-context";
 import { activeAccountId, userKey } from "@/lib/account-scope";
+import { createListeners } from "@/lib/listeners";
 import { onLayoutsCopied, settingsChanged } from "@/lib/settings-sync";
 
 type PageSection = { id: string; label: string; enabled: boolean };
@@ -50,9 +51,9 @@ export function createSectionLayoutStore<Section extends PageSection>(
 ) {
   const loaded = new Map<string, Section[]>();
   const reading = new Set<string>();
-  const listeners = new Set<() => void>();
+  const listeners = createListeners();
 
-  const notify = () => listeners.forEach((listener) => listener());
+  const notify = () => listeners.emit();
   onLayoutsCopied((keys) => keys.forEach((key) => loaded.delete(key)));
 
   return {
@@ -60,10 +61,7 @@ export function createSectionLayoutStore<Section extends PageSection>(
     keyFor: (userId: number | null) => userKey(keyPrefix, userId),
     get: (key: string) => loaded.get(key),
     subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      return listeners.add(listener);
     },
     load: (key: string) => {
       if (loaded.has(key) || reading.has(key)) return;

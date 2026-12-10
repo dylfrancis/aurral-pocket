@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { activeAccountId, userKey } from "@/lib/account-scope";
 import { currentSession } from "@/lib/api/client";
 import { markOwesDiscoverLayout, owesDiscoverLayout } from "@/lib/accounts";
+import { createListeners } from "@/lib/listeners";
 import { LAYOUT_KEYS, settingsChanged } from "@/lib/settings-sync";
 import { getMyDiscoverLayout, updateMyDiscoverLayout } from "@/lib/api/me";
 import type {
@@ -130,14 +131,13 @@ async function writeStoredLayout(layout: DiscoverLayoutEntry[], key: string) {
   } catch {}
 }
 
-type LayoutListener = (key: string, layout: DiscoverLayoutEntry[]) => void;
-
 // Discover and Settings each hold the layout, so a save made on one reaches
 // the other through here.
-const layoutListeners = new Set<LayoutListener>();
+const layoutListeners =
+  createListeners<[key: string, layout: DiscoverLayoutEntry[]]>();
 
 function shareLayout(key: string, layout: DiscoverLayoutEntry[]) {
-  layoutListeners.forEach((listener) => listener(key, layout));
+  layoutListeners.emit(key, layout);
 }
 
 export type UseDiscoverLayoutResult = {
@@ -165,13 +165,9 @@ export function useDiscoverLayout(): UseDiscoverLayoutResult {
   }, [layout]);
 
   useEffect(() => {
-    const listener: LayoutListener = (changedKey, next) => {
+    return layoutListeners.add((changedKey, next) => {
       if (changedKey === key) setLayout(next);
-    };
-    layoutListeners.add(listener);
-    return () => {
-      layoutListeners.delete(listener);
-    };
+    });
   }, [key]);
 
   useEffect(() => {

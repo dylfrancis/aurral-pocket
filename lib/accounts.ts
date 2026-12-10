@@ -4,6 +4,7 @@ import {
   activeAccountId,
   setActiveScope,
 } from "@/lib/account-scope";
+import { createListeners } from "@/lib/listeners";
 import { AppStorage, SecureStorage } from "@/lib/storage";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
 import { hostOf } from "@/lib/url";
@@ -57,7 +58,7 @@ let nextId = 2;
 let returnId: string | null = null;
 let ready: Promise<void> | null = null;
 let lastWrite: Promise<void> = Promise.resolve();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 function commit(next: Accounts, { persist = true } = {}): void {
   state = next;
@@ -67,7 +68,7 @@ function commit(next: Accounts, { persist = true } = {}): void {
     serverId: active?.serverId ?? next.activeId,
   });
   if (persist) write();
-  listeners.forEach((listener) => listener());
+  listeners.emit();
 }
 
 function write(): void {
@@ -323,10 +324,7 @@ export function markOwesDiscoverLayout(id: string, owes: boolean): void {
 }
 
 function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return function unsubscribe(): void {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 const getState = () => state;

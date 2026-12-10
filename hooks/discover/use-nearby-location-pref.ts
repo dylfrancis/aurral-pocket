@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createListeners } from "@/lib/listeners";
 
 const MODE_KEY = "discoverNearbyMode";
 const ZIP_KEY = "discoverNearbyZip";
@@ -24,18 +25,15 @@ let state: NearbyLocationState = {
 };
 let hydrating = false;
 let changedBeforeHydration = false;
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 function update(patch: Partial<NearbyLocationState>) {
   state = { ...state, ...patch };
-  listeners.forEach((listener) => listener());
+  listeners.emit();
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 const getSnapshot = () => state;

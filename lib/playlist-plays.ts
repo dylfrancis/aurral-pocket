@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { activeAccountId, scopedName } from "@/lib/account-scope";
+import { createListeners } from "@/lib/listeners";
 
 /**
  * When each playlist last started playing on this phone, in epoch ms, by id.
@@ -19,10 +20,10 @@ const loaded = new Map<string, PlaylistPlays>();
 const reads = new Map<string, Promise<void>>();
 // Writes go out in order, so an older set never lands after a newer one.
 const writes = new Map<string, Promise<void>>();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 function emit() {
-  listeners.forEach((listener) => listener());
+  listeners.emit();
 }
 
 /** What's stored, or nothing when it can't be read: the sort never fails. */
@@ -109,10 +110,7 @@ export function preloadPlaylistPlays(): void {
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 /**

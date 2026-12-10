@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/auth-context";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { activeAccountId, userKey } from "@/lib/account-scope";
+import { createListeners } from "@/lib/listeners";
 import {
   LAYOUT_KEYS,
   onLayoutsCopied,
@@ -22,17 +23,14 @@ import {
 // later mount has it on its first render: the tab bar can't change after it.
 const loaded = new Map<string, readonly TabBarEntry[]>();
 const reading = new Set<string>();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
-const notify = () => listeners.forEach((listener) => listener());
+const notify = () => listeners.emit();
 
 onLayoutsCopied((keys) => keys.forEach((key) => loaded.delete(key)));
 
 const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 };
 
 function load(key: string) {

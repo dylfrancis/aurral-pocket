@@ -31,6 +31,7 @@ import {
   editorialContext,
   editorialQueue,
 } from "@/lib/discover/editorial-queue";
+import { createListeners } from "@/lib/listeners";
 import {
   collectionPlayerContext,
   jobToPlayerTrack,
@@ -424,7 +425,7 @@ export type CarListGrowth = {
   promisedMore: boolean;
 };
 
-const growthListeners = new Set<(growth: CarListGrowth) => void>();
+const growthListeners = createListeners<[growth: CarListGrowth]>();
 
 /**
  * Hear when Artists or Albums read more rows. The list and its letter lists
@@ -433,10 +434,7 @@ const growthListeners = new Set<(growth: CarListGrowth) => void>();
 export function onCarListGrew(
   listener: (growth: CarListGrowth) => void,
 ): () => void {
-  growthListeners.add(listener);
-  return () => {
-    growthListeners.delete(listener);
-  };
+  return growthListeners.add(listener);
 }
 
 /** The read of this list running now, or a new one. */
@@ -470,7 +468,7 @@ function alphabeticalRead(id: AlphabeticalId): AlphabeticalRead {
       finished: read.finished,
       promisedMore: read.promisedMore,
     };
-    growthListeners.forEach((listener) => listener(growth));
+    growthListeners.emit(growth);
   });
   alphabeticalReads.set(id, read);
   read.firstPage.catch(() => {

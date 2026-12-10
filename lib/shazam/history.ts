@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { activeAccountId, scopedName } from "@/lib/account-scope";
+import { createListeners } from "@/lib/listeners";
 import { normalizeForMatch } from "@/lib/shazam/credits";
 import type { ShazamMatch } from "@/modules/shazam";
 
@@ -25,10 +26,10 @@ const loaded = new Map<string, ShazamHistory>();
 const reads = new Map<string, Promise<void>>();
 // Writes go out in order, so an older list never lands after a newer one.
 const writes = new Map<string, Promise<void>>();
-const listeners = new Set<() => void>();
+const listeners = createListeners();
 
 function emit() {
-  listeners.forEach((listener) => listener());
+  listeners.emit();
 }
 
 const textOrNull = (value: unknown): string | null =>
@@ -150,10 +151,7 @@ export function forgetShazamHistory(account: string): void {
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 /**
