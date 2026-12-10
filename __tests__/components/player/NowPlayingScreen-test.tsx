@@ -247,7 +247,6 @@ jest.mock("@/hooks/auth/use-has-permission", () => ({
   useHasPermission: () => () => true,
 }));
 
-import React from "react";
 import { Alert, AppState, type AppStateStatus } from "react-native";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -1011,7 +1010,7 @@ describe("NowPlayingScreen", () => {
   });
 
   it("lists a copy of the playing song in up next, and plays that copy", async () => {
-    const { getByText, getByLabelText } = await renderPlaying();
+    const { getByLabelText } = await renderPlaying();
     await act(() => addToQueue([albumTracks[0]], album));
     await fireEvent.press(getByLabelText("Queue"));
     player.playSong.mockClear();
@@ -1112,8 +1111,7 @@ describe("NowPlayingScreen", () => {
 
   it("removes a song from its menu", async () => {
     await act(() => setShuffle(false));
-    const { getByLabelText, getByText, queryByLabelText } =
-      await renderPlaying();
+    const { getByLabelText, queryByLabelText } = await renderPlaying();
     await fireEvent.press(getByLabelText("Queue"));
     // Before the list has kept still, a press on ⋯ mounts its menu at once.
     await fireEvent.press(getByLabelText("More for Kid A"));
@@ -1367,7 +1365,7 @@ describe("NowPlayingScreen autoplay", () => {
 
   it("keeps a song dragged below an empty Autoplay heading the listener's", async () => {
     await act(() => setShuffle(false));
-    const { getByText, getByLabelText, getByRole } = await renderPlaying();
+    const { getByLabelText, getByRole } = await renderPlaying();
     await fireEvent.press(getByLabelText("Queue"));
 
     // Rows: Kid A, The National Anthem, then the Autoplay heading.
@@ -1386,7 +1384,7 @@ describe("NowPlayingScreen autoplay", () => {
       await setShuffle(false);
       await setRepeatMode("off");
     });
-    const { getByText, getByLabelText, getByRole } = await renderPlaying();
+    const { getByLabelText, getByRole } = await renderPlaying();
     await act(async () => {
       engine.stateChange("playing", undefined);
       engine.trackChange(

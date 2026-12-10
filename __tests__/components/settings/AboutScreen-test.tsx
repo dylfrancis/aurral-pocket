@@ -17,7 +17,6 @@ jest.mock("@/lib/player/player-log", () => ({
   readPlayerLog: jest.fn(),
 }));
 
-import React from "react";
 import { Share } from "react-native";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { AboutScreen } from "@/components/settings/AboutScreen";

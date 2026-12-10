@@ -8,7 +8,6 @@ jest.mock("expo-router", () => ({
 
 jest.mock("@/components/ui/Skeleton", () => ({ Skeleton: () => null }));
 
-import React from "react";
 import {
   cleanup,
   fireEvent,

@@ -18,7 +18,6 @@ jest.mock("react-native-webview", () => {
   return { __esModule: true, WebView, default: WebView };
 });
 
-import React from "react";
 import { act, render } from "@testing-library/react-native";
 import { OidcLogoutWebView } from "@/components/auth/OidcLogoutWebView";
 import { useAuth } from "@/contexts/auth-context";

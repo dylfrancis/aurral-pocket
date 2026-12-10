@@ -2,7 +2,6 @@ jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "dark"),
 }));
 
-import React from "react";
 import { render } from "@testing-library/react-native";
 import { MonitoredBadge } from "@/components/library/MonitoredBadge";
 

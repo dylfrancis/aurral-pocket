@@ -22,7 +22,7 @@ jest.mock("@/components/library/AlphabetIndex", () => ({
   AlphabetIndex: () => null,
 }));
 
-import React, { Suspense } from "react";
+import { Suspense } from "react";
 import { Text } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";

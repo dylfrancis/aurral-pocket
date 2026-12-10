@@ -31,7 +31,6 @@ jest.mock("@/hooks/library/use-cover-art-url", () => ({
   })),
 }));
 
-import React from "react";
 import { render, fireEvent } from "@testing-library/react-native";
 import { SimilarArtistCard } from "@/components/search/SimilarArtistCard";
 import type { SimilarArtist } from "@/lib/types/search";

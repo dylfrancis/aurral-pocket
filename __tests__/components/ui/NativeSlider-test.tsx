@@ -12,7 +12,6 @@ jest.mock("@expo/ui/jetpack-compose", () => ({
   Slider: (props: any) => mockNativeSlider(props),
 }));
 
-import React from "react";
 import { render, screen } from "@testing-library/react-native";
 import { NativeSlider } from "@/components/ui/NativeSlider";
 import type { NativeSliderProps } from "@/components/ui/native-slider";

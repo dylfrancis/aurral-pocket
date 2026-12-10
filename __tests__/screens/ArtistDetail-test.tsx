@@ -158,7 +158,7 @@ jest.mock("@/components/search/AddArtistSheet", () => {
   return {
     AddArtistSheet: React.forwardRef(function MockAddArtistSheet(
       _: any,
-      ref: any,
+      _ref: any,
     ) {
       return React.createElement(View, { testID: "add-artist-sheet" });
     }),
@@ -316,7 +316,6 @@ jest.mock("@/lib/api/plugins", () => ({
   runPluginAction: jest.fn(),
 }));
 
-import React from "react";
 import { Alert } from "react-native";
 import {
   act,

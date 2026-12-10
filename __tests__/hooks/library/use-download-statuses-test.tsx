@@ -2,7 +2,6 @@ jest.mock("@/lib/api/library", () => ({
   getDownloadStatuses: jest.fn(),
 }));
 
-import React from "react";
 import { act, renderHook } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";

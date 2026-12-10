@@ -39,7 +39,6 @@ jest.mock("@/lib/api/me", () => ({
   updateMyListeningHistory: jest.fn(),
 }));
 
-import React from "react";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ListeningServiceScreen } from "@/components/settings/ListeningServiceScreen";

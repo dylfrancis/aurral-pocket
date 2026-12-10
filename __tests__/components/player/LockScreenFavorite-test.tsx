@@ -21,7 +21,6 @@ jest.mock("@/lib/player/player", () => ({
   },
 }));
 
-import React from "react";
 import { act, render } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LockScreenFavorite } from "@/components/player/LockScreenFavorite";

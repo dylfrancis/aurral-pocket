@@ -20,7 +20,6 @@ jest.mock("expo-image", () => {
   };
 });
 
-import React from "react";
 import {
   fireEvent,
   render,

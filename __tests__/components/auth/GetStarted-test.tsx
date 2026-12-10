@@ -98,7 +98,6 @@ jest.mock("@/components/AurralLogo", () => {
   };
 });
 
-import React from "react";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 

@@ -2,7 +2,6 @@ jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "dark"),
 }));
 
-import React from "react";
 import { fireEvent, render } from "@testing-library/react-native";
 import { MixSlider } from "@/components/flow/MixSlider";
 import type { MixPercent } from "@/lib/types/flow";

@@ -47,7 +47,6 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
 }));
 
-import React from "react";
 import {
   act,
   cleanup,

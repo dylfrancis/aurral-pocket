@@ -10,7 +10,6 @@ jest.mock("@/components/library/CoverArtImage", () => {
   };
 });
 
-import React from "react";
 import { render, fireEvent } from "@testing-library/react-native";
 import { SearchAlbumRow } from "@/components/search/SearchAlbumRow";
 import type { SearchAlbum } from "@/lib/types/search";

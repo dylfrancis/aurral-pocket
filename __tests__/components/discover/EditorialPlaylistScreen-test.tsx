@@ -94,7 +94,6 @@ jest.mock("@/components/detail/ScrollHeaderTitle", () => ({
   ScrollHeaderTitle: () => null,
 }));
 
-import React from "react";
 import {
   act,
   cleanup,

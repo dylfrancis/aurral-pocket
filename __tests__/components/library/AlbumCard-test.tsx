@@ -11,7 +11,6 @@ jest.mock("@/components/offline/SavedMark", () => ({
   albumSavedId: () => "album:14",
 }));
 
-import React from "react";
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { AlbumCard } from "@/components/library/AlbumCard";

@@ -58,7 +58,6 @@ jest.mock("expo-router/react-navigation", () => ({
   useIsFocused: jest.fn(() => true),
 }));
 
-import React from "react";
 import {
   act,
   fireEvent,

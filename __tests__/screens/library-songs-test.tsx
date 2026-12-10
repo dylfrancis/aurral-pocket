@@ -27,7 +27,6 @@ jest.mock("@/components/library/CoverArtImage", () => ({
   CoverArtImage: () => null,
 }));
 
-import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import LibrarySongsScreen from "@/app/(app)/(tabs)/(library)/songs";

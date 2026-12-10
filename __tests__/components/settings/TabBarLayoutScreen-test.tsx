@@ -49,7 +49,6 @@ jest.mock("react-native-reorderable-list", () => {
   };
 });
 
-import React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { TabBarLayoutScreen } from "@/components/settings/TabBarLayoutScreen";

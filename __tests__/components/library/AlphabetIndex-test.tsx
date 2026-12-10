@@ -6,7 +6,6 @@ jest.mock("expo-haptics", () => ({
   selectionAsync: jest.fn(),
 }));
 
-import React from "react";
 import { render, fireEvent, within } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 import { AlphabetIndex } from "@/components/library/AlphabetIndex";

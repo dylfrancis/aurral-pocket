@@ -10,7 +10,6 @@ jest.mock("expo-router/react-navigation", () => ({
   useIsFocused: () => true,
 }));
 
-import React from "react";
 import { act, renderHook } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useActivityDownloadStatuses } from "@/hooks/activity/use-activity-download-statuses";

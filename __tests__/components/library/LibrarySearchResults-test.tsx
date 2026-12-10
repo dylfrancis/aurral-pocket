@@ -37,7 +37,6 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { LibrarySearchResults } from "@/components/library/LibrarySearchResults";
 import { useLibrarySearch } from "@/hooks/search/use-library-search";

@@ -87,7 +87,6 @@ jest.mock("@shopify/flash-list", () => {
   return { FlashList: FlatList };
 });
 
-import React from "react";
 import { Alert } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import FlowScreen from "@/app/(app)/(tabs)/(flow)/index";
