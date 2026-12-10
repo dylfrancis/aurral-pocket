@@ -1,15 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CollectionArtwork } from "@/components/flow/CollectionArtwork";
+import { PlaylistSourceMark } from "@/components/search/PlaylistSourceMark";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { flowStatusQueryOptions } from "@/hooks/flow/use-flow-status";
 import type { LibrarySearchPlaylist } from "@/lib/types/search";
 
 const ARTWORK_SIZE = 56;
-
-/** Flows and static playlists can share an id. */
-export function searchPlaylistKey(playlist: LibrarySearchPlaylist) {
-  return `${playlist.sourceFlowId ? "flow" : "playlist"}:${playlist.id}`;
-}
 
 export function searchPlaylistHref(playlist: LibrarySearchPlaylist) {
   return playlist.sourceFlowId
@@ -17,11 +13,17 @@ export function searchPlaylistHref(playlist: LibrarySearchPlaylist) {
     : { pathname: "/playlist/[id]" as const, params: { id: playlist.id } };
 }
 
-function kindLabel(playlist: LibrarySearchPlaylist) {
+/** A saved or imported copy says where it came from, as Library's cards do. */
+function kindLabel(playlist: LibrarySearchPlaylist, sourceName: string | null) {
   if (playlist.sourceFlowId) return "Flow";
   const count = playlist.trackCount;
-  if (count == null) return "Playlist";
-  return `Playlist · ${count} track${count === 1 ? "" : "s"}`;
+  return [
+    "Playlist",
+    count == null ? null : `${count} track${count === 1 ? "" : "s"}`,
+    sourceName ? `from ${sourceName}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Which of the playlist's songs matched, as the web words it. */
@@ -43,14 +45,19 @@ export function SearchPlaylistRow({
 }) {
   const isFlow = !!playlist.sourceFlowId;
   const id = playlist.sourceFlowId ?? playlist.id;
-  // Search sends no artwork revision. Read from the cache, so Search doesn't
-  // keep flow status live the way the Flows screen does.
-  const flowStatus = useQueryClient().getQueryData(
-    flowStatusQueryOptions().queryKey,
-  );
+  // Search sends no artwork revision or source. Each row reads them from the
+  // cached status, and updates with it, without fetching it itself.
+  const { data: flowStatus } = useQuery({
+    ...flowStatusQueryOptions(),
+    enabled: false,
+    throwOnError: false,
+  });
+  const saved = isFlow
+    ? undefined
+    : flowStatus?.staticPlaylists.find((entry) => entry.id === id);
   const artworkRevision = (
-    isFlow ? flowStatus?.flows : flowStatus?.staticPlaylists
-  )?.find((entry) => entry.id === id)?.artworkRevision;
+    isFlow ? flowStatus?.flows.find((entry) => entry.id === id) : saved
+  )?.artworkRevision;
   return (
     <MediaRow
       image={
@@ -67,7 +74,10 @@ export function SearchPlaylistRow({
         />
       }
       title={playlist.name}
-      subtitle={kindLabel(playlist)}
+      subtitleLeading={
+        <PlaylistSourceMark icon={isFlow ? "flow" : "playlist"} />
+      }
+      subtitle={kindLabel(playlist, saved?.sourceName ?? null)}
       detail={matchLabel(playlist)}
       onPress={onPress}
     />

@@ -9,10 +9,10 @@ import { AlbumSearchStatusBadge } from "@/components/search/AlbumSearchStatusBad
 import { CatalogNotice } from "@/components/search/CatalogNotice";
 import { SearchAlbumRow } from "@/components/search/SearchAlbumRow";
 import { SearchArtistRow } from "@/components/search/SearchArtistRow";
+import { SearchDiscoverPlaylistRow } from "@/components/search/SearchDiscoverPlaylistRow";
 import {
   SearchPlaylistRow,
   searchPlaylistHref,
-  searchPlaylistKey,
 } from "@/components/search/SearchPlaylistRow";
 import { SearchPreviewRow } from "@/components/search/SearchPreviewRow";
 import {
@@ -25,6 +25,7 @@ import { SkeletonRows } from "@/components/search/SkeletonRows";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { PillRow } from "@/components/ui/PillRow";
 import type { PillRowItem } from "@/components/ui/pill-row";
+import { useOpenEditorialPlaylist } from "@/hooks/discover/use-editorial-playlists";
 import { useLibraryAlbumLookup } from "@/hooks/search/use-library-album-lookup";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
 import {
@@ -41,6 +42,7 @@ import {
   libraryAlbumHref,
   type AlbumResult,
   type ArtistResult,
+  type PlaylistResult,
   type SongResult,
 } from "@/lib/search-results";
 import type { SearchArtist } from "@/lib/types/search";
@@ -90,6 +92,7 @@ export function SearchResults({
   const itemActions = useItemActions();
   const colors = useColors();
   const openArtist = useOpenArtist();
+  const openDiscoverPlaylist = useOpenEditorialPlaylist();
   const layout = useSearchLayout();
   const songActions = useSearchSongActions();
   useBackSwipeStrip();
@@ -102,6 +105,7 @@ export function SearchResults({
     playlists,
     tags,
     pending,
+    playlistsPending,
     catalogDown,
     retryCatalog,
   } = results;
@@ -218,13 +222,21 @@ export function SearchResults({
       />
     );
 
-  const playlistRow = (playlist: (typeof playlists)[number]) => (
-    <SearchPlaylistRow
-      key={searchPlaylistKey(playlist)}
-      playlist={playlist}
-      onPress={() => router.push(searchPlaylistHref(playlist))}
-    />
-  );
+  const playlistRow = (result: PlaylistResult) =>
+    result.kind === "library" ? (
+      <SearchPlaylistRow
+        key={result.key}
+        playlist={result.playlist}
+        onPress={() => router.push(searchPlaylistHref(result.playlist))}
+      />
+    ) : (
+      <SearchDiscoverPlaylistRow
+        key={result.key}
+        playlist={result.playlist}
+        onPress={() => openDiscoverPlaylist(result.playlist)}
+        onLongPress={() => itemActions.openPlaylist(result.playlist)}
+      />
+    );
 
   const sections: Record<
     ResultSection,
@@ -232,6 +244,7 @@ export function SearchResults({
       rows: ReactNode[];
       pending: boolean;
       skeleton: "artist" | "album";
+      skeletonInAll?: false;
       emptyMessage: string;
     }
   > = {
@@ -247,12 +260,13 @@ export function SearchResults({
       skeleton: "album",
       emptyMessage: `No songs match “${trimmedQuery}”`,
     },
-    // Most searches match no playlist, so the section gets no skeleton.
+    // Most searches match no playlist, so All gives the section no skeleton.
     playlists: {
       rows: playlists.map(playlistRow),
-      pending: false,
+      pending: playlistsPending,
       skeleton: "album",
-      emptyMessage: `None of your playlists match “${trimmedQuery}”`,
+      skeletonInAll: false,
+      emptyMessage: `No playlists match “${trimmedQuery}”`,
     },
     albums: {
       rows: albums.map(albumRow),
@@ -263,10 +277,12 @@ export function SearchResults({
   };
   const showsTags =
     tags.length > 0 && shownSections.some(({ id }) => id === "tags");
-  const nothingInAll =
+  const noRowsInAll =
     activeFilter === "all" &&
     !pending &&
     shownResultSections.every((id) => sections[id].rows.length === 0);
+  const nothingInAll =
+    noRowsInAll && shownResultSections.every((id) => !sections[id].pending);
   const missesCatalog =
     catalogDown &&
     (activeFilter === "all" ? shownResultSections : [activeFilter]).some(
@@ -315,7 +331,12 @@ export function SearchResults({
         ) : null;
       }
       const section = sections[id];
-      const showSkeleton = section.pending && section.rows.length === 0;
+      // A section without a skeleton still shows one when it's all that's
+      // left to answer, so the page isn't blank.
+      const showSkeleton =
+        section.pending &&
+        section.rows.length === 0 &&
+        (section.skeletonInAll !== false || (noRowsInAll && !showsTags));
       if (!showSkeleton && section.rows.length === 0) return null;
       return (
         <View key={id}>

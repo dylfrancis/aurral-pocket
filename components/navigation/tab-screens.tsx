@@ -111,6 +111,17 @@ export function flowScreens(colors: ScreenColors) {
   ];
 }
 
+/** A Made for You or Deezer playlist's page. */
+export function editorialPlaylistScreen() {
+  return (
+    <Stack.Screen
+      key="editorial/[provider]/[id]"
+      name="editorial/[provider]/[id]"
+      options={DETAIL_SCREEN_OPTIONS}
+    />
+  );
+}
+
 /** The pages Discover's first screen opens, in its tab or under Library. */
 export function discoverScreens(colors: ScreenColors) {
   return [
@@ -122,11 +133,7 @@ export function discoverScreens(colors: ScreenColors) {
         headerBackButtonDisplayMode: "minimal",
       }}
     />,
-    <Stack.Screen
-      key="editorial/[provider]/[id]"
-      name="editorial/[provider]/[id]"
-      options={DETAIL_SCREEN_OPTIONS}
-    />,
+    editorialPlaylistScreen(),
     <Stack.Screen
       key="browse/[group]"
       name="browse/[group]"

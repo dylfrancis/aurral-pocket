@@ -8,7 +8,6 @@ import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import {
   SearchPlaylistRow,
   searchPlaylistHref,
-  searchPlaylistKey,
 } from "@/components/search/SearchPlaylistRow";
 import {
   SearchSectionLabel,
@@ -22,7 +21,7 @@ import { useSearchSongActions } from "@/hooks/search/use-search-song-actions";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { releaseYear } from "@/lib/date-time";
 import { useIsOffline } from "@/lib/offline/network";
-import { libraryAlbumHref } from "@/lib/search-results";
+import { libraryAlbumHref, searchPlaylistKey } from "@/lib/search-results";
 import type {
   LibrarySearchAlbum,
   LibrarySearchArtist,

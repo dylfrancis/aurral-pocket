@@ -60,6 +60,17 @@ jest.mock("@/hooks/search/use-library-search", () => ({
   useLibrarySearch: jest.fn(() => ({ data: undefined, isLoading: false })),
 }));
 
+// Discover's playlists and the saved copies come through their real queries.
+jest.mock("@/lib/api/search", () => ({
+  ...jest.requireActual("@/lib/api/search"),
+  getMadeForYou: jest.fn(),
+  getEditorialShelf: jest.fn(),
+}));
+jest.mock("@/lib/api/flow", () => ({
+  ...jest.requireActual("@/lib/api/flow"),
+  getFlowStatus: jest.fn(),
+}));
+
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   playItem: jest.fn(() => Promise.resolve()),
@@ -209,15 +220,28 @@ jest.mock("react-native-reanimated", () => {
 });
 
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SearchScreen from "@/app/(app)/(tabs)/(search)/index";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { getFlowStatus } from "@/lib/api/flow";
+import { getEditorialShelf, getMadeForYou } from "@/lib/api/search";
 import { playItem, playQueueFrom } from "@/lib/player/player";
+import { flowKeys, searchKeys } from "@/lib/query-keys";
+import type { FlowStatusSnapshot, SharedPlaylist } from "@/lib/types/flow";
 import type {
   CatalogSearchResponse,
   CatalogSong,
+  EditorialPlaylistSummary,
+  EditorialShelfResponse,
   LibrarySearchResponse,
+  MadeForYouResponse,
   LibrarySearchPlaylist,
   LibrarySearchTrack,
 } from "@/lib/types/search";
@@ -232,6 +256,9 @@ const mockUseLibraryLookup = useLibraryLookup as jest.Mock;
 const mockUseLibrarySearch = useLibrarySearch as jest.Mock;
 const mockPlayQueueFrom = playQueueFrom as jest.Mock;
 const mockPlayItem = playItem as jest.Mock;
+const mockGetMadeForYou = getMadeForYou as jest.Mock;
+const mockGetEditorialShelf = getEditorialShelf as jest.Mock;
+const mockGetFlowStatus = getFlowStatus as jest.Mock;
 
 function song(id: string, title: string): LibrarySearchTrack {
   return {
@@ -279,6 +306,42 @@ function playlist(
     trackMatch: null,
     ...overrides,
   };
+}
+
+function mix(id: string, name: string): EditorialPlaylistSummary {
+  return {
+    provider: "mix",
+    id,
+    name,
+    description: null,
+    trackCount: 25,
+    artworkUrl: `/api/discover/playlists/mix/${id}/cover?v=1`,
+    curator: "Aurral",
+  };
+}
+
+function deezer(id: string, name: string): EditorialPlaylistSummary {
+  return {
+    provider: "deezer",
+    id,
+    name,
+    description: null,
+    trackCount: 50,
+    artworkUrl: null,
+    curator: "Deezer",
+  };
+}
+
+function savedStaticPlaylists(
+  staticPlaylists: Pick<
+    SharedPlaylist,
+    "id" | "ownerUserId" | "importSource" | "sourceName"
+  >[],
+) {
+  mockGetFlowStatus.mockResolvedValue({
+    flows: [],
+    staticPlaylists,
+  } as unknown as FlowStatusSnapshot);
 }
 
 const mockRefetchCatalog = jest.fn();
@@ -368,6 +431,9 @@ beforeEach(() => {
   mockUseLibrarySearch.mockReturnValue({ data: undefined, isLoading: false });
   catalogResults({});
   mockUseTagSuggestions.mockReturnValue({ data: undefined });
+  mockGetMadeForYou.mockResolvedValue({ discovery: [], mixes: [] });
+  mockGetEditorialShelf.mockResolvedValue({ forYou: [], categories: [] });
+  savedStaticPlaylists([]);
   mockUseLibraryLookup.mockReturnValue({
     isInLibrary: jest.fn(() => false),
     libraryArtists: [],
@@ -704,5 +770,141 @@ describe("SearchScreen", () => {
       pathname: "/playlist/[id]",
       params: { id: "p2" },
     });
+  });
+
+  it("lists Discover's matching playlists after your own, saying where each is from, and opens one in Search", async () => {
+    mockGetMadeForYou.mockResolvedValue({
+      discovery: [],
+      mixes: [mix("daily-1", "Daily Mix 1"), mix("deep", "Deep Cuts")],
+    });
+    mockGetEditorialShelf.mockResolvedValue({
+      forYou: [deezer("11", "Daily Hits")],
+      categories: [
+        {
+          id: "mood-chill",
+          name: "Chill",
+          group: "mood",
+          playlists: [deezer("11", "Daily Hits"), deezer("12", "Lo-Fi Beats")],
+        },
+      ],
+    });
+    libraryResults([], [playlist({ id: "p2", name: "Daily Commute" })]);
+    await renderSearch();
+    await typeQuery("daily");
+
+    await screen.findByText("Daily Hits");
+    expect(
+      screen.getAllByText(/^Daily /).map((node) => node.props.children),
+    ).toEqual(["Daily Commute", "Daily Mix 1", "Daily Hits"]);
+    expect(screen.getByText("Made for You · 25 tracks")).toBeTruthy();
+    expect(screen.getByText("Deezer · 50 tracks")).toBeTruthy();
+    expect(screen.queryByText("Deep Cuts")).toBeNull();
+
+    await fireEvent.press(screen.getByText("Daily Mix 1"));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: "/editorial/[provider]/[id]",
+      params: {
+        provider: "mix",
+        id: "daily-1",
+        name: "Daily Mix 1",
+        artworkUrl: "/api/discover/playlists/mix/daily-1/cover?v=1",
+        trackCount: "25",
+      },
+    });
+  });
+
+  it("shows Playlists loading, not a blank page, while only Deezer is left to answer", async () => {
+    let answer!: (shelf: EditorialShelfResponse) => void;
+    mockGetEditorialShelf.mockReturnValue(
+      new Promise<EditorialShelfResponse>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    libraryResults([], []);
+    await renderSearch();
+    await typeQuery("zzqx");
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("header").map((heading) => heading.props.children),
+      ).toEqual(["Playlists"]),
+    );
+    expect(screen.queryByText("No results for “zzqx”")).toBeNull();
+
+    await act(async () => answer({ forYou: [], categories: [] }));
+    expect(await screen.findByText("No results for “zzqx”")).toBeTruthy();
+  });
+
+  it("asks for your playlists again when one is saved, so its copy can take a Discover row's place", async () => {
+    libraryResults([], []);
+    await renderSearch();
+    await typeQuery("daily");
+    await waitFor(() =>
+      expect(client.getQueryData(flowKeys.status())).toBeDefined(),
+    );
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+
+    await act(async () =>
+      client.setQueryData(flowKeys.status(), {
+        flows: [],
+        staticPlaylists: [{ id: "p9", name: "Daily Mix 1" }],
+      }),
+    );
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: searchKeys.librarySearchAll(),
+    });
+  });
+
+  it("waits for Made for You before saying no playlist matches", async () => {
+    let answer!: (response: MadeForYouResponse) => void;
+    mockGetMadeForYou.mockReturnValue(
+      new Promise<MadeForYouResponse>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    libraryResults([], []);
+    await renderSearch();
+    await typeQuery("daily");
+    await pressSearch("daily");
+    await fireEvent.press(pill("Playlists"));
+
+    expect(screen.queryByText("No playlists match “daily”")).toBeNull();
+
+    await act(async () =>
+      answer({ discovery: [], mixes: [mix("daily-1", "Daily Mix 1")] }),
+    );
+    expect(await screen.findByText("Daily Mix 1")).toBeTruthy();
+  });
+
+  it("shows a saved Made for You once, as your copy", async () => {
+    mockGetMadeForYou.mockResolvedValue({
+      discovery: [],
+      mixes: [mix("daily-1", "Daily Mix 1"), mix("daily-2", "Daily Mix 2")],
+    });
+    savedStaticPlaylists([
+      {
+        id: "p9",
+        ownerUserId: mockUser.id,
+        sourceName: "Aurral",
+        importSource: {
+          provider: "aurral-mix",
+          externalId: "daily-1",
+          syncEnabled: true,
+          syncIntervalHours: 24,
+          keepRemovedTracks: false,
+        },
+      },
+    ]);
+    libraryResults(
+      [],
+      [playlist({ id: "p9", name: "Daily Mix 1", trackCount: 25 })],
+    );
+    await renderSearch();
+    await typeQuery("daily");
+
+    await screen.findByText("Daily Mix 2");
+    expect(screen.getAllByText("Daily Mix 1")).toHaveLength(1);
+    expect(screen.getByText("Playlist · 25 tracks · from Aurral")).toBeTruthy();
   });
 });
