@@ -108,7 +108,7 @@ export function AlbumTrackRow({
             style={[
               styles.title,
               titleStyle,
-              active && { color: colors.brand },
+              active && { color: colors.brandStrong },
             ]}
           >
             {title}

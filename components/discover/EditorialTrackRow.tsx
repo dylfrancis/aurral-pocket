@@ -120,7 +120,7 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
           <Text
             variant="body"
             numberOfLines={1}
-            style={isPlaying ? { color: colors.brand } : undefined}
+            style={isPlaying ? { color: colors.brandStrong } : undefined}
           >
             {track.trackName}
           </Text>

@@ -105,7 +105,7 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
             <Text
               variant="body"
               numberOfLines={1}
-              style={isCurrent ? { color: colors.brand } : undefined}
+              style={isCurrent ? { color: colors.brandStrong } : undefined}
             >
               {job.trackName}
             </Text>

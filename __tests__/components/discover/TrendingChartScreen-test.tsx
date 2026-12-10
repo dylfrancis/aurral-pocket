@@ -49,8 +49,10 @@ import {
   render,
   screen,
 } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TrendingChartScreen } from "@/components/discover/TrendingChartScreen";
+import { Colors } from "@/constants/theme";
 import { ApiError } from "@/lib/api/client";
 import {
   getActiveLibraryDownloads,
@@ -230,6 +232,9 @@ describe("a genre chart", () => {
     await renderScreen({ chart: "132", name: "Pop" });
 
     expect(await screen.findByLabelText("Pause Song 2")).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByText("Song 2").props.style)).toEqual(
+      expect.objectContaining({ color: Colors.light.brandStrong }),
+    );
   });
 
   it("treats a chart the server hasn't loaded as loading, not an error", async () => {
