@@ -40,7 +40,6 @@ import {
 } from "@/lib/player/player-state";
 import {
   conversionFailedListeners,
-  makeSubscribe,
   playbackFailedListeners,
   playbackStateChangeListeners,
   progressListeners,
@@ -79,6 +78,12 @@ import {
   wireLevelling,
 } from "@/lib/player/levelling";
 import {
+  answerCastUrls,
+  moveCast,
+  readCastDevice,
+  sendCastUrls,
+} from "@/lib/player/cast-playback";
+import {
   audioCacheReady,
   cancelTranscodes,
   cachedFilePath,
@@ -106,11 +111,9 @@ import {
   getPlaybackSettings,
   onPlaybackSettingsChange,
   playbackSettingsReady,
-  setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import { conversionOfUrl } from "@/lib/api/transcoding";
 import { fetchServerHealth } from "@/lib/api/health";
-import { castCanReachServer, castUrl, castWindow } from "@/lib/player/cast";
 import { limitQueue } from "@/lib/player/queue-limit";
 import { getLibraryRadio } from "@/lib/api/radio";
 import { recordPlaylistPlay } from "@/lib/playlist-plays";
@@ -123,9 +126,7 @@ import {
   type RadioStation,
 } from "@/lib/player/radio";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
-import { IS_ANDROID, IS_IOS } from "@/constants/platform";
-import { connectCastDevice, stopCastDiscovery } from "@/modules/cast-devices";
-import { useSyncExternalStore } from "react";
+import { IS_IOS } from "@/constants/platform";
 import {
   Cast,
   PlayerQueue,
@@ -153,6 +154,7 @@ export {
 } from "@/lib/player/player-state";
 export {
   hasQueue,
+  onCastFailed,
   onConversionFailed,
   onPlaybackFailed,
   onPlaybackStateChange,
@@ -160,6 +162,7 @@ export {
   onQueueSaved,
   onTrackStarted,
   useAndroidAutoConnected,
+  useCastDeviceName,
   useCurrentTrack,
   useHasQueue,
   usePlaybackState,
@@ -173,6 +176,12 @@ export {
   type QueueSaved,
   type QueueSnapshot,
 } from "@/lib/player/player-store";
+export {
+  leaveCastDevice,
+  lookForCastDevices,
+  playOnCastDevice,
+  setGoogleCast,
+} from "@/lib/player/cast-playback";
 
 /**
  * The player facade — the only module in the app that plays through the audio
@@ -2758,67 +2767,9 @@ function wireEngineEvents(): void {
   );
 }
 
-/*
- * Google Cast. The engine moves playback between the phone and the device and
- * keeps its controls and events, so the facade only supplies the device's URLs
- * and leaves out what belongs to the phone: its files, conversions and volume.
- */
-
-let castDeviceName: string | null = null;
-const castListeners = new Set<() => void>();
-const castFailedListeners = new Set<Listener<string>>();
-
 function readCast(): void {
   followCast(Cast.isCasting());
-  castDeviceName = player.casting
-    ? (Cast.getCastDeviceName() ?? "Cast device")
-    : null;
-  castListeners.forEach((listener) => listener());
-}
-
-const CAST_MOVE_TIMEOUT_MS = 30_000;
-/**
- * Where the listener moved a play to. The engine pauses as it leaves a Cast
- * device, since the TV may just have gone off, so a picked move plays on.
- */
-let castMove: { toDevice: boolean; until: number } | null = null;
-
-function expectCastMove(toDevice: boolean): void {
-  castMove = isPlaybackActive()
-    ? { toDevice, until: Date.now() + CAST_MOVE_TIMEOUT_MS }
-    : null;
-}
-
-/** Resolves false when it can't connect. */
-export async function playOnCastDevice(id: string): Promise<boolean> {
-  expectCastMove(true);
-  const connected = await connectCastDevice(id).catch(() => false);
-  if (!connected) castMove = null;
-  return connected;
-}
-
-export async function leaveCastDevice(): Promise<void> {
-  expectCastMove(false);
-  await Cast.endCastSession();
-}
-
-const CAST_START_TIMEOUT_MS = 20_000;
-let castStartTimer: ReturnType<typeof setTimeout> | undefined;
-
-/**
- * After a relaunch a Cast device can still be playing this queue, and once
- * Android's engine has URLs it loads its own paused one over it. So for a
- * paused queue they wait for the device to say what it plays. iOS waits in the
- * engine.
- */
-const CAST_REATTACH_MS = 2_000;
-let castReattachTimer: ReturnType<typeof setTimeout> | null = null;
-
-function waitForCastDevice(): void {
-  castReattachTimer = setTimeout(() => {
-    castReattachTimer = null;
-    supplyCastUrls(entryIdOf(player.displayedTrack));
-  }, CAST_REATTACH_MS);
+  readCastDevice();
 }
 
 /**
@@ -2827,15 +2778,9 @@ function waitForCastDevice(): void {
  * waits, paused, for a tap on play, unless the listener brought it back.
  */
 function followCast(nowCasting: boolean): void {
-  if (nowCasting === player.casting) return;
-  const picked =
-    castMove?.toDevice === nowCasting && Date.now() < castMove.until;
-  if (picked) castMove = null;
-  const playing = picked || (nowCasting && isPlaybackActive());
-  player.casting = nowCasting;
-  if (castReattachTimer) clearTimeout(castReattachTimer);
-  castReattachTimer = null;
-  if (IS_ANDROID && nowCasting && !playing) waitForCastDevice();
+  const move = moveCast(nowCasting);
+  if (!move) return;
+  const { playing, picked } = move;
   const current =
     player.queueOrder[entryIndex(entryIdOf(player.displayedTrack))];
   if (current) {
@@ -2850,86 +2795,9 @@ function followCast(nowCasting: boolean): void {
     // From another Cast device too, which left the phone paused in between.
     if (picked) void TrackPlayer.play().catch(() => {});
   }
-  clearTimeout(castStartTimer);
-  if (nowCasting && playing)
-    castStartTimer = setTimeout(checkCastStarted, CAST_START_TIMEOUT_MS);
   // The phone still has the volume from before the move.
   resendVolume();
   updatePrefetchWindow();
-}
-
-function checkCastStarted(): void {
-  const device = castDeviceName;
-  if (
-    !device ||
-    player.playbackState === "playing" ||
-    player.playbackState === "paused"
-  ) {
-    return;
-  }
-  castFailedListeners.forEach((listener) => listener(device));
-}
-
-function supplyCastUrls(around: string | null): void {
-  if (!player.casting || castReattachTimer) return;
-  const tracks = castWindow(
-    player.queueOrder,
-    entryIndex(around),
-    player.repeatMode === "all",
-  );
-  if (tracks.length === 0) return;
-  void Cast.setCastUrls(
-    Object.fromEntries(
-      tracks.map((item) => [queueEntryId(item), castUrl(item)]),
-    ),
-  ).catch(() => {});
-}
-
-/**
- * Keep the device's queue filled as the queue moves and changes. Not while
- * it's stopped, when URLs would start the engine's old queue: the engine asks
- * for a new one's itself.
- */
-function sendCastUrls(): void {
-  if (player.playbackState !== "stopped")
-    supplyCastUrls(entryIdOf(player.displayedTrack));
-}
-
-/** The engine asks for the playing track's URL, and gets its neighbors' too. */
-function answerCastUrls([track]: TrackItem[]): void {
-  if (track) supplyCastUrls(track.id);
-}
-
-/**
- * Starts Google's Cast SDK, if the listener turned Cast on. It rejoins a device
- * an earlier run left playing, so at launch, call it after the queue is back:
- * the engine can then tell which of its tracks the device is on.
- */
-export async function lookForCastDevices(): Promise<void> {
-  await playbackSettingsReady();
-  if (!getPlaybackSettings().googleCast || !castCanReachServer()) return;
-  await Cast.configure();
-}
-
-/**
- * iOS asks for the local network the first time it's turned on. Turning it off
- * stops a device that's playing, but the SDK stays loaded until the app closes.
- */
-export async function setGoogleCast(on: boolean): Promise<void> {
-  setPlaybackSettings({ googleCast: on });
-  if (on) return lookForCastDevices();
-  // Also for a device still connecting.
-  await Cast.endCastSession();
-  await stopCastDiscovery();
-}
-
-/** Hear the name of a Cast device that never started playing. Returns unsubscribe. */
-export function onCastFailed(listener: Listener<string>): () => void {
-  wireEngineEvents();
-  castFailedListeners.add(listener);
-  return function unsubscribe(): void {
-    castFailedListeners.delete(listener);
-  };
 }
 
 /** The track shown takes on the source the engine now has for it. */
@@ -3256,17 +3124,4 @@ function nearestPlayable(
     if (!isUnplayableNow(queueEntryId(item))) return item;
   }
   return null;
-}
-
-const subscribeCast = makeSubscribe(castListeners);
-
-const getCastDeviceNameSnapshot = () => castDeviceName;
-
-/** Null while the phone plays. */
-export function useCastDeviceName(): string | null {
-  return useSyncExternalStore(
-    subscribeCast,
-    getCastDeviceNameSnapshot,
-    getCastDeviceNameSnapshot,
-  );
 }

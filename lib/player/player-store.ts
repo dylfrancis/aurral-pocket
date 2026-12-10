@@ -117,6 +117,17 @@ export function onConversionFailed(
   };
 }
 
+export const castFailedListeners = new Set<Listener<string>>();
+
+/** Hear the name of a Cast device that never started playing. Returns unsubscribe. */
+export function onCastFailed(listener: Listener<string>): () => void {
+  wireEngineEvents();
+  castFailedListeners.add(listener);
+  return function unsubscribe(): void {
+    castFailedListeners.delete(listener);
+  };
+}
+
 /** Shuffle and repeat together, for the controls that toggle them. */
 export type PlayerModes = { shuffle: boolean; repeat: RepeatMode };
 
@@ -137,6 +148,7 @@ const playbackStateListeners = new Set<() => void>();
 const queueChangedListeners = new Set<() => void>();
 const modesChangedListeners = new Set<() => void>();
 const progressTickListeners = new Set<() => void>();
+const castListeners = new Set<() => void>();
 
 let queueSnapshot: QueueSnapshot = {
   items: [],
@@ -144,6 +156,7 @@ let queueSnapshot: QueueSnapshot = {
   album: null,
 };
 let modesSnapshot: PlayerModes = { shuffle: false, repeat: "off" };
+let castDeviceName: string | null = null;
 
 export function setProgress(position: number, duration: number): void {
   player.progressSnapshot = { position, duration };
@@ -170,6 +183,16 @@ export function publishQueue(): void {
 export function publishModes(): void {
   modesSnapshot = { shuffle: player.shuffleOn, repeat: player.repeatMode };
   modesChangedListeners.forEach((listener) => listener());
+}
+
+export function publishCastDevice(name: string | null): void {
+  castDeviceName = name;
+  castListeners.forEach((listener) => listener());
+}
+
+/** The Cast device playing. Null while the phone plays. */
+export function castDevice(): string | null {
+  return castDeviceName;
 }
 
 export function hasQueue(): boolean {
@@ -225,6 +248,7 @@ const subscribePlaybackState = makeSubscribe(playbackStateListeners);
 const subscribeProgressTicks = makeSubscribe(progressTickListeners);
 const subscribeQueueChanged = makeSubscribe(queueChangedListeners);
 const subscribeModesChanged = makeSubscribe(modesChangedListeners);
+const subscribeCast = makeSubscribe(castListeners);
 
 const getDisplayedTrack = () => player.displayedTrack;
 const getPlaybackState = () => player.playbackState;
@@ -281,6 +305,11 @@ export function usePlayerModes(): PlayerModes {
     getModesSnapshot,
     getModesSnapshot,
   );
+}
+
+/** Null while the phone plays. */
+export function useCastDeviceName(): string | null {
+  return useSyncExternalStore(subscribeCast, castDevice, castDevice);
 }
 
 /**
