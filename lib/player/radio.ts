@@ -1,11 +1,9 @@
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import {
   libraryIdsOf,
-  queueTrackToPlayerTrack,
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
-import type { LibraryQueueTrack } from "@/lib/types/library";
 
 /** A queue started as radio keeps growing from its seed as it runs low. */
 export type RadioStation = {
@@ -63,10 +61,4 @@ export function radioContext(station: RadioStation): PlayerAlbumContext {
     albumMbid: null,
     artistMbid: null,
   };
-}
-
-export function radioTracks(tracks: LibraryQueueTrack[]): PlayerTrack[] {
-  return tracks
-    .map((track) => queueTrackToPlayerTrack(track, null))
-    .filter((item): item is PlayerTrack => item !== null);
 }

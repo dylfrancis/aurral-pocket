@@ -53,7 +53,7 @@ import {
   artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
-  queueTrackToPlayerTrack,
+  queueTracksToPlayerTracks,
   searchTrackContext,
   searchTrackToPlayerTrack,
   type PlaybackCollection,
@@ -580,10 +580,7 @@ async function playArtist(
   artist: LibrarySearchArtist,
   shuffle: boolean,
 ): Promise<boolean> {
-  const tracks = await getArtistQueue(artist.id);
-  const items = tracks
-    .map((track) => queueTrackToPlayerTrack(track, null))
-    .filter(isTrack);
+  const items = queueTracksToPlayerTracks(await getArtistQueue(artist.id));
   const result = await startQueue(
     queryClient,
     items,

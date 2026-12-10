@@ -30,8 +30,7 @@ import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import {
   artistPlayerContext,
-  queueTrackToPlayerTrack,
-  type PlayerTrack,
+  queueTracksToPlayerTracks,
 } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
 
@@ -157,14 +156,12 @@ function LibraryArtistActions({
     });
   const playArtist = async (shuffled: boolean) => {
     const items = mbid
-      ? (
+      ? queueTracksToPlayerTracks(
           await queryClient.fetchQuery({
             queryKey: libraryKeys.artistQueue(mbid),
             queryFn: () => getArtistQueue(mbid),
-          })
+          }),
         )
-          .map((track) => queueTrackToPlayerTrack(track, null))
-          .filter((item): item is PlayerTrack => item !== null)
       : songsToPlayerTracks(
           await queryClient.fetchQuery({
             queryKey: libraryKeys.artistSongs(target.ref),

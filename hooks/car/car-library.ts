@@ -36,7 +36,7 @@ import {
   artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
-  queueTrackToPlayerTrack,
+  queueTracksToPlayerTracks,
   searchTrackContext,
   searchTrackToPlayerTrack,
   toPlayerTrack,
@@ -332,9 +332,7 @@ async function shuffleArtist(
   mbid: string | null,
 ): Promise<boolean> {
   const songs = mbid
-    ? (await getArtistQueue(mbid))
-        .map((track) => queueTrackToPlayerTrack(track, null))
-        .filter(isTrack)
+    ? queueTracksToPlayerTracks(await getArtistQueue(mbid))
     : songsToPlayerTracks(await readArtistSongs(libraryArtistId), queryClient);
   return play(songs, artistPlayerContext(name, mbid), { shuffled: true });
 }

@@ -66,8 +66,7 @@ import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { libraryKeys } from "@/lib/query-keys";
 import {
   artistPlayerContext,
-  queueTrackToPlayerTrack,
-  type PlayerTrack,
+  queueTracksToPlayerTracks,
 } from "@/lib/player/track-item";
 import { groupReleasesBySection, librarySection } from "@/lib/release-groups";
 import type {
@@ -412,9 +411,7 @@ export function ArtistDetailLayout({
   const playArtist = useCallback(
     (shuffled: boolean) => {
       const items = mbid
-        ? (artistQueue ?? [])
-            .map((track) => queueTrackToPlayerTrack(track, null))
-            .filter((item): item is PlayerTrack => item !== null)
+        ? queueTracksToPlayerTracks(artistQueue ?? [])
         : songsToPlayerTracks(artistSongs ?? [], queryClient);
       const context = artistPlayerContext(artistName, mbid);
       void startQueue(items, context, { shuffled });

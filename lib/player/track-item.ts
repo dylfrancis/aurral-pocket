@@ -215,6 +215,18 @@ export function queueTrackToPlayerTrack(
 }
 
 /**
+ * Tracks Aurral sent ready for the queue, such as an artist's or a radio
+ * station's, with no stand-in covers. Any that can't play now are left out.
+ */
+export function queueTracksToPlayerTracks(
+  tracks: readonly LibraryQueueTrack[],
+): PlayerTrack[] {
+  return tracks
+    .map((track) => queueTrackToPlayerTrack(track, null))
+    .filter((item): item is PlayerTrack => item !== null);
+}
+
+/**
  * A song's thirty-second clip as a queue item. It's a preview with no stream
  * path, so no play of it is reported. Null for a song with no clip, or for a
  * clip on the server while signed out.

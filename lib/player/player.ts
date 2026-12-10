@@ -22,6 +22,7 @@ import {
 import {
   libraryIdsOf,
   queueEntryId,
+  queueTracksToPlayerTracks,
   toPlayerTrack,
   type PlayerAlbumContext,
   type PlayerClip,
@@ -136,7 +137,6 @@ import {
   radioContext,
   radioExclude,
   radioSeedFor,
-  radioTracks,
   type RadioStation,
 } from "@/lib/player/radio";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
@@ -968,7 +968,7 @@ export async function startRadio(
     return "started";
   }
 
-  const items = radioTracks(await getLibraryRadio(station.seed));
+  const items = queueTracksToPlayerTracks(await getLibraryRadio(station.seed));
   if (items.length === 0) return "empty";
   await inTurn(async () => {
     if (claim !== player.queueClaims) return;
@@ -1048,7 +1048,7 @@ function appendRadioTracks(
       ? !player.queueStation && getPlaybackSettings().autoplay
       : player.queueStation !== null;
     if (!isStillWanted) return;
-    const items = withoutQueuedIds(radioTracks(tracks), [
+    const items = withoutQueuedIds(queueTracksToPlayerTracks(tracks), [
       ...player.queueOrder,
       ...player.removedFromQueue,
     ]).map((item) => (autoplay ? { ...item, autoplay: true } : item));
