@@ -145,6 +145,7 @@ export const ICONS = {
   radio: { ios: "radio", android: "radio" },
   recommended: { ios: "hand.thumbsup", android: "thumb_up" },
   server: { ios: "server.rack", android: "dns" },
+  shazamHistory: { ios: "clock.arrow.circlepath", android: "history" },
   song: { ios: "music.note", android: "music_note" },
   sourceCode: {
     ios: "chevron.left.forwardslash.chevron.right",

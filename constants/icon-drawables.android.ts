@@ -221,6 +221,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   radio: Radio,
   recommended: ThumbUp,
   server: Dns,
+  shazamHistory: History,
   song: MusicNote,
   sourceCode: Code,
   star: Star,

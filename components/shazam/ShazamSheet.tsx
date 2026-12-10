@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Linking,
+  Pressable,
+  StyleSheet,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
 import {
   AppSheet,
   AppSheetScrollView,
@@ -11,10 +18,21 @@ import {
 import { Text } from "@/components/ui/Text";
 import { IS_IOS } from "@/constants/platform";
 import { useShazam } from "@/hooks/shazam/use-shazam";
+import { useDateTimeFormat } from "@/hooks/use-date-time-format";
+import {
+  sameSong,
+  useShazamHistory,
+  type ShazamHistoryEntry,
+} from "@/lib/shazam/history";
+import { identifiedWhen } from "@/lib/shazam/history-sections";
 import { Fonts } from "@/constants/theme";
+import { ShazamHistoryRow } from "./ShazamHistoryRow";
 import { ShazamListeningIndicator } from "./ShazamListeningIndicator";
 import { ShazamMatchResult, type ReleaseRoute } from "./ShazamMatchResult";
 import { useColors } from "@/hooks/use-colors";
+
+/** How many of the history's newest songs list under whatever the sheet shows. */
+const RECENT_LIMIT = 5;
 
 type Props = {
   sheet: Sheet;
@@ -50,9 +68,37 @@ function ShazamSession({
   onSearchManually,
 }: Props & { onExpand: (expanded: boolean) => void }) {
   const colors = useColors();
+  const router = useRouter();
   const shazam = useShazam();
   const { status, start, cancel, reset } = shazam;
   const { close, isPresented } = sheet;
+  // Repaint the times when the server format changes.
+  useDateTimeFormat();
+  const history = useShazamHistory().entries;
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  const [openedRecent, setOpenedRecent] = useState<ShazamHistoryEntry | null>(
+    null,
+  );
+  const shownMatch =
+    openedRecent?.match ?? (status === "matched" ? shazam.match : null);
+  const recent = useMemo(
+    () =>
+      history
+        .filter((entry) => !shownMatch || !sameSong(entry.match, shownMatch))
+        .slice(0, RECENT_LIMIT),
+    [history, shownMatch],
+  );
+
+  // The mic stops: the sheet shows a song it already knows.
+  const openRecent = useCallback(
+    (entry: ShazamHistoryEntry) => {
+      cancel();
+      setOpenedRecent(entry);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    },
+    [cancel],
+  );
 
   useEffect(() => {
     start();
@@ -95,9 +141,24 @@ function ShazamSession({
     [close, onSearchManually],
   );
 
+  // Every tab with the Shazam button has the page.
+  const handleOpenHistory = useCallback(
+    () => close(() => router.push("/shazam-history")),
+    [close, router],
+  );
+
   return (
-    <AppSheetScrollView contentContainerStyle={styles.content}>
-      {status === "matched" && shazam.match ? (
+    <AppSheetScrollView ref={scrollRef} contentContainerStyle={styles.content}>
+      {openedRecent ? (
+        <ShazamMatchResult
+          key={`${openedRecent.identifiedAt}:${openedRecent.match.title}`}
+          match={openedRecent.match}
+          onViewArtist={handleViewArtist}
+          onViewRelease={handleViewRelease}
+          onSearchManually={handleSearchManually}
+          onResolved={onExpand}
+        />
+      ) : status === "matched" && shazam.match ? (
         <ShazamMatchResult
           match={shazam.match}
           onViewArtist={handleViewArtist}
@@ -160,7 +221,59 @@ function ShazamSession({
           </Pressable>
         </View>
       )}
+      {history.length > 0 && (
+        <View style={styles.recent}>
+          {recent.length > 0 && (
+            <Text
+              variant="caption"
+              style={[styles.recentLabel, { color: colors.subtle }]}
+            >
+              Recent
+            </Text>
+          )}
+          {recent.map((entry) => (
+            <ShazamHistoryRow
+              key={`${entry.identifiedAt}:${entry.match.title}`}
+              entry={entry}
+              whenIdentified={identifiedWhen(entry.identifiedAt)}
+              onPress={() => openRecent(entry)}
+            />
+          ))}
+          <HistoryLink
+            onPress={handleOpenHistory}
+            isFirst={recent.length === 0}
+          />
+        </View>
+      )}
     </AppSheetScrollView>
+  );
+}
+
+/** Every row above it draws its own bottom line. */
+function HistoryLink({
+  onPress,
+  isFirst,
+}: {
+  onPress: () => void;
+  isFirst: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.historyLink,
+        isFirst && styles.historyLinkFirst,
+        { borderColor: colors.separator, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <AppIcon name="shazamHistory" size={20} color={colors.brand} />
+      <Text variant="body" style={styles.historyLabel}>
+        Shazam History
+      </Text>
+      <AppIcon name="chevronForward" size={16} color={colors.subtle} />
+    </Pressable>
   );
 }
 
@@ -278,5 +391,31 @@ const styles = StyleSheet.create({
   secondaryButton: {
     marginTop: 4,
     paddingVertical: 8,
+  },
+  recent: {
+    marginTop: 24,
+  },
+  recentLabel: {
+    ...Fonts.semiBold,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    fontSize: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 4,
+  },
+  historyLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  historyLinkFirst: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  historyLabel: {
+    flex: 1,
+    ...Fonts.medium,
   },
 });

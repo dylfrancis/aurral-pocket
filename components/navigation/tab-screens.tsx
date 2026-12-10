@@ -122,9 +122,25 @@ export function editorialPlaylistScreen() {
   );
 }
 
+/** The songs Shazam identified, opened from the Shazam sheet. */
+export function shazamHistoryScreen() {
+  return (
+    <Stack.Screen
+      key="shazam-history"
+      name="shazam-history"
+      options={{
+        title: "Shazam History",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    />
+  );
+}
+
 /** The pages Discover's first screen opens, in its tab or under Library. */
 export function discoverScreens(colors: ScreenColors) {
   return [
+    shazamHistoryScreen(),
     <Stack.Screen
       key="list/[kind]"
       name="list/[kind]"
