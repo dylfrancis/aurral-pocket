@@ -10,8 +10,8 @@ name: Store Release
 #                  nightly, as the version release-please will release next:
 #                  the "nightly" closed track on Play and the "Aurral Beta
 #                  Nightly" TestFlight group, which testers join on their own
-#                  through the track's Google Group and the group's public link
-#   v1.3.0-test.1  Play internal testing and TestFlight's internal testers
+#                  through the track's Google Group and the group's public link.
+#                  A GitHub prerelease gets the APK and replaces the last one
 #
 # `eas build --local` reads the signing keys from EAS but runs here, so builds
 # use no EAS build credit. GitHub's standard runners are free for public repos.
@@ -59,7 +59,7 @@ jobs:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           if [[ -n "$TAG" ]]; then
-            if [[ "$TAG" == *-test* ]]; then channel="test"; else channel="stable"; fi
+            channel=stable
             ref="$(git rev-parse "$TAG^{commit}")"
             changelog="$(gh release view "$TAG" --json body --jq .body)"
           else
@@ -72,7 +72,7 @@ jobs:
             app_version="$version-nightly.$(date -u +%Y%m%d)"
             # Notes start at the last nightly, or at the last release if that
             # came after it.
-            base="$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-test*')"
+            base="$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-nightly*')"
             if last="$(git rev-parse -q --verify 'refs/tags/nightly^{commit}')" &&
               git merge-base --is-ancestor "$base" "$last"; then
               base="$last"
@@ -165,29 +165,32 @@ jobs:
           # The heap EAS's servers give Gradle. Without it Gradle gets the
           # 2 GB in prebuild's gradle.properties, and R8 needs more.
           GRADLE_OPTS: '-Dorg.gradle.jvmargs="-XX:MaxMetaspaceSize=1g -Xmx4g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false'
-          PROFILE: ${{ needs.plan.outputs.channel == 'test' && 'test' || 'production' }}
         run: |
           eas build --local --non-interactive --platform android \
-            --profile "$PROFILE" --output "$RUNNER_TEMP/android.tar.gz"
+            --profile production --output "$RUNNER_TEMP/android.tar.gz"
           tar -xzf "$RUNNER_TEMP/android.tar.gz" -C "$RUNNER_TEMP"
           mv "$RUNNER_TEMP/bundle/release/app-release.aab" "$RUNNER_TEMP/app.aab"
           mv "$RUNNER_TEMP/apk/release/app-release.apk" "$RUNNER_TEMP/app.apk"
 
-      # Before Play, so a re-run can fix a failure here. Test builds get none:
-      # their tags (v1.3.0-test.1) don't match the version the app reports
-      # (1.3.0), which confuses Obtainium's update check.
-      - name: Attach the APK to the release
-        if: env.SUBMIT == 'true' && env.CHANNEL == 'stable'
+      # Before Play, so a re-run can fix a failure here. A nightly's tag is the
+      # version it reports (v0.19.0-nightly.20261204).
+      - name: Publish the APK on GitHub
+        if: env.SUBMIT == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REF: ${{ needs.plan.outputs.ref }}
+          CHANGELOG: ${{ needs.plan.outputs.changelog }}
         run: |
-          apk="$RUNNER_TEMP/aurral-pocket-${TAG#v}.apk"
-          mv "$RUNNER_TEMP/app.apk" "$apk"
-          gh release upload "$TAG" "$apk" --clobber
+          if [[ "$CHANNEL" == "nightly" ]]; then
+            printf '%s\n' "$CHANGELOG" |
+              scripts/publish-github-apk.sh nightly "v$APP_VERSION" "$RUNNER_TEMP/app.apk" "$REF"
+          else
+            scripts/publish-github-apk.sh stable "$TAG" "$RUNNER_TEMP/app.apk"
+          fi
 
       - name: Write What's new
-        if: env.SUBMIT == 'true' && env.CHANNEL != 'test'
+        if: env.SUBMIT == 'true'
         env:
           CHANGELOG: ${{ needs.plan.outputs.changelog }}
         run: |
@@ -203,26 +206,21 @@ jobs:
         run: sudo gem install fastlane --version 2.242.0 --no-document
 
       # EAS Submit sends free-plan projects to internal testing only, so
-      # fastlane uploads with a Play service account key instead. Test builds
-      # go to internal testing without notes. The nightly track needs its own
-      # Google Group: Play gives someone in two tracks whichever build number
-      # is higher, so sharing alpha's group would send every alpha tester the
-      # nightlies. A release then goes from alpha to the nightly track too,
-      # What's new and all.
+      # fastlane uploads with a Play service account key instead. The nightly
+      # track needs its own Google Group: Play gives someone in two tracks
+      # whichever build number is higher, so sharing alpha's group would send
+      # every alpha tester the nightlies. A release then goes from alpha to the
+      # nightly track too, What's new and all.
       - name: Send to Google Play
         if: env.SUBMIT == 'true'
         env:
           SUPPLY_JSON_KEY_DATA: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           TRACK: ${{ needs.plan.outputs.channel == 'nightly' && 'nightly' || 'alpha' }}
         run: |
-          upload=(fastlane supply --package_name com.aurral.aurralpocket
-            --aab "$RUNNER_TEMP/app.aab" --release_status completed --skip_upload_apk true
-            --skip_upload_metadata true --skip_upload_images true --skip_upload_screenshots true)
-          if [[ "$CHANNEL" == "test" ]]; then
-            "${upload[@]}" --track internal --skip_upload_changelogs true
-          else
-            "${upload[@]}" --track "$TRACK" --metadata_path "$RUNNER_TEMP/play-metadata"
-          fi
+          fastlane supply --package_name com.aurral.aurralpocket --track "$TRACK" \
+            --aab "$RUNNER_TEMP/app.aab" --release_status completed --skip_upload_apk true \
+            --skip_upload_metadata true --skip_upload_images true --skip_upload_screenshots true \
+            --metadata_path "$RUNNER_TEMP/play-metadata"
           if [[ "$CHANNEL" == "stable" ]]; then
             fastlane supply --package_name com.aurral.aurralpocket --track alpha \
               --track_promote_to nightly --version_code "$BUILD_NUMBER" \
@@ -283,13 +281,12 @@ jobs:
           DISCORD_SDK_URL: ${{ secrets.DISCORD_SDK_URL }}
           DISCORD_SDK_TOKEN: ${{ secrets.DISCORD_SDK_TOKEN }}
           DISCORD_SDK_SHA256: ${{ secrets.DISCORD_SDK_SHA256 }}
-          PROFILE: ${{ needs.plan.outputs.channel == 'test' && 'test' || 'production' }}
         run: |
           eas build --local --non-interactive --platform ios \
-            --profile "$PROFILE" --output "$RUNNER_TEMP/app.ipa"
+            --profile production --output "$RUNNER_TEMP/app.ipa"
 
       - name: Write What to Test
-        if: env.SUBMIT == 'true' && env.CHANNEL != 'test'
+        if: env.SUBMIT == 'true'
         env:
           CHANGELOG: ${{ needs.plan.outputs.changelog }}
         run: |
@@ -298,8 +295,7 @@ jobs:
           cat "$RUNNER_TEMP/what-to-test.txt"
 
       # EAS Submit only adds builds to internal TestFlight groups, so fastlane
-      # uploads with an App Store Connect API key instead. The internal group
-      # sees every build, so test builds only need uploading. Apple reviews one
+      # uploads with an App Store Connect API key instead. Apple reviews one
       # build of a version at a time, so pilot only adds the build to its group
       # and testflight-review.mjs submits it. While another build of the
       # version is in review it waits there, and testflight-review.yml sends it
@@ -314,17 +310,13 @@ jobs:
         run: |
           jq -n --arg id "$ASC_API_KEY_ID" --arg issuer "$ASC_API_ISSUER_ID" --arg key "$ASC_API_KEY_P8" \
             '{key_id: $id, issuer_id: $issuer, key: $key, in_house: false}' > "$RUNNER_TEMP/asc-api-key.json"
-          upload=(fastlane pilot upload --ipa "$RUNNER_TEMP/app.ipa"
-            --api_key_path "$RUNNER_TEMP/asc-api-key.json" --apple_id 6761888587)
-          if [[ "$CHANNEL" == "test" ]]; then
-            "${upload[@]}" --skip_waiting_for_build_processing true
-          else
-            groups="$GROUP"
-            if [[ "$CHANNEL" == "stable" ]]; then groups+=",Aurral Beta Nightly"; fi
-            "${upload[@]}" --distribute_external true --groups "$groups" --submit_beta_review false \
-              --changelog "$(cat "$RUNNER_TEMP/what-to-test.txt")"
-            node scripts/testflight-review.mjs "$GROUP" "$IOS_VERSION" "$BUILD_NUMBER"
-          fi
+          groups="$GROUP"
+          if [[ "$CHANNEL" == "stable" ]]; then groups+=",Aurral Beta Nightly"; fi
+          fastlane pilot upload --ipa "$RUNNER_TEMP/app.ipa" \
+            --api_key_path "$RUNNER_TEMP/asc-api-key.json" --apple_id 6761888587 \
+            --distribute_external true --groups "$groups" --submit_beta_review false \
+            --changelog "$(cat "$RUNNER_TEMP/what-to-test.txt")"
+          node scripts/testflight-review.mjs "$GROUP" "$IOS_VERSION" "$BUILD_NUMBER"
 
   # Moves the nightly tag to the commit just sent, where the next nightly's
   # notes start. A night that fails on either platform leaves it, so the next

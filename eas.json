@@ -24,9 +24,6 @@
       "android": {
         "gradleCommand": ":app:bundleRelease :app:assembleRelease"
       }
-    },
-    "test": {
-      "extends": "production"
     }
   },
   "submit": {
