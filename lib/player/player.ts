@@ -84,6 +84,14 @@ import {
   sendCastUrls,
 } from "@/lib/player/cast-playback";
 import {
+  CARPLAY_BUTTONS,
+  REPEAT_BUTTON,
+  SHUFFLE_BUTTON,
+  configureEngine,
+  engineConfigureStarted,
+  onEngineConfigured,
+} from "@/lib/player/engine-setup";
+import {
   audioCacheReady,
   cancelTranscodes,
   cachedFilePath,
@@ -131,7 +139,6 @@ import {
   Cast,
   PlayerQueue,
   TrackPlayer,
-  type CarPlayButton,
   type NotificationButtonEvent,
   type RepeatMode as EngineRepeatMode,
   type TrackItem,
@@ -200,8 +207,6 @@ export {
 /** The name the engine shows for the current playlist. */
 const PLAYLIST_NAME = "Aurral";
 
-let configureOnce: Promise<void> | null = null;
-
 /** Engine asks already being answered, by playlist and queue entry. */
 const resolvingEntries = new Set<string>();
 /** Failed conversion streams waiting on Aurral, by playlist and queue entry. */
@@ -232,50 +237,20 @@ export function listenerPlayCount(): number {
   return player.listenerPlays;
 }
 
-function configureEngine(): Promise<void> {
-  configureOnce ??= TrackPlayer.configure({
-    // The notification is what drives the lock screen and headset buttons.
-    showInNotification: true,
-    // The engine keeps this across launches. Off, Android Auto finds nothing
-    // to browse. CarPlay has no switch here.
-    androidAutoEnabled: true,
-    // Pocket's cache already fetches the upcoming tracks the listener chose.
-    // Ask for a missing source only once it becomes the current track.
-    lookaheadCount: 0,
-    notificationButtons: {
-      ios: { carPlay: CARPLAY_BUTTONS },
-      // Android Auto and the media notification share these.
-      android: [
-        {
-          id: SHUFFLE_BUTTON,
-          title: "Shuffle",
-          icon: "shuffle_off",
-          activeIcon: "shuffle_on",
-        },
-        {
-          id: REPEAT_BUTTON,
-          title: "Repeat",
-          icon: "repeat_off",
-          activeIcon: "repeat_all",
-        },
-      ],
-    },
-  }).then(() => {
-    callbackManager.subscribeToNotificationButtonPress(handleCarButton);
-    // Set once for every track, so a press flips it for every track.
-    showModesOnButtons();
-    TrackPlayer.onTracksNeedUpdate((tracks) => {
-      const picked = tracks.find(({ id }) => CAR_TRACK_ID.test(id));
-      if (picked) {
-        // The engine asks again while a pick waits, such as on a second tap.
-        if (!carPicksInFlight.has(picked.id)) void handOffCarPick(picked.id);
-        return;
-      }
-      void resolveEngineTracks(tracks).catch(() => {});
-    });
+onEngineConfigured(() => {
+  callbackManager.subscribeToNotificationButtonPress(handleCarButton);
+  // Set once for every track, so a press flips it for every track.
+  showModesOnButtons();
+  TrackPlayer.onTracksNeedUpdate((tracks) => {
+    const picked = tracks.find(({ id }) => CAR_TRACK_ID.test(id));
+    if (picked) {
+      // The engine asks again while a pick waits, such as on a second tap.
+      if (!carPicksInFlight.has(picked.id)) void handOffCarPick(picked.id);
+      return;
+    }
+    void resolveEngineTracks(tracks).catch(() => {});
   });
-  return configureOnce;
-}
+});
 
 /**
  * Ready the engine for a car that opened the app with no screen, and delete
@@ -2020,7 +1995,7 @@ function refreshQueueSnapshot(): void {
 
 function notifyModesChanged(): void {
   publishModes();
-  if (configureOnce) showModesOnButtons();
+  if (engineConfigureStarted()) showModesOnButtons();
   persistQueue();
   updatePrefetchWindow();
   levelCurrentAndNext();
@@ -3020,15 +2995,6 @@ function followRepeatMode(mode: RepeatMode): void {
   // Repeat kept the queue going; without it a queue near its end needs more.
   if (mode === "off") topUpQueue();
 }
-
-/** Shuffle and repeat in CarPlay, Android Auto and Android's notification. */
-const SHUFFLE_BUTTON = "car-shuffle";
-const REPEAT_BUTTON = "car-repeat";
-/** CarPlay draws these itself. */
-const CARPLAY_BUTTONS: CarPlayButton[] = [
-  { id: SHUFFLE_BUTTON, type: "shuffle" },
-  { id: REPEAT_BUTTON, type: "repeat" },
-];
 
 /**
  * CarPlay's repeat button has already switched the engine's mode, so the
