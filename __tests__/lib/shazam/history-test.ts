@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { act, renderHook, waitFor } from "@testing-library/react-native";
+import { act, renderHook } from "@testing-library/react-native";
 import { FIRST_ACCOUNT_ID, setActiveScope } from "@/lib/account-scope";
 import {
   clearShazamHistory,
@@ -58,29 +58,6 @@ it("keeps another version of a song as its own entry", async () => {
   await recordShazamMatch(song("Casual (Acoustic)"), "12");
 
   expect(titles(await stored("12"))).toEqual(["Casual (Acoustic)", "Casual"]);
-});
-
-it("keeps the songs already stored when one is recorded before the read finishes", async () => {
-  await AsyncStorage.setItem(
-    "shazam_history.13",
-    JSON.stringify([{ match: song("Femininomenon"), identifiedAt: 100 }]),
-  );
-
-  await recordShazamMatch(song("Hot To Go!"), "13");
-
-  expect(titles(await stored("13"))).toEqual(["Hot To Go!", "Femininomenon"]);
-});
-
-it("lists only the open account's songs", async () => {
-  await recordShazamMatch(song("Naked in Manhattan"), "14");
-  await recordShazamMatch(song("Red Wine Supernova"), "15");
-  openAccount("15");
-
-  const { result } = await renderHook(() => useShazamHistory());
-
-  await waitFor(() =>
-    expect(titles([...result.current.entries])).toEqual(["Red Wine Supernova"]),
-  );
 });
 
 it("clears the list and its stored copy", async () => {

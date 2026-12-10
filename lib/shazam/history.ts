@@ -1,7 +1,5 @@
-import { useSyncExternalStore } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { activeAccountId, scopedName } from "@/lib/account-scope";
-import { createListeners } from "@/lib/listeners";
+import { activeAccountId } from "@/lib/account-scope";
+import { createAccountStore, useAccountStore } from "@/lib/account-store";
 import { normalizeForMatch } from "@/lib/shazam/credits";
 import type { ShazamMatch } from "@/modules/shazam";
 
@@ -19,18 +17,6 @@ export type ShazamHistory = readonly ShazamHistoryEntry[];
 export const SHAZAM_HISTORY_KEY = "shazam_history";
 
 const NONE: ShazamHistory = [];
-
-// By account id. A removed account's id goes to the next one added, so
-// removing an account forgets its entry here as well as on disk.
-const loaded = new Map<string, ShazamHistory>();
-const reads = new Map<string, Promise<void>>();
-// Writes go out in order, so an older list never lands after a newer one.
-const writes = new Map<string, Promise<void>>();
-const listeners = createListeners();
-
-function emit() {
-  listeners.emit();
-}
 
 const textOrNull = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 ? value : null;
@@ -59,50 +45,17 @@ function readEntry(value: unknown): ShazamHistoryEntry | null {
   };
 }
 
-/** What's stored, or nothing when it can't be read. */
-async function readStored(account: string): Promise<ShazamHistory> {
-  try {
-    const raw = await AsyncStorage.getItem(
-      scopedName(SHAZAM_HISTORY_KEY, account),
-    );
-    const value: unknown = raw ? JSON.parse(raw) : null;
-    if (!Array.isArray(value)) return NONE;
-    return value
-      .map(readEntry)
-      .filter((entry): entry is ShazamHistoryEntry => entry !== null);
-  } catch {
-    return NONE;
-  }
-}
-
-function load(account: string): Promise<void> {
-  const pending = reads.get(account);
-  if (pending) return pending;
-  const read = readStored(account).then((history) => {
-    // The account was removed while this ran.
-    if (reads.get(account) !== read) return;
-    loaded.set(account, history);
-    emit();
-  });
-  reads.set(account, read);
-  return read;
-}
-
-function save(account: string, history: ShazamHistory): Promise<void> {
-  loaded.set(account, history);
-  emit();
-  const key = scopedName(SHAZAM_HISTORY_KEY, account);
-  const write = (writes.get(account) ?? Promise.resolve()).then(() => {
-    // A newer list writes itself, and a removed account keeps nothing.
-    if (loaded.get(account) !== history) return;
-    return history.length > 0
-      ? AsyncStorage.setItem(key, JSON.stringify(history))
-      : AsyncStorage.removeItem(key);
-  });
-  const settled = write.catch(() => {});
-  writes.set(account, settled);
-  return settled;
-}
+/** A history that can't be read counts as empty. */
+const store = createAccountStore<ShazamHistory>(
+  SHAZAM_HISTORY_KEY,
+  NONE,
+  (value) =>
+    Array.isArray(value)
+      ? value
+          .map(readEntry)
+          .filter((entry): entry is ShazamHistoryEntry => entry !== null)
+      : NONE,
+);
 
 /**
  * Whether two matches are one song: the same Shazam id or ISRC, or the same
@@ -126,32 +79,19 @@ export async function recordShazamMatch(
   account = activeAccountId(),
 ): Promise<void> {
   const identifiedAt = Date.now();
-  await load(account);
-  const history = loaded.get(account);
-  if (!history) return;
-  await save(account, [
+  await store.update(account, (history) => [
     { match, identifiedAt },
     ...history.filter((entry) => !sameSong(entry.match, match)),
   ]);
 }
 
-export async function clearShazamHistory(
-  account = activeAccountId(),
-): Promise<void> {
-  await load(account);
-  if (!loaded.has(account)) return;
-  await save(account, NONE);
+export function clearShazamHistory(account = activeAccountId()): Promise<void> {
+  return store.update(account, () => NONE);
 }
 
 /** Drops the account's history from memory; lib/storage.ts deletes it on disk. */
 export function forgetShazamHistory(account: string): void {
-  loaded.delete(account);
-  reads.delete(account);
-  emit();
-}
-
-function subscribe(listener: () => void) {
-  return listeners.add(listener);
+  store.forget(account);
 }
 
 /**
@@ -162,9 +102,6 @@ export function useShazamHistory(): {
   entries: ShazamHistory;
   isLoaded: boolean;
 } {
-  const account = activeAccountId();
-  // Only fills a cache, so it can start during render.
-  if (!reads.has(account)) void load(account);
-  const entries = useSyncExternalStore(subscribe, () => loaded.get(account));
+  const entries = useAccountStore(store);
   return { entries: entries ?? NONE, isLoaded: entries !== undefined };
 }
