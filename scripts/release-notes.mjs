@@ -35,6 +35,8 @@ const text =
     .map((line) =>
       line
         .replace(/ ?\(\[[^\]]+\]\([^)]+\)\)/g, "")
+        // Author credits, which the GitHub release keeps as "(@dylfrancis)".
+        .replace(/ \(@[\w-]+\)/g, "")
         .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
         .replace(/^### (.+)$/, "$1")
         .replace(
