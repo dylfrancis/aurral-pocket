@@ -1,80 +1,27 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useAuth } from "@/contexts/auth-context";
+import { useCallback, useMemo } from "react";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
-import { activeAccountId, userKey } from "@/lib/account-scope";
-import { createListeners } from "@/lib/listeners";
 import {
-  LAYOUT_KEYS,
-  onLayoutsCopied,
-  settingsChanged,
-} from "@/lib/settings-sync";
+  createLayoutStore,
+  useSectionLayout,
+} from "@/hooks/use-section-layout";
+import { LAYOUT_KEYS } from "@/lib/settings-sync";
 import {
-  DEFAULT_TAB_BAR,
   normalizeTabBar,
   shownTabs,
   tabHomeHref,
   type LibraryRowTab,
-  type TabBarEntry,
   type TabId,
 } from "@/lib/tab-bar";
 
-// Each account's bar once read, shared so a save reaches every reader and a
-// later mount has it on its first render: the tab bar can't change after it.
-const loaded = new Map<string, readonly TabBarEntry[]>();
-const reading = new Set<string>();
-const listeners = createListeners();
-
-const notify = () => listeners.emit();
-
-onLayoutsCopied((keys) => keys.forEach((key) => loaded.delete(key)));
-
-const subscribe = (listener: () => void) => {
-  return listeners.add(listener);
-};
-
-function load(key: string) {
-  if (loaded.has(key) || reading.has(key)) return;
-  reading.add(key);
-  void AsyncStorage.getItem(key)
-    .then((raw) => normalizeTabBar(raw ? JSON.parse(raw) : null))
-    .catch(() => normalizeTabBar(null))
-    .then((stored) => {
-      reading.delete(key);
-      // A save made before the read finished is newer than what was read.
-      if (!loaded.has(key)) loaded.set(key, stored);
-      notify();
-    });
-}
+const store = createLayoutStore(LAYOUT_KEYS.tabBar, normalizeTabBar);
 
 /**
  * Which tabs the signed-in account put in the bar, in order. Kept on the
  * phone: Aurral stores no tab bar.
  */
 export function useTabBarLayout() {
-  const { user } = useAuth();
-  const key = userKey(LAYOUT_KEYS.tabBar, user?.id ?? null);
-  const stored = useSyncExternalStore(subscribe, () => loaded.get(key));
-
-  useEffect(() => load(key), [key]);
-
-  const saveLayout = useCallback(
-    async (next: readonly TabBarEntry[]) => {
-      const account = activeAccountId();
-      const entries = next.map(({ id, enabled }) => ({ id, enabled }));
-      await AsyncStorage.setItem(key, JSON.stringify(entries));
-      loaded.set(key, entries);
-      notify();
-      settingsChanged(account);
-    },
-    [key],
-  );
-
-  return {
-    entries: stored ?? DEFAULT_TAB_BAR,
-    hydrated: stored !== undefined,
-    saveLayout,
-  };
+  const { sections: entries, hydrated, saveLayout } = useSectionLayout(store);
+  return { entries, hydrated, saveLayout };
 }
 
 /** The tabs in the bar beside Search, in order, for this account. */

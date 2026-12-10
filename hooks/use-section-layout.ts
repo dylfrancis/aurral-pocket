@@ -5,7 +5,10 @@ import { activeAccountId, userKey } from "@/lib/account-scope";
 import { createListeners } from "@/lib/listeners";
 import { onLayoutsCopied, settingsChanged } from "@/lib/settings-sync";
 
-type PageSection = { id: string; label: string; enabled: boolean };
+/** One row of a layout: what it shows, and whether it's on. */
+type LayoutEntry = { id: string; enabled: boolean };
+
+type PageSection = LayoutEntry & { label: string };
 
 /**
  * Reads a stored layout. Unknown and repeated ids are dropped, and a section
@@ -42,60 +45,66 @@ function normalizeSections<Section extends PageSection>(
 }
 
 /**
- * One page's section layout for each account, kept on the phone. Its screens
- * share the store, so a save in Settings reaches them all.
+ * A layout each account keeps on the phone. The screens showing it share the
+ * store, so a save in Settings reaches them all. `read` turns what's stored
+ * into the layout, and gives the default when nothing is.
  */
-export function createSectionLayoutStore<Section extends PageSection>(
+export function createLayoutStore<Entry extends LayoutEntry>(
   keyPrefix: string,
-  defaults: readonly Section[],
+  read: (stored: unknown) => Entry[],
 ) {
-  const loaded = new Map<string, Section[]>();
+  const loaded = new Map<string, Entry[]>();
   const reading = new Set<string>();
   const listeners = createListeners();
 
-  const notify = () => listeners.emit();
   onLayoutsCopied((keys) => keys.forEach((key) => loaded.delete(key)));
 
   return {
-    defaultSections: normalizeSections(null, defaults),
+    defaultLayout: read(null),
     keyFor: (userId: number | null) => userKey(keyPrefix, userId),
     get: (key: string) => loaded.get(key),
-    subscribe: (listener: () => void) => {
-      return listeners.add(listener);
-    },
+    subscribe: listeners.add,
     load: (key: string) => {
       if (loaded.has(key) || reading.has(key)) return;
       reading.add(key);
       void AsyncStorage.getItem(key)
-        .then((raw) =>
-          normalizeSections(raw ? JSON.parse(raw) : null, defaults),
-        )
-        .catch(() => normalizeSections(null, defaults))
+        .then((raw) => read(raw ? JSON.parse(raw) : null))
+        .catch(() => read(null))
         .then((stored) => {
           reading.delete(key);
           // A save made before the read finished is newer than what was read.
           if (!loaded.has(key)) loaded.set(key, stored);
-          notify();
+          listeners.emit();
         });
     },
-    save: async (key: string, next: Section[]) => {
+    save: async (key: string, next: Entry[]) => {
       const account = activeAccountId();
       const entries = next.map(({ id, enabled }) => ({ id, enabled }));
       await AsyncStorage.setItem(key, JSON.stringify(entries));
       loaded.set(key, next);
-      notify();
+      listeners.emit();
       settingsChanged(account);
     },
   };
 }
 
-type SectionLayoutStore<Section extends PageSection> = ReturnType<
-  typeof createSectionLayoutStore<Section>
+/** One page's section layout for each account, in `defaults` until saved. */
+export function createSectionLayoutStore<Section extends PageSection>(
+  keyPrefix: string,
+  defaults: readonly Section[],
+) {
+  return createLayoutStore(keyPrefix, (stored) =>
+    normalizeSections(stored, defaults),
+  );
+}
+
+type LayoutStore<Entry extends LayoutEntry> = ReturnType<
+  typeof createLayoutStore<Entry>
 >;
 
 /** The signed-in account's layout from a store, in its default until read. */
-export function useSectionLayout<Section extends PageSection>(
-  store: SectionLayoutStore<Section>,
+export function useSectionLayout<Entry extends LayoutEntry>(
+  store: LayoutStore<Entry>,
 ) {
   const { user } = useAuth();
   const key = store.keyFor(user?.id ?? null);
@@ -104,12 +113,12 @@ export function useSectionLayout<Section extends PageSection>(
   useEffect(() => store.load(key), [store, key]);
 
   const saveLayout = useCallback(
-    (next: Section[]) => store.save(key, next),
+    (next: Entry[]) => store.save(key, next),
     [store, key],
   );
 
   return {
-    sections: stored ?? store.defaultSections,
+    sections: stored ?? store.defaultLayout,
     hydrated: stored !== undefined,
     saveLayout,
   };
