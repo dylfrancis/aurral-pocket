@@ -119,7 +119,7 @@ import {
   playQueueFrom,
   togglePlayback,
 } from "@/lib/player/player";
-import { flowKeys } from "@/lib/query-keys";
+import { activityKeys, flowKeys, libraryKeys } from "@/lib/query-keys";
 import type { LibraryQueueTrack } from "@/lib/types/library";
 import type { EditorialPlaylist, EditorialTrack } from "@/lib/types/search";
 
@@ -361,7 +361,14 @@ describe("songs the Library doesn't have", () => {
 
   it("asks Aurral to find and download one from its ↓", async () => {
     mockRequestDownload.mockResolvedValue({ success: true, queued: true });
-    await openPage();
+    const { client } = await openPage();
+    // Kept, as the app's downloads poll keeps it.
+    client.setQueryDefaults(libraryKeys.activeDownloads(), {
+      gcTime: Infinity,
+    });
+    const feed = activityKeys.feedAll();
+    client.setQueryDefaults(feed, { gcTime: Infinity });
+    client.setQueryData(feed, []);
 
     await fireEvent.press(await screen.findByLabelText("Download Lithium"));
 
@@ -369,16 +376,24 @@ describe("songs the Library doesn't have", () => {
       artistName: "Nirvana",
       trackName: "Lithium",
       albumName: "Nevermind",
+      durationMs: null,
     });
     expect(await screen.findByLabelText("Lithium is downloading")).toBeTruthy();
     expect(Burnt.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Downloading Lithium" }),
     );
+    // Listed at once, which starts the app's downloads poll, and in Activity.
+    expect(client.getQueryData(libraryKeys.activeDownloads())).toEqual({
+      albums: [],
+      artists: [],
+      tracks: [{ mbid: null, artistName: "Nirvana", trackName: "Lithium" }],
+    });
+    expect(client.getQueryState(feed)?.isInvalidated).toBe(true);
   });
 
   it("downloads every missing song from the menu, skipping owned and already asked-for ones", async () => {
     mockRequestDownload.mockResolvedValue({ success: true, queued: true });
-    await openPage(
+    const { client } = await openPage(
       playlist({
         tracks: [
           track({ trackName: "Lithium" }),
@@ -391,6 +406,9 @@ describe("songs the Library doesn't have", () => {
         ],
       }),
     );
+    client.setQueryDefaults(libraryKeys.activeDownloads(), {
+      gcTime: Infinity,
+    });
     await fireEvent.press(await screen.findByLabelText("Download Lithium"));
     await screen.findByLabelText("Lithium is downloading");
 
@@ -410,6 +428,13 @@ describe("songs the Library doesn't have", () => {
     expect(
       screen.queryByRole("menuitem", { name: /Download Missing/ }),
     ).toBeNull();
+    expect(
+      client
+        .getQueryData<{
+          tracks: { trackName: string }[];
+        }>(libraryKeys.activeDownloads())
+        ?.tracks.map(({ trackName }) => trackName),
+    ).toEqual(["Lithium", "Polly", "Breed"]);
   });
 
   it("offers no ↓ to someone who can't add music", async () => {

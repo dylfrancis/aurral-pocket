@@ -1,22 +1,28 @@
 import { useCallback, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import type { TrackDownloadState } from "@/components/discover/BrowseTrackRow";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
+import {
+  afterTrackRequests,
+  type TrackRequestOutcome,
+} from "@/hooks/library/use-add-track-to-library";
 import { ApiError } from "@/lib/api/client";
 import { requestTrackDownload } from "@/lib/api/library";
+import { editorialTrackRequest, songRequestKey } from "@/lib/library-downloads";
 import { mapWithLimit } from "@/lib/map-with-limit";
 import type { EditorialTrack } from "@/lib/types/search";
 
 const DOWNLOAD_CONCURRENCY = 3;
 
-function requestDownload(track: EditorialTrack) {
-  return requestTrackDownload({
-    artistName: track.artistName,
-    trackName: track.trackName,
-    albumName: track.albumName,
-  });
+/** The request a row's Add to Library sends, so both are one song. */
+async function requestDownload(
+  track: EditorialTrack,
+): Promise<TrackRequestOutcome> {
+  const request = editorialTrackRequest(track);
+  const result = await requestTrackDownload(request);
+  return { requestKey: songRequestKey(request), track: request, result };
 }
 
 const formatSongCount = (count: number) =>
@@ -32,10 +38,14 @@ export function usePlaylistDownloads(items: readonly EditorialTrackItem[]) {
   const setState = (id: string, state: TrackDownloadState) =>
     setStates((current) => ({ ...current, [id]: state }));
 
+  const queryClient = useQueryClient();
+
   const singleDownload = useMutation({
     mutationFn: (item: EditorialTrackItem) => requestDownload(item.track),
     onMutate: (item) => setState(item.id, "sending"),
-    onSuccess: (result, item) => {
+    onSuccess: (outcome, item) => {
+      const { result } = outcome;
+      void afterTrackRequests(queryClient, [outcome]);
       setState(item.id, "queued");
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // Android shows only a toast's title, so the song goes there.
@@ -65,20 +75,26 @@ export function usePlaylistDownloads(items: readonly EditorialTrackItem[]) {
         async (item) => {
           setState(item.id, "sending");
           try {
-            const result = await requestDownload(item.track);
+            const outcome = await requestDownload(item.track);
             setState(item.id, "queued");
-            return result.alreadyOwned ? "owned" : "queued";
+            return outcome;
           } catch {
             setState(item.id, "idle");
-            return "failed";
+            return null;
           }
         },
       );
-      const count = (outcome: string) =>
-        results.filter((result) => result === outcome).length;
-      return { queued: count("queued"), failed: count("failed") };
+      const outcomes = results.filter(
+        (outcome): outcome is TrackRequestOutcome => outcome !== null,
+      );
+      return {
+        outcomes,
+        queued: outcomes.filter(({ result }) => !result.alreadyOwned).length,
+        failed: results.length - outcomes.length,
+      };
     },
-    onSuccess: ({ queued, failed }) => {
+    onSuccess: ({ outcomes, queued, failed }) => {
+      void afterTrackRequests(queryClient, outcomes);
       void Haptics.notificationAsync(
         failed > 0 && queued === 0
           ? Haptics.NotificationFeedbackType.Error

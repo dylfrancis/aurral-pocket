@@ -165,6 +165,49 @@ function cachedIndex(active: ActiveLibraryDownloads) {
   return index;
 }
 
+export type TrackRequestOutcome = AddTrack & { result: TrackDownloadResult };
+
+/**
+ * Brings the caches up to date after song requests the server accepted:
+ * Activity lists them, a queued song shows as downloading at once and starts
+ * the downloads poll, and a song the Library already had is reread as owned.
+ */
+export async function afterTrackRequests(
+  queryClient: QueryClient,
+  outcomes: readonly TrackRequestOutcome[],
+) {
+  if (outcomes.length === 0) return;
+  void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
+  const queued = outcomes.filter(({ result }) => result.queued);
+  if (queued.length > 0) {
+    // Listed as downloading now, not only once the next read says so.
+    queryClient.setQueryData<ActiveLibraryDownloads>(
+      libraryKeys.activeDownloads(),
+      (active) =>
+        queued.reduce<ActiveLibraryDownloads | undefined>(
+          (list, { track }) => withActiveSong(list, track),
+          active,
+        ),
+    );
+    void queryClient.invalidateQueries({
+      queryKey: libraryKeys.activeDownloads(),
+    });
+  }
+  const owned = outcomes.filter(
+    ({ result }) => !result.queued && (result.alreadyOwned || result.reused),
+  );
+  if (owned.length > 0) {
+    // A moved file is indexed by the scan that follows.
+    if (owned.some(({ result }) => result.reused)) {
+      ownershipStaleUntilScan = true;
+    }
+    rereadOwnership(queryClient, { jobs: false });
+    await Promise.all(
+      owned.map(({ requestKey }) => markJobOwned(queryClient, requestKey)),
+    );
+  }
+}
+
 /** Each result is toasted, even once the menu's screen has closed. */
 export function useAddTrackToLibrary() {
   const queryClient = useQueryClient();
@@ -184,24 +227,7 @@ export function useAddTrackToLibrary() {
         title: resultTitle(track.trackName, result),
         preset: "done",
       });
-      void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
-      if (result.queued) {
-        // Listed as downloading now, not only once the next read says so.
-        queryClient.setQueryData<ActiveLibraryDownloads>(
-          libraryKeys.activeDownloads(),
-          (active) => withActiveSong(active, track),
-        );
-        void queryClient.invalidateQueries({
-          queryKey: libraryKeys.activeDownloads(),
-        });
-        return;
-      }
-      if (result.alreadyOwned || result.reused) {
-        // A moved file is indexed by the scan that follows.
-        if (result.reused) ownershipStaleUntilScan = true;
-        rereadOwnership(queryClient, { jobs: false });
-        await markJobOwned(queryClient, requestKey);
-      }
+      await afterTrackRequests(queryClient, [{ requestKey, track, result }]);
     },
     onError: (error, { track }) => {
       Burnt.toast({
