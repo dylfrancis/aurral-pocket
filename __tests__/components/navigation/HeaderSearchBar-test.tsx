@@ -2,8 +2,6 @@ jest.mock("@/components/player/MiniPlayerHost", () => ({
   MiniPlayerHost: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-import { readdirSync } from "fs";
-import { join } from "path";
 import React from "react";
 import { Stack } from "expo-router";
 import { act, renderRouter, screen } from "expo-router/testing-library";
@@ -17,6 +15,7 @@ import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { TabStack } from "@/components/navigation/TabStack";
 import { layoutSearchBar } from "@/constants/navigation";
 import { IS_IOS } from "@/constants/platform";
+import { routesIn } from "@/test-support/tab-routes";
 
 const searchBars = () =>
   screen.container.queryAll((node) => node.type === "RNSSearchBar");
@@ -30,12 +29,8 @@ function openLoadingPage(
   layout: React.ComponentType,
   initialUrl: string,
 ) {
-  const files = readdirSync(join(process.cwd(), "app/(app)/(tabs)", tab), {
-    recursive: true,
-    encoding: "utf8",
-  });
-  const pages = files
-    .filter((file) => file.endsWith(".tsx") && file !== "_layout.tsx")
+  const pages = routesIn(tab)
+    .filter((file) => file !== "_layout.tsx")
     .map((file) => [file.replace(/\.tsx$/, ""), LoadingPage]);
   return renderRouter(
     { ...Object.fromEntries(pages), _layout: layout },
