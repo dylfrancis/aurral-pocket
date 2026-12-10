@@ -8,6 +8,7 @@ import {
   SheetNote,
 } from "@/components/actions/ActionsSheet";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { PluginSheetActions } from "@/components/plugins/PluginMenuActions";
 import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -261,15 +262,7 @@ function LibraryArtistActions({
           onPress={closeThen(() => researchMissing())}
         />
       ) : null}
-      {pluginActions.map((action) => (
-        <SheetAction
-          key={action.key}
-          icon="plugin"
-          label={action.label}
-          disabled={action.running}
-          onPress={closeThen(action.run)}
-        />
-      ))}
+      <PluginSheetActions items={pluginActions} closeThen={closeThen} />
       {/* The blocklist names artists by MBID. */}
       {mbid ? (
         <FeedbackActions

@@ -11,6 +11,7 @@ import {
 import type { PlaylistSelection } from "@/components/flow/AddToPlaylistSheet";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { libraryPlaylistTrack } from "@/components/library/TrackActionsSheet";
+import { PluginSheetActions } from "@/components/plugins/PluginMenuActions";
 import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -355,17 +356,9 @@ function LibraryAlbumActions({
           onPress={closeThen(research.research)}
         />
       ) : null}
-      {!offline
-        ? pluginActions.map((action) => (
-            <SheetAction
-              key={action.key}
-              icon="plugin"
-              label={action.label}
-              disabled={action.running}
-              onPress={closeThen(action.run)}
-            />
-          ))
-        : null}
+      {!offline ? (
+        <PluginSheetActions items={pluginActions} closeThen={closeThen} />
+      ) : null}
       {!offline && deleteAlbum.canDelete ? (
         <SheetAction
           icon="delete"

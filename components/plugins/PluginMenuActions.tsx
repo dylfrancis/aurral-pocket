@@ -1,4 +1,6 @@
 import { Stack } from "expo-router";
+import type { CloseThen } from "@/components/ui/AppSheet";
+import { SheetAction } from "@/components/ui/SheetAction";
 import { nativeIcon } from "@/constants/icons";
 import type { PluginMenuItem } from "@/hooks/plugins/use-plugin-actions";
 
@@ -21,5 +23,28 @@ export function pluginMenuSection(items: PluginMenuItem[]) {
         </Stack.Toolbar.MenuAction>
       ))}
     </Stack.Toolbar.Menu>
+  );
+}
+
+/** Plugin actions as an actions sheet's rows, each run once it has gone. */
+export function PluginSheetActions({
+  items,
+  closeThen,
+}: {
+  items: PluginMenuItem[];
+  closeThen: CloseThen;
+}) {
+  return (
+    <>
+      {items.map((item) => (
+        <SheetAction
+          key={item.key}
+          icon="plugin"
+          label={item.label}
+          disabled={item.running}
+          onPress={closeThen(item.run)}
+        />
+      ))}
+    </>
   );
 }

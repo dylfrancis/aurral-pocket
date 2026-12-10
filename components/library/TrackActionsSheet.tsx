@@ -11,6 +11,7 @@ import {
   AddToLibraryAction,
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
+import { PluginSheetActions } from "@/components/plugins/PluginMenuActions";
 import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
@@ -374,15 +375,7 @@ function TrackActionsContent({
           onPress={closeThen(() => openArtist(artistLink))}
         />
       ) : null}
-      {pluginActions.map((action) => (
-        <SheetAction
-          key={action.key}
-          icon="plugin"
-          label={action.label}
-          disabled={action.running}
-          onPress={closeThen(action.run)}
-        />
-      ))}
+      <PluginSheetActions items={pluginActions} closeThen={closeThen} />
       {options.extras?.actions.map((action) => (
         <SheetAction
           key={action.id}
