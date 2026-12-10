@@ -1,15 +1,16 @@
-import { useEffect, useMemo } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { useMemo } from "react";
 import {
+  ActionsSheet,
   ActionsSheetHeader,
   HEADER_ART_SIZE,
   PlayShuffleButtons,
-} from "@/components/actions/ActionsSheetHeader";
+  SheetLoading,
+  SheetNote,
+} from "@/components/actions/ActionsSheet";
 import { EditorialArtwork } from "@/components/discover/EditorialArtwork";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
-import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
-import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
   useAddEditorialPlaylist,
@@ -35,8 +36,6 @@ import type {
 /** A Discover playlist as its card shows it: Made for You, or an editor's. */
 export type PlaylistActionsTarget = EditorialPlaylistSummary;
 
-type CloseThen = (action: () => void) => () => void;
-
 /** Mounted while a card's long press has a target. */
 export function PlaylistActionsSheet({
   target,
@@ -45,14 +44,7 @@ export function PlaylistActionsSheet({
   target: PlaylistActionsTarget;
   onClose: () => void;
 }) {
-  const sheet = useSheet({ presented: true, onClosed: onClose });
-  const { present } = sheet;
-  // On every open, not just on mount: a card pressed while the sheet is still
-  // closing reopens it for that card.
-  useEffect(() => {
-    present();
-  }, [target, present]);
-  const closeThen: CloseThen = (action) => () => sheet.close(action);
+  const { sheet, closeThen } = useTargetSheet(target, onClose);
 
   const offline = useIsOffline();
   // The page's read, so a visit there has it ready.
@@ -66,36 +58,34 @@ export function PlaylistActionsSheet({
     .join(" · ");
 
   return (
-    <AppSheet sheet={sheet}>
-      <View style={styles.sheet}>
-        <ActionsSheetHeader
-          art={
-            <EditorialArtwork
-              name={target.name}
-              coverUrl={target.artworkUrl}
-              size={HEADER_ART_SIZE}
-              radius={6}
-            />
-          }
-          title={target.name}
-          subtitle={caption}
-        />
-        {offline ? (
-          <Note>Needs a connection.</Note>
-        ) : playlist ? (
-          <PlaylistActions
-            target={target}
-            songs={editorialQueue(playlist)}
-            playlist={playlist}
-            closeThen={closeThen}
+    <ActionsSheet sheet={sheet}>
+      <ActionsSheetHeader
+        art={
+          <EditorialArtwork
+            name={target.name}
+            coverUrl={target.artworkUrl}
+            size={HEADER_ART_SIZE}
+            radius={6}
           />
-        ) : isPending ? (
-          <ActivityIndicator style={styles.loading} />
-        ) : isError ? (
-          <Note>{"Couldn't load this playlist."}</Note>
-        ) : null}
-      </View>
-    </AppSheet>
+        }
+        title={target.name}
+        subtitle={caption}
+      />
+      {offline ? (
+        <SheetNote>Needs a connection.</SheetNote>
+      ) : playlist ? (
+        <PlaylistActions
+          target={target}
+          songs={editorialQueue(playlist)}
+          playlist={playlist}
+          closeThen={closeThen}
+        />
+      ) : isPending ? (
+        <SheetLoading />
+      ) : isError ? (
+        <SheetNote>{"Couldn't load this playlist."}</SheetNote>
+      ) : null}
+    </ActionsSheet>
   );
 }
 
@@ -189,26 +179,3 @@ function PlaylistActions({
     </>
   );
 }
-
-function Note({ children }: { children: string }) {
-  return (
-    <Text variant="caption" style={styles.note}>
-      {children}
-    </Text>
-  );
-}
-
-const styles = StyleSheet.create({
-  sheet: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 16,
-    gap: 4,
-  },
-  loading: {
-    paddingVertical: 16,
-  },
-  note: {
-    paddingVertical: 12,
-  },
-});

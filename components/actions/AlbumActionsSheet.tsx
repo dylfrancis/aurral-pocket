@@ -1,18 +1,19 @@
-import { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IconKey } from "@/constants/icons";
 import {
+  ActionsSheet,
   ActionsSheetHeader,
   HEADER_ART_SIZE,
   PlayShuffleButtons,
-} from "@/components/actions/ActionsSheetHeader";
+  SheetLoading,
+  SheetNote,
+} from "@/components/actions/ActionsSheet";
 import type { PlaylistSelection } from "@/components/flow/AddToPlaylistSheet";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { libraryPlaylistTrack } from "@/components/library/TrackActionsSheet";
-import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import { PluginSheetActions } from "@/components/plugins/PluginMenuActions";
+import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
-import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useAddAlbum } from "@/hooks/library/use-add-album";
 import {
@@ -68,8 +69,6 @@ export type AlbumActionsTarget = {
   showArtist?: boolean;
 };
 
-type CloseThen = (action: () => void) => () => void;
-
 /** Mounted while a tile's long press has a target. */
 export function AlbumActionsSheet({
   target,
@@ -82,15 +81,7 @@ export function AlbumActionsSheet({
   onAddToPlaylist: (selection: PlaylistSelection) => void;
   onClose: () => void;
 }) {
-  const sheet = useSheet({ presented: true, onClosed: onClose });
-  const { present } = sheet;
-  // On every open, not just on mount: a tile pressed while the sheet is still
-  // closing reopens it for that tile.
-  useEffect(() => {
-    present();
-  }, [target, present]);
-  // Once the sheet has gone, as an alert or another sheet can't open sooner.
-  const closeThen: CloseThen = (action) => () => sheet.close(action);
+  const { sheet, closeThen } = useTargetSheet(target, onClose);
 
   const offline = useIsOffline();
   // Trending charts name albums without MBIDs. Shared with the tap's lookup.
@@ -122,45 +113,43 @@ export function AlbumActionsSheet({
   const subtitle = [target.artistName, year].filter(Boolean).join(" · ");
 
   return (
-    <AppSheet sheet={sheet}>
-      <View style={styles.sheet}>
-        <ActionsSheetHeader
-          art={
-            <CoverArtImage
-              type="album"
-              mbid={mbid ?? ""}
-              coverUrl={target.coverUrl}
-              size={HEADER_ART_SIZE}
-              borderRadius={6}
-            />
-          }
-          title={target.title}
-          subtitle={subtitle}
+    <ActionsSheet sheet={sheet}>
+      <ActionsSheetHeader
+        art={
+          <CoverArtImage
+            type="album"
+            mbid={mbid ?? ""}
+            coverUrl={target.coverUrl}
+            size={HEADER_ART_SIZE}
+            borderRadius={6}
+          />
+        }
+        title={target.title}
+        subtitle={subtitle}
+      />
+      {albumRef ? (
+        <LibraryAlbumActions
+          albumRef={albumRef}
+          target={{ ...target, mbid, artistMbid }}
+          canAddToPlaylist={canAddToPlaylist}
+          onAddToPlaylist={onAddToPlaylist}
+          closeThen={closeThen}
         />
-        {albumRef ? (
-          <LibraryAlbumActions
-            albumRef={albumRef}
-            target={{ ...target, mbid, artistMbid }}
-            canAddToPlaylist={canAddToPlaylist}
-            onAddToPlaylist={onAddToPlaylist}
-            closeThen={closeThen}
-          />
-        ) : resolving ? (
-          <ActivityIndicator style={styles.loading} />
-        ) : offline ? (
-          <Note>Needs a connection.</Note>
-        ) : lookupFailed ? (
-          <Note>{"Couldn't check your Library. Try again."}</Note>
-        ) : mbid ? (
-          <NewAlbumActions
-            target={{ ...target, mbid, artistMbid }}
-            closeThen={closeThen}
-          />
-        ) : (
-          <Note>{`Couldn't find ${target.title}.`}</Note>
-        )}
-      </View>
-    </AppSheet>
+      ) : resolving ? (
+        <SheetLoading />
+      ) : offline ? (
+        <SheetNote>Needs a connection.</SheetNote>
+      ) : lookupFailed ? (
+        <SheetNote>{"Couldn't check your Library. Try again."}</SheetNote>
+      ) : mbid ? (
+        <NewAlbumActions
+          target={{ ...target, mbid, artistMbid }}
+          closeThen={closeThen}
+        />
+      ) : (
+        <SheetNote>{`Couldn't find ${target.title}.`}</SheetNote>
+      )}
+    </ActionsSheet>
   );
 }
 
@@ -283,7 +272,8 @@ function LibraryAlbumActions({
   const showArtist = target.showArtist !== false && !!(artistMbid || artistId);
   const saveState = saveOffline.status?.state ?? null;
 
-  if (offline && !savedTracks) return <Note>Not saved on this phone.</Note>;
+  if (offline && !savedTracks)
+    return <SheetNote>Not saved on this phone.</SheetNote>;
 
   const isFavorite = album?.userFavorite === true;
   return (
@@ -366,17 +356,9 @@ function LibraryAlbumActions({
           onPress={closeThen(research.research)}
         />
       ) : null}
-      {!offline
-        ? pluginActions.map((action) => (
-            <SheetAction
-              key={action.key}
-              icon="plugin"
-              label={action.label}
-              disabled={action.running}
-              onPress={closeThen(action.run)}
-            />
-          ))
-        : null}
+      {!offline ? (
+        <PluginSheetActions items={pluginActions} closeThen={closeThen} />
+      ) : null}
       {!offline && deleteAlbum.canDelete ? (
         <SheetAction
           icon="delete"
@@ -433,14 +415,6 @@ function NewAlbumActions({
   );
 }
 
-function Note({ children }: { children: string }) {
-  return (
-    <Text variant="caption" style={styles.note}>
-      {children}
-    </Text>
-  );
-}
-
 type SaveKey = SaveState | "none";
 
 // The song sheet's words for the same states.
@@ -459,18 +433,3 @@ const SAVE_ICONS: Record<SaveKey, IconKey> = {
   incomplete: "refresh",
   saved: "removeOffline",
 };
-
-const styles = StyleSheet.create({
-  sheet: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 16,
-    gap: 4,
-  },
-  loading: {
-    paddingVertical: 16,
-  },
-  note: {
-    paddingVertical: 12,
-  },
-});

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
@@ -11,6 +11,7 @@ export function SheetAction({
   detail,
   onPress,
   disabled = false,
+  pending = false,
   destructive = false,
   checked = false,
 }: {
@@ -19,12 +20,15 @@ export function SheetAction({
   detail?: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Running, for a sheet that stays up until it's done: a spinner, no taps. */
+  pending?: boolean;
   destructive?: boolean;
   /** Marks a setting that's on, which a tap turns off. */
   checked?: boolean;
 }) {
   const colors = useColors();
-  const color = disabled
+  const inactive = disabled || pending;
+  const color = inactive
     ? colors.subtle
     : destructive
       ? colors.error
@@ -32,13 +36,22 @@ export function SheetAction({
   return (
     <Pressable
       accessibilityRole="button"
-      // Read out as selected, as a ticked item in a native menu is.
-      accessibilityState={{ disabled, selected: checked || undefined }}
-      disabled={disabled}
-      onPress={disabled ? undefined : onPress}
+      accessibilityState={{
+        disabled: inactive,
+        busy: pending || undefined,
+        // Read out as selected, as a ticked item in a native menu is.
+        selected: checked || undefined,
+      }}
+      disabled={inactive}
+      onPress={inactive ? undefined : onPress}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <AppIcon name={icon} size={20} color={color} />
+      {pending ? (
+        // Small is the icon's 20pt.
+        <ActivityIndicator size="small" color={color} />
+      ) : (
+        <AppIcon name={icon} size={20} color={color} />
+      )}
       <View style={styles.label}>
         <Text variant="body" style={{ color }}>
           {label}

@@ -1,15 +1,16 @@
-import { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ActionsSheet,
   ActionsSheetHeader,
   HEADER_ART_SIZE,
   PlayShuffleButtons,
-} from "@/components/actions/ActionsSheetHeader";
+  SheetLoading,
+  SheetNote,
+} from "@/components/actions/ActionsSheet";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
-import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import { PluginSheetActions } from "@/components/plugins/PluginMenuActions";
+import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
-import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useArtistFeedback } from "@/hooks/discover/use-artist-feedback";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
@@ -55,8 +56,6 @@ export type ArtistSheetHandoffs = {
   onRescan: (artist: { libraryArtistId: string; name: string }) => void;
 };
 
-type CloseThen = (action: () => void) => () => void;
-
 /** Mounted while a tile's long press has a target. */
 export function ArtistActionsSheet({
   target,
@@ -67,14 +66,7 @@ export function ArtistActionsSheet({
   handoffs: ArtistSheetHandoffs;
   onClose: () => void;
 }) {
-  const sheet = useSheet({ presented: true, onClosed: onClose });
-  const { present } = sheet;
-  // On every open, not just on mount: a tile pressed while the sheet is still
-  // closing reopens it for that tile.
-  useEffect(() => {
-    present();
-  }, [target, present]);
-  const closeThen: CloseThen = (action) => () => sheet.close(action);
+  const { sheet, closeThen } = useTargetSheet(target, onClose);
 
   const offline = useIsOffline();
   // Every metadata read needs the MBID. Only a Library artist has a Library id.
@@ -87,44 +79,42 @@ export function ArtistActionsSheet({
   );
 
   return (
-    <AppSheet sheet={sheet}>
-      <View style={styles.sheet}>
-        <ActionsSheetHeader
-          art={
-            <CoverArtImage
-              type="artist"
-              mbid={mbid ?? ""}
-              coverUrl={target.coverUrl}
-              size={HEADER_ART_SIZE}
-            />
-          }
-          title={target.name}
-          subtitle={albums ? formatAlbumCount(albums.length) : null}
+    <ActionsSheet sheet={sheet}>
+      <ActionsSheetHeader
+        art={
+          <CoverArtImage
+            type="artist"
+            mbid={mbid ?? ""}
+            coverUrl={target.coverUrl}
+            size={HEADER_ART_SIZE}
+          />
+        }
+        title={target.name}
+        subtitle={albums ? formatAlbumCount(albums.length) : null}
+      />
+      {offline ? (
+        <SheetNote>Needs a connection.</SheetNote>
+      ) : isLoading ? (
+        <SheetLoading />
+      ) : mbid && isError ? (
+        // Without an answer, a Library artist would be offered as new.
+        <SheetNote>{"Couldn't check your Library. Try again."}</SheetNote>
+      ) : inLibrary ? (
+        <LibraryArtistActions
+          target={target}
+          mbid={mbid}
+          handoffs={handoffs}
+          closeThen={closeThen}
         />
-        {offline ? (
-          <Note>Needs a connection.</Note>
-        ) : isLoading ? (
-          <ActivityIndicator style={styles.loading} />
-        ) : mbid && isError ? (
-          // Without an answer, a Library artist would be offered as new.
-          <Note>{"Couldn't check your Library. Try again."}</Note>
-        ) : inLibrary ? (
-          <LibraryArtistActions
-            target={target}
-            mbid={mbid}
-            handoffs={handoffs}
-            closeThen={closeThen}
-          />
-        ) : mbid ? (
-          <NewArtistActions
-            mbid={mbid}
-            name={target.name}
-            handoffs={handoffs}
-            closeThen={closeThen}
-          />
-        ) : null}
-      </View>
-    </AppSheet>
+      ) : mbid ? (
+        <NewArtistActions
+          mbid={mbid}
+          name={target.name}
+          handoffs={handoffs}
+          closeThen={closeThen}
+        />
+      ) : null}
+    </ActionsSheet>
   );
 }
 
@@ -272,15 +262,7 @@ function LibraryArtistActions({
           onPress={closeThen(() => researchMissing())}
         />
       ) : null}
-      {pluginActions.map((action) => (
-        <SheetAction
-          key={action.key}
-          icon="plugin"
-          label={action.label}
-          disabled={action.running}
-          onPress={closeThen(action.run)}
-        />
-      ))}
+      <PluginSheetActions items={pluginActions} closeThen={closeThen} />
       {/* The blocklist names artists by MBID. */}
       {mbid ? (
         <FeedbackActions
@@ -374,26 +356,3 @@ function FeedbackActions({
 function formatAlbumCount(count: number) {
   return count === 1 ? "1 album" : `${count} albums`;
 }
-
-function Note({ children }: { children: string }) {
-  return (
-    <Text variant="caption" style={styles.note}>
-      {children}
-    </Text>
-  );
-}
-
-const styles = StyleSheet.create({
-  sheet: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 16,
-    gap: 4,
-  },
-  loading: {
-    paddingVertical: 16,
-  },
-  note: {
-    paddingVertical: 12,
-  },
-});

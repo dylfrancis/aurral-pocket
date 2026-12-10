@@ -1,11 +1,27 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 export const HEADER_ART_SIZE = 56;
+
+/** A sheet of actions: a header, then the actions in a column. */
+export function ActionsSheet({
+  sheet,
+  children,
+}: {
+  sheet: Sheet;
+  children: ReactNode;
+}) {
+  return (
+    <AppSheet sheet={sheet}>
+      <View style={styles.body}>{children}</View>
+    </AppSheet>
+  );
+}
 
 /** The top of an actions sheet: its art, its name, and a line under. */
 export function ActionsSheetHeader({
@@ -31,6 +47,20 @@ export function ActionsSheetHeader({
         ) : null}
       </View>
     </View>
+  );
+}
+
+/** In place of the actions, while the sheet finds out which it can offer. */
+export function SheetLoading() {
+  return <ActivityIndicator style={styles.loading} />;
+}
+
+/** In place of the actions, to say why there are none. */
+export function SheetNote({ children }: { children: string }) {
+  return (
+    <Text variant="caption" style={styles.note}>
+      {children}
+    </Text>
   );
 }
 
@@ -83,6 +113,18 @@ export function PlayShuffleButtons({
 }
 
 const styles = StyleSheet.create({
+  body: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 16,
+    gap: 4,
+  },
+  loading: {
+    paddingVertical: 16,
+  },
+  note: {
+    paddingVertical: 12,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
