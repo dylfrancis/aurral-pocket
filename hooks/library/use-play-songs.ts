@@ -22,10 +22,11 @@ export const LIBRARY_SONGS: PlayerAlbumContext = {
 
 /**
  * Play the songs loaded so far, in the list's order, from the tapped one, as
- * the web's track list does. Each keeps its own album on the lock screen, and
- * every Library album has a server cover, so no cover lookups are needed.
+ * the web's track list does. The queue is named `context`'s title. Each song
+ * keeps its own album on the lock screen, and every Library album has a
+ * server cover, so no cover lookups are needed.
  */
-export function usePlaySongs() {
+export function usePlaySongs(context: PlayerAlbumContext = LIBRARY_SONGS) {
   const queryClient = useQueryClient();
   return useCallback(
     (songs: AlbumTrack[], start: AlbumTrack) =>
@@ -36,8 +37,8 @@ export function usePlaySongs() {
             toPlayerTrack(song, albumTrackContext(song, queryClient)),
           )
           .filter((item): item is PlayerTrack => item !== null);
-        return playQueueFrom(items, start.id, LIBRARY_SONGS);
+        return playQueueFrom(items, start.id, context);
       }),
-    [queryClient],
+    [queryClient, context],
   );
 }

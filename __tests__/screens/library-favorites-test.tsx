@@ -79,7 +79,7 @@ import LibraryFavoritesScreen, {
 import LibraryHome from "@/app/(app)/(tabs)/(library)/index";
 import ArtistFavoritesScreen from "@/app/(app)/(tabs)/(activity,discover,favorites,flow,library,offline,playlists,recent,search)/artist/favorites";
 import { ApiError, api, setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { playAlbumFromTrack, playQueueFrom } from "@/lib/player/player";
+import { playQueueFrom } from "@/lib/player/player";
 import {
   applyFavorites,
   forgetSavedLibrary,
@@ -96,7 +96,6 @@ import { resetFileSystem } from "@/test-support/expo-file-system";
 
 const mockGet = api.get as jest.Mock;
 const mockPost = api.post as jest.Mock;
-const mockPlayAlbumFromTrack = playAlbumFromTrack as jest.Mock;
 
 // Raw Library rows, as GET /library sends them to a signed-in user.
 const SIGUR_ROS = {
@@ -692,19 +691,32 @@ describe("favorites screen", () => {
     expect(await screen.findByText(page)).toBeTruthy();
   });
 
-  it("plays a tapped track alone, with its album's title and cover", async () => {
+  it("plays the favorite songs on from a tapped one, each under its own album", async () => {
+    setBaseUrl("https://music.example");
+    setAuthToken("token");
+    answerFavorites({
+      tracks: [
+        libraryPage("tracks", {
+          tracks: [song(31, "Newest Song"), song(32, "Older Song")],
+          albums: [FIRST_ALBUM],
+          artists: [TEST_ARTIST],
+        }),
+      ],
+    });
     await openFavorites();
 
-    await fireEvent.press(await screen.findByText("First Song"));
+    await fireEvent.press(await screen.findByText("Older Song"));
 
-    const [queue, track, context] = mockPlayAlbumFromTrack.mock.calls[0];
-    expect(queue.map((t: { title: string }) => t.title)).toEqual([
-      "First Song",
+    const [queue, startId, context] = (playQueueFrom as jest.Mock).mock
+      .calls[0];
+    expect(queue.map((item: { title: string }) => item.title)).toEqual([
+      "Newest Song",
+      "Older Song",
     ]);
-    expect(track.streamPath).toBe("/library/stream/4/30");
-    expect(context).toMatchObject({
-      albumTitle: "First Album",
-      artistName: "Test Artist",
+    expect(startId).toBe("32");
+    expect(context).toMatchObject({ albumTitle: "Favorites" });
+    expect(queue[1]).toMatchObject({
+      album: "First Album",
       coverPath: "/api/library/albums/4/cover",
       artistMbid: "test-artist",
     });
@@ -833,13 +845,14 @@ describe("favorites screen", () => {
     client.setQueryData(libraryKeys.albumCover("first-album"), {
       images: [{ image: "https://covers.example/first.jpg", front: true }],
     });
+    setBaseUrl("https://music.example");
+    setAuthToken("token");
     await openFavorites("/favorites", client);
 
     await fireEvent.press(await screen.findByText("First Song"));
 
-    expect(mockPlayAlbumFromTrack.mock.calls[0][2].artworkUrl).toBe(
-      "https://covers.example/first.jpg",
-    );
+    const [queue] = (playQueueFrom as jest.Mock).mock.calls[0];
+    expect(queue[0].artwork).toBe("https://covers.example/first.jpg");
   });
 
   it("rereads the Library lists showing only favorites, and leaves the rest", async () => {
