@@ -145,6 +145,7 @@ async function patchCachedFlow(
 
 export function useSetFlowEnabled() {
   const queryClient = useQueryClient();
+  const invalidate = useFlowInvalidate();
   return useMutation({
     mutationFn: ({ flowId, enabled }: { flowId: string; enabled: boolean }) =>
       setFlowEnabled(flowId, enabled),
@@ -159,10 +160,7 @@ export function useSetFlowEnabled() {
         err,
       );
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-      queryClient.invalidateQueries({ queryKey: flowKeys.jobsAll() });
-    },
+    onSettled: () => void invalidate(),
   });
 }
 

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
+import { invalidateArtistAlbums } from "@/hooks/library/use-album-actions";
 import { invalidateEditionReads } from "@/hooks/library/use-album-editions";
 import { formatReleaseWait } from "@/lib/album-status";
 import { ApiError } from "@/lib/api/client";
@@ -12,7 +13,6 @@ import {
   requestAlbumFromSearch,
 } from "@/lib/api/library";
 import { notifyDone, notifyError } from "@/lib/feedback";
-import { libraryAlbumsRef } from "@/lib/library-read";
 import { libraryKeys } from "@/lib/query-keys";
 
 /**
@@ -87,15 +87,11 @@ export function useAddAlbum({
       void invalidateEditionReads(queryClient, mbid);
       // So the release page's songs show as downloading.
       invalidateDownloadState(queryClient, { library: true });
-      const artistRef = libraryAlbumsRef({
-        artistId: libraryArtistId ?? undefined,
-        artistMbid: artistMbid ?? undefined,
+      invalidateArtistAlbums(queryClient, {
+        id: libraryArtistId ?? undefined,
+        mbid: artistMbid ?? undefined,
+        name: artistName,
       });
-      if (artistRef) {
-        void queryClient.invalidateQueries({
-          queryKey: libraryKeys.albums(artistRef),
-        });
-      }
       // The date goes in the title, since Android shows only the title.
       if (albumStatus?.status === "unreleased") {
         notifyDone(
