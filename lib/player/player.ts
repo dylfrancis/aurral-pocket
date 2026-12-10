@@ -127,7 +127,7 @@ import {
   playbackSettingsReady,
 } from "@/lib/player/playback-settings";
 import { conversionOfUrl } from "@/lib/api/transcoding";
-import { fetchServerHealth } from "@/lib/api/health";
+import { fetchServerHealth } from "@/lib/server-health";
 import { limitQueue } from "@/lib/player/queue-limit";
 import { getLibraryRadio } from "@/lib/api/radio";
 import { recordPlaylistPlay } from "@/lib/playlist-plays";
