@@ -573,6 +573,24 @@ describe("AlbumDetailScreen", () => {
     expect(heroCoverUrl()).toBe("/api/library/artwork/album/14?v=2");
   });
 
+  it("says when the album's tracks can't load, and tries again", async () => {
+    const refetch = jest.fn(() => Promise.resolve());
+    mockUseLibraryTracks.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    });
+    await openAlbumPage(album);
+
+    expect(
+      await screen.findByText("Couldn't load this album's tracks"),
+    ).toBeTruthy();
+    expect(screen.queryByText("No tracks available")).toBeNull();
+    await fireEvent.press(screen.getByText("Try Again"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it("hands the player the album's cover", async () => {
     mockUseLibraryTracks.mockReturnValue({
       data: [

@@ -72,5 +72,6 @@ export function useEditionTracks(
     tracks,
     isLoading: tracksQuery.isLoading,
     isError: tracksQuery.isError,
+    refetch: tracksQuery.refetch,
   };
 }

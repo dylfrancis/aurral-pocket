@@ -369,4 +369,37 @@ describe("ReleaseDetailScreen", () => {
       artwork: "https://covers.example/ok.jpg",
     });
   });
+
+  it("says when the tracks can't load, and lists them once a retry works", async () => {
+    mockParams = {
+      mbid: "rg-ok",
+      title: "OK Computer",
+      artistName: "Radiohead",
+    };
+    mockGetReleaseGroupTracks.mockRejectedValueOnce(new Error("Timed out"));
+    await render(
+      <QueryClientProvider client={client}>
+        <ReleaseDetailScreen />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText("Couldn't load this album's tracks"),
+    ).toBeTruthy();
+    expect(screen.queryByText("No tracks available")).toBeNull();
+
+    mockGetReleaseGroupTracks.mockResolvedValueOnce([
+      {
+        id: "rec-0",
+        title: "Airbag",
+        trackNumber: 1,
+        discNumber: 1,
+        length: null,
+        popular: false,
+      },
+    ]);
+    await fireEvent.press(screen.getByText("Try Again"));
+
+    expect(await screen.findByText("Airbag")).toBeTruthy();
+  });
 });

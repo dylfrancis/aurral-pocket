@@ -31,6 +31,7 @@ import { CoverArtImage } from "./CoverArtImage";
 import { AlbumTrackRow } from "./AlbumTrackRow";
 import { DiscHeading } from "./DiscHeading";
 import { EditionPicker } from "./EditionPicker";
+import { EmptyState } from "./EmptyState";
 import { useAddAlbum } from "@/hooks/library/use-add-album";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
@@ -115,7 +116,12 @@ export function ReleaseDetailScreen() {
 
   const editions = useAlbumEditions(mbid, { inLibrary: false });
   const pickedRelease = editions.previewRelease;
-  const { tracks, isLoading: tracksLoading } = useEditionTracks(mbid, {
+  const {
+    tracks,
+    isLoading: tracksLoading,
+    isError: tracksFailed,
+    refetch: refetchTracks,
+  } = useEditionTracks(mbid, {
     release: pickedRelease,
     artistMbid: params.artistMbid || undefined,
   });
@@ -364,6 +370,13 @@ export function ReleaseDetailScreen() {
 
         {tracksLoading ? (
           <ActivityIndicator style={styles.loader} color={colors.brand} />
+        ) : tracksFailed && !tracks ? (
+          <EmptyState
+            icon="offline"
+            message="Couldn't load this album's tracks"
+            actionLabel="Try Again"
+            onAction={() => void refetchTracks()}
+          />
         ) : tracks && tracks.length > 0 ? (
           tracks.map((track, i) => {
             const key = trackKey(track);

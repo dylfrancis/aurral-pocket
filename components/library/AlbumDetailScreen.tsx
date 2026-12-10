@@ -38,6 +38,7 @@ import { CoverArtImage } from "./CoverArtImage";
 import { DiscHeading } from "./DiscHeading";
 import type { LibraryRequest } from "./AddToLibraryButton";
 import { EditionClipRow } from "./EditionClipRow";
+import { EmptyState } from "./EmptyState";
 import { TrackActionsSheet, useTrackActions } from "./TrackActionsSheet";
 import { TrackRow } from "./TrackRow";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -157,9 +158,12 @@ export function AlbumDetailScreen() {
   const saveQuality = usePlaybackSettings().transcoding.offline;
 
   const { data: album, isPending: albumLoading } = useLibraryAlbum(params.ref);
-  const { data: tracks, isLoading: tracksLoading } = useLibraryTracks(
-    params.ref,
-  );
+  const {
+    data: tracks,
+    isLoading: tracksLoading,
+    isError: tracksFailed,
+    refetch: refetchTracks,
+  } = useLibraryTracks(params.ref);
   // One album, so the polled id set stays small.
   const { data: downloadStatuses } = useDownloadStatuses(
     album ? [album] : undefined,
@@ -405,6 +409,8 @@ export function AlbumDetailScreen() {
     [placedRows, savedTracks],
   );
   const showTracksLoading = (tracksLoading || placesPending) && !savedTracks;
+  // A copy saved offline still lists, so only an album with none says so.
+  const tracksUnavailable = tracksFailed && !tracks && !savedTracks;
   // Before saving, what the files would take at the Offline Saves quality.
   const albumBytes = albumTracks
     .filter((track) => track.streamPath)
@@ -836,6 +842,13 @@ export function AlbumDetailScreen() {
 
           {showTracksLoading || (previewRelease && editionTracksLoading) ? (
             <ActivityIndicator style={styles.loader} color={colors.brand} />
+          ) : tracksUnavailable ? (
+            <EmptyState
+              icon="offline"
+              message="Couldn't load this album's tracks"
+              actionLabel="Try Again"
+              onAction={() => void refetchTracks()}
+            />
           ) : previewRelease && editionTracksFailed ? (
             <Text variant="caption" style={styles.emptyText}>
               Couldn&apos;t load this edition&apos;s tracks
