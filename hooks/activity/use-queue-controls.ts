@@ -12,9 +12,6 @@ import type { ActivityPage } from "@/lib/types/activity";
 
 function invalidateDownloads(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
-  void queryClient.invalidateQueries({
-    queryKey: activityKeys.downloadStatusesAll(),
-  });
   void queryClient.invalidateQueries({ queryKey: flowKeys.jobsAll() });
   void queryClient.invalidateQueries({ queryKey: flowKeys.status() });
   void queryClient.invalidateQueries({

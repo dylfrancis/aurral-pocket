@@ -103,8 +103,8 @@ export const libraryKeys = {
   albumEditions: (mbid: string) => ["library", "albumEditions", mbid] as const,
   releaseGroup: (mbid: string) => ["library", "releaseGroup", mbid] as const,
   downloadStatusesAll: () => ["library", "downloadStatuses"] as const,
-  downloadStatuses: (artistId: string) =>
-    ["library", "downloadStatuses", artistId] as const,
+  downloadStatuses: (albumIds: string) =>
+    ["library", "downloadStatuses", albumIds] as const,
   // Every Add to Library shares this mutation key, so each menu can tell which
   // songs are being sent.
   addTrack: () => ["library", "addTrack"] as const,
@@ -196,9 +196,6 @@ export const activityKeys = {
       filter.cause,
     ] as const,
   counts: () => ["activity", "list", "counts"] as const,
-  downloadStatusesAll: () => ["activity", "downloadStatuses"] as const,
-  downloadStatuses: (albumIds: string) =>
-    ["activity", "downloadStatuses", albumIds] as const,
 };
 
 export const discoverKeys = {

@@ -1,11 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router/react-navigation";
+import { downloadStatusesQuery } from "@/hooks/library/use-download-statuses";
 import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { hasActiveAurralStatus } from "@/lib/album-status";
-import { getDownloadStatuses } from "@/lib/api/library";
-import { activityKeys } from "@/lib/query-keys";
-import type { DownloadStatusMap } from "@/lib/types/library";
 import { albumRequestLibraryId, type ActivityItem } from "@/lib/types/activity";
 
 const ACTIVE_POLL_MS = 15_000;
@@ -23,14 +21,13 @@ export function useActivityDownloadStatuses(items: ActivityItem[] | undefined) {
       const albumId = albumRequestLibraryId(item);
       if (albumId) set.add(albumId);
     }
-    return [...set].sort();
+    return [...set];
   }, [items]);
 
   const enabled = albumIds.length > 0;
 
-  const query = useQuery<DownloadStatusMap>({
-    queryKey: activityKeys.downloadStatuses(albumIds.join(",")),
-    queryFn: () => getDownloadStatuses(albumIds),
+  const query = useQuery({
+    ...downloadStatusesQuery(albumIds),
     enabled,
     refetchInterval: (current) =>
       enabled && isFocused && hasActiveAurralStatus(current.state.data)

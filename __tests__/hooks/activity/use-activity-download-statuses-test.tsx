@@ -14,8 +14,11 @@ import React from "react";
 import { act, renderHook } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useActivityDownloadStatuses } from "@/hooks/activity/use-activity-download-statuses";
+import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { getDownloadStatuses } from "@/lib/api/library";
+import { libraryKeys } from "@/lib/query-keys";
 import type { ActivityItem } from "@/lib/types/activity";
+import type { Album } from "@/lib/types/library";
 
 const mockGetDownloadStatuses = getDownloadStatuses as jest.Mock;
 
@@ -94,6 +97,58 @@ describe("useActivityDownloadStatuses", () => {
 
     expect(mockGetDownloadStatuses).toHaveBeenCalledTimes(1);
     expect(mockGetDownloadStatuses).toHaveBeenCalledWith(["12"]);
+  });
+
+  // A re-search or a cancel from an album page refreshes this read too.
+  it("rereads when the Library's statuses change", async () => {
+    await renderStatuses([aurralRequest]);
+    await act(async () => {});
+    mockGetDownloadStatuses.mockResolvedValue({
+      "12": { status: "searching" },
+    });
+
+    await act(() =>
+      client.invalidateQueries({ queryKey: libraryKeys.downloadStatusesAll() }),
+    );
+
+    expect(mockGetDownloadStatuses).toHaveBeenCalledTimes(2);
+    expect(client.getQueryData(libraryKeys.downloadStatuses("12"))).toEqual({
+      "12": { status: "searching" },
+    });
+  });
+
+  it("shares one read with a Library screen showing the same albums", async () => {
+    const wanted = (id: string): Album => ({
+      id,
+      canonicalId: id,
+      managed: true,
+      artistId: "3",
+      artistName: "Artist",
+      mbid: `rg-${id}`,
+      albumName: "Album",
+      title: "Album",
+      releaseDate: "2026-01-01",
+      monitored: true,
+      statistics: { trackCount: 10, sizeOnDisk: 0, percentOfTracks: 0 },
+    });
+    await renderHook(
+      () => {
+        useActivityDownloadStatuses([
+          historyItem({ libraryAlbumId: "7" }),
+          historyItem({ libraryAlbumId: "12" }),
+        ]);
+        // The same albums, listed the other way round.
+        useDownloadStatuses([wanted("12"), wanted("7")]);
+      },
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+
+    expect(mockGetDownloadStatuses).toHaveBeenCalledTimes(1);
+    expect(mockGetDownloadStatuses).toHaveBeenCalledWith(["12", "7"]);
   });
 
   it("stops polling an Aurral album once its downloads are cancelled", async () => {

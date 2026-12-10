@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { hasActiveAurralStatus } from "@/lib/album-status";
 import { getDownloadStatuses } from "@/lib/api/library";
 import { managedAlbumId } from "@/lib/library-read";
@@ -6,6 +6,18 @@ import { libraryKeys } from "@/lib/query-keys";
 import type { Album, DownloadStatusMap } from "@/lib/types/library";
 
 const POLL_MS = 15_000;
+
+/**
+ * The statuses of some Library albums, one read for each set whichever
+ * screen asks, so a change made on one screen reaches the rest.
+ */
+export function downloadStatusesQuery(albumIds: readonly string[]) {
+  const ids = [...albumIds].sort();
+  return queryOptions<DownloadStatusMap>({
+    queryKey: libraryKeys.downloadStatuses(ids.join(",")),
+    queryFn: () => getDownloadStatuses(ids),
+  });
+}
 
 function isIncomplete(album: Album) {
   return (
@@ -20,9 +32,8 @@ export function useDownloadStatuses(albums: Album[] | undefined) {
     .map((album) => managedAlbumId(album))
     .filter((id): id is string => !!id);
 
-  return useQuery<DownloadStatusMap>({
-    queryKey: libraryKeys.downloadStatuses(albumIds.join(",")),
-    queryFn: () => getDownloadStatuses(albumIds),
+  return useQuery({
+    ...downloadStatusesQuery(albumIds),
     enabled: albumIds.length > 0,
     refetchInterval: (query) =>
       hasActiveAurralStatus(query.state.data) ? POLL_MS : false,

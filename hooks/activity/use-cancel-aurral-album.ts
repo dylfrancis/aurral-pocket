@@ -15,9 +15,6 @@ export function useCancelAurralAlbum() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
       void queryClient.invalidateQueries({
-        queryKey: activityKeys.downloadStatusesAll(),
-      });
-      void queryClient.invalidateQueries({
         queryKey: libraryKeys.downloadStatusesAll(),
       });
     },
