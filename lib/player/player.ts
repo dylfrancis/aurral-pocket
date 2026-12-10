@@ -33,6 +33,7 @@ import {
   entryIndex,
   isPlaybackActive,
   player,
+  trackAfter,
   type QueueToLoad,
   type RepeatMode,
   type SetAsideQueue,
@@ -71,6 +72,13 @@ import {
   type ConversionStep,
 } from "@/lib/player/track-sources";
 import {
+  levelCurrentAndNext,
+  levelFromTheTop,
+  markCurrentTrackHeard,
+  resendVolume,
+  wireLevelling,
+} from "@/lib/player/levelling";
+import {
   audioCacheReady,
   cancelTranscodes,
   cachedFilePath,
@@ -91,17 +99,9 @@ import {
   onSavedFilesChange,
   savedFilePath,
   savedLibraryReady,
-  savedLoudness,
   setPlayingTrack,
 } from "@/lib/offline/saved-library";
-import {
-  askLoudness,
-  forgetLoudness,
-  knownLoudness,
-  levelingChoice,
-  levelingGain,
-  onLoudnessMeasured,
-} from "@/lib/player/loudness";
+import { forgetLoudness } from "@/lib/player/loudness";
 import {
   getPlaybackSettings,
   onPlaybackSettingsChange,
@@ -128,7 +128,6 @@ import { connectCastDevice, stopCastDiscovery } from "@/modules/cast-devices";
 import { useSyncExternalStore } from "react";
 import {
   Cast,
-  Equalizer,
   PlayerQueue,
   TrackPlayer,
   type CarPlayButton,
@@ -2019,128 +2018,6 @@ function notifyModesChanged(): void {
 }
 
 /*
- * Levelling. The engine has one volume for the player, so it's set again at
- * every track change: full, or lower for a track Aurral measured as loud. A
- * quiet track turned up gets its own boost from the engine, and the next
- * track's is sent ahead, so a gapless move starts it at its level.
- */
-
-/** The engine's volume as last set, from 0 to 100. Null until it's set. */
-let engineVolume: number | null = null;
-/** Over 1 when the track shown is turned up. Chosen with its volume. */
-let shownTrackBoost = 1;
-/** The boosts last sent, to skip sending the same again. */
-let sentBoosts: string | null = null;
-/**
- * Once the current track has played, a measurement waits for it to start again
- * rather than turn it down mid-song, as on the web.
- */
-let currentTrackHeard = false;
-
-function levelFromTheTop(): void {
-  currentTrackHeard = false;
-  applyVolume();
-}
-
-/** Undefined while Aurral hasn't said; null when there's nothing to level. */
-function loudnessOf(item: PlayerTrack): number | null | undefined {
-  if (!item.streamPath || item.isPreview) return null;
-  return savedLoudness(item.id) ?? knownLoudness(item.streamPath);
-}
-
-/** The share of full volume that levels the track. Over 1 turns it up. */
-function levelFor(item: PlayerTrack | null): number {
-  const leveling = levelingChoice(getPlaybackSettings());
-  const lufs = item && leveling ? loudnessOf(item) : null;
-  return typeof lufs === "number" && leveling
-    ? levelingGain(lufs, leveling)
-    : 1;
-}
-
-function applyVolume(): void {
-  // A Cast device plays on while iOS suspends the app, when nothing could
-  // level its next track, so it plays every track at full.
-  if (player.casting) return;
-  const level = levelFor(player.displayedTrack);
-  shownTrackBoost = Math.max(1, level);
-  sendBoosts();
-  const volume = Math.min(1, level) * 100;
-  if (volume === engineVolume) return;
-  engineVolume = volume;
-  TrackPlayer.setVolume(volume).catch(() => {
-    if (engineVolume === volume) engineVolume = null;
-  });
-}
-
-function sendBoosts(): void {
-  const current = player.displayedTrack;
-  const next = current && trackAfter(current);
-  const boosts: Record<string, number> = {};
-  if (current && shownTrackBoost > 1) {
-    boosts[queueEntryId(current)] = shownTrackBoost;
-  }
-  const nextId = next && queueEntryId(next);
-  const nextBoost = levelFor(next);
-  // A track that repeats alone keeps the boost chosen as it started.
-  if (current && nextId && nextId !== queueEntryId(current) && nextBoost > 1) {
-    boosts[nextId] = nextBoost;
-  }
-  const sending = JSON.stringify(boosts);
-  if (sending === sentBoosts) return;
-  sentBoosts = sending;
-  TrackPlayer.setTrackBoosts(boosts).catch(() => {
-    if (sentBoosts === sending) sentBoosts = null;
-  });
-}
-
-/** Equalizer.isEnabled answers the old state until a change lands. */
-let sentEqualizerOn: boolean | null = null;
-
-/**
- * On iOS the engine turns a track up in its audio tap, which it puts on queued
- * items only while its equalizer is on. Pocket keeps the equalizer flat.
- */
-function followTurnUpSwitch(): void {
-  if (!IS_IOS) return;
-  const on = getPlaybackSettings().turnUpQuietTracks;
-  if (on === (sentEqualizerOn ?? Equalizer.isEnabled())) return;
-  sentEqualizerOn = on;
-  Equalizer.setEnabled(on).catch(() => {
-    if (sentEqualizerOn === on) sentEqualizerOn = null;
-  });
-}
-
-/** The current track's and the next one's, so the next starts level. */
-function levelCurrentAndNext(): void {
-  const current = player.displayedTrack;
-  const wanted =
-    current && levelingChoice(getPlaybackSettings()) && !isOffline()
-      ? [current, trackAfter(current)]
-      : [];
-  askLoudness(
-    wanted.flatMap((item) =>
-      item?.streamPath && loudnessOf(item) === undefined
-        ? [item.streamPath]
-        : [],
-    ),
-  );
-  sendBoosts();
-}
-
-/** Repeat all wraps around to the top. */
-function trackAfter(current: PlayerTrack): PlayerTrack | null {
-  const index = entryIndex(queueEntryId(current));
-  if (index < 0) return null;
-  const at =
-    index + 1 < player.queueOrder.length
-      ? index + 1
-      : player.repeatMode === "all"
-        ? 0
-        : -1;
-  return at >= 0 && at !== index ? player.queueOrder[at] : null;
-}
-
-/*
  * Saving and restoring the queue. Only a library queue is saved: a preview
  * clip has no album and no path to build a URL from.
  */
@@ -2641,19 +2518,9 @@ function wireEngineEvents(): void {
   // Read early, so an offline start knows which tracks are on the phone.
   void audioCacheReady();
   let autoplayOn = getPlaybackSettings().autoplay;
-  let leveling = getPlaybackSettings();
   onPlaybackSettingsChange((next) => {
     refreshTranscoding();
     updatePrefetchWindow();
-    if (
-      next.levelLoudTracks !== leveling.levelLoudTracks ||
-      next.turnUpQuietTracks !== leveling.turnUpQuietTracks
-    ) {
-      leveling = next;
-      followTurnUpSwitch();
-      applyVolume();
-      levelCurrentAndNext();
-    }
     if (next.autoplay === autoplayOn) return;
     autoplayOn = next.autoplay;
     if (autoplayOn) topUpQueue();
@@ -2664,17 +2531,7 @@ function wireEngineEvents(): void {
   Cast.onTracksNeedCastUrls(answerCastUrls);
   readCast();
 
-  onLoudnessMeasured((streamPath) => {
-    if (
-      !currentTrackHeard &&
-      player.displayedTrack?.streamPath === streamPath
-    ) {
-      applyVolume();
-    } else {
-      sendBoosts();
-    }
-  });
-  void playbackSettingsReady().then(followTurnUpSwitch);
+  wireLevelling();
 
   callbackManager.subscribeToTrackChange(
     function handleTrackChange(engineTrack): void {
@@ -2805,7 +2662,7 @@ function wireEngineEvents(): void {
       player.playbackState === "playing" &&
       queueEntryId(track) === entryIdOf(player.displayedTrack)
     ) {
-      currentTrackHeard = true;
+      markCurrentTrackHeard();
     }
     const progress = { track, position, duration: totalDuration, seeked };
     player.lastProgress = progress;
@@ -2843,7 +2700,7 @@ function wireEngineEvents(): void {
         state === "playing" &&
         entryIdOf(player.currentEventTrack) === entryIdOf(player.displayedTrack)
       ) {
-        currentTrackHeard = true;
+        markCurrentTrackHeard();
       }
       // The last track has no next track to change onto. Android reports its
       // completion as the engine stopping, reason "end". iOS reports nothing:
@@ -2997,8 +2854,7 @@ function followCast(nowCasting: boolean): void {
   if (nowCasting && playing)
     castStartTimer = setTimeout(checkCastStarted, CAST_START_TIMEOUT_MS);
   // The phone still has the volume from before the move.
-  engineVolume = null;
-  applyVolume();
+  resendVolume();
   updatePrefetchWindow();
 }
 

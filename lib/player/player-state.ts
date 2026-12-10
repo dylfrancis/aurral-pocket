@@ -233,3 +233,16 @@ export function isPlaybackActive(): boolean {
 export function currentPosition(): number {
   return player.lastProgress?.position ?? player.progressSnapshot.position;
 }
+
+/** Repeat all wraps around to the top. */
+export function trackAfter(current: PlayerTrack): PlayerTrack | null {
+  const index = entryIndex(queueEntryId(current));
+  if (index < 0) return null;
+  const at =
+    index + 1 < player.queueOrder.length
+      ? index + 1
+      : player.repeatMode === "all"
+        ? 0
+        : -1;
+  return at >= 0 && at !== index ? player.queueOrder[at] : null;
+}
