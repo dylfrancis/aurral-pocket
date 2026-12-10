@@ -36,7 +36,7 @@ jest.mock("@/constants/navigation", () => ({
 import { render } from "@testing-library/react-native";
 import type { SharedValue } from "react-native-reanimated";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 
 describe("ScrollHeaderTitle with Liquid Glass", () => {
   // iOS blurs the rows under the bar only while the title is its own text: a

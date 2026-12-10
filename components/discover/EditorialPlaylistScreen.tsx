@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
-import { CollectionHero } from "@/components/flow/CollectionPage";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
+import { DetailHero } from "@/components/detail/DetailHero";
+import { ListStatus } from "@/components/detail/ListStatus";
 import { EmptyState } from "@/components/library/EmptyState";
 import {
   TrackActionsSheet,
@@ -16,7 +16,6 @@ import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
-import { IS_IOS } from "@/constants/platform";
 import { nativeIcon } from "@/constants/icons";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
@@ -50,7 +49,7 @@ import { EditorialArtwork } from "./EditorialArtwork";
 import type { EditorialTrackItem } from "./EditorialTrackRow";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
-import { usePageScroll } from "@/hooks/use-page-scroll";
+import { useDetailScroll } from "@/hooks/use-detail-scroll";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 
 const GONE_MESSAGE: Record<BrowseProvider, string> = {
@@ -71,7 +70,6 @@ type RouteParams = {
 export function EditorialPlaylistScreen() {
   const colors = useColors();
   const coverSize = useHeroCoverSize();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<RouteParams>();
   const { provider, id } = params;
 
@@ -200,7 +198,7 @@ export function EditorialPlaylistScreen() {
     ],
   );
 
-  const { scrollY, scrollHandler } = usePageScroll();
+  const { scrollY, scrollProps } = useDetailScroll();
 
   if (!playlist && !isPending) {
     const notFound = error instanceof ApiError && error.status === 404;
@@ -253,16 +251,10 @@ export function EditorialPlaylistScreen() {
         data={trackItems}
         renderItem={renderItem}
         keyExtractor={(item: EditorialTrackItem) => item.id}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          // The automatic inset already clears the iOS tab bar.
-          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
-        }}
+        {...scrollProps}
         ListHeaderComponent={
           <View style={styles.listHeader}>
-            <CollectionHero
+            <DetailHero
               name={name}
               artwork={
                 <EditorialArtwork
@@ -283,7 +275,7 @@ export function EditorialPlaylistScreen() {
                 </Text>
               ) : null}
               {metaLine ? <Text variant="caption">{metaLine}</Text> : null}
-            </CollectionHero>
+            </DetailHero>
             <PlayRow
               title={name}
               disabled={!hasLibrarySongs}
@@ -319,13 +311,10 @@ export function EditorialPlaylistScreen() {
           </View>
         }
         ListEmptyComponent={
-          isPending ? (
-            <ActivityIndicator style={styles.loader} color={colors.brand} />
-          ) : (
-            <Text variant="caption" style={styles.emptyText}>
-              This playlist has no tracks
-            </Text>
-          )
+          <ListStatus
+            loading={isPending}
+            message="This playlist has no tracks"
+          />
         }
       />
       <TrackActionsSheet
@@ -346,13 +335,5 @@ const styles = StyleSheet.create({
   circleSpacer: {
     width: PLAY_ROW_HEIGHT,
     height: PLAY_ROW_HEIGHT,
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 32,
   },
 });

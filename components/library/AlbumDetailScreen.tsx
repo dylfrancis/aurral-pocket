@@ -6,23 +6,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
-import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
+import { DetailHero } from "@/components/detail/DetailHero";
+import { ListStatus } from "@/components/detail/ListStatus";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import {
   ARTWORK_SHADOW,
@@ -37,7 +30,6 @@ import { CoverArtImage } from "./CoverArtImage";
 import { DiscHeading } from "./DiscHeading";
 import type { LibraryRequest } from "./AddToLibraryButton";
 import { EditionClipRow } from "./EditionClipRow";
-import { EmptyState } from "./EmptyState";
 import { TrackActionsSheet, useTrackActions } from "./TrackActionsSheet";
 import { TrackRow } from "./TrackRow";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -68,7 +60,7 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
-import { usePageScroll } from "@/hooks/use-page-scroll";
+import { useDetailScroll } from "@/hooks/use-detail-scroll";
 import { useCoverTint } from "@/hooks/player/use-cover-color";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
@@ -110,9 +102,6 @@ import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
 const COVER_RADIUS = 12;
-/** The play row sits below the fade, on the plain background the brand green is made for. */
-const HERO_FADE_STOPS = [0.35, 1] as const;
-const HERO_GUTTER = 24;
 
 type AlbumRouteParams = {
   ref: string;
@@ -144,12 +133,9 @@ export function AlbumDetailScreen() {
   const scheme = useColorScheme();
   const colors = Colors[scheme];
   const heroColors = PlayerColors[scheme];
-  const insets = useSafeAreaInsets();
   // The tint runs under the side rail; the cover, text and rows stay beside it.
   const sidePadding = useSidePadding();
   const coverSize = useHeroCoverSize();
-  // Covers the iOS header above the hero, and the room a pull-down opens.
-  const tintBleed = useWindowDimensions().height;
   const router = useRouter();
   const queryClient = useQueryClient();
   const hasPermission = useHasPermission();
@@ -334,7 +320,7 @@ export function AlbumDetailScreen() {
     [openArtistPage, artistRef, artistName],
   );
 
-  const { scrollY, scrollHandler } = usePageScroll();
+  const { scrollY, scrollProps } = useDetailScroll();
 
   // The Library can number a track by another edition, so tracks take their
   // places, and discs their names, from the Library's own edition. The server
@@ -456,6 +442,14 @@ export function AlbumDetailScreen() {
         : null,
     [previewRelease, editionTracks, albumTracks],
   );
+  const tracksPending =
+    showTracksLoading || (!!previewRelease && editionTracksLoading);
+  const editionTracksUnavailable = !!previewRelease && editionTracksFailed;
+  const listsTracks =
+    !tracksPending &&
+    !tracksUnavailable &&
+    !editionTracksUnavailable &&
+    (!!preview || albumRows.length > 0);
   // Every row's number slot is as wide as this number, so the titles line up.
   const highestTrackNumber = useMemo(() => {
     const numbers = preview
@@ -703,120 +697,91 @@ export function AlbumDetailScreen() {
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
 
-      <Animated.ScrollView
-        // Content that starts under the bar gets the header's edge dimming
-        // even at rest, which darkened the tint there.
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          // The automatic inset already clears the iOS tab bar.
-          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
-        }}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-      >
-        <View
-          style={[
-            styles.hero,
-            {
-              paddingLeft: HERO_GUTTER + sidePadding.paddingLeft,
-              paddingRight: HERO_GUTTER + sidePadding.paddingRight,
-            },
-          ]}
-        >
-          <CoverTintBackdrop
+      <Animated.ScrollView {...scrollProps}>
+        <View style={[sidePadding, styles.content]}>
+          <DetailHero
+            name={title}
+            artist={{
+              name: artistName,
+              onPress: artistRef ? openArtist : undefined,
+            }}
             tint={tint}
-            fadeStops={HERO_FADE_STOPS}
-            bleed={tintBleed}
-            // Android's header can't ease, so the hero switches with it.
-            animated={IS_IOS}
-          />
-          <View style={[styles.cover, { width: coverSize, height: coverSize }]}>
-            <CoverArtImage
-              type="album"
-              mbid={albumMbid}
-              coverUrl={coverUrl}
-              size={coverSize}
-              borderRadius={0}
-            />
-          </View>
-          <Text variant="title" style={styles.albumName}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={openArtist}
-            disabled={!artistRef}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-          >
-            <Text
-              variant="body"
-              style={[styles.artistName, { color: heroColors.subtle }]}
-            >
-              {artistName}
-            </Text>
-          </Pressable>
-          <Text variant="caption" style={{ color: heroColors.subtle }}>
-            {heroMeta.flatMap((part, index) =>
-              index > 0 ? [" · ", part] : [part],
-            )}
-          </Text>
-          {saveLine ? (
-            <Text variant="caption" style={{ color: heroColors.subtle }}>
-              {saveLine}
-            </Text>
-          ) : null}
-          {previewRelease && editions.libraryEdition ? (
-            <View style={styles.editionNote}>
-              <Text
-                variant="caption"
-                style={[styles.centered, { color: heroColors.subtle }]}
+            artwork={
+              <View
+                style={[styles.cover, { width: coverSize, height: coverSize }]}
               >
-                Your Library has the{" "}
-                {editionLabel(editions.libraryEdition.name)}.
+                <CoverArtImage
+                  type="album"
+                  mbid={albumMbid}
+                  coverUrl={coverUrl}
+                  size={coverSize}
+                  borderRadius={0}
+                />
+              </View>
+            }
+          >
+            <Text variant="caption" style={{ color: heroColors.subtle }}>
+              {heroMeta.flatMap((part, index) =>
+                index > 0 ? [" · ", part] : [part],
+              )}
+            </Text>
+            {saveLine ? (
+              <Text variant="caption" style={{ color: heroColors.subtle }}>
+                {saveLine}
               </Text>
-              {canSwitchEdition ? (
-                <Pressable
-                  onPress={() => {
-                    void Haptics.impactAsync(
-                      Haptics.ImpactFeedbackStyle.Medium,
-                    );
-                    switchEdition.mutate(previewRelease);
-                  }}
-                  disabled={switchEdition.isPending}
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  style={({ pressed }) => [
-                    styles.editionAction,
-                    {
-                      borderColor: heroColors.faint,
-                      opacity: pressed || switchEdition.isPending ? 0.6 : 1,
-                    },
-                  ]}
+            ) : null}
+            {previewRelease && editions.libraryEdition ? (
+              <View style={styles.editionNote}>
+                <Text
+                  variant="caption"
+                  style={[styles.centered, { color: heroColors.subtle }]}
                 >
-                  <Text
-                    variant="caption"
-                    style={[
-                      styles.editionActionLabel,
-                      { color: heroColors.text },
+                  Your Library has the{" "}
+                  {editionLabel(editions.libraryEdition.name)}.
+                </Text>
+                {canSwitchEdition ? (
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.impactAsync(
+                        Haptics.ImpactFeedbackStyle.Medium,
+                      );
+                      switchEdition.mutate(previewRelease);
+                    }}
+                    disabled={switchEdition.isPending}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={({ pressed }) => [
+                      styles.editionAction,
+                      {
+                        borderColor: heroColors.faint,
+                        opacity: pressed || switchEdition.isPending ? 0.6 : 1,
+                      },
                     ]}
                   >
-                    {switchEdition.isPending
-                      ? "Switching…"
-                      : "Use This Edition"}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-          {album && (
-            <AlbumStatusBadge
-              album={album}
-              complete={complete}
-              downloadStatus={downloadStatus}
-            />
-          )}
-        </View>
+                    <Text
+                      variant="caption"
+                      style={[
+                        styles.editionActionLabel,
+                        { color: heroColors.text },
+                      ]}
+                    >
+                      {switchEdition.isPending
+                        ? "Switching…"
+                        : "Use This Edition"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {album && (
+              <AlbumStatusBadge
+                album={album}
+                complete={complete}
+                downloadStatus={downloadStatus}
+              />
+            )}
+          </DetailHero>
 
-        <View style={sidePadding}>
           <PlayRow
             title={title}
             disabled={listTracks.length === 0}
@@ -841,19 +806,21 @@ export function AlbumDetailScreen() {
             )}
           </PlayRow>
 
-          {showTracksLoading || (previewRelease && editionTracksLoading) ? (
-            <ActivityIndicator style={styles.loader} color={colors.brand} />
-          ) : tracksUnavailable ? (
-            <EmptyState
-              icon="offline"
-              message="Couldn't load this album's tracks"
-              actionLabel="Try Again"
-              onAction={() => void refetchTracks()}
+          {!listsTracks ? (
+            <ListStatus
+              loading={tracksPending}
+              error={
+                tracksUnavailable && {
+                  message: "Couldn't load this album's tracks",
+                  onRetry: () => void refetchTracks(),
+                }
+              }
+              message={
+                editionTracksUnavailable
+                  ? "Couldn't load this edition's tracks"
+                  : "No tracks available"
+              }
             />
-          ) : previewRelease && editionTracksFailed ? (
-            <Text variant="caption" style={styles.emptyText}>
-              Couldn&apos;t load this edition&apos;s tracks
-            </Text>
           ) : preview ? (
             <>
               {preview.rows.map((row, index) => (
@@ -888,7 +855,7 @@ export function AlbumDetailScreen() {
               ) : null}
               {preview.extras.map((track) => renderTrack(track))}
             </>
-          ) : albumRows.length > 0 ? (
+          ) : (
             albumRows.map((row, index) => (
               <Fragment key={row.key}>
                 <DiscHeading title={albumHeadings[index]} first={index === 0} />
@@ -908,10 +875,6 @@ export function AlbumDetailScreen() {
                 )}
               </Fragment>
             ))
-          ) : (
-            <Text variant="caption" style={styles.emptyText}>
-              No tracks available
-            </Text>
           )}
         </View>
       </Animated.ScrollView>
@@ -926,33 +889,16 @@ export function AlbumDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    alignItems: "center",
+  content: {
     paddingTop: 24,
-    gap: 8,
   },
   cover: {
     borderRadius: COVER_RADIUS,
     overflow: "hidden",
     boxShadow: ARTWORK_SHADOW,
   },
-  albumName: {
-    textAlign: "center",
-    marginTop: 8,
-  },
-  artistName: {
-    textAlign: "center",
-    ...Fonts.medium,
-  },
   circleSpacer: {
     width: PLAY_ROW_HEIGHT,
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingVertical: 32,
   },
   centered: {
     textAlign: "center",

@@ -1,26 +1,18 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type NativeSyntheticEvent,
-} from "react-native";
+import { StyleSheet, View, type NativeSyntheticEvent } from "react-native";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarTextEventData } from "react-native-screens";
 import { Stack } from "expo-router";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
+import { ListStatus } from "@/components/detail/ListStatus";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { EmptyState } from "@/components/library/EmptyState";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
-import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
-import { Text } from "@/components/ui/Text";
 import { PlaylistTrackRow } from "./PlaylistTrackRow";
-import { IS_ANDROID, IS_IOS } from "@/constants/platform";
+import { IS_ANDROID } from "@/constants/platform";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
-import { usePageScroll } from "@/hooks/use-page-scroll";
+import { useDetailScroll } from "@/hooks/use-detail-scroll";
 import { useSidePadding } from "@/hooks/use-side-insets";
 import {
   isPlayableJob,
@@ -30,9 +22,6 @@ import type { FlowJob, PlaylistStats } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
 type TrackRowItem = { job: FlowJob; position: number };
-
-/** The play row sits below the fade, on the plain background the brand green is made for. */
-const HERO_FADE_STOPS = [0.35, 1] as const;
 
 export function summaryLine(total: number, stats?: PlaylistStats) {
   if (total <= 0) return "";
@@ -91,7 +80,6 @@ export function CollectionPage({
 }: Props) {
   const colors = useColors();
   useBackSwipeStrip();
-  const insets = useSafeAreaInsets();
   const sidePadding = useSidePadding();
 
   // Only narrows the rows. Tracks keep their numbers, and playing a result
@@ -149,7 +137,7 @@ export function CollectionPage({
     ],
   );
 
-  const { scrollY, scrollHandler } = usePageScroll();
+  const { scrollY, scrollProps } = useDetailScroll();
 
   // The opaque header carries the tint, so it meets the hero's without a
   // seam. iOS draws the hero's own tint under its header. Held, so typing a
@@ -177,9 +165,7 @@ export function CollectionPage({
         renderItem={renderItem}
         keyExtractor={(row: TrackRowItem) => row.job.id}
         keyboardShouldPersistTaps="handled"
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-        contentInsetAdjustmentBehavior="automatic"
+        {...scrollProps}
         // Out to the screen's edges, past the route's padding for the side
         // rail, so the tint runs under it. The rows keep to the same place.
         style={
@@ -191,8 +177,7 @@ export function CollectionPage({
             : undefined
         }
         contentContainerStyle={{
-          // The automatic inset already clears the iOS tab bar.
-          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
+          ...scrollProps.contentContainerStyle,
           ...(tint ? sidePadding : null),
         }}
         ListHeaderComponent={
@@ -205,61 +190,16 @@ export function CollectionPage({
           </View>
         }
         ListEmptyComponent={
-          jobsLoading ? (
-            <ActivityIndicator style={styles.loader} color={colors.brand} />
-          ) : trimmedQuery ? (
+          trimmedQuery && !jobsLoading ? (
             <EmptyState
               icon="search"
               message={`No results matching “${trimmedQuery}”`}
             />
           ) : (
-            <Text variant="caption" style={styles.emptyText}>
-              {emptyMessage}
-            </Text>
+            <ListStatus loading={jobsLoading} message={emptyMessage} />
           )
         }
       />
-    </View>
-  );
-}
-
-export function CollectionHero({
-  artwork,
-  name,
-  children,
-  tint,
-}: {
-  artwork: ReactNode;
-  name: string;
-  children: ReactNode;
-  /** The cover's color behind the hero, fading out at its foot. Pass it to `CollectionPage` too. */
-  tint?: string;
-}) {
-  const { paddingLeft, paddingRight } = useSidePadding();
-  const windowHeight = useWindowDimensions().height;
-  return (
-    <View style={styles.hero}>
-      {tint ? (
-        // Out under the side rail, past the page's own padding.
-        <View
-          style={[styles.tint, { left: -paddingLeft, right: -paddingRight }]}
-        >
-          <CoverTintBackdrop
-            tint={tint}
-            fadeStops={HERO_FADE_STOPS}
-            // Above the hero: the list's top padding, the iOS header and the
-            // room a pull-down opens.
-            bleed={windowHeight}
-            // Android's header can't ease, so the hero switches with it.
-            animated={IS_IOS}
-          />
-        </View>
-      ) : null}
-      {artwork}
-      <Text variant="title" style={styles.name}>
-        {name}
-      </Text>
-      {children}
     </View>
   );
 }
@@ -270,28 +210,5 @@ const styles = StyleSheet.create({
   },
   hidden: {
     display: "none",
-  },
-  hero: {
-    alignItems: "center",
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  tint: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    pointerEvents: "none",
-  },
-  name: {
-    textAlign: "center",
-    marginTop: 8,
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 32,
   },
 });

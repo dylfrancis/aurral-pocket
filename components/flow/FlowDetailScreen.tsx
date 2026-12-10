@@ -14,7 +14,8 @@ import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
 import { CollectionArtwork } from "./CollectionArtwork";
-import { CollectionHero, CollectionPage, summaryLine } from "./CollectionPage";
+import { DetailHero } from "@/components/detail/DetailHero";
+import { CollectionPage, summaryLine } from "./CollectionPage";
 import { FlowAccessGate } from "./FlowAccessGate";
 import { MixPills } from "./MixPills";
 import { ProgressBar } from "./ProgressBar";
@@ -333,7 +334,7 @@ function FlowPage({
         hasTrackMenu={trackActions.hasTrackMenu}
         header={
           <>
-            <CollectionHero
+            <DetailHero
               name={flow.name}
               artwork={
                 <CollectionArtwork
@@ -363,7 +364,7 @@ function FlowPage({
                   </Text>
                 </View>
               ) : null}
-            </CollectionHero>
+            </DetailHero>
             <PlayRow
               title={flow.name}
               disabled={!canPlay}

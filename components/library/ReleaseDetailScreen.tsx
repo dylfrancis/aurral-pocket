@@ -9,12 +9,13 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
+import { DetailHero } from "@/components/detail/DetailHero";
+import { ListStatus } from "@/components/detail/ListStatus";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import {
   AddToPlaylistSheet,
   useAddToPlaylist,
@@ -31,7 +32,6 @@ import { CoverArtImage } from "./CoverArtImage";
 import { AlbumTrackRow } from "./AlbumTrackRow";
 import { DiscHeading } from "./DiscHeading";
 import { EditionPicker } from "./EditionPicker";
-import { EmptyState } from "./EmptyState";
 import { useAddAlbum } from "@/hooks/library/use-add-album";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
@@ -50,12 +50,11 @@ import {
   type RequestAlbum,
 } from "@/lib/library-downloads";
 import { Fonts } from "@/constants/theme";
-import { IS_IOS } from "@/constants/platform";
 import type { AlbumStatus } from "@/lib/types/search";
 import { releaseYear } from "@/lib/date-time";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
-import { usePageScroll } from "@/hooks/use-page-scroll";
+import { useDetailScroll } from "@/hooks/use-detail-scroll";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 
 const ACTIVE_STATUSES: ReadonlySet<string> = new Set([
@@ -102,7 +101,6 @@ function formatDuration(ms: number | null) {
 export function ReleaseDetailScreen() {
   const colors = useColors();
   const coverSize = useHeroCoverSize();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<ReleaseRouteParams>();
 
   const hasPermission = useHasPermission();
@@ -263,71 +261,55 @@ export function ReleaseDetailScreen() {
     ? colors.subtle
     : colors.buttonPrimaryText;
 
-  const { scrollY, scrollHandler } = usePageScroll();
+  const { scrollY, scrollProps } = useDetailScroll();
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollHeaderTitle name={title} scrollY={scrollY} />
-      <Animated.ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          // The automatic inset already clears the iOS tab bar.
-          paddingBottom: (IS_IOS ? 0 : insets.bottom) + 16,
-        }}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-      >
-        <View style={styles.hero}>
-          <CoverArtImage
-            type="album"
-            mbid={mbid}
-            size={coverSize}
-            borderRadius={12}
-          />
-          <Text variant="title" style={styles.albumName}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={openArtist}
-            disabled={!params.artistMbid}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      <Animated.ScrollView {...scrollProps}>
+        <View style={styles.heroTop}>
+          <DetailHero
+            name={title}
+            artist={{
+              name: artistName,
+              onPress: params.artistMbid ? openArtist : undefined,
+            }}
+            artwork={
+              <CoverArtImage
+                type="album"
+                mbid={mbid}
+                size={coverSize}
+                borderRadius={12}
+              />
+            }
           >
-            <Text
-              variant="body"
-              style={[
-                styles.artistName,
-                { color: params.artistMbid ? colors.brand : colors.subtle },
-              ]}
-            >
-              {artistName}
+            <Text variant="caption" style={{ color: colors.subtle }}>
+              {[
+                year,
+                typeLabel,
+                trackCount
+                  ? `${trackCount} track${trackCount === 1 ? "" : "s"}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </Text>
-          </Pressable>
-          <Text variant="caption" style={{ color: colors.subtle }}>
-            {[
-              year,
-              typeLabel,
-              trackCount
-                ? `${trackCount} track${trackCount === 1 ? "" : "s"}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-          {editions.visible && editions.viewing ? (
-            <EditionPicker
-              editions={editions.editions}
-              selectedId={editions.viewing.id}
-              libraryId={editions.library}
-              onSelect={(id) => {
-                stopPreview();
-                editions.view(id);
-              }}
-              triggerColor={colors.text}
-            />
-          ) : null}
-          {params.status ? (
-            <AlbumSearchStatusBadge status={params.status as AlbumStatus} />
-          ) : null}
+            {editions.visible && editions.viewing ? (
+              <EditionPicker
+                editions={editions.editions}
+                selectedId={editions.viewing.id}
+                libraryId={editions.library}
+                onSelect={(id) => {
+                  stopPreview();
+                  editions.view(id);
+                }}
+                triggerColor={colors.text}
+              />
+            ) : null}
+            {params.status ? (
+              <AlbumSearchStatusBadge status={params.status as AlbumStatus} />
+            ) : null}
+          </DetailHero>
         </View>
 
         <View style={styles.actionWrap}>
@@ -369,16 +351,7 @@ export function ReleaseDetailScreen() {
             )}
         </View>
 
-        {tracksLoading ? (
-          <ActivityIndicator style={styles.loader} color={colors.brand} />
-        ) : tracksFailed && !tracks ? (
-          <EmptyState
-            icon="offline"
-            message="Couldn't load this album's tracks"
-            actionLabel="Try Again"
-            onAction={() => void refetchTracks()}
-          />
-        ) : tracks && tracks.length > 0 ? (
+        {!tracksLoading && tracks && tracks.length > 0 ? (
           tracks.map((track, i) => {
             const key = trackKey(track);
             const isPlaying = playingId === key;
@@ -406,9 +379,17 @@ export function ReleaseDetailScreen() {
             );
           })
         ) : (
-          <Text variant="caption" style={styles.emptyText}>
-            No tracks available
-          </Text>
+          <ListStatus
+            loading={tracksLoading}
+            error={
+              tracksFailed &&
+              !tracks && {
+                message: "Couldn't load this album's tracks",
+                onRetry: () => void refetchTracks(),
+              }
+            }
+            message="No tracks available"
+          />
         )}
       </Animated.ScrollView>
 
@@ -632,19 +613,8 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
 });
 
 const styles = StyleSheet.create({
-  hero: {
-    alignItems: "center",
+  heroTop: {
     paddingTop: 24,
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  albumName: {
-    textAlign: "center",
-    marginTop: 8,
-  },
-  artistName: {
-    textAlign: "center",
-    ...Fonts.medium,
   },
   actionWrap: {
     paddingHorizontal: 24,
@@ -690,13 +660,6 @@ const styles = StyleSheet.create({
   progressFill: {
     height: "100%",
     borderRadius: 1,
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingVertical: 32,
   },
   sheet: {
     paddingHorizontal: 16,

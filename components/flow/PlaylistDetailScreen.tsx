@@ -15,7 +15,8 @@ import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
 import { CollectionArtwork } from "./CollectionArtwork";
-import { CollectionHero, CollectionPage, summaryLine } from "./CollectionPage";
+import { DetailHero } from "@/components/detail/DetailHero";
+import { CollectionPage, summaryLine } from "./CollectionPage";
 import { FlowAccessGate } from "./FlowAccessGate";
 import { usePlaylistSettingsMenu } from "./PlaylistSettingsMenu";
 import {
@@ -319,7 +320,7 @@ function PlaylistPage({
         tint={tint}
         header={
           <>
-            <CollectionHero
+            <DetailHero
               name={playlist.name}
               tint={tint}
               artwork={
@@ -349,7 +350,7 @@ function PlaylistPage({
                   {saveLine}
                 </Text>
               ) : null}
-            </CollectionHero>
+            </DetailHero>
             <PlayRow
               title={playlist.name}
               disabled={!canPlay}
