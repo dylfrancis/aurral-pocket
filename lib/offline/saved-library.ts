@@ -16,6 +16,7 @@ import { getFlowStreamPath } from "@/lib/api/flow";
 import { getStreamLoudness } from "@/lib/api/loudness";
 import { getLyrics } from "@/lib/api/lyrics";
 import { flacCopyUrl, transcodedUrl } from "@/lib/api/transcoding";
+import { createListeners } from "@/lib/listeners";
 import { cachedFilePath, useIsTrackCached } from "@/lib/offline/audio-cache";
 import {
   MAX_ATTEMPTS,
@@ -374,9 +375,9 @@ let followedSaveQuality: TranscodeProfile | null = null;
 let playingTrackId: string | null = null;
 /** Copies a new one replaced while the player was on them, by track id. */
 const retired = new Map<string, FileVersion>();
-const listeners = new Set<() => void>();
-const refusedListeners = new Set<() => void>();
-const fileListeners = new Set<(trackIds: string[]) => void>();
+const listeners = createListeners();
+const refusedListeners = createListeners();
+const fileListeners = createListeners<[trackIds: string[]]>();
 
 function audioDirectory(): Directory {
   return audioDirectoryOf(openServerId);
@@ -432,12 +433,12 @@ function commit(next: Partial<Snapshot>, { persist = true } = {}): void {
     [...savedTrackIds].map((id) => [id, snapshot.files[id].name]),
   );
   if (persist) write();
-  listeners.forEach((listener) => listener());
+  listeners.emit();
   const changed = [...new Set([...before.keys(), ...savedNames.keys()])].filter(
     (id) => before.get(id) !== savedNames.get(id),
   );
   if (changed.length > 0) {
-    fileListeners.forEach((listener) => listener(changed));
+    fileListeners.emit(changed);
   }
 }
 
@@ -724,10 +725,7 @@ export function resumeSaving(): void {
 
 /** Hear about the server refusing the session mid-save. Returns unsubscribe. */
 export function onSaveRefused(listener: () => void): () => void {
-  refusedListeners.add(listener);
-  return function unsubscribe(): void {
-    refusedListeners.delete(listener);
-  };
+  return refusedListeners.add(listener);
 }
 
 /**
@@ -1688,7 +1686,7 @@ async function afterFailure(
   // file goes again with a fresh URL.
   if (status === 401 && tries < MAX_ATTEMPTS) {
     commit({ blocked: "session" }, { persist: false });
-    refusedListeners.forEach((listener) => listener());
+    refusedListeners.emit();
     return;
   }
   if (transient && tries < MAX_ATTEMPTS) {
@@ -1747,7 +1745,7 @@ export function setPlayingTrack(trackId: string | null): void {
   moved.forEach(deleteRetired);
   // The player's entry for the track it left still names the old copy.
   if (moved.length > 0) {
-    fileListeners.forEach((listener) => listener(moved));
+    fileListeners.emit(moved);
   }
 }
 
@@ -1755,10 +1753,7 @@ export function setPlayingTrack(trackId: string | null): void {
 export function onSavedFilesChange(
   listener: (trackIds: string[]) => void,
 ): () => void {
-  fileListeners.add(listener);
-  return function unsubscribe(): void {
-    fileListeners.delete(listener);
-  };
+  return fileListeners.add(listener);
 }
 
 /**
@@ -2184,11 +2179,9 @@ function findStatus(
 }
 
 function subscribe(onStoreChange: () => void): () => void {
-  listeners.add(onStoreChange);
+  const unsubscribe = listeners.add(onStoreChange);
   void load();
-  return function unsubscribe(): void {
-    listeners.delete(onStoreChange);
-  };
+  return unsubscribe;
 }
 
 const getSnapshot = () => snapshot;

@@ -4,6 +4,7 @@ import {
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import type { RadioStation } from "@/lib/player/radio";
+import { createSerialQueue } from "@/lib/serial-queue";
 
 /** Repeat as the app speaks it. "all" repeats the queue, "one" the track. */
 export type RepeatMode = "off" | "all" | "one";
@@ -64,7 +65,6 @@ export type PendingSeek = {
  */
 type PlayerState = {
   currentPlaylistId: string | null;
-  lastPlay: Promise<void>;
   /**
    * The queue as the facade arranged it. The engine has no shuffle of its own,
    * so the facade remembers both the order it last applied and the original
@@ -173,9 +173,14 @@ type PlayerState = {
   casting: boolean;
 };
 
+/**
+ * Plays, queue edits and restores, run one at a time in the order asked, so
+ * each starts from the engine as the one before left it.
+ */
+export const inTurn = createSerialQueue();
+
 export const player: PlayerState = {
   currentPlaylistId: null,
-  lastPlay: Promise.resolve(),
   queueOrder: [],
   originalOrder: [],
   shuffleOn: false,

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { activeAccountId } from "@/lib/account-scope";
 import { isSyncingSettings } from "@/lib/accounts";
+import { createListeners } from "@/lib/listeners";
 import { settingsChanged } from "@/lib/settings-sync";
 import { AppStorage } from "@/lib/storage";
 import {
@@ -79,7 +80,7 @@ let settings: PlaybackSettings = DEFAULT_PLAYBACK_SETTINGS;
 let edits: Partial<PlaybackSettings> = {};
 let loaded: Promise<void> | null = null;
 let lastWrite: Promise<void> = Promise.resolve();
-const listeners = new Set<(next: PlaybackSettings) => void>();
+const listeners = createListeners<[next: PlaybackSettings]>();
 
 function load(): Promise<void> {
   loaded ??= (async () => {
@@ -94,7 +95,7 @@ function apply(next: PlaybackSettings): void {
     (key) => next[key] !== settings[key],
   );
   settings = next;
-  if (changed) listeners.forEach((listener) => listener(settings));
+  if (changed) listeners.emit(settings);
 }
 
 /** Settles once the stored settings are read. Never rejects. */
@@ -204,10 +205,7 @@ export function onPlaybackSettingsChange(
   listener: (next: PlaybackSettings) => void,
 ): () => void {
   void load();
-  listeners.add(listener);
-  return function unsubscribe(): void {
-    listeners.delete(listener);
-  };
+  return listeners.add(listener);
 }
 
 function subscribe(onStoreChange: () => void): () => void {

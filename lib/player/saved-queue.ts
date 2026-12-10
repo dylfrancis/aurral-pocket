@@ -7,6 +7,7 @@ import type { RepeatMode } from "@/lib/player/player";
 import type { RadioStation } from "@/lib/player/radio";
 import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
 import { AppStorage } from "@/lib/storage";
+import { timeoutSignal } from "@/lib/timeout-signal";
 
 /**
  * The queue as it survives a restart. Stream URLs are not written: the
@@ -300,21 +301,17 @@ async function stillStreams(
   url: string,
   signal?: AbortSignal,
 ): Promise<boolean> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort, { once: true });
-  const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  const timeout = timeoutSignal(PROBE_TIMEOUT_MS, signal);
   try {
     const response = await fetch(url, {
       headers: { ...customHeadersFor(url), Range: "bytes=0-0" },
-      signal: controller.signal,
+      signal: timeout.signal,
     });
     return response.status !== 404 && response.status !== 410;
   } catch {
     return true;
   } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener("abort", abort);
+    timeout.clear();
   }
 }
 

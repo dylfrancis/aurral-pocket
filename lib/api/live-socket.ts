@@ -1,3 +1,4 @@
+import { createListeners } from "@/lib/listeners";
 import type {
   LiveChannel,
   LiveMessage,
@@ -43,8 +44,8 @@ let pingTimer: ReturnType<typeof setInterval> | null = null;
 let answerTimer: ReturnType<typeof setTimeout> | null = null;
 
 const channelListeners = new Map<string, Set<ChannelListener>>();
-const statusListeners = new Set<() => void>();
-const refusedListeners = new Set<() => void>();
+const statusListeners = createListeners();
+const refusedListeners = createListeners();
 
 /**
  * Connects to Aurral's socket as this session and keeps it connected, until the
@@ -65,10 +66,7 @@ export function openLiveSocket(next: LiveSession): () => void {
  * retrying. Returns unsubscribe.
  */
 export function onLiveSocketRefused(listener: () => void): () => void {
-  refusedListeners.add(listener);
-  return function unsubscribe(): void {
-    refusedListeners.delete(listener);
-  };
+  return refusedListeners.add(listener);
 }
 
 /** Retry a refused socket once the session turns out to be fine. */
@@ -112,10 +110,7 @@ export function isLiveSocketConnected(): boolean {
 
 /** Hear the socket connect and drop. Returns unsubscribe. */
 export function subscribeToLiveStatus(listener: () => void): () => void {
-  statusListeners.add(listener);
-  return function unsubscribe(): void {
-    statusListeners.delete(listener);
-  };
+  return statusListeners.add(listener);
 }
 
 function socketUrl({ serverUrl, token }: LiveSession): string {
@@ -187,7 +182,7 @@ function drop(code?: number): void {
   retire();
   if (!session) return;
   if (code !== undefined && REFUSED_CODES.has(code)) {
-    for (const listener of [...refusedListeners]) listener();
+    refusedListeners.emit();
     return;
   }
   scheduleRetry();
@@ -255,5 +250,5 @@ function clearRetry(): void {
 }
 
 function notifyStatus(): void {
-  for (const listener of [...statusListeners]) listener();
+  statusListeners.emit();
 }

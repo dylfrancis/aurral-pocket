@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { IS_ANDROID } from "@/constants/platform";
 import { getStreamLoudness } from "@/lib/api/loudness";
+import { createListeners } from "@/lib/listeners";
 import type { PlaybackSettings } from "@/lib/player/playback-settings";
 
 /** The web player's target. */
@@ -48,7 +49,7 @@ export function levelingGain(
 /** Aurral's answers by stream path: a measurement, or null for none. */
 const measured = new Map<string, number | null>();
 const asking = new Map<string, AbortController>();
-const measuredListeners = new Set<(streamPath: string, lufs: number) => void>();
+const measuredListeners = createListeners<[streamPath: string, lufs: number]>();
 
 /** Undefined until Aurral has answered for the path. */
 export function knownLoudness(streamPath: string): number | null | undefined {
@@ -75,7 +76,7 @@ export function askLoudness(streamPaths: string[]): void {
         if (controller.signal.aborted) return;
         measured.set(streamPath, lufs);
         if (lufs !== null) {
-          measuredListeners.forEach((listener) => listener(streamPath, lufs));
+          measuredListeners.emit(streamPath, lufs);
         }
       })
       .catch(() => {})
@@ -89,10 +90,7 @@ export function askLoudness(streamPaths: string[]): void {
 export function onLoudnessMeasured(
   listener: (streamPath: string, lufs: number) => void,
 ): () => void {
-  measuredListeners.add(listener);
-  return function unsubscribe(): void {
-    measuredListeners.delete(listener);
-  };
+  return measuredListeners.add(listener);
 }
 
 /**

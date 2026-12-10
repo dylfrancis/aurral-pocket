@@ -6,6 +6,7 @@ import {
   fetchTranscodedAudio,
   flacCopyUrl,
 } from "@/lib/api/transcoding";
+import { createListeners } from "@/lib/listeners";
 import {
   MAX_ATTEMPTS,
   RETRY_DELAY_MS,
@@ -23,6 +24,7 @@ import {
   onPlaybackSettingsChange,
 } from "@/lib/player/playback-settings";
 import { AppStorage } from "@/lib/storage";
+import { timeoutSignal } from "@/lib/timeout-signal";
 import {
   needsFlacCopy,
   transcodeKey,
@@ -113,9 +115,9 @@ const gaveUp = new Set<string>();
  * again only to go back out.
  */
 const knownBytes = new Map<string, number>();
-const listeners = new Set<() => void>();
-const changeListeners = new Set<(trackIds: string[]) => void>();
-const refusedListeners = new Set<() => void>();
+const listeners = createListeners();
+const changeListeners = createListeners<[trackIds: string[]]>();
+const refusedListeners = createListeners();
 
 function cacheDirectory(): Directory {
   return new Directory(Paths.cache, "prefetch");
@@ -128,7 +130,7 @@ function fileFor(name: string): File {
 function commit(next: Snapshot, { persist = true } = {}): void {
   snapshot = next;
   if (persist) write();
-  listeners.forEach((listener) => listener());
+  listeners.emit();
 }
 
 function write(): void {
@@ -144,7 +146,7 @@ function write(): void {
 /** Tell the player which tracks gained or lost their file. */
 function announce(trackIds: string[]): void {
   if (trackIds.length === 0) return;
-  changeListeners.forEach((listener) => listener(trackIds));
+  changeListeners.emit(trackIds);
 }
 
 function load(): Promise<void> {
@@ -277,7 +279,7 @@ export function cacheTranscodedTrack(
 function noteRefusal(error: unknown): void {
   if (httpStatusOf(error) !== 401 || refused) return;
   refused = true;
-  refusedListeners.forEach((listener) => listener());
+  refusedListeners.emit();
 }
 
 /**
@@ -288,19 +290,14 @@ export async function checkConversion(
   streamPath: string,
   quality: TranscodeRequest,
 ): Promise<boolean> {
-  const controller = new AbortController();
-  const stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
+  const stall = timeoutSignal(TRANSCODE_STALL_MS);
   try {
-    const body = await fetchTranscodedAudio(
-      streamPath,
-      quality,
-      controller.signal,
-    );
+    const body = await fetchTranscodedAudio(streamPath, quality, stall.signal);
     if (!body) return false;
     const reader = body.getReader();
     try {
       const { value } = await reader.read();
-      return !controller.signal.aborted && (value?.byteLength ?? 0) > 0;
+      return !stall.signal.aborted && (value?.byteLength ?? 0) > 0;
     } finally {
       await reader.cancel().catch(() => {});
     }
@@ -308,7 +305,7 @@ export async function checkConversion(
     noteRefusal(error);
     return false;
   } finally {
-    clearTimeout(stall);
+    stall.clear();
   }
 }
 
@@ -321,19 +318,18 @@ export async function conversionEndsBefore(
   quality: TranscodeRequest,
   seconds: number,
 ): Promise<boolean> {
-  const controller = new AbortController();
-  const stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
+  const stall = timeoutSignal(TRANSCODE_STALL_MS);
   try {
     return await conversionHasEndedBy(
       streamPath,
       quality,
       seconds,
-      controller.signal,
+      stall.signal,
     );
   } catch {
     return false;
   } finally {
-    clearTimeout(stall);
+    stall.clear();
   }
 }
 
@@ -487,10 +483,7 @@ export function sessionRefused(): boolean {
 
 /** Hear about the server refusing the session mid-fetch. Returns unsubscribe. */
 export function onPrefetchRefused(listener: () => void): () => void {
-  refusedListeners.add(listener);
-  return function unsubscribe(): void {
-    refusedListeners.delete(listener);
-  };
+  return refusedListeners.add(listener);
 }
 
 /**
@@ -500,10 +493,7 @@ export function onPrefetchRefused(listener: () => void): () => void {
 export function onCachedFilesChange(
   listener: (trackIds: string[]) => void,
 ): () => void {
-  changeListeners.add(listener);
-  return function unsubscribe(): void {
-    changeListeners.delete(listener);
-  };
+  return changeListeners.add(listener);
 }
 
 /**
@@ -750,7 +740,7 @@ async function afterFailure(
   attempts.set(trackId, tries);
   if (status === 401 && tries < MAX_ATTEMPTS) {
     refused = true;
-    refusedListeners.forEach((listener) => listener());
+    refusedListeners.emit();
     return;
   }
   const transient = status === null || status === 429 || status >= 500;
@@ -773,11 +763,9 @@ function cancelInFlight(): void {
 }
 
 function subscribe(onStoreChange: () => void): () => void {
-  listeners.add(onStoreChange);
+  const unsubscribe = listeners.add(onStoreChange);
   void load();
-  return function unsubscribe(): void {
-    listeners.delete(onStoreChange);
-  };
+  return unsubscribe;
 }
 
 const getSnapshot = () => snapshot;

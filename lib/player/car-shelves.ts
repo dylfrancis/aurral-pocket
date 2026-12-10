@@ -8,6 +8,7 @@ import {
   currentPosition,
   entryIdOf,
   entryIndex,
+  inTurn,
   isPlaybackActive,
   player,
 } from "@/lib/player/player-state";
@@ -147,7 +148,7 @@ async function handOffCarPick(engineTrackId: string): Promise<void> {
  */
 function returnFromCarPick(engineTrackId: string): Promise<void> {
   const from = carPickFrom;
-  const run = player.lastPlay.then(async () => {
+  return inTurn(async () => {
     const state = await TrackPlayer.getState();
     if (state.currentTrack?.id !== engineTrackId) return;
     const shown = player.displayedTrack;
@@ -172,9 +173,7 @@ function returnFromCarPick(engineTrackId: string): Promise<void> {
     } finally {
       player.restoringQueue = false;
     }
-  });
-  player.lastPlay = run.catch(() => {});
-  return run.catch(() => {});
+  }).catch(() => {});
 }
 
 /**

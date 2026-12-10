@@ -110,7 +110,7 @@ function checkCastStarted(): void {
   ) {
     return;
   }
-  castFailedListeners.forEach((listener) => listener(device));
+  castFailedListeners.emit(device);
 }
 
 function supplyCastUrls(around: string | null): void {

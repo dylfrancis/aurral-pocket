@@ -367,6 +367,32 @@ describe("query params", () => {
   });
 });
 
+describe("timeout", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it("gives up on a body that stalls after its headers", async () => {
+    jest.useFakeTimers();
+    mockFetch.mockImplementationOnce(async (_url, init) => ({
+      ...mockResponse({}),
+      text: () =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () =>
+            reject(new Error("Aborted")),
+          ),
+        ),
+    }));
+
+    const failed = expect(
+      api.get("/library/artists", { timeout: 1_000 }),
+    ).rejects.toMatchObject({
+      status: 0,
+      message: "Unable to reach server. Check your connection.",
+    });
+    await jest.advanceTimersByTimeAsync(1_000);
+    await failed;
+  });
+});
+
 describe("response parsing", () => {
   it("returns parsed JSON body in response.data", async () => {
     mockFetch.mockResolvedValueOnce(
