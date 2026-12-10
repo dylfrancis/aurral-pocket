@@ -50,6 +50,7 @@ import {
 } from "@/lib/player/radio";
 import { toPlayableTrack } from "@/lib/player/saved-queue";
 import {
+  artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
   queueTrackToPlayerTrack,
@@ -583,18 +584,10 @@ async function playArtist(
   const items = tracks
     .map((track) => queueTrackToPlayerTrack(track, null))
     .filter(isTrack);
-  const context: PlayerAlbumContext = {
-    albumTitle: artist.name,
-    artistName: artist.name,
-    coverPath: null,
-    artworkUrl: null,
-    albumMbid: null,
-    artistMbid: artist.id,
-  };
   const result = await startQueue(
     queryClient,
     items,
-    context,
+    artistPlayerContext(artist.name, artist.id),
     siriShuffle(shuffle),
   );
   return result === "started";

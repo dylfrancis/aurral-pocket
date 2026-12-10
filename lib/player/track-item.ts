@@ -278,6 +278,24 @@ export function queueTrackContext(
   };
 }
 
+/**
+ * The queue an artist's Play or Shuffle starts, named for the artist. Each
+ * song keeps its own album.
+ */
+export function artistPlayerContext(
+  name: string,
+  mbid: string | null | undefined,
+): PlayerAlbumContext {
+  return {
+    albumTitle: name,
+    artistName: name,
+    coverPath: null,
+    artworkUrl: null,
+    albumMbid: null,
+    artistMbid: mbid ?? null,
+  };
+}
+
 export type PlaybackCollection = {
   kind: "flow" | "shared";
   id: string;

@@ -29,8 +29,8 @@ import { isValidMbid } from "@/lib/blocklist";
 import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import {
+  artistPlayerContext,
   queueTrackToPlayerTrack,
-  type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
@@ -172,15 +172,7 @@ function LibraryArtistActions({
           }),
           queryClient,
         );
-    const context: PlayerAlbumContext = {
-      albumTitle: name,
-      artistName: name,
-      coverPath: null,
-      artworkUrl: null,
-      albumMbid: null,
-      artistMbid: mbid ?? null,
-    };
-    await startQueue(items, context, { shuffled });
+    await startQueue(items, artistPlayerContext(name, mbid), { shuffled });
   };
 
   const canMatch = hasPermission("addArtist") && !!artist;

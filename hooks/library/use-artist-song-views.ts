@@ -28,7 +28,7 @@ import {
   useTopTracksPlayback,
 } from "@/hooks/library/use-top-tracks-playback";
 import { useSavedTrackIds } from "@/lib/offline/saved-library";
-import type { PlayerAlbumContext } from "@/lib/player/track-item";
+import { artistPlayerContext } from "@/lib/player/track-item";
 import type { TopTrack } from "@/lib/top-tracks";
 import type { AlbumTrack } from "@/lib/types/library";
 
@@ -305,15 +305,8 @@ function useLibrarySongsPlayback(
   mbid: string | undefined,
 ) {
   const queryClient = useQueryClient();
-  const context = useMemo<PlayerAlbumContext>(
-    () => ({
-      albumTitle: artistName,
-      artistName,
-      coverPath: null,
-      artworkUrl: null,
-      albumMbid: null,
-      artistMbid: mbid ?? null,
-    }),
+  const context = useMemo(
+    () => artistPlayerContext(artistName, mbid),
     [artistName, mbid],
   );
   const itemIds = useMemo(() => songs.map((song) => song.id), [songs]);

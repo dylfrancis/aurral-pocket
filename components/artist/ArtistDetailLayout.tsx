@@ -65,8 +65,8 @@ import { deleteLibraryArtist } from "@/lib/api/library";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { libraryKeys } from "@/lib/query-keys";
 import {
+  artistPlayerContext,
   queueTrackToPlayerTrack,
-  type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import { groupReleasesBySection, librarySection } from "@/lib/release-groups";
@@ -416,14 +416,7 @@ export function ArtistDetailLayout({
             .map((track) => queueTrackToPlayerTrack(track, null))
             .filter((item): item is PlayerTrack => item !== null)
         : songsToPlayerTracks(artistSongs ?? [], queryClient);
-      const context: PlayerAlbumContext = {
-        albumTitle: artistName,
-        artistName,
-        coverPath: null,
-        artworkUrl: null,
-        albumMbid: null,
-        artistMbid: mbid ?? null,
-      };
+      const context = artistPlayerContext(artistName, mbid);
       void startQueue(items, context, { shuffled });
     },
     [artistQueue, artistSongs, artistName, mbid, queryClient, startQueue],

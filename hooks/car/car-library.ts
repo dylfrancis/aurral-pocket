@@ -33,6 +33,7 @@ import {
 } from "@/lib/discover/editorial-queue";
 import { createListeners } from "@/lib/listeners";
 import {
+  artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
   queueTrackToPlayerTrack,
@@ -335,15 +336,7 @@ async function shuffleArtist(
         .map((track) => queueTrackToPlayerTrack(track, null))
         .filter(isTrack)
     : songsToPlayerTracks(await readArtistSongs(libraryArtistId), queryClient);
-  const context: PlayerAlbumContext = {
-    albumTitle: name,
-    artistName: name,
-    coverPath: null,
-    artworkUrl: null,
-    albumMbid: null,
-    artistMbid: mbid,
-  };
-  return play(songs, context, { shuffled: true });
+  return play(songs, artistPlayerContext(name, mbid), { shuffled: true });
 }
 
 async function recentlyPlayedList(): Promise<CarList> {
