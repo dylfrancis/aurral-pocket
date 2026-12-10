@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/is-record";
 import { upgradeStreamPath, type SavedTrack } from "@/lib/player/saved-queue";
 import {
   TRANSCODE_OUTPUT,
@@ -240,10 +241,6 @@ function upgradeItem(item: SavedItem): SavedItem {
     };
   }
   return item;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isSavedItem(value: unknown): value is SavedItem {

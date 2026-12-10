@@ -1,5 +1,6 @@
 import { fetch } from "expo/fetch";
 import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
+import { isRecord } from "@/lib/is-record";
 import { mapWithLimit } from "@/lib/map-with-limit";
 import type { TrackFavorite } from "@/lib/api/library";
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
@@ -313,10 +314,6 @@ async function stillStreams(
   } finally {
     timeout.clear();
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function asSeconds(value: unknown): number {

@@ -6,6 +6,7 @@ import {
   fetchTranscodedAudio,
   flacCopyUrl,
 } from "@/lib/api/transcoding";
+import { isRecord } from "@/lib/is-record";
 import { createListeners } from "@/lib/listeners";
 import {
   MAX_ATTEMPTS,
@@ -797,10 +798,6 @@ function parseRecord(raw: string | null): Record<string, CachedFile> {
   } catch {
     return {};
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isCachedFile(value: unknown): value is CachedFile {
