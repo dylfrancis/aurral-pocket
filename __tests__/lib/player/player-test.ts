@@ -84,7 +84,7 @@ jest.mock("@/lib/offline/network", () => ({
   },
 }));
 
-import { act, renderHook } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { fetch } from "expo/fetch";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { queryClient } from "@/lib/query-client";
@@ -129,7 +129,11 @@ import {
   setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import type { Track } from "@/lib/types/library";
-import type { PlayerTrack } from "@/lib/player/track-item";
+import {
+  collectionPlayerContext,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
+import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { Equalizer, PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 
@@ -3255,5 +3259,34 @@ describe("queue length", () => {
     await setShuffle(false);
 
     expect(playlistIds).toEqual([...drawn].sort(byNumber));
+  });
+});
+
+describe("playlist plays", () => {
+  it("marks a playlist played when its queue starts, and not a flow", async () => {
+    const song: PlayerTrack = {
+      ...clip,
+      id: "job-1",
+      streamPath: "/playlists/stream/job-1",
+      coverPath: null,
+      trackMbid: null,
+      artistMbid: null,
+      albumMbid: null,
+      favorite: null,
+    };
+
+    await playQueueFrom(
+      [song],
+      song.id,
+      collectionPlayerContext({ kind: "flow", id: "flow-1", name: "Weekly" }),
+    );
+    await playQueueFrom(
+      [song],
+      song.id,
+      collectionPlayerContext({ kind: "shared", id: "pl-1", name: "Gym" }),
+    );
+
+    const { result } = await renderHook(() => usePlaylistPlays());
+    await waitFor(() => expect(Object.keys(result.current)).toEqual(["pl-1"]));
   });
 });

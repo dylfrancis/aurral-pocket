@@ -50,7 +50,7 @@ export type GenreSortMode =
 
 /** Sorts for the playlists list, done on the phone. */
 export type PlaylistSortMode =
-  "edited" | "date-desc" | "date-asc" | "name-asc" | "name-desc";
+  "played" | "edited" | "date-desc" | "date-asc" | "name-asc" | "name-desc";
 
 export type SortOption<Key extends string = AlbumSortMode> = {
   key: Key;
@@ -227,8 +227,12 @@ export const GENRE_SORT_OPTIONS: SortOption<GenreSortMode>[] = [
   },
 ];
 
-/** The playlists list's sorts. Newest and Oldest go by when each was made. */
+/**
+ * The playlists list's sorts. Recently Played goes by plays started on this
+ * phone; Newest and Oldest go by when each was made.
+ */
 export const PLAYLIST_SORT_OPTIONS: SortOption<PlaylistSortMode>[] = [
+  RECENTLY_PLAYED,
   {
     key: "edited",
     label: "Recently Edited",

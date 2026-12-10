@@ -12,6 +12,7 @@ import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTabBarLayout } from "@/hooks/use-tab-bar";
 import { useHasQueue } from "@/lib/player/player";
+import { preloadPlaylistPlays } from "@/lib/playlist-plays";
 import {
   TAB_GROUPS,
   searchIndex,
@@ -97,6 +98,7 @@ export default function TabsLayout() {
   const firstTab = tabs[0];
   const isReady = isUserResolved && tabBar.hydrated;
   useOpenOnFirstTab(isReady ? firstTab : undefined);
+  useEffect(preloadPlaylistPlays, []);
 
   // The tab set must be final on first render. A trigger whose `hidden` flag
   // flips after mount rebuilds the native tab bar, and on Android that

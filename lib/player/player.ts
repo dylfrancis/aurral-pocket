@@ -100,6 +100,7 @@ import {
 } from "@/lib/player/cast";
 import { limitQueue } from "@/lib/player/queue-limit";
 import { getLibraryRadio } from "@/lib/api/radio";
+import { recordPlaylistPlay } from "@/lib/playlist-plays";
 import {
   hasRadioSeed,
   radioContext,
@@ -1286,6 +1287,9 @@ export async function playQueueFrom(
   const playable = playableNow(items);
   if (!playable.some((item) => item.id === startId)) return false;
   queueClaims++;
+  // Now, while the account that started it is still open: one removed while
+  // the engine loads must not get the play written back.
+  if (context.playlistId) void recordPlaylistPlay(context.playlistId);
   const run = lastPlay.then(() => {
     setShuffleFor(shuffle);
     return replaceAndPlay(playable, startId, context);
