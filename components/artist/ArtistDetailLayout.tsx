@@ -34,7 +34,7 @@ import {
 import { useArtistSongViews } from "@/hooks/library/use-artist-song-views";
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { useLibraryAlbums } from "@/hooks/library/use-library-albums";
-import { notifyDone, notifyError } from "@/lib/feedback";
+import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
 import {
   albumDownloadStatus,
   albumRouteParams,
@@ -91,7 +91,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Alert, RefreshControl, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -372,19 +372,12 @@ export function ArtistDetailLayout({
 
   const handleRemove = useCallback(() => {
     if (!libraryArtist) return;
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
-      "Remove from Library",
-      `Remove "${libraryArtist.artistName}" and all their albums from your library?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: () => deleteMutation.mutate(libraryArtist.mbid),
-        },
-      ],
-    );
+    confirmDestructive({
+      title: "Remove from Library",
+      message: `Remove "${libraryArtist.artistName}" and all their albums from your library?`,
+      confirm: "Remove",
+      onConfirm: () => deleteMutation.mutate(libraryArtist.mbid),
+    });
   }, [libraryArtist, deleteMutation]);
 
   // Blocking is the `block_artist` slice of /discover/feedback, the same call

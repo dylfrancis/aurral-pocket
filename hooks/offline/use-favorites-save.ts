@@ -6,6 +6,7 @@ import { FAVORITE_SORT_OPTIONS } from "@/components/library/AlbumSortPicker";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
 import { getCanonicalAlbumTracks } from "@/lib/api/library";
 import { sortByDisc } from "@/lib/album-discs";
+import { confirmDestructive } from "@/lib/feedback";
 import { libraryTracksRef } from "@/lib/library-read";
 import { mapWithLimit } from "@/lib/map-with-limit";
 import { formatBytes } from "@/lib/offline/format";
@@ -205,28 +206,17 @@ export function useFavoritesSaveChoice() {
         next === null || (mode === "songs-and-albums" && next === "songs");
       if (keepsLess) {
         const albumsOnly = next === "songs";
-        Alert.alert(
-          albumsOnly
+        confirmDestructive({
+          title: albumsOnly
             ? "Remove Favorite Albums from Phone?"
             : "Remove Favorites from Phone?",
-          albumsOnly
+          message: albumsOnly
             ? "Albums saved only with Favorites will need a connection to play."
             : "Songs and albums saved only with Favorites will need a connection to play.",
-          [
-            cancel,
-            {
-              text: "Remove",
-              style: "destructive",
-              onPress: () => {
-                void Haptics.notificationAsync(
-                  Haptics.NotificationFeedbackType.Warning,
-                );
-                apply();
-              },
-            },
-          ],
-          { onDismiss: onCancel },
-        );
+          confirm: "Remove",
+          onConfirm: apply,
+          onCancel,
+        });
         return;
       }
 

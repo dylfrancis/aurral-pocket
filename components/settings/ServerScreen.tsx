@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Alert } from "react-native";
 import { FieldGroup, Host, TextInput } from "@expo/ui";
 import { SettingsActionMenu } from "@/components/settings/SettingsActionMenu";
 import {
@@ -13,7 +12,7 @@ import { useRejoinTailnet } from "@/hooks/auth/use-rejoin-tailnet";
 import { useSaveCustomHeaders } from "@/hooks/auth/use-save-custom-headers";
 import { ApiError } from "@/lib/api/client";
 import { headerRowsSchema, newHeaderRow } from "@/lib/custom-headers";
-import { notifyDone, notifyError } from "@/lib/feedback";
+import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
 import { openTailscaleSignIn, useTailscaleStatus } from "@/lib/tailscale";
 import type { TailscaleState } from "@/modules/tailscale";
 
@@ -269,21 +268,16 @@ function useHeadersSections() {
     });
 
   const confirmRemove = (name: string) =>
-    Alert.alert(
-      `Remove ${name}?`,
-      "Aurral Pocket stops sending it. If your proxy needs it, the server has to answer without it first.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: () => {
-            const { [name]: _removed, ...rest } = customHeaders;
-            save(rest, "Header removed");
-          },
-        },
-      ],
-    );
+    confirmDestructive({
+      title: `Remove ${name}?`,
+      message:
+        "Aurral Pocket stops sending it. If your proxy needs it, the server has to answer without it first.",
+      confirm: "Remove",
+      onConfirm: () => {
+        const { [name]: _removed, ...rest } = customHeaders;
+        save(rest, "Header removed");
+      },
+    });
 
   const addDraft = () => {
     if (!draft || !draftReady || busy) return;

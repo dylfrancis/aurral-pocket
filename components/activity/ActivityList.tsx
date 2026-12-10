@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   StyleSheet,
   View,
@@ -33,6 +32,7 @@ import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useOpenPlaylist } from "@/hooks/flow/use-open-playlist";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
 import { useTabRootHref } from "@/hooks/use-tab-bar";
+import { confirmDestructive } from "@/lib/feedback";
 import {
   activityArtistMbid,
   albumRequestLibraryId,
@@ -207,20 +207,16 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
     : null;
 
   const confirmCancel = () => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     const downloads = `${cancelable} ${cancelable === 1 ? "download" : "downloads"}`;
-    Alert.alert(
-      causeTitle ? `Cancel ${causeTitle} downloads?` : "Cancel all downloads?",
-      `${downloads} will stop. You can retry each one from History.`,
-      [
-        { text: "Keep", style: "cancel" },
-        {
-          text: causeTitle ? "Cancel Downloads" : "Cancel All",
-          style: "destructive",
-          onPress: () => cancelQueued.mutate(appliedCause),
-        },
-      ],
-    );
+    confirmDestructive({
+      title: causeTitle
+        ? `Cancel ${causeTitle} downloads?`
+        : "Cancel all downloads?",
+      message: `${downloads} will stop. You can retry each one from History.`,
+      confirm: causeTitle ? "Cancel Downloads" : "Cancel All",
+      cancel: "Keep",
+      onConfirm: () => cancelQueued.mutate(appliedCause),
+    });
   };
 
   // A lone All pill, or a row of zeros over the empty state, filters nothing.

@@ -6,8 +6,14 @@ jest.mock("expo-haptics", () => ({
 
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
+import { Alert, type AlertButton } from "react-native";
 import { ApiError } from "@/lib/api/client";
-import { errorMessage, notifyDone, notifyError } from "@/lib/feedback";
+import {
+  confirmDestructive,
+  errorMessage,
+  notifyDone,
+  notifyError,
+} from "@/lib/feedback";
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -50,5 +56,45 @@ it("pairs a done toast with the success haptic", () => {
   expect(Burnt.toast).toHaveBeenCalledWith({
     title: "Added to Favorites",
     preset: "done",
+  });
+});
+
+describe("confirmDestructive", () => {
+  function ask(onConfirm: () => void, onCancel?: () => void) {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    confirmDestructive({
+      title: "Delete Album?",
+      confirm: "Delete",
+      onConfirm,
+      onCancel,
+    });
+    const [, , buttons, options] = alert.mock.calls[0];
+    const button = (text: string) =>
+      (buttons as AlertButton[]).find((b) => b.text === text)!;
+    return { button, options };
+  }
+
+  it("acts, with the heavy tap, only from the destructive button", () => {
+    const onConfirm = jest.fn();
+    const { button } = ask(onConfirm);
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
+
+    button("Delete").onPress?.();
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(
+      Haptics.ImpactFeedbackStyle.Heavy,
+    );
+  });
+
+  // A switch that asked puts itself back when the answer isn't yes.
+  it("cancels on Cancel and when Android dismisses the alert", () => {
+    const onCancel = jest.fn();
+    const { button, options } = ask(jest.fn(), onCancel);
+
+    button("Cancel").onPress?.();
+    options?.onDismiss?.();
+
+    expect(onCancel).toHaveBeenCalledTimes(2);
   });
 });

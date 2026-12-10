@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { Alert } from "react-native";
 import {
   useMutation,
   useQueryClient,
@@ -13,7 +12,7 @@ import {
 } from "@/hooks/library/library-lists";
 import { canResearchAurralAlbum, isUnreleased } from "@/lib/album-status";
 import { deleteAurralAlbum, researchAurralAlbum } from "@/lib/api/library";
-import { notifyError } from "@/lib/feedback";
+import { confirmDestructive, notifyError } from "@/lib/feedback";
 import { libraryAlbumsRef, managedAlbumId } from "@/lib/library-read";
 import { libraryKeys } from "@/lib/query-keys";
 import type {
@@ -178,12 +177,12 @@ export function useDeleteAlbum({
   const { mutate } = mutation;
 
   const confirmDelete = useCallback(() => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    const message = `Delete "${title}" and its files? Aurral won't download it again.`;
-    Alert.alert("Delete Album", message, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => mutate() },
-    ]);
+    confirmDestructive({
+      title: "Delete Album",
+      message: `Delete "${title}" and its files? Aurral won't download it again.`,
+      confirm: "Delete",
+      onConfirm: () => mutate(),
+    });
   }, [title, mutate]);
 
   return {

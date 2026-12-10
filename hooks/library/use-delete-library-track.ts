@@ -1,17 +1,15 @@
 import { useCallback } from "react";
-import { Alert } from "react-native";
 import {
   useMutation,
   useMutationState,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import * as Haptics from "expo-haptics";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { invalidateLibraryIndex } from "@/hooks/library/library-lists";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import { deleteLibraryTrack } from "@/lib/api/library";
-import { notifyDone, notifyError } from "@/lib/feedback";
+import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
 import { removeSaved } from "@/lib/offline/saved-library";
 import { removeLibraryTrackFromQueue } from "@/lib/player/player";
 import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
@@ -61,19 +59,12 @@ export function useDeleteLibraryTrack(onDeleted?: () => void) {
 
   const confirmDelete = useCallback(
     (trackId: string, title: string) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert(
-        "Delete from Library",
-        `Delete "${title}" and its file? Aurral won't download it again.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Delete",
-            style: "destructive",
-            onPress: () => mutate({ trackId, title }),
-          },
-        ],
-      );
+      confirmDestructive({
+        title: "Delete from Library",
+        message: `Delete "${title}" and its file? Aurral won't download it again.`,
+        confirm: "Delete",
+        onConfirm: () => mutate({ trackId, title }),
+      });
     },
     [mutate],
   );

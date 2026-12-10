@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 
@@ -31,6 +31,7 @@ import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { getFlowArtworkPath } from "@/lib/api/flow";
+import { confirmDestructive } from "@/lib/feedback";
 import { saveStatusLine } from "@/lib/offline/format";
 import { useIsOffline } from "@/lib/offline/network";
 import {
@@ -150,25 +151,18 @@ function PlaylistPage({
 
   const deleteMutate = deletePlaylist.mutate;
   const handleDelete = useCallback(() => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
-      "Delete Playlist",
-      `Remove "${playlist.name}"? Its tracks stay in the Library.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          // Leaves first: the refetch a delete triggers can drop the playlist
-          // from the snapshot and unmount this page, and a callback here would
-          // never run. A failure still reports itself from the hook.
-          onPress: () => {
-            router.back();
-            deleteMutate(playlist.id);
-          },
-        },
-      ],
-    );
+    confirmDestructive({
+      title: "Delete Playlist",
+      message: `Remove "${playlist.name}"? Its tracks stay in the Library.`,
+      confirm: "Delete",
+      // Leaves first: the refetch a delete triggers can drop the playlist from
+      // the snapshot and unmount this page, and a callback here would never
+      // run. A failure still reports itself from the hook.
+      onConfirm: () => {
+        router.back();
+        deleteMutate(playlist.id);
+      },
+    });
   }, [playlist.id, playlist.name, router, deleteMutate]);
 
   const { actionsFor: jobActionsFor, runAction: runJobAction } =
@@ -177,19 +171,13 @@ function PlaylistPage({
   const handleTrackAction = useCallback(
     (job: FlowJob, id: TrackMenuActionId) => {
       if (runJobAction(job, id) || id !== "remove") return;
-      Alert.alert(
-        "Remove Track",
-        `Remove "${job.trackName}" from "${playlist.name}"?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Remove",
-            style: "destructive",
-            onPress: () =>
-              deleteTrackMutate({ playlistId: playlist.id, jobId: job.id }),
-          },
-        ],
-      );
+      confirmDestructive({
+        title: "Remove Track",
+        message: `Remove "${job.trackName}" from "${playlist.name}"?`,
+        confirm: "Remove",
+        onConfirm: () =>
+          deleteTrackMutate({ playlistId: playlist.id, jobId: job.id }),
+      });
     },
     [runJobAction, deleteTrackMutate, playlist.id, playlist.name],
   );

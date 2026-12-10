@@ -33,7 +33,7 @@ import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
-import { notifyDone } from "@/lib/feedback";
+import { confirmDestructive, notifyDone } from "@/lib/feedback";
 import { scheduleLabel } from "@/lib/flow-schedule";
 import { flowKeys } from "@/lib/query-keys";
 import type {
@@ -225,25 +225,18 @@ function FlowPage({
 
   const deleteMutate = deleteFlow.mutate;
   const handleDelete = useCallback(() => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
-      "Delete Flow",
-      `Remove "${flow.name}"? Its files will be cleaned up.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          // Leaves first: the refetch a delete triggers can drop the flow from
-          // the snapshot and unmount this page, and a callback here would never
-          // run. A failure still reports itself from the hook.
-          onPress: () => {
-            router.back();
-            deleteMutate(flow.id);
-          },
-        },
-      ],
-    );
+    confirmDestructive({
+      title: "Delete Flow",
+      message: `Remove "${flow.name}"? Its files will be cleaned up.`,
+      confirm: "Delete",
+      // Leaves first: the refetch a delete triggers can drop the flow from the
+      // snapshot and unmount this page, and a callback here would never run. A
+      // failure still reports itself from the hook.
+      onConfirm: () => {
+        router.back();
+        deleteMutate(flow.id);
+      },
+    });
   }, [flow.id, flow.name, router, deleteMutate]);
 
   const { actionsFor: jobActionsFor, runAction: runJobAction } =

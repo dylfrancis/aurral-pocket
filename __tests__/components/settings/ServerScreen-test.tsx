@@ -6,7 +6,9 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(),
+  impactAsync: jest.fn(),
   NotificationFeedbackType: { Success: "success", Error: "error" },
+  ImpactFeedbackStyle: { Heavy: "heavy" },
 }));
 
 const mockAuth = {

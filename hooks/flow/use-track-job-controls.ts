@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { Alert } from "react-native";
 import {
   useMutation,
   useQueryClient,
@@ -18,7 +17,7 @@ import {
   retryTrackJob,
   type TrackJobControlResult,
 } from "@/lib/api/flow";
-import { notifyError } from "@/lib/feedback";
+import { confirmDestructive, notifyError } from "@/lib/feedback";
 import { activityKeys, flowKeys } from "@/lib/query-keys";
 import { flowJobControls } from "@/lib/track-job-controls";
 import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
@@ -149,11 +148,12 @@ export function useDownloadSavedTrack(kind: "flow" | "shared") {
 }
 
 export function confirmStopDownload(trackName: string, onStop: () => void) {
-  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-  Alert.alert("Stop Download", `Stop downloading "${trackName}"?`, [
-    { text: "Cancel", style: "cancel" },
-    { text: "Stop", style: "destructive", onPress: onStop },
-  ]);
+  confirmDestructive({
+    title: "Stop Download",
+    message: `Stop downloading "${trackName}"?`,
+    confirm: "Stop",
+    onConfirm: onStop,
+  });
 }
 
 export function useTrackJobMenu(kind: "flow" | "shared") {

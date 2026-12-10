@@ -13,7 +13,12 @@ import {
   useSetPlaylistSync,
 } from "@/hooks/flow/use-playlist-settings";
 import { ApiError } from "@/lib/api/client";
-import { errorMessage, notifyDone, notifyError } from "@/lib/feedback";
+import {
+  confirmDestructive,
+  errorMessage,
+  notifyDone,
+  notifyError,
+} from "@/lib/feedback";
 import {
   canManagePlaylist,
   SYNC_INTERVALS,
@@ -112,25 +117,21 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
 
   const confirmLeave = () => {
     const owner = playlist.ownerUsername || "The owner";
-    Alert.alert(`Leave ${playlist.name}?`, `${owner} can add you back.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Leave",
-        style: "destructive",
-        // Leaves the page first: the refetch drops the playlist from the
-        // status and would unmount it.
-        onPress: () => {
-          if (!user) return;
-          router.back();
-          editMembers.mutate(
-            { playlistId: playlist.id, remove: user.id },
-            {
-              onError: (err) => notifyError("Couldn't leave the playlist", err),
-            },
-          );
-        },
+    confirmDestructive({
+      title: `Leave ${playlist.name}?`,
+      message: `${owner} can add you back.`,
+      confirm: "Leave",
+      // Leaves the page first: the refetch drops the playlist from the status
+      // and would unmount it.
+      onConfirm: () => {
+        if (!user) return;
+        router.back();
+        editMembers.mutate(
+          { playlistId: playlist.id, remove: user.id },
+          { onError: (err) => notifyError("Couldn't leave the playlist", err) },
+        );
       },
-    ]);
+    });
   };
 
   // Plain elements, not components, so the Menu sees them as its actions.
