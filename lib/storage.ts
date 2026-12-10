@@ -6,6 +6,7 @@ import {
   scopedName,
 } from "@/lib/account-scope";
 import { forgetPlaylistPlays, PLAYLIST_PLAYS_KEY } from "@/lib/playlist-plays";
+import { forgetShazamHistory, SHAZAM_HISTORY_KEY } from "@/lib/shazam/history";
 import type { ThemePreference } from "@/lib/types/theme";
 import { DATE_TIME_FORMATS } from "@/lib/types/date-time";
 import type { DateTimeFormat } from "@/lib/types/date-time";
@@ -106,14 +107,15 @@ const APP_SESSION_KEYS = [
 export const RECENT_SEARCHES_KEY = "recent_searches";
 
 /**
- * What goes with the account: its server, its searches, its playlist plays
- * and its settings.
+ * What goes with the account: its server, its searches, its playlist plays,
+ * its Shazam history and its settings.
  */
 const APP_ACCOUNT_KEYS = [
   KEYS.ACCOUNT_THEME,
   KEYS.ACCOUNT_PLAYBACK,
   RECENT_SEARCHES_KEY,
   PLAYLIST_PLAYS_KEY,
+  SHAZAM_HISTORY_KEY,
   KEYS.SERVER_URL,
   KEYS.TAILSCALE,
   KEYS.DATE_TIME_FORMAT,
@@ -490,6 +492,7 @@ export const AppStorage = {
   async deleteAccount(account = activeAccountId()): Promise<void> {
     await deleteAppKeys([...APP_SESSION_KEYS, ...APP_ACCOUNT_KEYS], account);
     forgetPlaylistPlays(account);
+    forgetShazamHistory(account);
   },
 
   async getServerUrl(account = activeAccountId()): Promise<string | null> {

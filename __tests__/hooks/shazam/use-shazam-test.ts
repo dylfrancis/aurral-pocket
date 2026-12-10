@@ -11,6 +11,11 @@ const mockStop = jest.fn(() => Promise.resolve());
 let mockPaused: Promise<void> = Promise.resolve();
 const mockRelease = jest.fn();
 const mockResume = jest.fn(() => Promise.resolve());
+const mockRecord = jest.fn((_match: unknown) => Promise.resolve());
+
+jest.mock("@/lib/shazam/history", () => ({
+  recordShazamMatch: (match: unknown) => mockRecord(match),
+}));
 
 jest.mock("@/lib/player/player", () => ({
   holdPlayback: () => ({ paused: mockPaused, release: mockRelease }),
@@ -137,6 +142,24 @@ describe("useShazam", () => {
     expect(mockRelease).toHaveBeenCalledTimes(1);
     // The paused song waits for the sheet to close.
     expect(mockResume).not.toHaveBeenCalled();
+  });
+
+  it("keeps a match in the Shazam history once it shows", async () => {
+    const { result } = await renderHook(() => useShazam());
+    await act(() => result.current.start());
+    await act(() => mockListeners.match?.(MATCH));
+
+    expect(mockRecord).toHaveBeenCalledTimes(1);
+    expect(mockRecord).toHaveBeenCalledWith(MATCH);
+  });
+
+  it("leaves out a match that arrives after the session was cancelled", async () => {
+    const { result } = await renderHook(() => useShazam());
+    await act(() => result.current.start());
+    await act(() => result.current.cancel());
+    await act(() => mockListeners.match?.(MATCH));
+
+    expect(mockRecord).not.toHaveBeenCalled();
   });
 
   it("plays the paused song on once the mic has stopped, when the session unmounts", async () => {
