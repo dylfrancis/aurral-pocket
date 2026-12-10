@@ -6,12 +6,14 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
-  type QueryKey,
 } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { cachedJob } from "@/hooks/flow/use-track-job-controls";
-import { invalidateLibraryIndex } from "@/hooks/library/library-lists";
+import {
+  invalidateLibraryIndex,
+  invalidateOwnership,
+} from "@/hooks/library/library-lists";
 import {
   getActiveLibraryDownloads,
   requestTrackDownload,
@@ -31,13 +33,7 @@ import {
   type SongDownloadState,
 } from "@/lib/library-downloads";
 import { useIsOffline } from "@/lib/offline/network";
-import {
-  activityKeys,
-  discoverKeys,
-  flowKeys,
-  libraryKeys,
-  searchKeys,
-} from "@/lib/query-keys";
+import { activityKeys, flowKeys, libraryKeys } from "@/lib/query-keys";
 import type { FlowJob } from "@/lib/types/flow";
 
 type AddTrack = {
@@ -74,25 +70,6 @@ async function markJobOwned(queryClient: QueryClient, jobId: string) {
   );
 }
 
-/**
- * Rereads what tells a row its song is in the Library, beyond the Library
- * index a scan refreshes: search's catalog and Library songs, the charts
- * (kept for half an hour otherwise), and playlist tracks. A job just marked
- * owned keeps its mark until the scan.
- */
-function rereadOwnership(queryClient: QueryClient, { jobs = true } = {}) {
-  const keys: QueryKey[] = [
-    searchKeys.catalogAll(),
-    searchKeys.librarySearchAll(),
-    // The genre charts too, which sit under this key.
-    discoverKeys.trending(),
-  ];
-  if (jobs) keys.push(flowKeys.jobsAll());
-  for (const queryKey of keys) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
-}
-
 // A song can land before the scan that indexes it, so its reads are asked
 // again once that scan reports.
 let ownershipStaleUntilScan = false;
@@ -101,7 +78,7 @@ let ownershipStaleUntilScan = false;
 export function rereadOwnershipAfterScan(queryClient: QueryClient) {
   if (!ownershipStaleUntilScan) return;
   ownershipStaleUntilScan = false;
-  rereadOwnership(queryClient);
+  invalidateOwnership(queryClient);
 }
 
 function activeDownloadsOptions(queryClient: QueryClient) {
@@ -118,7 +95,7 @@ function activeDownloadsOptions(queryClient: QueryClient) {
       if (downloadsFinished(before, after)) {
         ownershipStaleUntilScan = true;
         void invalidateLibraryIndex(queryClient);
-        rereadOwnership(queryClient);
+        invalidateOwnership(queryClient);
       }
       return after;
     },
@@ -200,7 +177,7 @@ export async function afterTrackRequests(
     if (owned.some(({ result }) => result.reused)) {
       ownershipStaleUntilScan = true;
     }
-    rereadOwnership(queryClient, { jobs: false });
+    invalidateOwnership(queryClient, { jobs: false });
     await Promise.all(
       owned.map(({ requestKey }) => markJobOwned(queryClient, requestKey)),
     );

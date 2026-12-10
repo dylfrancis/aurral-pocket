@@ -4,9 +4,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { invalidateLibraryIndex } from "@/hooks/library/library-lists";
+import {
+  invalidateLibraryIndex,
+  invalidateOwnership,
+} from "@/hooks/library/library-lists";
 import { getArtistMatches, setLibraryArtistMbid } from "@/lib/api/library";
-import { libraryKeys, searchKeys } from "@/lib/query-keys";
+import { libraryKeys } from "@/lib/query-keys";
 import type { Artist } from "@/lib/types/library";
 
 /** The web keeps a search's matches this long. */
@@ -28,8 +31,8 @@ export function useArtistMatches(
 }
 
 /**
- * Saves a match, or clears it with null. The Library index and search reread,
- * since both name the artist by its MBID.
+ * Saves a match, or clears it with null. The Library index and what marks
+ * songs as owned reread, since they name the artist by its MBID.
  */
 export function useMatchArtist(libraryArtistId: string) {
   const queryClient = useQueryClient();
@@ -44,9 +47,7 @@ export function useMatchArtist(libraryArtistId: string) {
         (old) => (old ? { ...old, mbid: result.mbid ?? "" } : old),
       );
       void invalidateLibraryIndex(queryClient);
-      void queryClient.invalidateQueries({
-        queryKey: searchKeys.librarySearchAll(),
-      });
+      invalidateOwnership(queryClient);
     },
   });
 }

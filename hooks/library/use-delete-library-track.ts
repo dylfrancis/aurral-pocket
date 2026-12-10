@@ -6,14 +6,17 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
-import { invalidateLibraryIndex } from "@/hooks/library/library-lists";
+import {
+  invalidateLibraryIndex,
+  invalidateOwnership,
+} from "@/hooks/library/library-lists";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import { deleteLibraryTrack } from "@/lib/api/library";
 import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
 import { removeSaved } from "@/lib/offline/saved-library";
 import { removeLibraryTrackFromQueue } from "@/lib/player/player";
 import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
-import { discoverKeys, libraryKeys, searchKeys } from "@/lib/query-keys";
+import { libraryKeys } from "@/lib/query-keys";
 import type { Track } from "@/lib/types/library";
 
 type DeleteTrack = { trackId: string; title: string };
@@ -21,12 +24,7 @@ type DeleteTrack = { trackId: string; title: string };
 /** An album and its artist leave the Library with their last song. */
 function invalidateDeletedTrack(queryClient: QueryClient) {
   void invalidateLibraryIndex(queryClient);
-  void queryClient.invalidateQueries({
-    queryKey: searchKeys.librarySearchAll(),
-  });
-  // A chart would offer to play the deleted song for half an hour otherwise.
-  // The genre charts sit under this key too.
-  void queryClient.invalidateQueries({ queryKey: discoverKeys.trending() });
+  invalidateOwnership(queryClient);
 }
 
 /**
