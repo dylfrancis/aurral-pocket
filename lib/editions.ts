@@ -129,6 +129,22 @@ function matchEdition(
 }
 
 /**
+ * The artist an edition track's clip plays under: the song's own credit, so a
+ * compilation's song isn't named Various Artists, else the album's artist.
+ * The web names a clip the same way.
+ */
+export function editionTrackArtist(
+  track: Pick<ReleaseGroupTrack, "credits">,
+  albumArtist: string,
+): string {
+  const credit = (track.credits ?? [])
+    .map(({ name, joinPhrase }) => `${name}${joinPhrase}`)
+    .join("")
+    .trim();
+  return credit || albumArtist;
+}
+
+/**
  * An edition track's clip as a queue item, under the id its row plays the
  * clip by. Null for a track with no clip, or while signed out.
  */
@@ -146,7 +162,7 @@ export function editionClipItem(
   return {
     id: track.id,
     title: track.title,
-    artist: album.artistName,
+    artist: editionTrackArtist(track, album.artistName),
     album: album.albumTitle,
     duration: 0,
     url,

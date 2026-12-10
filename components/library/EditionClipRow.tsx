@@ -13,6 +13,7 @@ import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import type { EditionTrack } from "@/hooks/library/use-edition-tracks";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useColors } from "@/hooks/use-colors";
+import { editionTrackArtist } from "@/lib/editions";
 import {
   editionTrackRequest,
   libraryTrackRequest,
@@ -63,7 +64,7 @@ export const EditionClipRow = React.memo(function EditionClipRow({
     if (!track.preview_url) return;
     void toggle(track.id, track.preview_url, {
       title: track.title,
-      artist: album.artistName,
+      artist: editionTrackArtist(track, album.artistName),
       album: album.albumTitle,
       artwork,
     });

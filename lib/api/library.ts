@@ -807,6 +807,15 @@ export type ReleaseGroupTrack = {
   length: number | null;
   /** One of the up to three tracks the album is most listened to for. */
   popular: boolean;
+  /** The song's own artists, in credit order. Absent when none are known. */
+  credits?: ArtistCredit[];
+};
+
+/** One artist a song credits, with the text that joins it to the next. */
+export type ArtistCredit = {
+  name: string;
+  mbid: string | null;
+  joinPhrase: string;
 };
 
 /**

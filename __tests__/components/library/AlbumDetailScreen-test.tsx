@@ -159,12 +159,14 @@ jest.mock("@/components/player/CoverTintBackdrop", () => ({
   CoverTintBackdrop: () => null,
 }));
 
+let mockCanAddToPlaylist = false;
+const mockOpenAddToPlaylist = jest.fn();
 jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
   AddToPlaylistSheet: () => null,
   useAddToPlaylist: () => ({
-    canAddToPlaylist: false,
+    canAddToPlaylist: mockCanAddToPlaylist,
     track: null,
-    open: jest.fn(),
+    open: mockOpenAddToPlaylist,
     close: jest.fn(),
   }),
 }));
@@ -264,6 +266,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockHasPermission.mockReturnValue(true);
   mockUseLibraryTracks.mockReturnValue({ data: [], isLoading: false });
+  mockCanAddToPlaylist = false;
   // clearAllMocks keeps a test's edition, which would list rows in the next.
   mockGetReleaseGroupTracks.mockResolvedValue([]);
   mockGetReleaseGroupPreviews.mockResolvedValue({});
@@ -1307,6 +1310,44 @@ describe("AlbumDetailScreen", () => {
       expect(mockPlayAlbum).toHaveBeenCalledWith(
         [paranoid, airbag, alien, bonus],
         expect.anything(),
+      );
+    });
+
+    it("adds a missing song to a playlist under the album's artist, not its own credit", async () => {
+      mockCanAddToPlaylist = true;
+      // Signed in, so the clip has a URL and the sheet a song to add.
+      setBaseUrl("https://test.example");
+      setAuthToken("test-token");
+      mockGetReleaseGroupTracks.mockImplementation(
+        async (_mbid: string, release?: string) =>
+          release === "rel-cx"
+            ? [
+                {
+                  id: "rec-4",
+                  title: "Lull",
+                  trackNumber: 1,
+                  discNumber: 1,
+                  length: null,
+                  popular: false,
+                  credits: [
+                    { name: "Radiohead", mbid: "rh", joinPhrase: " & " },
+                    { name: "Guest", mbid: "g", joinPhrase: "" },
+                  ],
+                },
+              ]
+            : [],
+      );
+      await previewCollectorsEdition();
+
+      await fireEvent.press(screen.getByLabelText("More actions for Lull"));
+      await fireEvent.press(await screen.findByText("Add to Playlist"));
+      await waitFor(() =>
+        expect(mockOpenAddToPlaylist).toHaveBeenCalledWith({
+          artistName: "Radiohead",
+          trackName: "Lull",
+          albumName: "In Rainbows",
+          artistMbid: "artist-mb",
+        }),
       );
     });
 

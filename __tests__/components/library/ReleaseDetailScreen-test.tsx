@@ -370,6 +370,44 @@ describe("ReleaseDetailScreen", () => {
     });
   });
 
+  it("plays a compilation's clip under the song's own artist", async () => {
+    mockParams = {
+      mbid: "rg-va",
+      title: "Trip Hop Classics",
+      artistName: "Various Artists",
+    };
+    mockGetReleaseGroupTracks.mockResolvedValue([
+      {
+        id: "rec-0",
+        title: "Glory Box",
+        trackNumber: 1,
+        discNumber: 1,
+        length: null,
+        popular: false,
+        credits: [{ name: "Portishead", mbid: "ph", joinPhrase: "" }],
+      },
+    ]);
+    mockGetReleaseGroupPreviews.mockResolvedValue({
+      "rec-0": { preview_url: "/clips/rec-0" },
+    });
+    await render(
+      <QueryClientProvider client={client}>
+        <ReleaseDetailScreen />
+      </QueryClientProvider>,
+    );
+
+    await fireEvent.press(await screen.findByLabelText("Preview Glory Box"));
+
+    expect(mockToggle).toHaveBeenCalledWith(
+      "rec-0",
+      "/clips/rec-0",
+      expect.objectContaining({
+        artist: "Portishead",
+        album: "Trip Hop Classics",
+      }),
+    );
+  });
+
   it("says when the tracks can't load, and lists them once a retry works", async () => {
     mockParams = {
       mbid: "rg-ok",

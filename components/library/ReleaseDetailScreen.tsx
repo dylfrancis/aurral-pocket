@@ -44,6 +44,7 @@ import {
 } from "@/hooks/library/use-edition-tracks";
 import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup";
 import { discHeadings, discOf } from "@/lib/album-discs";
+import { editionTrackArtist } from "@/lib/editions";
 import {
   editionTrackRequest,
   type RequestAlbum,
@@ -188,7 +189,7 @@ export function ReleaseDetailScreen() {
       if (!track.preview_url) return;
       toggleAudio(trackKey(track), track.preview_url, {
         title: track.title,
-        artist: artistName,
+        artist: editionTrackArtist(track, artistName),
         album: title,
         artwork: artworkUrl,
       });

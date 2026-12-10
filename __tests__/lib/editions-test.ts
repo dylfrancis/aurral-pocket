@@ -1,4 +1,10 @@
-import { editionRows, libraryAlbumRows } from "@/lib/editions";
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import {
+  editionClipItem,
+  editionRows,
+  editionTrackArtist,
+  libraryAlbumRows,
+} from "@/lib/editions";
 import type { Track } from "@/lib/types/library";
 
 describe("editionRows", () => {
@@ -99,5 +105,56 @@ describe("libraryAlbumRows", () => {
       "remaster-1",
       "remaster-2",
     ]);
+  });
+});
+
+describe("editionTrackArtist", () => {
+  it("names a compilation's song by its own credit, joined as MusicBrainz joins it", () => {
+    expect(
+      editionTrackArtist(
+        {
+          credits: [
+            { name: "Massive Attack", mbid: "ma", joinPhrase: " feat. " },
+            { name: "Horace Andy", mbid: "ha", joinPhrase: "" },
+          ],
+        },
+        "Various Artists",
+      ),
+    ).toBe("Massive Attack feat. Horace Andy");
+  });
+
+  it("names the album's artist when the song credits no one", () => {
+    expect(editionTrackArtist({}, "Radiohead")).toBe("Radiohead");
+    expect(editionTrackArtist({ credits: [] }, "Radiohead")).toBe("Radiohead");
+  });
+});
+
+describe("editionClipItem", () => {
+  it("plays a compilation's clip under the song's credit, keeping the album's artist id", () => {
+    setBaseUrl("http://server");
+    setAuthToken("token");
+
+    const item = editionClipItem(
+      {
+        id: "rec-1",
+        title: "Glory Box",
+        trackNumber: 1,
+        discNumber: 1,
+        length: null,
+        popular: false,
+        preview_url: "/api/deezer/preview/1.mp3",
+        credits: [{ name: "Portishead", mbid: "ph", joinPhrase: "" }],
+      },
+      {
+        artistName: "Various Artists",
+        albumTitle: "Trip Hop Classics",
+        artwork: null,
+        artistMbid: "va",
+      },
+    );
+
+    expect(item).toEqual(
+      expect.objectContaining({ artist: "Portishead", artistMbid: "va" }),
+    );
   });
 });

@@ -256,8 +256,17 @@ export function AlbumDetailScreen() {
         // A clip is only a cut of the song, not a file to keep.
         canSaveOffline: false,
         libraryRequest,
+        // Under the album's artist, as the Library's own rows send.
+        playlistTrack: artistName
+          ? {
+              artistName,
+              trackName: track.title,
+              albumName: title,
+              artistMbid: artistMbid || null,
+            }
+          : undefined,
       }),
-    [openTrackItem, clipItem, playContext],
+    [openTrackItem, clipItem, playContext, artistName, title, artistMbid],
   );
   const queueClip = useCallback(
     (track: EditionTrack, place: QueuePlace) => {
