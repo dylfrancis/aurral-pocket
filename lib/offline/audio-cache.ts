@@ -24,6 +24,7 @@ import {
   onPlaybackSettingsChange,
 } from "@/lib/player/playback-settings";
 import { AppStorage } from "@/lib/storage";
+import { timeoutSignal } from "@/lib/timeout-signal";
 import {
   needsFlacCopy,
   transcodeKey,
@@ -289,19 +290,14 @@ export async function checkConversion(
   streamPath: string,
   quality: TranscodeRequest,
 ): Promise<boolean> {
-  const controller = new AbortController();
-  const stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
+  const stall = timeoutSignal(TRANSCODE_STALL_MS);
   try {
-    const body = await fetchTranscodedAudio(
-      streamPath,
-      quality,
-      controller.signal,
-    );
+    const body = await fetchTranscodedAudio(streamPath, quality, stall.signal);
     if (!body) return false;
     const reader = body.getReader();
     try {
       const { value } = await reader.read();
-      return !controller.signal.aborted && (value?.byteLength ?? 0) > 0;
+      return !stall.signal.aborted && (value?.byteLength ?? 0) > 0;
     } finally {
       await reader.cancel().catch(() => {});
     }
@@ -309,7 +305,7 @@ export async function checkConversion(
     noteRefusal(error);
     return false;
   } finally {
-    clearTimeout(stall);
+    stall.clear();
   }
 }
 
@@ -322,19 +318,18 @@ export async function conversionEndsBefore(
   quality: TranscodeRequest,
   seconds: number,
 ): Promise<boolean> {
-  const controller = new AbortController();
-  const stall = setTimeout(() => controller.abort(), TRANSCODE_STALL_MS);
+  const stall = timeoutSignal(TRANSCODE_STALL_MS);
   try {
     return await conversionHasEndedBy(
       streamPath,
       quality,
       seconds,
-      controller.signal,
+      stall.signal,
     );
   } catch {
     return false;
   } finally {
-    clearTimeout(stall);
+    stall.clear();
   }
 }
 

@@ -1,4 +1,5 @@
 import { AppStorage, SecureStorage } from "@/lib/storage";
+import { timeoutSignal } from "@/lib/timeout-signal";
 import type { LoginResponse } from "@/lib/types/auth";
 import { originOf } from "@/lib/url";
 import { fetch } from "expo/fetch";
@@ -377,21 +378,13 @@ async function request<T>(
   };
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
-  const timeoutController = new AbortController();
-  const timeoutMs = config.timeout ?? defaultTimeoutMs;
-  const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
-
-  // Chain the caller's signal with our timeout controller
-  const callerSignal = config.signal;
-  if (callerSignal) {
-    if (callerSignal.aborted) timeoutController.abort();
-    else
-      callerSignal.addEventListener("abort", () => timeoutController.abort(), {
-        once: true,
-      });
-  }
-
+  // The timeout runs until the body is read, which can stall after the headers.
+  const timeout = timeoutSignal(
+    config.timeout ?? defaultTimeoutMs,
+    config.signal,
+  );
   let response: Response;
+  let text: string;
   try {
     response = await fetch(url, {
       method,
@@ -402,13 +395,14 @@ async function request<T>(
           : config.contentType
             ? (body as BodyInit)
             : JSON.stringify(body),
-      signal: timeoutController.signal,
+      signal: timeout.signal,
     });
+    text = await response.text();
   } catch {
-    clearTimeout(timeoutId);
     throw new ApiError(0, "Unable to reach server. Check your connection.");
+  } finally {
+    timeout.clear();
   }
-  clearTimeout(timeoutId);
 
   const gateway =
     response.status === 502 ? response.headers.get(GATEWAY_HEADER) : null;
@@ -421,7 +415,6 @@ async function request<T>(
     );
   }
 
-  const text = await response.text();
   let parsed: unknown = undefined;
   let jsonParseFailed = false;
   if (text) {
