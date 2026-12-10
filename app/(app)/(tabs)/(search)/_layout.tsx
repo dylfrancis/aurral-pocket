@@ -3,6 +3,7 @@ import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
 import { TabStack } from "@/components/navigation/TabStack";
 import {
   artistScreens,
+  editorialPlaylistScreen,
   flowScreens,
   playlistScreens,
 } from "@/components/navigation/tab-screens";
@@ -33,6 +34,7 @@ export default function SearchLayout() {
         {artistScreens(colors)}
         {flowScreens(colors)}
         {playlistScreens(colors)}
+        {editorialPlaylistScreen()}
       </TabStack>
     </MiniPlayerHost>
   );

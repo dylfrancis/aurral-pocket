@@ -1,10 +1,15 @@
 import { authenticatedClipUrl } from "@/lib/api/client";
 import { albumRouteParams } from "@/lib/library-read";
 import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import { MATCH, matchQuality, parseSearchQuery } from "@/lib/search-match";
+import type { SharedPlaylist } from "@/lib/types/flow";
 import type {
+  BrowseProvider,
   CatalogSong,
+  EditorialPlaylistSummary,
   LibrarySearchAlbum,
   LibrarySearchArtist,
+  LibrarySearchPlaylist,
   LibrarySearchTrack,
   SearchAlbum,
   SearchArtist,
@@ -91,6 +96,94 @@ export function mergeSongs(
     if (song.inLibrary || seen.has(song.id)) continue;
     seen.add(song.id);
     results.push({ kind: "catalog", key: `catalog-${song.id}`, song });
+  }
+  return results;
+}
+
+/** Flows and static playlists can share an id. */
+export function searchPlaylistKey(playlist: LibrarySearchPlaylist) {
+  return `${playlist.sourceFlowId ? "flow" : "playlist"}:${playlist.id}`;
+}
+
+/**
+ * A playlist row in search: one of yours, or one Discover shows, Made for You
+ * or Deezer by its provider.
+ */
+export type PlaylistResult =
+  | { kind: "library"; key: string; playlist: LibrarySearchPlaylist }
+  | { kind: "discover"; key: string; playlist: EditorialPlaylistSummary };
+
+/** The `importSource.provider` Aurral gives a saved copy. */
+const SAVED_COPY_PROVIDER: Record<BrowseProvider, string> = {
+  deezer: "deezer-playlist",
+  mix: "aurral-mix",
+  discovery: "aurral-discovery",
+};
+
+/**
+ * Yours, then Made for You, then Deezer, best match first. A Discover playlist
+ * shows once, and never beside a listed copy you own.
+ */
+export function mergePlaylists({
+  query,
+  library,
+  madeForYou,
+  deezer,
+  staticPlaylists,
+  userId,
+}: {
+  query: string;
+  library: readonly LibrarySearchPlaylist[];
+  madeForYou: readonly EditorialPlaylistSummary[];
+  deezer: readonly EditorialPlaylistSummary[];
+  staticPlaylists: readonly Pick<
+    SharedPlaylist,
+    "id" | "ownerUserId" | "importSource"
+  >[];
+  userId: number | undefined;
+}): PlaylistResult[] {
+  const results: PlaylistResult[] = library.map((playlist) => ({
+    kind: "library",
+    key: searchPlaylistKey(playlist),
+    playlist,
+  }));
+  const parsed = parseSearchQuery(query);
+  if (!parsed) return results;
+
+  const listed = new Set(
+    library.flatMap((playlist) => (playlist.sourceFlowId ? [] : playlist.id)),
+  );
+  const listedCopies = new Set(
+    staticPlaylists.flatMap(({ id, ownerUserId, importSource }) =>
+      listed.has(id) && ownerUserId === userId && importSource?.externalId
+        ? `${importSource.provider}:${importSource.externalId}`
+        : [],
+    ),
+  );
+  const seen = new Set<string>();
+  for (const group of [madeForYou, deezer]) {
+    const matches = group
+      .filter((playlist) => {
+        const key = `${playlist.provider}:${playlist.id}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return !listedCopies.has(
+          `${SAVED_COPY_PROVIDER[playlist.provider]}:${playlist.id}`,
+        );
+      })
+      .map((playlist) => ({
+        playlist,
+        quality: matchQuality(parsed, playlist.name),
+      }))
+      .filter(({ quality }) => quality > MATCH.none)
+      .sort((left, right) => right.quality - left.quality);
+    for (const { playlist } of matches) {
+      results.push({
+        kind: "discover",
+        key: `${playlist.provider}:${playlist.id}`,
+        playlist,
+      });
+    }
   }
   return results;
 }

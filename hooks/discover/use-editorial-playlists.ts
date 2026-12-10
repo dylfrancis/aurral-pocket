@@ -34,12 +34,16 @@ const MADE_FOR_YOU_STALE_MS = 10 * 60 * 1000;
 const PLAYLIST_STALE_MS = 5 * 60 * 1000;
 const LINK_STALE_MS = 5 * 60 * 1000;
 
-export function useEditorialShelf(scope?: EditorialShelfScope) {
+export function useEditorialShelf(
+  scope?: EditorialShelfScope,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: discoverKeys.editorialShelf(scope),
     queryFn: () => getEditorialShelf(scope),
     staleTime: SHELF_STALE_MS,
     gcTime: 2 * SHELF_STALE_MS,
+    enabled,
   });
 }
 
@@ -49,12 +53,13 @@ const madeForYouPlaylists = ({ discovery, mixes }: MadeForYouResponse) => [
 ];
 
 /** Discovery playlists first, then the mixes, as the web lists them. */
-export function useMadeForYou() {
+export function useMadeForYou({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: discoverKeys.madeForYou(),
     queryFn: getMadeForYou,
     select: madeForYouPlaylists,
     staleTime: MADE_FOR_YOU_STALE_MS,
+    enabled,
   });
 }
 

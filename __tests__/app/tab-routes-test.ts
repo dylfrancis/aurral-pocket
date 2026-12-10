@@ -43,3 +43,11 @@ it("Library has every page Discover opens", () => {
     .filter((path) => !existsSync(join(TABS, "(library)", path)));
   expect(missing).toEqual([]);
 });
+
+// Search's Discover playlist rows open their page by a bare path, so without
+// it in Search a tap would jump to another tab.
+it("Search has the page its Discover playlist rows open", () => {
+  expect(
+    existsSync(join(TABS, "(search)", "editorial/[provider]/[id].tsx")),
+  ).toBe(true);
+});
