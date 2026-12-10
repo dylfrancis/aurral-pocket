@@ -1,5 +1,5 @@
-import { authenticatedClipUrl } from "@/lib/api/client";
 import {
+  clipPlayerTrack,
   queueTrackToPlayerTrack,
   type PlayerAlbumContext,
   type PlayerTrack,
@@ -27,24 +27,13 @@ export function editorialClipItem(
   id: string,
   track: EditorialTrack,
 ): PlayerTrack | null {
-  const url = track.preview_url && authenticatedClipUrl(track.preview_url);
-  if (!url) return null;
-  return {
+  return clipPlayerTrack(track.preview_url, {
     id,
     title: track.trackName,
     artist: track.artistName,
     album: track.albumName ?? "",
-    duration: 0,
-    url,
     artwork: track.artworkUrl,
-    streamPath: null,
-    coverPath: null,
-    trackMbid: null,
-    artistMbid: null,
-    albumMbid: null,
-    favorite: null,
-    isPreview: true,
-  };
+  });
 }
 
 export function editorialContext(

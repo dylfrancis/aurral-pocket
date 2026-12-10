@@ -1,6 +1,9 @@
-import { authenticatedClipUrl } from "@/lib/api/client";
 import { albumRouteParams } from "@/lib/library-read";
-import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import {
+  clipPlayerTrack,
+  type PlayerAlbumContext,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 import { MATCH, matchQuality, parseSearchQuery } from "@/lib/search-match";
 import type { SharedPlaylist } from "@/lib/types/flow";
 import type {
@@ -211,24 +214,14 @@ export function catalogSongContext(song: CatalogSong): PlayerAlbumContext {
 
 /** A catalog song's clip as a queue item. Null while signed out. */
 export function catalogSongClip(song: CatalogSong): PlayerTrack | null {
-  const url = authenticatedClipUrl(catalogSongClipPath(song));
-  if (!url) return null;
-  return {
+  return clipPlayerTrack(catalogSongClipPath(song), {
     id: catalogSongClipId(song),
     title: song.title,
     artist: song.artistName,
     album: song.albumTitle ?? "",
-    duration: 0,
-    url,
     artwork: song.coverUrl,
-    streamPath: null,
-    coverPath: null,
-    trackMbid: null,
     artistMbid: song.artistMbid,
-    albumMbid: null,
-    favorite: null,
-    isPreview: true,
-  };
+  });
 }
 
 /** A bare path, so expo-router opens the album in the search's own stack. */

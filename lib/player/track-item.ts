@@ -1,4 +1,4 @@
-import { buildAuthenticatedUrl } from "@/lib/api/client";
+import { authenticatedClipUrl, buildAuthenticatedUrl } from "@/lib/api/client";
 import { getFlowArtworkPath, getFlowStreamPath } from "@/lib/api/flow";
 import type { TrackFavorite } from "@/lib/api/library";
 import type { PlayQueueTrack } from "@/lib/api/play-queue";
@@ -211,6 +211,35 @@ export function queueTrackToPlayerTrack(
     albumRef:
       track.libraryAlbumId == null ? null : String(track.libraryAlbumId),
     audioFormat: audioFormatLabel(track.quality, track.streamFormat),
+  };
+}
+
+/**
+ * A song's thirty-second clip as a queue item. It's a preview with no stream
+ * path, so no play of it is reported. Null for a song with no clip, or for a
+ * clip on the server while signed out.
+ */
+export function clipPlayerTrack(
+  clipPath: string | null | undefined,
+  song: Omit<PlayerClip, "duration" | "url"> & { artistMbid?: string | null },
+): PlayerTrack | null {
+  const url = clipPath ? authenticatedClipUrl(clipPath) : null;
+  if (!url) return null;
+  return {
+    id: song.id,
+    title: song.title,
+    artist: song.artist,
+    album: song.album,
+    duration: 0,
+    url,
+    artwork: song.artwork,
+    streamPath: null,
+    coverPath: null,
+    trackMbid: null,
+    artistMbid: song.artistMbid ?? null,
+    albumMbid: null,
+    favorite: null,
+    isPreview: true,
   };
 }
 
