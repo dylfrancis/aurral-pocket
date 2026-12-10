@@ -1,5 +1,5 @@
 import { flowStatusQueryOptions } from "@/hooks/flow/use-flow-status";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import {
   readArtistSongs,
   readShuffleSongs,
@@ -232,9 +232,7 @@ function libraryList(): CarList {
 
 /** Library home's Shuffle Library: songs from random pages of the Library. */
 async function shuffleLibrary(): Promise<boolean> {
-  const songs = (await readShuffleSongs({}))
-    .map((song) => toPlayerTrack(song, albumTrackContext(song, queryClient)))
-    .filter(isTrack);
+  const songs = songsToPlayerTracks(await readShuffleSongs({}), queryClient);
   return play(songs, songListContext("Library"), { shuffled: true });
 }
 
@@ -332,15 +330,11 @@ async function shuffleArtist(
   name: string,
   mbid: string | null,
 ): Promise<boolean> {
-  const songs = (
-    mbid
-      ? (await getArtistQueue(mbid)).map((track) =>
-          queueTrackToPlayerTrack(track, null),
-        )
-      : (await readArtistSongs(libraryArtistId)).map((song) =>
-          toPlayerTrack(song, albumTrackContext(song, queryClient)),
-        )
-  ).filter(isTrack);
+  const songs = mbid
+    ? (await getArtistQueue(mbid))
+        .map((track) => queueTrackToPlayerTrack(track, null))
+        .filter(isTrack)
+    : songsToPlayerTracks(await readArtistSongs(libraryArtistId), queryClient);
   const context: PlayerAlbumContext = {
     albumTitle: name,
     artistName: name,

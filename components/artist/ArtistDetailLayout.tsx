@@ -20,7 +20,7 @@ import { AddArtistSheet } from "@/components/search/AddArtistSheet";
 import { useSheet } from "@/components/ui/AppSheet";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
 import { nativeIcon } from "@/constants/icons";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import { useAlbumsWithTypes } from "@/hooks/library/use-albums-with-types";
 import { useArtistDetails } from "@/hooks/library/use-artist-details";
 import { useArtistSongs } from "@/hooks/library/use-artist-queue";
@@ -66,7 +66,6 @@ import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { libraryKeys } from "@/lib/query-keys";
 import {
   queueTrackToPlayerTrack,
-  toPlayerTrack,
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -412,15 +411,11 @@ export function ArtistDetailLayout({
   const playableCount = mbid ? artistQueue?.length : artistSongs?.length;
   const playArtist = useCallback(
     (shuffled: boolean) => {
-      const items = (
-        mbid
-          ? (artistQueue ?? []).map((track) =>
-              queueTrackToPlayerTrack(track, null),
-            )
-          : (artistSongs ?? []).map((song) =>
-              toPlayerTrack(song, albumTrackContext(song, queryClient)),
-            )
-      ).filter((item): item is PlayerTrack => item !== null);
+      const items = mbid
+        ? (artistQueue ?? [])
+            .map((track) => queueTrackToPlayerTrack(track, null))
+            .filter((item): item is PlayerTrack => item !== null)
+        : songsToPlayerTracks(artistSongs ?? [], queryClient);
       const context: PlayerAlbumContext = {
         albumTitle: artistName,
         artistName,

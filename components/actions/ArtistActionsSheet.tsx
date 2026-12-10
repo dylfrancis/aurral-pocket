@@ -13,7 +13,7 @@ import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useArtistFeedback } from "@/hooks/discover/use-artist-feedback";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { useCanonicalArtist } from "@/hooks/library/use-library-artist";
 import { useLibraryAlbums } from "@/hooks/library/use-library-albums";
@@ -30,7 +30,6 @@ import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import {
   queueTrackToPlayerTrack,
-  toPlayerTrack,
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -157,20 +156,21 @@ function LibraryArtistActions({
       })();
     });
   const playArtist = async (shuffled: boolean) => {
-    const items: (PlayerTrack | null)[] = mbid
+    const items = mbid
       ? (
           await queryClient.fetchQuery({
             queryKey: libraryKeys.artistQueue(mbid),
             queryFn: () => getArtistQueue(mbid),
           })
-        ).map((track) => queueTrackToPlayerTrack(track, null))
-      : (
+        )
+          .map((track) => queueTrackToPlayerTrack(track, null))
+          .filter((item): item is PlayerTrack => item !== null)
+      : songsToPlayerTracks(
           await queryClient.fetchQuery({
             queryKey: libraryKeys.artistSongs(target.ref),
             queryFn: () => readArtistSongs(target.ref),
-          })
-        ).map((song) =>
-          toPlayerTrack(song, albumTrackContext(song, queryClient)),
+          }),
+          queryClient,
         );
     const context: PlayerAlbumContext = {
       albumTitle: name,
@@ -180,11 +180,7 @@ function LibraryArtistActions({
       albumMbid: null,
       artistMbid: mbid ?? null,
     };
-    await startQueue(
-      items.filter((item): item is PlayerTrack => item !== null),
-      context,
-      { shuffled },
-    );
+    await startQueue(items, context, { shuffled });
   };
 
   const canMatch = hasPermission("addArtist") && !!artist;

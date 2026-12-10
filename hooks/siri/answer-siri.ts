@@ -1,6 +1,6 @@
 import { lastPlayedTrackIds, yourRadio } from "@/hooks/discover/use-your-radio";
 import { flowStatusQueryOptions } from "@/hooks/flow/use-flow-status";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import {
   readShuffleSongs,
   songListContext,
@@ -55,7 +55,6 @@ import {
   queueTrackToPlayerTrack,
   searchTrackContext,
   searchTrackToPlayerTrack,
-  toPlayerTrack,
   type PlaybackCollection,
   type PlayerAlbumContext,
   type PlayerTrack,
@@ -606,9 +605,7 @@ async function playSongs(
   context: PlayerAlbumContext,
   shuffled: boolean,
 ): Promise<boolean> {
-  const items = songs
-    .map((song) => toPlayerTrack(song, albumTrackContext(song, queryClient)))
-    .filter(isTrack);
+  const items = songsToPlayerTracks(songs, queryClient);
   const result = await startQueue(
     queryClient,
     items,

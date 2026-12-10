@@ -1,13 +1,9 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import { playOrExplain } from "@/hooks/library/use-play-track";
 import { playQueueFrom } from "@/lib/player/player";
-import {
-  toPlayerTrack,
-  type PlayerAlbumContext,
-  type PlayerTrack,
-} from "@/lib/player/track-item";
+import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import type { AlbumTrack } from "@/lib/types/library";
 
 /** Songs come from many albums, so the queue is named for the list. */
@@ -32,11 +28,7 @@ export function usePlaySongs(context: PlayerAlbumContext = LIBRARY_SONGS) {
     (songs: AlbumTrack[], start: AlbumTrack) =>
       playOrExplain(() => {
         // Built at the tap: each URL carries the session token.
-        const items = songs
-          .map((song) =>
-            toPlayerTrack(song, albumTrackContext(song, queryClient)),
-          )
-          .filter((item): item is PlayerTrack => item !== null);
+        const items = songsToPlayerTracks(songs, queryClient);
         return playQueueFrom(items, start.id, context);
       }),
     [queryClient, context],
