@@ -1,7 +1,7 @@
-import LibraryPlaylistsScreen from "@/app/(app)/(tabs)/(library)/playlists";
+import type { ErrorBoundaryProps } from "expo-router";
+import { LibraryPlaylistsScreen } from "@/components/library/LibraryPlaylistsScreen";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
-
-export { ErrorBoundary } from "@/app/(app)/(tabs)/(library)/playlists";
+import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 
 export default function PlaylistsTab() {
   return (
@@ -10,4 +10,8 @@ export default function PlaylistsTab() {
       <LibraryPlaylistsScreen />
     </>
   );
+}
+
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <RouteErrorBoundary {...props} message="Failed to load playlists" />;
 }
