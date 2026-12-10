@@ -189,21 +189,19 @@ function answerFavorites(
     if (url === "/library/favorites") {
       const tracks = FAVORITE_PAGES.tracks.tracks as { identityKey: string }[];
       return Promise.resolve({
-        data: {
-          songIds: tracks.map((track) => `song:${track.identityKey}`),
-          library: { tracks },
-        },
+        songIds: tracks.map((track) => `song:${track.identityKey}`),
+        library: { tracks },
       });
     }
-    if (url !== "/library") return Promise.resolve({ data: {} });
+    if (url !== "/library") return Promise.resolve({});
     if (params.favorite !== "true") {
-      return Promise.resolve({ data: libraryPage(kind) });
+      return Promise.resolve(libraryPage(kind));
     }
     const sectionPages = pages[kind] ?? [FAVORITE_PAGES[kind]];
     const page =
       sectionPages[Number(params.page) - 1] ??
       libraryPage(kind, {}, { page: Number(params.page) });
-    return Promise.resolve({ data: page });
+    return Promise.resolve(page);
   });
 }
 
@@ -326,7 +324,7 @@ async function openFavorites(initialUrl = "/favorites", client = makeClient()) {
 beforeEach(() => {
   jest.clearAllMocks();
   answerFavorites();
-  mockPost.mockResolvedValue({ data: { changedIds: [] } });
+  mockPost.mockResolvedValue({ changedIds: [] });
 });
 
 describe("favorites screen", () => {
@@ -447,12 +445,12 @@ describe("favorites screen", () => {
     });
     mockGet.mockImplementation((url: string, config?: { params?: Params }) =>
       config?.params?.albumId === "8"
-        ? Promise.resolve({
-            data: libraryPage("tracks", {
+        ? Promise.resolve(
+            libraryPage("tracks", {
               tracks: [albumSong(82, "Closer", 2), albumSong(81, "Opener", 1)],
               albums: [SECOND_ALBUM],
             }),
-          })
+          )
         : answerFavoriteReads(url, config),
     );
     await openFavorites("/artist/favorites?artistId=3");
@@ -801,7 +799,7 @@ describe("favorites screen", () => {
     });
 
     await act(async () => {
-      finishPost({ data: { changedIds: [] } });
+      finishPost({ changedIds: [] });
     });
     expect(Burnt.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Removed from Favorites" }),
@@ -826,12 +824,12 @@ describe("favorites screen", () => {
     mockGet.mockClear();
 
     await act(async () => {
-      finishPosts[0]({ data: { changedIds: [] } });
+      finishPosts[0]({ changedIds: [] });
     });
     expect(mockGet).not.toHaveBeenCalled();
 
     await act(async () => {
-      finishPosts[1]({ data: { changedIds: [] } });
+      finishPosts[1]({ changedIds: [] });
     });
     expect(favoriteReads().map((params) => params.kind)).toEqual([
       "artists",

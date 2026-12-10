@@ -23,8 +23,7 @@ import type {
 const FLOW = "/playlists";
 
 export async function getFlowStatus(): Promise<FlowStatusSnapshot> {
-  const r = await api.get<FlowStatusSnapshot>(`${FLOW}/status`);
-  return r.data;
+  return api.get<FlowStatusSnapshot>(`${FLOW}/status`);
 }
 
 /**
@@ -33,10 +32,7 @@ export async function getFlowStatus(): Promise<FlowStatusSnapshot> {
  * tracks. It also serves static playlists, ordered by their track order.
  */
 export async function getPlaylistJobs(playlistId: string): Promise<FlowJob[]> {
-  const r = await api.get<FlowJob[]>(
-    `${FLOW}/jobs/${encodeURIComponent(playlistId)}`,
-  );
-  return r.data;
+  return api.get<FlowJob[]>(`${FLOW}/jobs/${encodeURIComponent(playlistId)}`);
 }
 
 /**
@@ -46,7 +42,7 @@ export async function getPlaylistJobs(playlistId: string): Promise<FlowJob[]> {
 export async function getPlaylistsContaining(
   track: SharedPlaylistTrack,
 ): Promise<string[]> {
-  const r = await api.get<{
+  const { playlists } = await api.get<{
     playlists: { id: string; jobId: string | null }[];
   }>(`${FLOW}/containing`, {
     params: {
@@ -59,57 +55,57 @@ export async function getPlaylistsContaining(
       releaseYear: track.releaseYear,
     },
   });
-  return r.data.playlists.map((playlist) => playlist.id);
+  return playlists.map((playlist) => playlist.id);
 }
 
 export async function getWorkerSettings(): Promise<WorkerSettings> {
-  const r = await api.get<WorkerSettings>(`${FLOW}/worker/settings`);
-  return r.data;
+  return api.get<WorkerSettings>(`${FLOW}/worker/settings`);
 }
 
 export async function updateWorkerSettings(
   settings: Partial<WorkerSettings>,
 ): Promise<WorkerSettings> {
-  const r = await api.put<{ success: boolean; settings: WorkerSettings }>(
+  const saved = await api.put<{ success: boolean; settings: WorkerSettings }>(
     `${FLOW}/worker/settings`,
     settings,
   );
-  return r.data.settings;
+  return saved.settings;
 }
 
 export async function createFlow(payload: FlowFormValues): Promise<Flow> {
-  const r = await api.post<{ success: boolean; flow: Flow }>(
+  const { flow } = await api.post<{ success: boolean; flow: Flow }>(
     `${FLOW}/flows`,
     payload,
   );
-  return r.data.flow;
+  return flow;
 }
 
 export async function getFlowTemplates(): Promise<FlowTemplate[]> {
-  const r = await api.get<{ templates: FlowTemplate[] }>(
+  const { templates } = await api.get<{ templates: FlowTemplate[] }>(
     `${FLOW}/flow-templates`,
   );
-  return r.data.templates;
+  return templates;
 }
 
 export async function createFlowFromTemplate(
   templateId: string,
 ): Promise<Flow> {
-  const r = await api.post<{ success: boolean; flow: Flow }>(`${FLOW}/flows`, {
-    templateId,
-  });
-  return r.data.flow;
+  const { flow } = await api.post<{ success: boolean; flow: Flow }>(
+    `${FLOW}/flows`,
+    { templateId },
+  );
+  return flow;
 }
 
 export async function updateFlow(
   flowId: string,
   payload: Partial<FlowFormValues>,
 ): Promise<Flow> {
-  const r = await api.put<{ success: boolean; flow: Flow }>(
+  const { flow } = await api.put<{ success: boolean; flow: Flow }>(
     `${FLOW}/flows/${flowId}`,
     payload,
   );
-  return r.data.flow;
+  return flow;
 }
 
 export async function deleteFlow(flowId: string): Promise<void> {
@@ -147,11 +143,11 @@ export async function convertFlowToStaticPlaylist(
   flowId: string,
   name?: string,
 ): Promise<SharedPlaylist> {
-  const r = await api.post<{ success: boolean; playlist: SharedPlaylist }>(
-    `${FLOW}/flows/${flowId}/static-playlist`,
-    name ? { name } : {},
-  );
-  return r.data.playlist;
+  const { playlist } = await api.post<{
+    success: boolean;
+    playlist: SharedPlaylist;
+  }>(`${FLOW}/flows/${flowId}/static-playlist`, name ? { name } : {});
+  return playlist;
 }
 
 /**
@@ -167,13 +163,13 @@ export async function createSharedPlaylist(payload: {
   name: string;
   tracks?: SharedPlaylistTrack[];
 }): Promise<QueuedSharedPlaylistOperation> {
-  const r = await api.post<{
+  const queued = await api.post<{
     success: boolean;
     playlistId: string;
     queued: boolean;
     operationId: string;
   }>(`${FLOW}/static-playlists`, payload);
-  return { playlistId: r.data.playlistId, operationId: r.data.operationId };
+  return { playlistId: queued.playlistId, operationId: queued.operationId };
 }
 
 /** The server skips tracks the playlist already contains. */
@@ -181,13 +177,13 @@ export async function addSharedPlaylistTracks(
   playlistId: string,
   tracks: SharedPlaylistTrack[],
 ): Promise<QueuedSharedPlaylistOperation> {
-  const r = await api.post<{
+  const queued = await api.post<{
     success: boolean;
     playlistId: string;
     queued: boolean;
     operationId: string;
   }>(`${FLOW}/static-playlists/${playlistId}/tracks`, { tracks });
-  return { playlistId: r.data.playlistId, operationId: r.data.operationId };
+  return { playlistId: queued.playlistId, operationId: queued.operationId };
 }
 
 /**
@@ -203,13 +199,13 @@ export async function updateSharedPlaylist(
     > & { keepRemovedTracks?: boolean };
   },
 ): Promise<QueuedSharedPlaylistOperation> {
-  const r = await api.put<{
+  const queued = await api.put<{
     success: boolean;
     playlistId: string;
     queued: boolean;
     operationId: string;
   }>(`${FLOW}/static-playlists/${playlistId}`, payload);
-  return { playlistId: r.data.playlistId, operationId: r.data.operationId };
+  return { playlistId: queued.playlistId, operationId: queued.operationId };
 }
 
 /**
@@ -327,21 +323,21 @@ export async function setPlaylistTrackAvailability(
 export async function getPlaylistPeople(
   playlistId: string,
 ): Promise<PlaylistMember[]> {
-  const r = await api.get<{ people: PlaylistMember[] }>(
+  const { people } = await api.get<{ people: PlaylistMember[] }>(
     `${FLOW}/static-playlists/${playlistId}/people`,
   );
-  return r.data.people;
+  return people;
 }
 
 export async function addPlaylistMember(
   playlistId: string,
   username: string,
 ): Promise<PlaylistMember[]> {
-  const r = await api.post<{ members: PlaylistMember[] }>(
+  const { members } = await api.post<{ members: PlaylistMember[] }>(
     `${FLOW}/static-playlists/${playlistId}/members`,
     { username },
   );
-  return r.data.members;
+  return members;
 }
 
 /** The owner removes anyone; a collaborator removes only themselves, to leave. */
@@ -349,10 +345,10 @@ export async function removePlaylistMember(
   playlistId: string,
   userId: number,
 ): Promise<PlaylistMember[]> {
-  const r = await api.delete<{ members: PlaylistMember[] }>(
+  const { members } = await api.delete<{ members: PlaylistMember[] }>(
     `${FLOW}/static-playlists/${playlistId}/members/${userId}`,
   );
-  return r.data.members;
+  return members;
 }
 
 /**
@@ -366,37 +362,34 @@ export type PublicPlaylistState = {
 };
 
 export async function getPublicPlaylists(): Promise<PublicPlaylistState> {
-  const r = await api.get<PublicPlaylistState>("/hub-link/public-playlists");
-  return r.data;
+  return api.get<PublicPlaylistState>("/hub-link/public-playlists");
 }
 
 /** A 422 means aurral.org wants a different name. */
 export async function makePlaylistPublic(
   playlistId: string,
 ): Promise<PublicPlaylistState> {
-  const r = await api.put<PublicPlaylistState>(
+  return api.put<PublicPlaylistState>(
     `/hub-link/public-playlists/${encodeURIComponent(playlistId)}`,
   );
-  return r.data;
 }
 
 export async function makePlaylistPrivate(
   playlistId: string,
 ): Promise<PublicPlaylistState> {
-  const r = await api.delete<PublicPlaylistState>(
+  return api.delete<PublicPlaylistState>(
     `/hub-link/public-playlists/${encodeURIComponent(playlistId)}`,
   );
-  return r.data;
 }
 
 /** What the playlist's generated cover uses now. Null for an uploaded one. */
 export async function getPlaylistCoverPick(
   playlistId: string,
 ): Promise<PlaylistCoverPick | null> {
-  const r = await api.get<{ pick: PlaylistCoverPick | null }>(
+  const { pick } = await api.get<{ pick: PlaylistCoverPick | null }>(
     `${FLOW}/artwork/${encodeURIComponent(playlistId)}/pick`,
   );
-  return r.data.pick;
+  return pick;
 }
 
 /** Another generated cover to preview. Nothing is saved. */
@@ -405,11 +398,11 @@ export async function shufflePlaylistCover(
   style: PlaylistCoverStyle,
   previous: PlaylistCoverPick | null,
 ): Promise<PlaylistCoverPick | null> {
-  const r = await api.post<{ pick: PlaylistCoverPick | null }>(
+  const { pick } = await api.post<{ pick: PlaylistCoverPick | null }>(
     `${FLOW}/artwork/${encodeURIComponent(playlistId)}/shuffle`,
     { style, previous },
   );
-  return r.data.pick;
+  return pick;
 }
 
 /**
@@ -420,11 +413,11 @@ export async function generatePlaylistCover(
   playlistId: string,
   pick: PlaylistCoverPick,
 ): Promise<{ fallback: boolean }> {
-  const r = await api.post<{ ok: boolean; fallback?: boolean }>(
+  const { fallback } = await api.post<{ ok: boolean; fallback?: boolean }>(
     `${FLOW}/artwork/${encodeURIComponent(playlistId)}/generate`,
     { style: pick.style, pick },
   );
-  return { fallback: !!r.data.fallback };
+  return { fallback: !!fallback };
 }
 
 /** The image's bytes as the body. The server takes up to 8 MB. */
@@ -469,13 +462,11 @@ export function getPlaylistCoverPreviewSource(
  * jobId comes from an activity entry with status "blocked".
  */
 export async function approveBlockedJob(jobId: string) {
-  const r = await api.post(`${FLOW}/jobs/${encodeURIComponent(jobId)}/approve`);
-  return r.data;
+  return api.post(`${FLOW}/jobs/${encodeURIComponent(jobId)}/approve`);
 }
 
 export async function denyBlockedJob(jobId: string) {
-  const r = await api.post(`${FLOW}/jobs/${encodeURIComponent(jobId)}/deny`);
-  return r.data;
+  return api.post(`${FLOW}/jobs/${encodeURIComponent(jobId)}/deny`);
 }
 
 /**
@@ -490,18 +481,16 @@ export type TrackJobControlResult = {
 export async function cancelTrackJob(
   jobId: string,
 ): Promise<TrackJobControlResult> {
-  const r = await api.post<TrackJobControlResult>(
+  return api.post<TrackJobControlResult>(
     `${FLOW}/jobs/${encodeURIComponent(jobId)}/cancel`,
   );
-  return r.data;
 }
 
 /** An active download is stopped first, then queued again. */
 export async function retryTrackJob(
   jobId: string,
 ): Promise<TrackJobControlResult> {
-  const r = await api.post<TrackJobControlResult>(
+  return api.post<TrackJobControlResult>(
     `${FLOW}/jobs/${encodeURIComponent(jobId)}/retry`,
   );
-  return r.data;
 }

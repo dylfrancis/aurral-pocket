@@ -27,9 +27,12 @@ export async function getLibraryRadio(
   seed: RadioSeed,
   exclude: string[] = [],
 ): Promise<LibraryQueueTrack[]> {
-  const r = await api.post<{ tracks?: LibraryQueueTrack[] }>("/library/radio", {
-    ...seed,
-    exclude,
-  });
-  return r.data.tracks ?? [];
+  const { tracks } = await api.post<{ tracks?: LibraryQueueTrack[] }>(
+    "/library/radio",
+    {
+      ...seed,
+      exclude,
+    },
+  );
+  return tracks ?? [];
 }

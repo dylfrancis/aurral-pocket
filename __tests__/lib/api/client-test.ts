@@ -394,14 +394,12 @@ describe("timeout", () => {
 });
 
 describe("response parsing", () => {
-  it("returns parsed JSON body in response.data", async () => {
+  it("returns the parsed JSON body", async () => {
     mockFetch.mockResolvedValueOnce(
       mockResponse({ body: { name: "Radiohead" } }),
     );
 
-    const res = await api.get<{ name: string }>("/artist");
-    expect(res.data).toEqual({ name: "Radiohead" });
-    expect(res.status).toBe(200);
+    await expect(api.get("/artist")).resolves.toEqual({ name: "Radiohead" });
   });
 
   it("throws ApiError with status + message for 5xx", async () => {
@@ -498,9 +496,7 @@ describe("response parsing", () => {
       mockResponse({ status: 204, statusText: "No Content", body: "" }),
     );
 
-    const res = await api.delete("/something");
-    expect(res.status).toBe(204);
-    expect(res.data).toBeUndefined();
+    await expect(api.delete("/something")).resolves.toBeUndefined();
   });
 });
 
@@ -540,26 +536,31 @@ describe("401 handling", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
-  it("retries the failed request after the modal signals re-auth success", async () => {
-    mockSecureStore.getItemAsync.mockResolvedValue(null);
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({
-        ok: false,
-        status: 401,
-        body: { error: "expired" },
-      }),
-    );
-    mockFetch.mockResolvedValueOnce(mockResponse({ body: { ok: true } }));
+  it.each([
+    ["a body", { body: { ok: true } }, { ok: true }],
+    ["no body", { status: 204, body: "" }, undefined],
+  ])(
+    "retries the failed request after the modal signals re-auth success, answered with %s",
+    async (_answer, retried, expected) => {
+      mockSecureStore.getItemAsync.mockResolvedValue(null);
+      mockFetch.mockResolvedValueOnce(
+        mockResponse({
+          ok: false,
+          status: 401,
+          body: { error: "expired" },
+        }),
+      );
+      mockFetch.mockResolvedValueOnce(mockResponse(retried));
 
-    setOnSessionExpired(() => {
-      setAuthToken("fresh-token");
-      notifyReAuthResult(true);
-    });
+      setOnSessionExpired(() => {
+        setAuthToken("fresh-token");
+        notifyReAuthResult(true);
+      });
 
-    const res = await api.get<{ ok: boolean }>("/me");
-    expect(res.data).toEqual({ ok: true });
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-  });
+      await expect(api.get("/me")).resolves.toEqual(expected);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("asks for a password instead of using a saved one for an SSO session", async () => {
     rememberAlice();
@@ -608,9 +609,9 @@ describe("401 handling", () => {
     const onRefreshed = jest.fn();
     setOnAuthRefreshed(onRefreshed);
 
-    const res = await api.get<{ success: boolean }>("/library/artists");
-
-    expect(res.data).toEqual({ success: true });
+    await expect(api.get("/library/artists")).resolves.toEqual({
+      success: true,
+    });
     expect(onRefreshed).toHaveBeenCalledTimes(1);
     expect(onRefreshed).toHaveBeenCalledWith(
       "new-token",

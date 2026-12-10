@@ -96,7 +96,7 @@ const statusResponse = {
 
 function serve(status: unknown = statusResponse) {
   mockGet.mockImplementation((path: string) =>
-    Promise.resolve({ data: path === STATUS_PATH ? status : [] }),
+    Promise.resolve(path === STATUS_PATH ? status : []),
   );
 }
 

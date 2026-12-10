@@ -13,8 +13,8 @@ type FeedbackListResponse = {
  * so unwrap it here and keep every caller working with the entries.
  */
 export async function getDiscoveryFeedback() {
-  const r = await api.get<FeedbackListResponse>("/discover/feedback");
-  const entries = r.data?.feedback;
+  const list = await api.get<FeedbackListResponse>("/discover/feedback");
+  const entries = list?.feedback;
   return Array.isArray(entries) ? entries : [];
 }
 
@@ -25,16 +25,11 @@ type FeedbackMutationResponse = {
 };
 
 export async function addDiscoveryFeedback(input: DiscoveryFeedbackInput) {
-  const r = await api.post<FeedbackMutationResponse>(
-    "/discover/feedback",
-    input,
-  );
-  return r.data;
+  return api.post<FeedbackMutationResponse>("/discover/feedback", input);
 }
 
 export async function deleteDiscoveryFeedback(id: string) {
-  const r = await api.delete<FeedbackMutationResponse>(
+  return api.delete<FeedbackMutationResponse>(
     `/discover/feedback/${encodeURIComponent(id)}`,
   );
-  return r.data;
 }

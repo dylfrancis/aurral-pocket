@@ -255,14 +255,14 @@ async function save() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUser = { id: 7, role: "user" };
-  mockGet.mockResolvedValue({ data: { pick: null } });
-  mockPut.mockResolvedValue({ data: { success: true, playlistId: "pl-1" } });
+  mockGet.mockResolvedValue({ pick: null });
+  mockPut.mockResolvedValue({ success: true, playlistId: "pl-1" });
   mockPost.mockImplementation((path: string) =>
-    Promise.resolve({
-      data: path.endsWith("/shuffle") ? { pick: SHUFFLED } : { ok: true },
-    }),
+    Promise.resolve(
+      path.endsWith("/shuffle") ? { pick: SHUFFLED } : { ok: true },
+    ),
   );
-  mockDelete.mockResolvedValue({ data: { ok: true } });
+  mockDelete.mockResolvedValue({ ok: true });
 });
 
 describe("Edit Playlist", () => {
@@ -439,22 +439,21 @@ describe("Edit Playlist", () => {
       const names = ["Road Trip", "Tour"];
       let statusReads = 0;
       mockGet.mockImplementation((path: string) =>
-        Promise.resolve({
-          data:
-            path === "/playlists/status"
-              ? {
-                  flows: [],
-                  staticPlaylists: [
-                    { ...PLAYLIST, name: names[Math.min(statusReads++, 1)] },
-                  ],
-                }
-              : { pick: PICK },
-        }),
+        Promise.resolve(
+          path === "/playlists/status"
+            ? {
+                flows: [],
+                staticPlaylists: [
+                  { ...PLAYLIST, name: names[Math.min(statusReads++, 1)] },
+                ],
+              }
+            : { pick: PICK },
+        ),
       );
       let readsBeforeCover = 0;
       mockPost.mockImplementation((path: string) => {
         if (path.endsWith("/generate")) readsBeforeCover = statusReads;
-        return Promise.resolve({ data: { ok: true } });
+        return Promise.resolve({ ok: true });
       });
       await open();
       await waitFor(() =>
@@ -476,7 +475,7 @@ describe("Edit Playlist", () => {
     });
 
     it("switches the generated design to plain without picking a new one", async () => {
-      mockGet.mockResolvedValue({ data: { pick: PICK } });
+      mockGet.mockResolvedValue({ pick: PICK });
       await open();
       await waitFor(() =>
         expect(mockGet).toHaveBeenCalledWith("/playlists/artwork/pl-1/pick"),

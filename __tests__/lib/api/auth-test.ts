@@ -36,7 +36,7 @@ describe("login", () => {
       expiresAt: 1700000000000,
       user: mockUser,
     };
-    mockPost.mockResolvedValue({ data: response });
+    mockPost.mockResolvedValue(response);
 
     const result = await login({ username: "admin", password: "pass" });
 
@@ -51,7 +51,7 @@ describe("login", () => {
 describe("getMe", () => {
   it("fetches current user session", async () => {
     const response = { user: mockUser, expiresAt: 1700000000000 };
-    mockGet.mockResolvedValue({ data: response });
+    mockGet.mockResolvedValue(response);
 
     const result = await getMe();
 
@@ -62,7 +62,7 @@ describe("getMe", () => {
 
 describe("logout", () => {
   it("posts to logout endpoint", async () => {
-    mockPost.mockResolvedValue({ data: { success: true } });
+    mockPost.mockResolvedValue({ success: true });
 
     const result = await logout();
 

@@ -53,7 +53,7 @@ function makeWrapper() {
   return Wrapper;
 }
 
-const OK = { data: { success: true }, status: 200 };
+const OK = { success: true };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -117,8 +117,8 @@ describe("useConvertFlowToStaticPlaylist", () => {
 
   it("says where the playlist went", async () => {
     mockPost.mockResolvedValue({
-      data: { success: true, playlist: { id: "pl-1", name: "Chill Static" } },
-      status: 200,
+      success: true,
+      playlist: { id: "pl-1", name: "Chill Static" },
     });
 
     await convert();
@@ -146,21 +146,17 @@ describe("useConvertFlowToStaticPlaylist", () => {
 
 describe("useCreateSharedPlaylist until listed", () => {
   const listing = (ids: string[]) => ({
-    data: {
-      flows: [],
-      staticPlaylists: ids.map((id) => ({ id, name: id, trackCount: 0 })),
-    },
+    flows: [],
+    staticPlaylists: ids.map((id) => ({ id, name: id, trackCount: 0 })),
   });
 
   beforeEach(() => {
     jest.useFakeTimers();
     mockPost.mockResolvedValue({
-      data: {
-        success: true,
-        playlistId: "pl-new",
-        queued: true,
-        operationId: "op-1",
-      },
+      success: true,
+      playlistId: "pl-new",
+      queued: true,
+      operationId: "op-1",
     });
   });
 
@@ -224,7 +220,7 @@ describe("useCreateFlowFromTemplate", () => {
       flows: [{ id: "flow-1", name: "Chill" }],
     } as FlowStatusSnapshot);
     const created = { id: "flow-2", name: "Release Radar" };
-    mockPost.mockResolvedValue({ data: { success: true, flow: created } });
+    mockPost.mockResolvedValue({ success: true, flow: created });
     mockGet.mockReturnValue(new Promise(() => {}));
     const { result } = await renderHook(() => useCreateFlowFromTemplate(), {
       wrapper: ({ children }: { children: React.ReactNode }) => (
@@ -327,7 +323,7 @@ describe("useDownloadSavedFlowTracks", () => {
       },
     });
     // Until its jobs move, the server still lists the track as saved.
-    mockGet.mockResolvedValue({ data: [{ id: "job-1", status: "saved" }] });
+    mockGet.mockResolvedValue([{ id: "job-1", status: "saved" }]);
     const { result } = await renderHook(
       () => {
         useQuery(playlistJobsQueryOptions("flow-1"));

@@ -5,17 +5,14 @@ import type { ScrobbleProvider, ScrobbleStatus } from "@/lib/types/scrobbling";
 // from this file, and a `${provider}` segment would be probed as a stand-in id.
 
 export async function getScrobbleStatus() {
-  const r = await api.get<ScrobbleStatus>("/scrobbling/status");
-  return r.data;
+  return api.get<ScrobbleStatus>("/scrobbling/status");
 }
 
 /** Koito's link uses the Koito URL saved in the account's listening history. */
 export async function linkScrobbler(provider: ScrobbleProvider, token: string) {
-  const r =
-    provider === "listenbrainz"
-      ? await api.put<ScrobbleLink>("/scrobbling/listenbrainz/link", { token })
-      : await api.put<ScrobbleLink>("/scrobbling/koito/link", { token });
-  return r.data;
+  return provider === "listenbrainz"
+    ? api.put<ScrobbleLink>("/scrobbling/listenbrainz/link", { token })
+    : api.put<ScrobbleLink>("/scrobbling/koito/link", { token });
 }
 
 export async function unlinkScrobbler(provider: ScrobbleProvider) {

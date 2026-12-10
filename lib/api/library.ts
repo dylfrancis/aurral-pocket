@@ -42,8 +42,7 @@ import type {
  * that is not a UUID answers 400.
  */
 export async function getLibraryArtist(mbid: string) {
-  const r = await api.get<Artist>(`/library/artists/${mbid}`);
-  return r.data;
+  return api.get<Artist>(`/library/artists/${mbid}`);
 }
 
 type CanonicalPageWire = Omit<
@@ -236,14 +235,14 @@ export async function getCanonicalLibraryPage(
   // The server takes only "true".
   if (params.favorite) query.favorite = "true";
 
-  const r = await api.get<CanonicalPageWire>("/library", {
+  const page = await api.get<CanonicalPageWire>("/library", {
     params: query,
   });
   return {
-    ...r.data,
-    artists: (r.data.artists ?? []).map(canonicalArtistToArtist),
-    albums: (r.data.albums ?? []).map(canonicalAlbumToAlbum),
-    tracks: (r.data.tracks ?? []).map((item) =>
+    ...page,
+    artists: (page.artists ?? []).map(canonicalArtistToArtist),
+    albums: (page.albums ?? []).map(canonicalAlbumToAlbum),
+    tracks: (page.tracks ?? []).map((item) =>
       canonicalTrackToTrack(item, params.albumId ?? streamAlbumId(item)),
     ),
   };
@@ -266,8 +265,10 @@ function streamAlbumId(item: CanonicalTrackItem): string | undefined {
  * count: the lookup reads every source, available or not.
  */
 export async function getLibraryArtistId(mbid: string): Promise<string | null> {
-  const r = await api.get<ArtistLibraryLookup>(`/library/lookup/${mbid}`);
-  return r.data.libraryArtistId;
+  const { libraryArtistId } = await api.get<ArtistLibraryLookup>(
+    `/library/lookup/${mbid}`,
+  );
+  return libraryArtistId;
 }
 
 /** Both batch lookups answer 400 above 100 unique MBIDs. */
@@ -290,9 +291,7 @@ export async function lookupLibraryArtists(
 ): Promise<ArtistLookupBatch> {
   const results = await Promise.all(
     lookupBatches(mbids).map((batch) =>
-      api
-        .post<ArtistLookupBatch>("/library/lookup/batch", { mbids: batch })
-        .then((r) => r.data),
+      api.post<ArtistLookupBatch>("/library/lookup/batch", { mbids: batch }),
     ),
   );
   return Object.assign({}, ...results);
@@ -307,11 +306,9 @@ export async function lookupLibraryAlbums(
 ): Promise<AlbumLookupBatch> {
   const results = await Promise.all(
     lookupBatches(mbids).map((batch) =>
-      api
-        .post<AlbumLookupBatch>("/library/albums/lookup/batch", {
-          mbids: batch,
-        })
-        .then((r) => r.data),
+      api.post<AlbumLookupBatch>("/library/albums/lookup/batch", {
+        mbids: batch,
+      }),
     ),
   );
   return Object.assign({}, ...results);
@@ -459,13 +456,13 @@ export function favoriteEntityId(kind: FavoriteKind, key: string) {
 
 /** Read the signed-in user's starred artists, albums and tracks. */
 export async function getLibraryFavorites(): Promise<LibraryFavorites> {
-  const r = await api.get<LibraryFavoritesWire>("/library/favorites");
+  const favorites = await api.get<LibraryFavoritesWire>("/library/favorites");
   const starred = new Set([
-    ...(r.data.artistIds ?? []),
-    ...(r.data.albumIds ?? []),
-    ...(r.data.songIds ?? []),
+    ...(favorites.artistIds ?? []),
+    ...(favorites.albumIds ?? []),
+    ...(favorites.songIds ?? []),
   ]);
-  const library = r.data.library ?? {};
+  const library = favorites.library ?? {};
   const keep = (kind: FavoriteKind, identityKey?: string) =>
     !!identityKey && starred.has(favoriteEntityId(kind, identityKey));
 
@@ -502,7 +499,7 @@ export async function getLibraryFavorites(): Promise<LibraryFavorites> {
       }),
     // Not `playlistSongs`: it drops a download Aurral has matched to a library
     // track, which stays starred under its own id.
-    playlistSongIds: (r.data.songIds ?? []).filter((id) =>
+    playlistSongIds: (favorites.songIds ?? []).filter((id) =>
       /^(flow|shared)-song:/.test(id),
     ),
   };
@@ -510,17 +507,15 @@ export async function getLibraryFavorites(): Promise<LibraryFavorites> {
 
 /** Star or unstar entities. Build the ids with favoriteEntityId. */
 export async function updateLibraryFavorites(ids: string[], starred: boolean) {
-  const r = await api.post<{ changedIds: string[] }>("/library/favorites", {
+  return api.post<{ changedIds: string[] }>("/library/favorites", {
     ids,
     starred,
   });
-  return r.data;
 }
 
 /** Answers 404 when an artist has no files to rescan. */
 export async function refreshCanonicalLibrary(scope: LibraryScanScope) {
-  const r = await api.post<LibraryScanJob>("/library/refresh", scope);
-  return r.data;
+  return api.post<LibraryScanJob>("/library/refresh", scope);
 }
 
 /**
@@ -532,11 +527,11 @@ export async function getArtistMatches(
   query: string,
   signal?: AbortSignal,
 ) {
-  const r = await api.get<{ items: ArtistMatch[] }>(
+  const { items } = await api.get<{ items: ArtistMatch[] }>(
     `/library/artists/${libraryArtistId}/matches`,
     { params: query ? { q: query } : undefined, signal },
   );
-  return r.data.items;
+  return items;
 }
 
 /**
@@ -547,17 +542,15 @@ export async function setLibraryArtistMbid(
   libraryArtistId: string,
   mbid: string | null,
 ) {
-  const r = await api.put<ArtistMatchResult>(
+  return api.put<ArtistMatchResult>(
     `/library/artists/${libraryArtistId}/mbid`,
     { mbid },
   );
-  return r.data;
 }
 
 /** Poll one queued rescan. The server returns 404 for an unknown job id. */
 export async function getCanonicalLibraryRefresh(jobId: number) {
-  const r = await api.get<LibraryScanStatus>(`/library/refresh/${jobId}`);
-  return r.data;
+  return api.get<LibraryScanStatus>(`/library/refresh/${jobId}`);
 }
 
 /**
@@ -565,16 +558,14 @@ export async function getCanonicalLibraryRefresh(jobId: number) {
  * other artists' releases, and each release's track count.
  */
 export async function getArtistDetails(mbid: string, signal?: AbortSignal) {
-  const r = await api.get<ArtistDetails>(`/artists/${mbid}`, {
+  return api.get<ArtistDetails>(`/artists/${mbid}`, {
     params: { mode: "core" },
     signal,
   });
-  return r.data;
 }
 
 export async function getArtistCover(mbid: string) {
-  const r = await api.get<CoverArtResponse>(`/artists/${mbid}/cover`);
-  return r.data;
+  return api.get<CoverArtResponse>(`/artists/${mbid}/cover`);
 }
 
 /**
@@ -591,31 +582,29 @@ export async function getAlbumCover(
   releaseGroupMbid: string,
   hints?: AlbumCoverHints,
 ) {
-  const r = await api.get<CoverArtResponse>(
+  return api.get<CoverArtResponse>(
     `/artists/release-group/${releaseGroupMbid}/cover`,
     { params: hints },
   );
-  return r.data;
 }
 
 export async function getDownloadStatuses(albumIds: string[]) {
-  const r = await api.get<DownloadStatusMap>("/library/downloads/status", {
+  return api.get<DownloadStatusMap>("/library/downloads/status", {
     params: { albumIds: albumIds.join(",") },
   });
-  return r.data;
 }
 
 export async function getArtistPreviewTracks(
   mbid: string,
   artistName?: string,
 ) {
-  const r = await api.get<{ tracks: PreviewTrack[] }>(
+  const { tracks } = await api.get<{ tracks: PreviewTrack[] }>(
     `/artists/${mbid}/preview`,
     {
       params: artistName ? { artistName } : undefined,
     },
   );
-  return r.data.tracks;
+  return tracks;
 }
 
 export type TrackDownloadRequest = {
@@ -653,11 +642,7 @@ export type TrackDownloadResult = {
 
 /** Ask Aurral to add one song to the Library, as the web's Add to Library does. */
 export async function requestTrackDownload(track: TrackDownloadRequest) {
-  const r = await api.post<TrackDownloadResult>(
-    "/library/downloads/track",
-    track,
-  );
-  return r.data;
+  return api.post<TrackDownloadResult>("/library/downloads/track", track);
 }
 
 /** A song a Library download is fetching. */
@@ -680,8 +665,7 @@ export type ActiveLibraryDownloads = {
 };
 
 export async function getActiveLibraryDownloads() {
-  const r = await api.get<ActiveLibraryDownloads>("/library/downloads/active");
-  return r.data;
+  return api.get<ActiveLibraryDownloads>("/library/downloads/active");
 }
 
 /**
@@ -689,10 +673,10 @@ export async function getActiveLibraryDownloads() {
  * then disc and track, as the web's artist Play reads it.
  */
 export async function getArtistQueue(mbid: string) {
-  const r = await api.get<{ tracks?: LibraryQueueTrack[] }>(
+  const { tracks } = await api.get<{ tracks?: LibraryQueueTrack[] }>(
     `/library/artists/${mbid}/queue`,
   );
-  return r.data.tracks ?? [];
+  return tracks ?? [];
 }
 
 /**
@@ -700,29 +684,23 @@ export async function getArtistQueue(mbid: string) {
  * only in a read-only folder answers 409.
  */
 export async function deleteLibraryTrack(trackId: string) {
-  const r = await api.delete<{ success: boolean; message: string }>(
+  return api.delete<{ success: boolean; message: string }>(
     `/library/tracks/${trackId}`,
   );
-  return r.data;
 }
 
 export async function deleteLibraryArtist(mbid: string, deleteFiles = false) {
-  const r = await api.delete(`/library/artists/${mbid}`, {
+  return api.delete(`/library/artists/${mbid}`, {
     params: { deleteFiles },
   });
-  return r.data;
 }
 
 export async function getMonitoringDefaults() {
-  const r = await api.get<MonitoringDefaults>("/library/monitoring/defaults");
-  return r.data;
+  return api.get<MonitoringDefaults>("/library/monitoring/defaults");
 }
 
 export async function getArtistMonitoring(mbid: string) {
-  const r = await api.get<ArtistMonitoringState>(
-    `/library/artists/${mbid}/monitoring`,
-  );
-  return r.data;
+  return api.get<ArtistMonitoringState>(`/library/artists/${mbid}/monitoring`);
 }
 
 /** Starting to monitor queues what the rules pick. */
@@ -730,10 +708,9 @@ export async function setArtistMonitoring(
   mbid: string,
   monitoring: ArtistMonitoring,
 ) {
-  const r = await api.put<ArtistMonitoringChange>(`/library/artists/${mbid}`, {
+  return api.put<ArtistMonitoringChange>(`/library/artists/${mbid}`, {
     monitoring,
   });
-  return r.data;
 }
 
 // The album routes below take a Library album id (Album.canonicalId), and
@@ -749,11 +726,9 @@ export async function setAurralAlbumMonitored(
   albumId: string,
   monitored: boolean,
 ) {
-  const r = await api.put<AurralMonitoringResponse>(
-    `/library/albums/${albumId}`,
-    { monitored },
-  );
-  return r.data;
+  return api.put<AurralMonitoringResponse>(`/library/albums/${albumId}`, {
+    monitored,
+  });
 }
 
 /**
@@ -761,18 +736,16 @@ export async function setAurralAlbumMonitored(
  * way Aurral stops monitoring the release, so it is not downloaded again.
  */
 export async function deleteAurralAlbum(albumId: string, deleteFiles: boolean) {
-  const r = await api.delete<{ success: boolean; excluded: boolean }>(
+  return api.delete<{ success: boolean; excluded: boolean }>(
     `/library/albums/${albumId}`,
     { params: { deleteFiles } },
   );
-  return r.data;
 }
 
 export async function cancelAurralAlbum(albumId: string) {
-  const r = await api.post<{ cancelledJobIds: string[] }>(
+  return api.post<{ cancelledJobIds: string[] }>(
     `/library/albums/${albumId}/cancel`,
   );
-  return r.data;
 }
 
 /** Re-searches the way the web does. */
@@ -823,11 +796,9 @@ export type ArtistCredit = {
  * picks the Library album's edition, else the standard one.
  */
 export async function getReleaseGroupTracks(mbid: string, release?: string) {
-  const r = await api.get<ReleaseGroupTrack[]>(
-    `/artists/release-group/${mbid}/tracks`,
-    { params: release ? { release } : undefined },
-  );
-  return r.data;
+  return api.get<ReleaseGroupTrack[]>(`/artists/release-group/${mbid}/tracks`, {
+    params: release ? { release } : undefined,
+  });
 }
 
 /** A thirty-second clip, as a server path. */
@@ -844,11 +815,12 @@ export async function getReleaseGroupPreviews(
   const query: Record<string, string> = {};
   if (params.release) query.release = params.release;
   if (params.artistMbid) query.artistMbid = params.artistMbid;
-  const r = await api.get<{ previews: Record<string, ReleaseGroupPreview> }>(
-    `/artists/release-group/${mbid}/previews`,
-    { params: Object.keys(query).length > 0 ? query : undefined },
-  );
-  return r.data.previews;
+  const { previews } = await api.get<{
+    previews: Record<string, ReleaseGroupPreview>;
+  }>(`/artists/release-group/${mbid}/previews`, {
+    params: Object.keys(query).length > 0 ? query : undefined,
+  });
+  return previews;
 }
 
 /**
@@ -876,17 +848,15 @@ export type AlbumEditions = {
  * metadata server. An id it doesn't know can answer 502, as an outage does.
  */
 export async function getReleaseGroup(releaseGroupMbid: string) {
-  const r = await api.get<ReleaseGroupDetails>(
+  return api.get<ReleaseGroupDetails>(
     `/artists/release-group/${releaseGroupMbid}`,
   );
-  return r.data;
 }
 
 export async function getAlbumEditions(releaseGroupMbid: string) {
-  const r = await api.get<AlbumEditions>(
+  return api.get<AlbumEditions>(
     `/artists/release-group/${releaseGroupMbid}/editions`,
   );
-  return r.data;
 }
 
 /**
@@ -913,12 +883,11 @@ export async function addLibraryAlbum(
   releaseGroupMbid: string,
   albumName: string,
 ) {
-  const r = await api.post<AddAlbumResponse>("/library/albums", {
+  return api.post<AddAlbumResponse>("/library/albums", {
     artistId,
     releaseGroupMbid,
     albumName,
   });
-  return r.data;
 }
 
 export type RequestAlbumPayload = {
@@ -947,9 +916,5 @@ export type RequestAlbumResponse = {
 };
 
 export async function requestAlbumFromSearch(payload: RequestAlbumPayload) {
-  const r = await api.post<RequestAlbumResponse>(
-    "/library/albums/request",
-    payload,
-  );
-  return r.data;
+  return api.post<RequestAlbumResponse>("/library/albums/request", payload);
 }

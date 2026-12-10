@@ -11,7 +11,7 @@ const URL = "https://aurral.org/s/sAbCdEfGhIjKlMnO";
 describe("createTrackShareLink", () => {
   it("asks for a plain share of one track", async () => {
     mockPost.mockResolvedValue({
-      data: { link: { url: URL, shareFiles: false, expiresAt: null } },
+      link: { url: URL, shareFiles: false, expiresAt: null },
     });
     const track = { title: "Idioteque", artistName: "Radiohead" };
 
@@ -31,7 +31,7 @@ describe("createTrackShareLink", () => {
       { url: "https://example.com/s/x", shareFiles: false, expiresAt: null },
     ],
   ])("turns down a link that %s", async (_case, link) => {
-    mockPost.mockResolvedValue({ data: { link } });
+    mockPost.mockResolvedValue({ link });
 
     expect(
       await createTrackShareLink({
