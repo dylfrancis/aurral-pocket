@@ -1,16 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
+import { libraryTracksQueryOptions } from "@/hooks/library/use-library-tracks";
 import { songsOfPages } from "@/hooks/library/use-song-list";
 import {
   useStartQueue,
   type StartQueueOptions,
 } from "@/hooks/player/use-start-queue";
 import { sortByDisc } from "@/lib/album-discs";
-import {
-  getCanonicalAlbumTracks,
-  getCanonicalLibraryPage,
-} from "@/lib/api/library";
+import { getCanonicalLibraryPage } from "@/lib/api/library";
 import { notifyError } from "@/lib/feedback";
 import { libraryTracksRef } from "@/lib/library-read";
 import {
@@ -18,7 +16,6 @@ import {
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
-import { libraryKeys } from "@/lib/query-keys";
 import type {
   Album,
   AlbumTrack,
@@ -140,10 +137,9 @@ export async function readAlbumsSongs(
         libraryAlbumId: album.canonicalId,
       });
       if (!ref) return [];
-      const tracks = await queryClient.fetchQuery({
-        queryKey: libraryKeys.tracks(ref),
-        queryFn: () => getCanonicalAlbumTracks(ref),
-      });
+      const tracks = await queryClient.fetchQuery(
+        libraryTracksQueryOptions(ref),
+      );
       return sortByDisc(tracks).map((track) => ({ ...track, album }));
     }),
   );

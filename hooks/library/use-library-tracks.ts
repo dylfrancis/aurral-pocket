@@ -1,9 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getCanonicalAlbumTracks } from "@/lib/api/library";
 import { libraryKeys } from "@/lib/query-keys";
 
 /**
- * Read an album's tracks from the paged canonical route.
+ * An album's tracks from the paged canonical route.
  *
  * `albumRef` must come from `libraryTracksRef`. It is the Library album id,
  * because the paged route matches nothing else. It is also the query key, so
@@ -11,10 +11,16 @@ import { libraryKeys } from "@/lib/query-keys";
  * (fileless) tracks explicitly, so they arrive whatever the server's library
  * view hides.
  */
+export function libraryTracksQueryOptions(albumRef: string) {
+  return queryOptions({
+    queryKey: libraryKeys.tracks(albumRef),
+    queryFn: () => getCanonicalAlbumTracks(albumRef),
+  });
+}
+
 export function useLibraryTracks(albumRef: string | undefined) {
   return useQuery({
-    queryKey: libraryKeys.tracks(albumRef!),
-    queryFn: () => getCanonicalAlbumTracks(albumRef!),
+    ...libraryTracksQueryOptions(albumRef!),
     enabled: !!albumRef,
   });
 }

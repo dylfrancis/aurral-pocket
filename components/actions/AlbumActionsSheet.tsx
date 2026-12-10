@@ -22,7 +22,10 @@ import {
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { useLibraryAlbum } from "@/hooks/library/use-library-albums";
 import { useToggleFavorite } from "@/hooks/library/use-library-favorites";
-import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
+import {
+  libraryTracksQueryOptions,
+  useLibraryTracks,
+} from "@/hooks/library/use-library-tracks";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
@@ -30,7 +33,6 @@ import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { sortByDisc } from "@/lib/album-discs";
-import { getCanonicalAlbumTracks } from "@/lib/api/library";
 import { getEditorialLinks } from "@/lib/api/search";
 import { releaseYear } from "@/lib/date-time";
 import { notifyError } from "@/lib/feedback";
@@ -42,7 +44,7 @@ import {
   type SaveState,
 } from "@/lib/offline/saved-library";
 import type { PlayerAlbumContext } from "@/lib/player/track-item";
-import { discoverKeys, libraryKeys } from "@/lib/query-keys";
+import { discoverKeys } from "@/lib/query-keys";
 import type { SharedPlaylistTrack } from "@/lib/types/flow";
 import type { Track } from "@/lib/types/library";
 
@@ -257,10 +259,7 @@ function LibraryAlbumActions({
       const list = isOffline()
         ? (savedTracks ?? [])
         : (tracks ??
-          (await queryClient.fetchQuery({
-            queryKey: libraryKeys.tracks(albumRef),
-            queryFn: () => getCanonicalAlbumTracks(albumRef),
-          })));
+          (await queryClient.fetchQuery(libraryTracksQueryOptions(albumRef))));
       await run(sortByDisc(list ?? []));
     } catch (error) {
       notifyError(`Couldn't load ${title}`, error);
