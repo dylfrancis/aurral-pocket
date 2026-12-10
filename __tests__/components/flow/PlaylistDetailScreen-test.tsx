@@ -186,7 +186,7 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
   }),
 }));
 
-jest.mock("@/components/artist/ArtistDetailLayout", () => ({
+jest.mock("@/components/detail/ScrollHeaderTitle", () => ({
   ScrollHeaderTitle: () => null,
 }));
 

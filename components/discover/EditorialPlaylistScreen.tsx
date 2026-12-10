@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { CollectionHero } from "@/components/flow/CollectionPage";
 import { EmptyState } from "@/components/library/EmptyState";
 import {

@@ -132,7 +132,7 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 
-jest.mock("@/components/artist/ArtistDetailLayout", () => ({
+jest.mock("@/components/detail/ScrollHeaderTitle", () => ({
   ScrollHeaderTitle: () => null,
 }));
 

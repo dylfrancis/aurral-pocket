@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarTextEventData } from "react-native-screens";
 import { Stack } from "expo-router";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { EmptyState } from "@/components/library/EmptyState";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";

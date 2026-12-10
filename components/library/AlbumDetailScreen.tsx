@@ -21,7 +21,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import {

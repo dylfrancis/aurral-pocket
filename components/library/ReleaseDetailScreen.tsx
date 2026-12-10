@@ -14,7 +14,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 
-import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
+import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import {
   AddToPlaylistSheet,
   useAddToPlaylist,
