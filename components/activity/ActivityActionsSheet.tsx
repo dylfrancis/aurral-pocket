@@ -49,8 +49,9 @@ export function ActivityActionsSheet({
   const handleStop = () => {
     if (!request || !libraryAlbumId || !canStop) return;
     confirmDestructive({
-      title: "Stop Download",
-      message: `Stop downloading "${request.albumName ?? "this album"}"?`,
+      title: request.albumName
+        ? `Stop Downloading “${request.albumName}”?`
+        : "Stop Downloading This Album?",
       confirm: "Stop",
       onConfirm: () =>
         cancelMutation.mutate(libraryAlbumId, { onSettled: close }),

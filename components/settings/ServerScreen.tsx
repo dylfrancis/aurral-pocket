@@ -269,7 +269,7 @@ function useHeadersSections() {
 
   const confirmRemove = (name: string) =>
     confirmDestructive({
-      title: `Remove ${name}?`,
+      title: `Remove “${name}”?`,
       message:
         "Aurral Pocket stops sending it. If your proxy needs it, the server has to answer without it first.",
       confirm: "Remove",

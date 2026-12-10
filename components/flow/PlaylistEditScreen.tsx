@@ -39,6 +39,7 @@ import { PlaylistCoverEditor } from "@/components/flow/PlaylistCoverEditor";
 import { useAuth } from "@/contexts/auth-context";
 import { usePlaylistEditSnapshot, useSavePlaylistEdits } from "@/hooks/flow";
 import { getPlaylistCoverPick } from "@/lib/api/flow";
+import { errorMessage } from "@/lib/feedback";
 import {
   canManagePlaylist,
   SYNC_INTERVALS,
@@ -238,7 +239,10 @@ function PlaylistEditForm({
           router.back();
         },
         onError: (err) =>
-          Alert.alert("Could not save", err?.message || "Try again."),
+          Alert.alert(
+            "Couldn't Save Playlist",
+            errorMessage(err) ?? "Try again.",
+          ),
       },
     );
   };

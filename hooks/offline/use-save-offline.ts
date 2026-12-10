@@ -43,8 +43,8 @@ export function useSaveOffline({
     const removeNow = () => void removeSaved(kind, id);
     if (state === "saving" || state === "waiting") {
       confirmDestructive({
-        title: "Stop Saving?",
-        message: `Tracks of “${title}” already saved are removed too.`,
+        title: `Stop Saving “${title}”?`,
+        message: "Tracks already saved are removed too.",
         confirm: "Stop",
         cancel: "Keep Saving",
         onConfirm: removeNow,
@@ -52,8 +52,8 @@ export function useSaveOffline({
       return;
     }
     confirmDestructive({
-      title: "Remove from Phone?",
-      message: `“${title}” will need a connection to play.`,
+      title: `Remove “${title}” from Phone?`,
+      message: "It will need a connection to play.",
       confirm: "Remove",
       onConfirm: removeNow,
     });

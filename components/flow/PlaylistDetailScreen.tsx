@@ -152,8 +152,8 @@ function PlaylistPage({
   const deleteMutate = deletePlaylist.mutate;
   const handleDelete = useCallback(() => {
     confirmDestructive({
-      title: "Delete Playlist",
-      message: `Remove "${playlist.name}"? Its tracks stay in the Library.`,
+      title: `Delete “${playlist.name}”?`,
+      message: "Its tracks stay in the Library.",
       confirm: "Delete",
       // Leaves first: the refetch a delete triggers can drop the playlist from
       // the snapshot and unmount this page, and a callback here would never
@@ -172,8 +172,7 @@ function PlaylistPage({
     (job: FlowJob, id: TrackMenuActionId) => {
       if (runJobAction(job, id) || id !== "remove") return;
       confirmDestructive({
-        title: "Remove Track",
-        message: `Remove "${job.trackName}" from "${playlist.name}"?`,
+        title: `Remove “${job.trackName}” from “${playlist.name}”?`,
         confirm: "Remove",
         onConfirm: () =>
           deleteTrackMutate({ playlistId: playlist.id, jobId: job.id }),

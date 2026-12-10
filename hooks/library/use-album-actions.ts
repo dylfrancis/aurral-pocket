@@ -178,8 +178,8 @@ export function useDeleteAlbum({
 
   const confirmDelete = useCallback(() => {
     confirmDestructive({
-      title: "Delete Album",
-      message: `Delete "${title}" and its files? Aurral won't download it again.`,
+      title: `Delete “${title}” from Library?`,
+      message: "Its files are deleted, and Aurral won't download it again.",
       confirm: "Delete",
       onConfirm: () => mutate(),
     });

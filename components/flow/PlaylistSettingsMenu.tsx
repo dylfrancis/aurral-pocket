@@ -63,7 +63,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
         onError: (err) => {
           const rename = err instanceof ApiError && err.status === 422;
           Alert.alert(
-            "Couldn't make it public",
+            `Couldn't Make “${playlist.name}” Public`,
             err.message || "Couldn't reach aurral.org. Try again.",
             rename
               ? [
@@ -100,13 +100,13 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
     }
     if (!publicPlaylists?.handle) {
       Alert.alert(
-        "Link aurral.org first",
+        "Link aurral.org First",
         "Public playlists show your aurral.org handle. Link an account in Profile on Aurral's web app, then try again.",
       );
       return;
     }
     Alert.alert(
-      `Make ${playlist.name} public?`,
+      `Make “${playlist.name}” Public?`,
       `Anyone using Aurral can find it on Discover and add it. It shows as @${publicPlaylists.handle}, with its title and tracks. No files are shared.`,
       [
         { text: "Cancel", style: "cancel" },
@@ -118,7 +118,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
   const confirmLeave = () => {
     const owner = playlist.ownerUsername || "The owner";
     confirmDestructive({
-      title: `Leave ${playlist.name}?`,
+      title: `Leave “${playlist.name}”?`,
       message: `${owner} can add you back.`,
       confirm: "Leave",
       // Leaves the page first: the refetch drops the playlist from the status

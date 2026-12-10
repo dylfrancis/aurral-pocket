@@ -15,7 +15,7 @@ export function confirmRemoveAccount({
   const host = hostOf(account.serverUrl);
   const who = account.username ? `${accountName(account)} on ${host}` : host;
   confirmDestructive({
-    title: "Remove account?",
+    title: "Remove Account?",
     message: `Aurral Pocket forgets ${who} and deletes its downloads, saved sign-in and custom headers from this phone.${
       leavesTailnet ? " It also removes this phone from your tailnet." : ""
     } Nothing on the server changes.`,

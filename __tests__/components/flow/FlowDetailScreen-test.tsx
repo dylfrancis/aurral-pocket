@@ -642,7 +642,10 @@ describe("FlowDetailScreen", () => {
         await fireEvent.press(screen.getByText("Download 1 Track"));
 
         await waitFor(() =>
-          expect(Alert.alert).toHaveBeenCalledWith("Couldn't Download", reason),
+          expect(Alert.alert).toHaveBeenCalledWith(
+            "Couldn't Download Tracks",
+            reason,
+          ),
         );
         expect(screen.getByText("Not downloaded")).toBeTruthy();
       });

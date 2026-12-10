@@ -60,8 +60,8 @@ export function useDeleteLibraryTrack(onDeleted?: () => void) {
   const confirmDelete = useCallback(
     (trackId: string, title: string) => {
       confirmDestructive({
-        title: "Delete from Library",
-        message: `Delete "${title}" and its file? Aurral won't download it again.`,
+        title: `Delete “${title}” from Library?`,
+        message: "Its file is deleted, and Aurral won't download it again.",
         confirm: "Delete",
         onConfirm: () => mutate({ trackId, title }),
       });

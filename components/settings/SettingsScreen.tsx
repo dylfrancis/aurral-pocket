@@ -65,7 +65,7 @@ export function SettingsScreen() {
 
   const confirmSignOutOfAll = () =>
     confirmDestructive({
-      title: "Sign out of all accounts?",
+      title: "Sign Out of All Accounts?",
       message: `You’ll sign in to each of your ${signedInCount} accounts again. Their downloads stay on this phone.`,
       confirm: "Sign Out of All",
       onConfirm: () => logout.mutate({ everyAccount: true }),

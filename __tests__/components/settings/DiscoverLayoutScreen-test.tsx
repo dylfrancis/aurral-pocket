@@ -134,10 +134,7 @@ describe("DiscoverLayoutScreen", () => {
     await save(getByText);
 
     await waitFor(() =>
-      expect(alert).toHaveBeenCalledWith(
-        "Could not save layout",
-        "server boom",
-      ),
+      expect(alert).toHaveBeenCalledWith("Couldn't Save Layout", "server boom"),
     );
     expect(mockBack).not.toHaveBeenCalled();
   });

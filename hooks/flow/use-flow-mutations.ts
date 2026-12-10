@@ -234,7 +234,7 @@ export function useDownloadSavedFlowTracks() {
       // The message lists the sources to set up. It's too long for a toast,
       // and Android's toast shows only the title.
       if (err instanceof ApiError && err.status === 409) {
-        Alert.alert("Couldn't Download", err.message);
+        Alert.alert("Couldn't Download Tracks", err.message);
         return;
       }
       notifyError("Couldn't download tracks", err);

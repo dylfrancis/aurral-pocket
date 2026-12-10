@@ -156,8 +156,8 @@ function FlowPage({
   const handleConvert = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Alert.alert(
-      "Convert to Static Playlist",
-      `Save the current "${flow.name}" tracks as a static playlist?`,
+      `Save “${flow.name}” as a Static Playlist?`,
+      "The playlist keeps the tracks the flow has now.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -195,8 +195,8 @@ function FlowPage({
           // Picks saved while it was off stay saved, so offer them too.
           if (autoDownload && savedCount > 0) {
             Alert.alert(
-              "Download Saved Tracks",
-              `Download the ${savedCount === 1 ? "track" : `${savedCount} tracks`} already in this flow? New tracks will download automatically from now on.`,
+              "Download Saved Tracks?",
+              `This flow already has ${savedCount === 1 ? "1 saved track" : `${savedCount} saved tracks`}. New tracks will download automatically from now on.`,
               [
                 { text: "Not Now", style: "cancel" },
                 {
@@ -226,8 +226,8 @@ function FlowPage({
   const deleteMutate = deleteFlow.mutate;
   const handleDelete = useCallback(() => {
     confirmDestructive({
-      title: "Delete Flow",
-      message: `Remove "${flow.name}"? Its files will be cleaned up.`,
+      title: `Delete “${flow.name}”?`,
+      message: "Its files will be cleaned up.",
       confirm: "Delete",
       // Leaves first: the refetch a delete triggers can drop the flow from the
       // snapshot and unmount this page, and a callback here would never run. A

@@ -373,8 +373,8 @@ export function ArtistDetailLayout({
   const handleRemove = useCallback(() => {
     if (!libraryArtist) return;
     confirmDestructive({
-      title: "Remove from Library",
-      message: `Remove "${libraryArtist.artistName}" and all their albums from your library?`,
+      title: `Remove “${libraryArtist.artistName}” from Library?`,
+      message: "All their albums are removed too.",
       confirm: "Remove",
       onConfirm: () => deleteMutation.mutate(libraryArtist.mbid),
     });

@@ -210,8 +210,8 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
     const downloads = `${cancelable} ${cancelable === 1 ? "download" : "downloads"}`;
     confirmDestructive({
       title: causeTitle
-        ? `Cancel ${causeTitle} downloads?`
-        : "Cancel all downloads?",
+        ? `Cancel Downloads in “${causeTitle}”?`
+        : "Cancel All Downloads?",
       message: `${downloads} will stop. You can retry each one from History.`,
       confirm: causeTitle ? "Cancel Downloads" : "Cancel All",
       cancel: "Keep",

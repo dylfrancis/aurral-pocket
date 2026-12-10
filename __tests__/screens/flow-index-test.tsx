@@ -239,7 +239,7 @@ describe("FlowScreen new flow menu", () => {
     const { getByText } = await render(<FlowScreen />);
     await fireEvent.press(getByText("Release Radar"));
 
-    expect(Alert.alert).toHaveBeenCalledWith("Could not create", reason);
+    expect(Alert.alert).toHaveBeenCalledWith("Couldn't Create Flow", reason);
     expect(mockPush).not.toHaveBeenCalled();
   });
 });

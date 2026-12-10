@@ -149,8 +149,7 @@ export function useDownloadSavedTrack(kind: "flow" | "shared") {
 
 export function confirmStopDownload(trackName: string, onStop: () => void) {
   confirmDestructive({
-    title: "Stop Download",
-    message: `Stop downloading "${trackName}"?`,
+    title: `Stop Downloading “${trackName}”?`,
     confirm: "Stop",
     onConfirm: onStop,
   });
