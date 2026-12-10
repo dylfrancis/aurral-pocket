@@ -44,15 +44,12 @@ function resolveShazamToken() {
 // its own BUILD_NUMBER. Without it a store build would carry build number 1,
 // which Play rejects, as Apple does after a version's first build. So it fails
 // here instead of at the upload.
-const NUMBERED_PROFILES = ["production", "test"];
-
 function applyBuildNumber(config) {
   const buildNumber = process.env.BUILD_NUMBER;
-  const profile = process.env.EAS_BUILD_PROFILE;
   if (!buildNumber) {
-    if (NUMBERED_PROFILES.includes(profile)) {
+    if (process.env.EAS_BUILD_PROFILE === "production") {
       throw new Error(
-        `The ${profile} profile needs BUILD_NUMBER, which the Store Release workflow sets`,
+        "The production profile needs BUILD_NUMBER, which the Store Release workflow sets",
       );
     }
     return;
@@ -67,13 +64,11 @@ function applyBuildNumber(config) {
 }
 
 module.exports = ({ config }) => {
-  // release-please bumps app.json's version, and on the `test` track that's a
-  // prerelease string like "0.10.0-test". Nightly builds pass APP_VERSION, such
-  // as "0.19.0-nightly.20261204", since app.json still holds the last release.
-  // iOS CFBundleShortVersionString only accepts one-to-three dot-separated
-  // integers, so strip any prerelease/build suffix for the native marketing
-  // version. The full string is preserved in `extra.fullVersion` so the About
-  // screen can still show "-test" or "-nightly" on QA builds.
+  // Nightly builds pass APP_VERSION, such as "0.19.0-nightly.20261204", since
+  // app.json still holds the last release. iOS CFBundleShortVersionString only
+  // accepts one-to-three dot-separated integers, so strip the suffix for the
+  // native marketing version. The full string is preserved in
+  // `extra.fullVersion` so the About screen can still show "-nightly".
   const fullVersion = process.env.APP_VERSION || config.version;
   if (typeof fullVersion === "string") {
     config.version = fullVersion.split("-")[0];
