@@ -20,6 +20,7 @@ import ReorderableList, {
 } from "react-native-reorderable-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/use-colors";
+import { errorMessage } from "@/lib/feedback";
 
 /** A page section the reader can turn off or move. */
 export type LayoutSection = {
@@ -113,9 +114,7 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
       await onSave(shown);
       router.back();
     } catch (err) {
-      const message =
-        err instanceof Error && err.message ? err.message : "Please try again.";
-      Alert.alert("Could not save layout", message);
+      Alert.alert("Couldn't Save Layout", errorMessage(err) ?? "Try again.");
     } finally {
       setIsSaving(false);
     }

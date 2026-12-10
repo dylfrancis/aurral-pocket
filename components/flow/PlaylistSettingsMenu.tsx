@@ -1,7 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { Alert } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import * as Burnt from "burnt";
 import { PlaylistCollaboratorsSheet } from "@/components/flow/PlaylistCollaboratorsSheet";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import { nativeIcon } from "@/constants/icons";
@@ -14,6 +13,12 @@ import {
   useSetPlaylistSync,
 } from "@/hooks/flow/use-playlist-settings";
 import { ApiError } from "@/lib/api/client";
+import {
+  confirmDestructive,
+  errorMessage,
+  notifyDone,
+  notifyError,
+} from "@/lib/feedback";
 import {
   canManagePlaylist,
   SYNC_INTERVALS,
@@ -54,12 +59,11 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
     setPublic.mutate(
       { playlistId: playlist.id, isPublic: true },
       {
-        onSuccess: () =>
-          Burnt.toast({ title: `${playlist.name} is public.`, preset: "done" }),
+        onSuccess: () => notifyDone(`${playlist.name} is public.`),
         onError: (err) => {
           const rename = err instanceof ApiError && err.status === 422;
           Alert.alert(
-            "Couldn't make it public",
+            `Couldn't Make “${playlist.name}” Public`,
             err.message || "Couldn't reach aurral.org. Try again.",
             rename
               ? [
@@ -84,30 +88,25 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
       setPublic.mutate(
         { playlistId: playlist.id, isPublic: false },
         {
-          onSuccess: () =>
-            Burnt.toast({
-              title: `${playlist.name} is private.`,
-              preset: "done",
-            }),
+          onSuccess: () => notifyDone(`${playlist.name} is private.`),
           onError: (err) =>
-            Burnt.toast({
-              title: "Couldn't make it private",
-              message: err.message || "Couldn't reach aurral.org.",
-              preset: "error",
-            }),
+            notifyError(
+              "Couldn't make it private",
+              errorMessage(err) ?? "Couldn't reach aurral.org.",
+            ),
         },
       );
       return;
     }
     if (!publicPlaylists?.handle) {
       Alert.alert(
-        "Link aurral.org first",
+        "Link aurral.org First",
         "Public playlists show your aurral.org handle. Link an account in Profile on Aurral's web app, then try again.",
       );
       return;
     }
     Alert.alert(
-      `Make ${playlist.name} public?`,
+      `Make “${playlist.name}” Public?`,
       `Anyone using Aurral can find it on Discover and add it. It shows as @${publicPlaylists.handle}, with its title and tracks. No files are shared.`,
       [
         { text: "Cancel", style: "cancel" },
@@ -118,30 +117,21 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
 
   const confirmLeave = () => {
     const owner = playlist.ownerUsername || "The owner";
-    Alert.alert(`Leave ${playlist.name}?`, `${owner} can add you back.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Leave",
-        style: "destructive",
-        // Leaves the page first: the refetch drops the playlist from the
-        // status and would unmount it.
-        onPress: () => {
-          if (!user) return;
-          router.back();
-          editMembers.mutate(
-            { playlistId: playlist.id, remove: user.id },
-            {
-              onError: (err) =>
-                Burnt.toast({
-                  title: "Couldn't leave the playlist",
-                  message: err.message,
-                  preset: "error",
-                }),
-            },
-          );
-        },
+    confirmDestructive({
+      title: `Leave “${playlist.name}”?`,
+      message: `${owner} can add you back.`,
+      confirm: "Leave",
+      // Leaves the page first: the refetch drops the playlist from the status
+      // and would unmount it.
+      onConfirm: () => {
+        if (!user) return;
+        router.back();
+        editMembers.mutate(
+          { playlistId: playlist.id, remove: user.id },
+          { onError: (err) => notifyError("Couldn't leave the playlist", err) },
+        );
       },
-    ]);
+    });
   };
 
   // Plain elements, not components, so the Menu sees them as its actions.

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
-import * as Burnt from "burnt";
 import {
   AppSheet,
   AppSheetScrollView,
@@ -30,6 +29,7 @@ import {
   newHeaderRow,
   rowsToHeaders,
 } from "@/lib/custom-headers";
+import { notifyError } from "@/lib/feedback";
 import { isTailscaleAvailable, useTailscaleStatus } from "@/lib/tailscale";
 
 const isHttpUrl = (v: string) =>
@@ -138,7 +138,7 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
     sheet.close(() => {
       if (currentSession() !== session) return;
       setServer(url, health, headers, tailscale).catch(() =>
-        Burnt.toast({ title: "Couldn't save the server", preset: "error" }),
+        notifyError("Couldn't save the server"),
       );
     });
   };

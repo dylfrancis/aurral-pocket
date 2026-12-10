@@ -8,12 +8,10 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { cachedJob } from "@/hooks/flow/use-track-job-controls";
 import { invalidateLibraryIndex } from "@/hooks/library/library-lists";
-import { ApiError } from "@/lib/api/client";
 import {
   getActiveLibraryDownloads,
   requestTrackDownload,
@@ -21,6 +19,7 @@ import {
   type TrackDownloadRequest,
   type TrackDownloadResult,
 } from "@/lib/api/library";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import {
   downloadsFinished,
   hasActiveDownloads,
@@ -222,20 +221,11 @@ export function useAddTrackToLibrary() {
     mutationKey: libraryKeys.addTrack(),
     mutationFn: ({ track }: AddTrack) => requestTrackDownload(track),
     onSuccess: async (result, { requestKey, track }) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Burnt.toast({
-        title: resultTitle(track.trackName, result),
-        preset: "done",
-      });
+      notifyDone(resultTitle(track.trackName, result));
       await afterTrackRequests(queryClient, [{ requestKey, track, result }]);
     },
-    onError: (error, { track }) => {
-      Burnt.toast({
-        title: `Couldn't add ${track.trackName} to your Library`,
-        message: error instanceof ApiError ? error.message : undefined,
-        preset: "error",
-      });
-    },
+    onError: (error, { track }) =>
+      notifyError(`Couldn't add ${track.trackName} to your Library`, error),
   });
 
   const add = useCallback(

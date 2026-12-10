@@ -807,8 +807,8 @@ describe("PlaylistDetailScreen", () => {
       await open();
 
       await fireEvent.press(screen.getByText("Delete Playlist"));
-      expect((Alert.alert as jest.Mock).mock.calls.at(-1)?.[1]).toBe(
-        'Remove "Road Trip"? Its tracks stay in the Library.',
+      expect((Alert.alert as jest.Mock).mock.calls.at(-1)?.slice(0, 2)).toEqual(
+        ["Delete “Road Trip”?", "Its tracks stay in the Library."],
       );
       expect(deleteSharedPlaylist).not.toHaveBeenCalled();
       expect(mockBack).not.toHaveBeenCalled();
@@ -903,7 +903,7 @@ describe("PlaylistDetailScreen", () => {
 
         await fireEvent.press(await screen.findByText("Public"));
         expect((Alert.alert as jest.Mock).mock.calls.at(-1)?.[0]).toBe(
-          "Make Road Trip public?",
+          "Make “Road Trip” Public?",
         );
         expect(makePlaylistPublic).not.toHaveBeenCalled();
         await confirmAlert("Make Public");

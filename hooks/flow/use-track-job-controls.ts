@@ -1,11 +1,9 @@
 import { useCallback } from "react";
-import { Alert } from "react-native";
 import {
   useMutation,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import type {
   TrackMenuAction,
@@ -19,6 +17,7 @@ import {
   retryTrackJob,
   type TrackJobControlResult,
 } from "@/lib/api/flow";
+import { confirmDestructive, notifyError } from "@/lib/feedback";
 import { activityKeys, flowKeys } from "@/lib/query-keys";
 import { flowJobControls } from "@/lib/track-job-controls";
 import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
@@ -31,14 +30,10 @@ import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
 function toastControlError(fallbackTitle: string, err: Error) {
   const reason = conflictReason(err);
   if (reason) {
-    Burnt.toast({
-      title: reason,
-      message: err.message === reason ? undefined : err.message,
-      preset: "error",
-    });
+    notifyError(reason, err.message === reason ? undefined : err);
     return;
   }
-  Burnt.toast({ title: fallbackTitle, message: err.message, preset: "error" });
+  notifyError(fallbackTitle, err);
 }
 
 function conflictReason(err: Error): string | null {
@@ -153,11 +148,11 @@ export function useDownloadSavedTrack(kind: "flow" | "shared") {
 }
 
 export function confirmStopDownload(trackName: string, onStop: () => void) {
-  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-  Alert.alert("Stop Download", `Stop downloading "${trackName}"?`, [
-    { text: "Cancel", style: "cancel" },
-    { text: "Stop", style: "destructive", onPress: onStop },
-  ]);
+  confirmDestructive({
+    title: `Stop Downloading “${trackName}”?`,
+    confirm: "Stop",
+    onConfirm: onStop,
+  });
 }
 
 export function useTrackJobMenu(kind: "flow" | "shared") {

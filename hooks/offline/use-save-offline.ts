@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { Alert } from "react-native";
 import * as Haptics from "expo-haptics";
 import { nativeIcon } from "@/constants/icons";
+import { confirmDestructive } from "@/lib/feedback";
 import {
   removeSaved,
   retrySaved,
@@ -39,29 +40,23 @@ export function useSaveOffline({
 
   /** Asks first. Saved tracks go with the save, as do ones still to come. */
   const remove = useCallback(() => {
-    const removeNow = () => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      void removeSaved(kind, id);
-    };
+    const removeNow = () => void removeSaved(kind, id);
     if (state === "saving" || state === "waiting") {
-      Alert.alert(
-        "Stop Saving?",
-        `Tracks of “${title}” already saved are removed too.`,
-        [
-          { text: "Keep Saving", style: "cancel" },
-          { text: "Stop", style: "destructive", onPress: removeNow },
-        ],
-      );
+      confirmDestructive({
+        title: `Stop Saving “${title}”?`,
+        message: "Tracks already saved are removed too.",
+        confirm: "Stop",
+        cancel: "Keep Saving",
+        onConfirm: removeNow,
+      });
       return;
     }
-    Alert.alert(
-      "Remove from Phone?",
-      `“${title}” will need a connection to play.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Remove", style: "destructive", onPress: removeNow },
-      ],
-    );
+    confirmDestructive({
+      title: `Remove “${title}” from Phone?`,
+      message: "It will need a connection to play.",
+      confirm: "Remove",
+      onConfirm: removeNow,
+    });
   }, [state, kind, id, title]);
 
   const retry = useCallback(() => retrySaved(kind, id), [kind, id]);
@@ -98,9 +93,7 @@ export function useSaveOffline({
             text: "Remove from Phone",
             style: "destructive",
             onPress: () => {
-              void Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType.Warning,
-              );
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
               void removeSaved(kind, id);
             },
           },

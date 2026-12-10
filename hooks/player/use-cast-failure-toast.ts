@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import * as Burnt from "burnt";
+import { notifyError } from "@/lib/feedback";
 import { onCastFailed } from "@/lib/player/player";
 
 /**
@@ -9,14 +9,12 @@ import { onCastFailed } from "@/lib/player/player";
 export function useCastFailureToast() {
   useEffect(
     () =>
-      onCastFailed((device) => {
-        Burnt.toast({
-          title: `${device} couldn't play from your server`,
-          message:
-            "Cast devices connect to Aurral themselves, without custom headers or a VPN.",
-          preset: "error",
-        });
-      }),
+      onCastFailed((device) =>
+        notifyError(
+          `${device} couldn't play from your server`,
+          "Cast devices connect to Aurral themselves, without custom headers or a VPN.",
+        ),
+      ),
     [],
   );
 }

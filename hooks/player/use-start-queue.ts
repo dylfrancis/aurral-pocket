@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import { fillQueueCovers } from "@/hooks/player/queue-covers";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
+import { notifyError } from "@/lib/feedback";
 import { isOffline } from "@/lib/offline/network";
 import { canPlayNow } from "@/lib/offline/saved-library";
 import { playQueueFrom } from "@/lib/player/player";
@@ -37,17 +37,13 @@ export function useStartQueue() {
         const result = await startQueue(queryClient, items, context, options);
         if (result === "nothingPlayable") {
           if (isOffline()) toastNotSaved();
-          else Burnt.toast({ title: "Nothing to play", preset: "error" });
+          else notifyError("Nothing to play");
         } else if (result === "notStarted") {
           toastNotSaved();
         }
         return result === "started";
       } catch (error) {
-        Burnt.toast({
-          title: "Playback failed",
-          message: error instanceof Error ? error.message : String(error),
-          preset: "error",
-        });
+        notifyError("Playback failed", error);
         return false;
       }
     },

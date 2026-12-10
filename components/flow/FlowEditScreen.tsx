@@ -23,6 +23,7 @@ import { YearBoundInput } from "@/components/flow/YearBoundInput";
 import { useCreateFlow, useEditSnapshot, useUpdateFlow } from "@/hooks/flow";
 import { Fonts } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
+import { errorMessage } from "@/lib/feedback";
 import {
   createDefaultFlowForm,
   type Flow,
@@ -182,14 +183,20 @@ function FlowEditForm({
         {
           onSuccess: () => router.back(),
           onError: (err: any) =>
-            Alert.alert("Could not save", err?.message ?? "Try again."),
+            Alert.alert(
+              "Couldn't Save Flow",
+              errorMessage(err) ?? "Try again.",
+            ),
         },
       );
     } else {
       createFlow.mutate(payload, {
         onSuccess: () => router.back(),
         onError: (err: any) =>
-          Alert.alert("Could not create", err?.message ?? "Try again."),
+          Alert.alert(
+            "Couldn't Create Flow",
+            errorMessage(err) ?? "Try again.",
+          ),
       });
     }
   };

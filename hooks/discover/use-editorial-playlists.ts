@@ -10,6 +10,7 @@ import {
   getEditorialShelf,
   getMadeForYou,
 } from "@/lib/api/search";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { releaseRouteParams } from "@/lib/library-read";
 import { discoverKeys, flowKeys } from "@/lib/query-keys";
 import type {
@@ -148,27 +149,13 @@ export function useAddEditorialPlaylist(
             : cached,
       );
       void queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-      Burnt.toast(
-        saved.alreadyAdded
-          ? {
-              title: "Already in your playlists",
-              message: saved.name,
-              preset: "done",
-            }
-          : {
-              title: "Added to your playlists",
-              message: ADDED_MESSAGE[provider],
-              preset: "done",
-            },
-      );
+      if (saved.alreadyAdded) {
+        notifyDone("Already in your playlists", saved.name);
+      } else {
+        notifyDone("Added to your playlists", ADDED_MESSAGE[provider]);
+      }
     },
-    onError: (err: ApiError) => {
-      Burnt.toast({
-        title: "Couldn't add playlist",
-        message: err.message,
-        preset: "error",
-      });
-    },
+    onError: (err: ApiError) => notifyError("Couldn't add playlist", err),
   });
 }
 
@@ -224,10 +211,7 @@ export function useEditorialTrackLinks(onLeave: () => void, active = true) {
         if (!activeRef.current || !navigation.isFocused()) return;
 
         if (!artistMbid) {
-          Burnt.toast({
-            title: `Couldn't find ${artistName}`,
-            preset: "error",
-          });
+          notifyError(`Couldn't find ${artistName}`);
           return;
         }
 
@@ -253,11 +237,7 @@ export function useEditorialTrackLinks(onLeave: () => void, active = true) {
           });
         }
       } catch (err) {
-        Burnt.toast({
-          title: `Couldn't open ${albumName ?? artistName}`,
-          message: (err as ApiError)?.message,
-          preset: "error",
-        });
+        notifyError(`Couldn't open ${albumName ?? artistName}`, err);
       } finally {
         lookupRunning.current = false;
         setLookupRowId(null);

@@ -1,10 +1,4 @@
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
@@ -20,6 +14,7 @@ import {
 } from "@/hooks/flow/use-track-job-controls";
 import { Fonts } from "@/constants/theme";
 import { stoppableAlbumId } from "@/lib/activity-views";
+import { confirmDestructive } from "@/lib/feedback";
 import type { DownloadStatusValue } from "@/lib/types/library";
 import type { ActivityItem } from "@/lib/types/activity";
 import { useColors } from "@/hooks/use-colors";
@@ -53,20 +48,14 @@ export function ActivityActionsSheet({
 
   const handleStop = () => {
     if (!request || !libraryAlbumId || !canStop) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
-      "Stop Download",
-      `Stop downloading "${request.albumName ?? "this album"}"?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Stop",
-          style: "destructive",
-          onPress: () =>
-            cancelMutation.mutate(libraryAlbumId, { onSettled: close }),
-        },
-      ],
-    );
+    confirmDestructive({
+      title: request.albumName
+        ? `Stop Downloading “${request.albumName}”?`
+        : "Stop Downloading This Album?",
+      confirm: "Stop",
+      onConfirm: () =>
+        cancelMutation.mutate(libraryAlbumId, { onSettled: close }),
+    });
   };
 
   const handleRetryTrack = () => {

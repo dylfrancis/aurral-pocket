@@ -1,10 +1,9 @@
 import { useMemo } from "react";
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
-import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
 import { useLiveChannel } from "@/hooks/live/use-live-channel";
 import { ApiError } from "@/lib/api/client";
 import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { pluginKeys } from "@/lib/query-keys";
 import type {
   PluginAction,
@@ -100,10 +99,6 @@ export function usePluginActionResults() {
 
 /** Android shows a toast's title alone, so what must be read goes there. */
 function toastPluginResult(ok: boolean, title: string, message?: string) {
-  void Haptics.notificationAsync(
-    ok
-      ? Haptics.NotificationFeedbackType.Success
-      : Haptics.NotificationFeedbackType.Error,
-  );
-  Burnt.toast({ title, message, preset: ok ? "done" : "error" });
+  if (ok) notifyDone(title, message);
+  else notifyError(title, message);
 }

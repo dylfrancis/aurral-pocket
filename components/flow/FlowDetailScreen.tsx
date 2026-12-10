@@ -3,7 +3,6 @@ import { Alert, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppIcon } from "@/components/ui/AppIcon";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 
 import { EmptyState } from "@/components/library/EmptyState";
@@ -34,6 +33,7 @@ import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
+import { confirmDestructive, notifyDone } from "@/lib/feedback";
 import { scheduleLabel } from "@/lib/flow-schedule";
 import { flowKeys } from "@/lib/query-keys";
 import type {
@@ -156,8 +156,8 @@ function FlowPage({
   const handleConvert = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Alert.alert(
-      "Convert to Static Playlist",
-      `Save the current "${flow.name}" tracks as a static playlist?`,
+      `Save “${flow.name}” as a Static Playlist?`,
+      "The playlist keeps the tracks the flow has now.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -195,8 +195,8 @@ function FlowPage({
           // Picks saved while it was off stay saved, so offer them too.
           if (autoDownload && savedCount > 0) {
             Alert.alert(
-              "Download Saved Tracks",
-              `Download the ${savedCount === 1 ? "track" : `${savedCount} tracks`} already in this flow? New tracks will download automatically from now on.`,
+              "Download Saved Tracks?",
+              `This flow already has ${savedCount === 1 ? "1 saved track" : `${savedCount} saved tracks`}. New tracks will download automatically from now on.`,
               [
                 { text: "Not Now", style: "cancel" },
                 {
@@ -207,12 +207,11 @@ function FlowPage({
             );
             return;
           }
-          Burnt.toast({
-            title: autoDownload
+          notifyDone(
+            autoDownload
               ? "New tracks will download automatically"
               : "New tracks will wait for you to download them",
-            preset: "done",
-          });
+          );
         },
       },
     );
@@ -226,25 +225,18 @@ function FlowPage({
 
   const deleteMutate = deleteFlow.mutate;
   const handleDelete = useCallback(() => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
-      "Delete Flow",
-      `Remove "${flow.name}"? Its files will be cleaned up.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          // Leaves first: the refetch a delete triggers can drop the flow from
-          // the snapshot and unmount this page, and a callback here would never
-          // run. A failure still reports itself from the hook.
-          onPress: () => {
-            router.back();
-            deleteMutate(flow.id);
-          },
-        },
-      ],
-    );
+    confirmDestructive({
+      title: `Delete “${flow.name}”?`,
+      message: "Its files will be cleaned up.",
+      confirm: "Delete",
+      // Leaves first: the refetch a delete triggers can drop the flow from the
+      // snapshot and unmount this page, and a callback here would never run. A
+      // failure still reports itself from the hook.
+      onConfirm: () => {
+        router.back();
+        deleteMutate(flow.id);
+      },
+    });
   }, [flow.id, flow.name, router, deleteMutate]);
 
   const { actionsFor: jobActionsFor, runAction: runJobAction } =

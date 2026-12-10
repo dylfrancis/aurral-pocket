@@ -19,6 +19,7 @@ import { usePlayTrack } from "@/hooks/library/use-play-track";
 import { useAddArtist } from "@/hooks/search/use-add-artist";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
 import { useMatchDetails } from "@/hooks/shazam/use-match-details";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { releaseRouteParams } from "@/lib/library-read";
 import {
   librarySongAlbum,
@@ -31,7 +32,6 @@ import {
 } from "@/lib/types/search";
 import type { ShazamMatch } from "@/modules/shazam";
 import { AppIcon } from "@/components/ui/AppIcon";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo } from "react";
@@ -98,22 +98,9 @@ export function ShazamMatchResult({
           monitoring: DEFAULT_ARTIST_MONITORING,
         },
         {
-          onSuccess: () => {
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            Burnt.toast({
-              title: `Added ${artist.name}`,
-              message: "Now in your library",
-              preset: "done",
-            });
-          },
-          onError: () => {
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-            Burnt.toast({
-              title: "Couldn't add artist",
-              message: "Please try again",
-              preset: "error",
-            });
-          },
+          onSuccess: () =>
+            notifyDone(`Added ${artist.name}`, "Now in your library"),
+          onError: () => notifyError("Couldn't add artist", "Please try again"),
         },
       );
     },

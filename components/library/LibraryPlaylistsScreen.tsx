@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter } from "expo-router";
-import * as Burnt from "burnt";
 import { EmptyState } from "@/components/library/EmptyState";
 import { PLAYLIST_SORT_OPTIONS } from "@/components/library/AlbumSortPicker";
 import { sortMenu } from "@/components/library/LibraryListMenus";
@@ -17,6 +16,7 @@ import {
 import { nativeIcon } from "@/constants/icons";
 import { useFlowStatusSuspense } from "@/hooks/flow";
 import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
+import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { useSavedIds } from "@/lib/offline/saved-library";
@@ -156,13 +156,7 @@ function LibraryPlaylistsContent() {
               params: { id: playlistId },
             })
           }
-          onFailed={(err) =>
-            Burnt.toast({
-              title: "Couldn't create playlist",
-              message: (err as Error)?.message,
-              preset: "error",
-            })
-          }
+          onFailed={(err) => notifyError("Couldn't create playlist", err)}
           onDismiss={() => setIsNaming(false)}
         />
       ) : null}

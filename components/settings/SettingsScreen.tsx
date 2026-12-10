@@ -1,4 +1,3 @@
-import { Alert } from "react-native";
 import { FieldGroup, Host } from "@expo/ui";
 import * as Haptics from "expo-haptics";
 import { Stack, useRouter } from "expo-router";
@@ -13,6 +12,7 @@ import { useArtistPageLayout } from "@/hooks/library/use-artist-page-layout";
 import { useSearchLayout } from "@/hooks/search/use-search-layout";
 import { useAccounts } from "@/lib/accounts";
 import { setAuthToken } from "@/lib/api/client";
+import { confirmDestructive } from "@/lib/feedback";
 import { useShazamHistory } from "@/lib/shazam/history";
 import { isShazamAvailable } from "@/modules/shazam";
 import { hostOf } from "@/lib/url";
@@ -58,24 +58,18 @@ export function SettingsScreen() {
   // Reads /auth/me, which renews the stored session expiry.
   useSession();
 
-  const signOut = (options?: { everyAccount: boolean }) => {
+  const signOut = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    logout.mutate(options);
+    logout.mutate(undefined);
   };
 
   const confirmSignOutOfAll = () =>
-    Alert.alert(
-      "Sign out of all accounts?",
-      `You’ll sign in to each of your ${signedInCount} accounts again. Their downloads stay on this phone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Sign Out of All",
-          style: "destructive",
-          onPress: () => signOut({ everyAccount: true }),
-        },
-      ],
-    );
+    confirmDestructive({
+      title: "Sign Out of All Accounts?",
+      message: `You’ll sign in to each of your ${signedInCount} accounts again. Their downloads stay on this phone.`,
+      confirm: "Sign Out of All",
+      onConfirm: () => logout.mutate({ everyAccount: true }),
+    });
 
   return (
     <>

@@ -1022,7 +1022,7 @@ describe("AlbumDetailScreen", () => {
       });
 
       expect(Alert.alert).toHaveBeenCalledWith(
-        "Remove from Phone?",
+        "Remove “In Rainbows” from Phone?",
         expect.any(String),
         expect.any(Array),
       );

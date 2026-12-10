@@ -20,7 +20,6 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import * as Burnt from "burnt";
 
 import { ScrollHeaderTitle } from "@/components/artist/ArtistDetailLayout";
 import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
@@ -76,13 +75,13 @@ import { useStartRadio } from "@/hooks/player/use-start-radio";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { discHeadings, discOf, discTitles } from "@/lib/album-discs";
 import { formatAlbumTrackCount } from "@/lib/album-status";
+import { notifyError } from "@/lib/feedback";
 import { formatBytes, saveStatusLine } from "@/lib/offline/format";
 import { usePlaybackSettings } from "@/lib/player/playback-settings";
 import { estimatedSaveBytes } from "@/lib/player/transcoding";
 import { useIsOffline } from "@/lib/offline/network";
 import { canPlayNow, saveAlbum } from "@/lib/offline/saved-library";
 import { setAlbumEdition } from "@/lib/api/library";
-import { ApiError } from "@/lib/api/client";
 import { formatTrackCount } from "@/lib/discover/format";
 import {
   editionClipItem,
@@ -537,14 +536,7 @@ export function AlbumDetailScreen() {
       invalidateArtistAlbumList();
       invalidateLibraryLists(queryClient);
     },
-    onError: (error) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: "Couldn't change the edition",
-        message: error instanceof ApiError ? error.message : undefined,
-        preset: "error",
-      });
-    },
+    onError: (error) => notifyError("Couldn't change the edition", error),
   });
 
   /**

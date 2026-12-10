@@ -13,6 +13,7 @@ import {
 } from "@/hooks/flow";
 import { nativeIcon } from "@/constants/icons";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
+import { errorMessage } from "@/lib/feedback";
 import type { Flow } from "@/lib/types/flow";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useColors } from "@/hooks/use-colors";
@@ -67,7 +68,8 @@ function FlowScreenContent() {
     createFromTemplate.mutate(templateId, {
       onSuccess: (flow) =>
         router.push({ pathname: "/flow/[id]", params: { id: flow.id } }),
-      onError: (err) => Alert.alert("Could not create", err.message),
+      onError: (err) =>
+        Alert.alert("Couldn't Create Flow", errorMessage(err) ?? "Try again."),
     });
 
   return (

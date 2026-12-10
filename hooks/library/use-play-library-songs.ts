@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
 import { songsOfPages } from "@/hooks/library/use-song-list";
 import {
@@ -12,6 +11,7 @@ import {
   getCanonicalAlbumTracks,
   getCanonicalLibraryPage,
 } from "@/lib/api/library";
+import { notifyError } from "@/lib/feedback";
 import { libraryTracksRef } from "@/lib/library-read";
 import {
   toPlayerTrack,
@@ -186,11 +186,7 @@ export function usePlayLibrarySongs() {
       try {
         return await playSongs(await read(), context, options);
       } catch (error) {
-        Burnt.toast({
-          title: "Couldn't load songs",
-          message: error instanceof Error ? error.message : undefined,
-          preset: "error",
-        });
+        notifyError("Couldn't load songs", error);
         return false;
       } finally {
         reading.current = false;

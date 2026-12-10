@@ -1,8 +1,6 @@
 import { FieldGroup, Host } from "@expo/ui";
-import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert } from "react-native";
 import {
   CACHE_SIZE_CHOICES,
   FAVORITES_SAVE_CHOICES,
@@ -22,6 +20,7 @@ import {
 } from "@/components/settings/SettingsRows";
 import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
 import { useFavoritesSaveChoice } from "@/hooks/offline/use-favorites-save";
+import { confirmDestructive } from "@/lib/feedback";
 import { clearAudioCache, useCachedBytes } from "@/lib/offline/audio-cache";
 import { formatBytes } from "@/lib/offline/format";
 import { useHasSavedLyrics, useSavedBytes } from "@/lib/offline/saved-library";
@@ -68,25 +67,14 @@ export function PlaybackStorageScreen() {
       setPlaybackSettings({ saveLyrics });
       return;
     }
-    const cancel = () => setSaveLyricsKey((key) => key + 1);
-    Alert.alert(
-      "Delete Saved Lyrics?",
-      "Lyrics saved with your offline songs will be deleted. They’ll show only with a connection to your server.",
-      [
-        { text: "Cancel", style: "cancel", onPress: cancel },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Warning,
-            );
-            setPlaybackSettings({ saveLyrics: false });
-          },
-        },
-      ],
-      { onDismiss: cancel },
-    );
+    confirmDestructive({
+      title: "Delete Saved Lyrics?",
+      message:
+        "Lyrics saved with your offline songs will be deleted. They’ll show only with a connection to your server.",
+      confirm: "Delete",
+      onConfirm: () => setPlaybackSettings({ saveLyrics: false }),
+      onCancel: () => setSaveLyricsKey((key) => key + 1),
+    });
   };
 
   return (

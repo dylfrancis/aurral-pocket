@@ -1,4 +1,3 @@
-import * as Burnt from "burnt";
 import { useState } from "react";
 import {
   Platform,
@@ -23,6 +22,7 @@ import { IS_IOS } from "@/constants/platform";
 import { Fonts, Radius } from "@/constants/theme";
 import type { CastSearch } from "@/hooks/player/use-cast-devices";
 import { useColors } from "@/hooks/use-colors";
+import { notifyError } from "@/lib/feedback";
 import {
   leaveCastDevice,
   playOnCastDevice,
@@ -98,14 +98,14 @@ function OutputSheetContent({ sheet, output, network }: OutputSheetProps) {
     setConnectingId(null);
     if (!didConnect) {
       // Android shows a toast's title alone.
-      Burnt.toast({ title: `Couldn't connect to ${name}`, preset: "error" });
+      notifyError(`Couldn't connect to ${name}`);
     }
   };
 
   const pickUp = ({ name }: OtherDevice) => {
     sheet.close();
     pickUpQueue().catch(() => {
-      Burnt.toast({ title: `Couldn't play from ${name}`, preset: "error" });
+      notifyError(`Couldn't play from ${name}`);
     });
   };
 
@@ -293,10 +293,7 @@ function OtherOutputsButton() {
 function openSwitcher() {
   const failed = () =>
     // Android shows a toast's title alone.
-    Burnt.toast({
-      title: "Couldn't open the output switcher",
-      preset: "error",
-    });
+    notifyError("Couldn't open the output switcher");
   showOutputPicker().then((shown) => {
     if (!shown) failed();
   }, failed);

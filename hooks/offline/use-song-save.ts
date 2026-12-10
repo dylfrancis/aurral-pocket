@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import type {
   TrackMenuAction,
   TrackMenuActionId,
@@ -10,6 +9,7 @@ import {
   coverArtUrlFrom,
 } from "@/hooks/library/use-cover-art-url";
 import { albumCoverHints, needsAlbumCover } from "@/hooks/player/queue-covers";
+import { notifyDone } from "@/lib/feedback";
 import {
   rememberSongCovers,
   removeSaved,
@@ -64,12 +64,12 @@ export function useSongSave() {
           saveSong(track);
           rememberCover(queryClient, track).catch(() => {});
         }
-        Burnt.toast({ title: "Saving offline", preset: "done" });
+        notifyDone("Saving offline");
         return true;
       }
       if (id === "remove-offline") {
         void removeSaved("song", track.id);
-        Burnt.toast({ title: "Removed from phone", preset: "done" });
+        notifyDone("Removed from phone");
         return true;
       }
       return id === "saved-with";

@@ -60,7 +60,9 @@ jest.mock("react-native-worklets", () => ({
 jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn(),
   selectionAsync: jest.fn(),
+  notificationAsync: jest.fn(),
   ImpactFeedbackStyle: { Heavy: "heavy" },
+  NotificationFeedbackType: { Success: "success", Error: "error" },
 }));
 
 jest.mock("react-native-safe-area-context", () => ({

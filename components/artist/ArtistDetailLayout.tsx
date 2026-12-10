@@ -34,6 +34,7 @@ import {
 import { useArtistSongViews } from "@/hooks/library/use-artist-song-views";
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { useLibraryAlbums } from "@/hooks/library/use-library-albums";
+import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
 import {
   albumDownloadStatus,
   albumRouteParams,
@@ -80,7 +81,6 @@ import type {
 import type { SimilarArtist } from "@/lib/types/search";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import {
   Fragment,
@@ -91,7 +91,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Alert, RefreshControl, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -225,7 +225,7 @@ export function ArtistDetailLayout({
   const handleMatched = useCallback(
     (result: ArtistMatchResult) => {
       const name = libraryArtist?.artistName || artistName || "Artist";
-      Burnt.toast({ title: matchSavedTitle(name, result), preset: "done" });
+      notifyDone(matchSavedTitle(name, result));
       // A merge moves the artist to another id, and a removed match leaves it
       // only its Library id.
       router.setParams({ mbid: result.mbid ?? String(result.id) });
@@ -367,31 +367,17 @@ export function ArtistDetailLayout({
       if (mbid) setArtistInLibrary(queryClient, mbid, false);
       invalidateLibraryLists(queryClient);
     },
-    onError: (error) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: "Couldn't remove artist",
-        message: error instanceof Error ? error.message : undefined,
-        preset: "error",
-      });
-    },
+    onError: (error) => notifyError("Couldn't remove artist", error),
   });
 
   const handleRemove = useCallback(() => {
     if (!libraryArtist) return;
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
-      "Remove from Library",
-      `Remove "${libraryArtist.artistName}" and all their albums from your library?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: () => deleteMutation.mutate(libraryArtist.mbid),
-        },
-      ],
-    );
+    confirmDestructive({
+      title: `Remove “${libraryArtist.artistName}” from Library?`,
+      message: "All their albums are removed too.",
+      confirm: "Remove",
+      onConfirm: () => deleteMutation.mutate(libraryArtist.mbid),
+    });
   }, [libraryArtist, deleteMutation]);
 
   // Blocking is the `block_artist` slice of /discover/feedback, the same call
@@ -736,11 +722,6 @@ export function ArtistDetailLayout({
           mbid={mbid}
           artistName={artistName}
           sheet={addArtistSheet}
-          onAdded={() => {
-            void Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Success,
-            );
-          }}
         />
       ) : null}
 

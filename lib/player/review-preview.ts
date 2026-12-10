@@ -1,7 +1,7 @@
-import * as Burnt from "burnt";
 import { IS_ANDROID } from "@/constants/platform";
 import { buildAuthenticatedUrl } from "@/lib/api/client";
 import { getStagingStreamPath } from "@/lib/api/flow";
+import { notifyError } from "@/lib/feedback";
 import {
   clipInPlaceOfQueue,
   onPlaybackFailed,
@@ -58,7 +58,7 @@ function hearFailures(): void {
   hearingFailures = true;
   onPlaybackFailed(() => {
     if (!clipInPlaceOfQueue()?.startsWith(CLIP_PREFIX)) return;
-    Burnt.toast({ title: "Couldn't play this download", preset: "error" });
+    notifyError("Couldn't play this download");
   });
 }
 

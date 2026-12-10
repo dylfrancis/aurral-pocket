@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import * as Burnt from "burnt";
+import { notifyError } from "@/lib/feedback";
 
 /** A refresh fails when it resolves to false or to a query result in error. */
 function refreshFailed(outcome: unknown): boolean {
@@ -25,9 +25,7 @@ export function usePullToRefresh(
     setRefreshing(true);
     const failed = await refresh().then(refreshFailed, () => true);
     setRefreshing(false);
-    if (errorTitle && failed) {
-      Burnt.toast({ title: errorTitle, preset: "error" });
-    }
+    if (errorTitle && failed) notifyError(errorTitle);
   }, [refresh, errorTitle]);
 
   return { refreshing, onRefresh };

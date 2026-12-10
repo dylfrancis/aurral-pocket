@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import {
   addDiscoveryFeedback,
@@ -8,6 +7,7 @@ import {
   getDiscoveryFeedback,
 } from "@/lib/api/discovery-feedback";
 import { findArtistFeedback } from "@/lib/blocklist";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { discoverKeys } from "@/lib/query-keys";
 import type { DiscoveryFeedbackAction } from "@/lib/types/discovery-feedback";
 
@@ -61,18 +61,15 @@ export function useArtistFeedback(
       });
       return true;
     },
-    onSuccess: (set, action) =>
-      Burnt.toast({ title: doneTitle(action, set, name), preset: "done" }),
+    onSuccess: (set, action) => notifyDone(doneTitle(action, set, name)),
     onError: (_error, action) =>
-      Burnt.toast({
-        title:
-          action === "block_artist"
-            ? find(action)
-              ? "Couldn't unblock artist"
-              : "Couldn't block artist"
-            : "Couldn't save your feedback",
-        preset: "error",
-      }),
+      notifyError(
+        action === "block_artist"
+          ? find(action)
+            ? "Couldn't unblock artist"
+            : "Couldn't block artist"
+          : "Couldn't save your feedback",
+      ),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: discoverKeys.feedback() });
       // Recommendations are filtered by feedback server-side, so they are

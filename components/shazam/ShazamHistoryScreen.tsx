@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Alert, SectionList, StyleSheet, View } from "react-native";
+import { SectionList, StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
 import { EmptyState } from "@/components/library/EmptyState";
 import { useSheet } from "@/components/ui/AppSheet";
@@ -7,6 +7,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { nativeIcon } from "@/constants/icons";
 import { useColors } from "@/hooks/use-colors";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
+import { confirmDestructive } from "@/lib/feedback";
 import {
   clearShazamHistory,
   useShazamHistory,
@@ -49,18 +50,12 @@ export function ShazamHistoryScreen(props: Props) {
 
   const confirmClear = useCallback(
     () =>
-      Alert.alert(
-        "Clear Shazam History?",
-        "This removes every song you’ve identified on this account.",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Clear",
-            style: "destructive",
-            onPress: () => void clearShazamHistory(),
-          },
-        ],
-      ),
+      confirmDestructive({
+        title: "Clear Shazam History?",
+        message: "This removes every song you’ve identified on this account.",
+        confirm: "Clear",
+        onConfirm: () => void clearShazamHistory(),
+      }),
     [],
   );
 

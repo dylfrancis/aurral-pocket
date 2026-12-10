@@ -1054,7 +1054,7 @@ describe("ActivityList queue", () => {
 
     expect(alerts).toEqual([
       {
-        title: "Cancel all downloads?",
+        title: "Cancel All Downloads?",
         message: "3 downloads will stop. You can retry each one from History.",
       },
     ]);
@@ -1072,7 +1072,7 @@ describe("ActivityList queue", () => {
 
     await fireEvent.press(getByLabelText("option-Cancel Discover Weekly (2)…"));
 
-    expect(alerts[0]?.title).toBe("Cancel Discover Weekly downloads?");
+    expect(alerts[0]?.title).toBe("Cancel Downloads in “Discover Weekly”?");
     await waitFor(() =>
       expect(cancelQueuedDownloads).toHaveBeenCalledWith("flow:flow-1"),
     );

@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { canResearchAurralAlbum } from "@/lib/album-status";
 import { researchAurralAlbum } from "@/lib/api/library";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { albumDownloadStatus, managedAlbumId } from "@/lib/library-read";
 import { invalidateFilteredLists } from "@/hooks/library/library-lists";
 import { libraryKeys } from "@/lib/query-keys";
@@ -70,20 +70,9 @@ export function useResearchMissingAlbums(
         },
       );
     },
-    onSuccess: (count) => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Burnt.toast({
-        title: `Re-searching ${count} album${count === 1 ? "" : "s"}`,
-        preset: "done",
-      });
-    },
-    onError: () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: "Couldn't re-search albums",
-        preset: "error",
-      });
-    },
+    onSuccess: (count) =>
+      notifyDone(`Re-searching ${count} album${count === 1 ? "" : "s"}`),
+    onError: () => notifyError("Couldn't re-search albums"),
     onSettled: () => {
       queryClient.invalidateQueries({
         queryKey: libraryKeys.downloadStatusesAll(),

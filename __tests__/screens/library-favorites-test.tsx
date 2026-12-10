@@ -78,7 +78,7 @@ import LibraryFavoritesScreen, {
 } from "@/app/(app)/(tabs)/(library)/favorites";
 import LibraryHome from "@/app/(app)/(tabs)/(library)/index";
 import ArtistFavoritesScreen from "@/app/(app)/(tabs)/(activity,discover,favorites,flow,library,offline,playlists,recent,search)/artist/favorites";
-import { api, setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { ApiError, api, setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { playAlbumFromTrack, playQueueFrom } from "@/lib/player/player";
 import {
   applyFavorites,
@@ -870,7 +870,7 @@ describe("favorites screen", () => {
   });
 
   it("puts a row back and says so when the server refuses the removal", async () => {
-    mockPost.mockRejectedValue({ message: "User account required" });
+    mockPost.mockRejectedValue(new ApiError(403, "User account required"));
     await openFavorites();
     const heart = await screen.findByLabelText(
       "Remove Sigur Ros from favorites",

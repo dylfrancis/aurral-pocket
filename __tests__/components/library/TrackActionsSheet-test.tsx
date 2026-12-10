@@ -677,8 +677,8 @@ describe("Delete from Library", () => {
     await fireEvent.press(screen.getByText("Delete from Library"));
 
     expect(Alert.alert).toHaveBeenCalledWith(
-      "Delete from Library",
-      `Delete "Karma Police" and its file? Aurral won't download it again.`,
+      "Delete “Karma Police” from Library?",
+      "Its file is deleted, and Aurral won't download it again.",
       expect.any(Array),
     );
     expect(mockDeleteLibraryTrack).not.toHaveBeenCalled();

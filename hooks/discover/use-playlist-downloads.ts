@@ -1,6 +1,5 @@
 import { useCallback, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import type { TrackDownloadState } from "@/components/discover/BrowseTrackRow";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
@@ -8,8 +7,8 @@ import {
   afterTrackRequests,
   type TrackRequestOutcome,
 } from "@/hooks/library/use-add-track-to-library";
-import { ApiError } from "@/lib/api/client";
 import { requestTrackDownload } from "@/lib/api/library";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { editorialTrackRequest, songRequestKey } from "@/lib/library-downloads";
 import { mapWithLimit } from "@/lib/map-with-limit";
 import type { EditorialTrack } from "@/lib/types/search";
@@ -47,23 +46,16 @@ export function usePlaylistDownloads(items: readonly EditorialTrackItem[]) {
       const { result } = outcome;
       void afterTrackRequests(queryClient, [outcome]);
       setState(item.id, "queued");
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // Android shows only a toast's title, so the song goes there.
-      Burnt.toast({
-        title: result.alreadyOwned
+      notifyDone(
+        result.alreadyOwned
           ? `${item.track.trackName} is in your Library`
           : `Downloading ${item.track.trackName}`,
-        preset: "done",
-      });
+      );
     },
     onError: (requestError, item) => {
       setState(item.id, "idle");
-      Burnt.toast({
-        title: "Couldn't download this song",
-        message:
-          requestError instanceof ApiError ? requestError.message : undefined,
-        preset: "error",
-      });
+      notifyError("Couldn't download this song", requestError);
     },
   });
 
@@ -95,28 +87,18 @@ export function usePlaylistDownloads(items: readonly EditorialTrackItem[]) {
     },
     onSuccess: ({ outcomes, queued, failed }) => {
       void afterTrackRequests(queryClient, outcomes);
-      void Haptics.notificationAsync(
-        failed > 0 && queued === 0
-          ? Haptics.NotificationFeedbackType.Error
-          : Haptics.NotificationFeedbackType.Success,
-      );
       // Android shows only a toast's title, so the counts go there.
-      Burnt.toast(
-        failed === 0
-          ? {
-              title:
-                queued > 0
-                  ? `Downloading ${formatSongCount(queued)}`
-                  : "These songs are in your Library",
-              preset: "done",
-            }
-          : queued > 0
-            ? {
-                title: `Downloading ${formatSongCount(queued)}, ${failed} failed`,
-                preset: "done",
-              }
-            : { title: "Couldn't download these songs", preset: "error" },
-      );
+      if (failed === 0) {
+        notifyDone(
+          queued > 0
+            ? `Downloading ${formatSongCount(queued)}`
+            : "These songs are in your Library",
+        );
+      } else if (queued > 0) {
+        notifyDone(`Downloading ${formatSongCount(queued)}, ${failed} failed`);
+      } else {
+        notifyError("Couldn't download these songs");
+      }
     },
   });
 
