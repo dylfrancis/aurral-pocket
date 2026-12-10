@@ -77,7 +77,7 @@ import LibraryFavoritesScreen, {
   ErrorBoundary,
 } from "@/app/(app)/(tabs)/(library)/favorites";
 import LibraryHome from "@/app/(app)/(tabs)/(library)/index";
-import ArtistFavoritesScreen from "@/app/(app)/(tabs)/(library)/artist/favorites";
+import ArtistFavoritesScreen from "@/app/(app)/(tabs)/(activity,discover,favorites,flow,library,offline,playlists,recent,search)/artist/favorites";
 import { api, setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { playAlbumFromTrack, playQueueFrom } from "@/lib/player/player";
 import {

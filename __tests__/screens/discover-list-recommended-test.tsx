@@ -79,7 +79,7 @@ jest.mock("@/components/artist/AlbumCategorySkeleton", () => ({
 }));
 
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import DiscoverListScreen from "@/app/(app)/(tabs)/(discover)/list/[kind]";
+import DiscoverListScreen from "@/app/(app)/(tabs)/(discover,library)/list/[kind]";
 import { useDiscovery } from "@/hooks/discover";
 import type { DiscoveryArtist } from "@/lib/types/search";
 

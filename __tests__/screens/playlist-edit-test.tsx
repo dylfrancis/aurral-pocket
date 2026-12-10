@@ -158,7 +158,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import PlaylistEditScreen from "@/app/(app)/(tabs)/(library)/playlist-edit";
+import PlaylistEditScreen from "@/app/(app)/(tabs)/(library,offline,playlists,search)/playlist-edit";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { api } from "@/lib/api/client";

@@ -1,4 +1,5 @@
-import { QueryClient } from "@tanstack/react-query";
+import { Platform, type AppStateStatus } from "react-native";
+import { focusManager, QueryClient } from "@tanstack/react-query";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -12,3 +13,11 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Let React Query see app background/foreground transitions so queries with
+// refetchOnWindowFocus refresh on resume and intervals pause in background.
+export function syncQueryFocus(status: AppStateStatus) {
+  if (Platform.OS !== "web") {
+    focusManager.setFocused(status === "active");
+  }
+}

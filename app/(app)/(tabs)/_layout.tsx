@@ -1,5 +1,4 @@
-import { useEffect, useRef } from "react";
-import { useRouter, useSegments } from "expo-router";
+import { useEffect } from "react";
 import { NativeTabs } from "expo-router/native-tabs";
 import type { AndroidSymbol, SFSymbol } from "expo-symbols";
 import { MiniPlayerAccessory } from "@/components/player/MiniPlayerAccessory";
@@ -10,16 +9,11 @@ import { Colors, Fonts } from "@/constants/theme";
 import { useAuth } from "@/contexts/auth-context";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useOpenOnFirstTab } from "@/hooks/use-open-on-first-tab";
 import { useTabBarLayout } from "@/hooks/use-tab-bar";
 import { useHasQueue } from "@/lib/player/player";
 import { preloadPlaylistPlays } from "@/lib/playlist-plays";
-import {
-  TAB_GROUPS,
-  searchIndex,
-  shownTabs,
-  tabHomeHref,
-  type TabId,
-} from "@/lib/tab-bar";
+import { TAB_GROUPS, searchIndex, shownTabs, type TabId } from "@/lib/tab-bar";
 
 type Trigger = {
   group: string;
@@ -138,24 +132,4 @@ export default function TabsLayout() {
       ))}
     </NativeTabs>
   );
-}
-
-/**
- * The app opens on Discover's path, so a bar led by another tab moves to it
- * once. A link that opened the app elsewhere stays put.
- */
-function useOpenOnFirstTab(firstTab: TabId | undefined) {
-  const router = useRouter();
-  const segments = useSegments();
-  const launchHandled = useRef(false);
-  const atDiscoverHome =
-    segments.length === 3 && segments[2] === TAB_GROUPS.discover;
-
-  useEffect(() => {
-    if (!firstTab || launchHandled.current) return;
-    launchHandled.current = true;
-    if (firstTab !== "discover" && atDiscoverHome) {
-      router.navigate(tabHomeHref(firstTab));
-    }
-  }, [firstTab, atDiscoverHome, router]);
 }

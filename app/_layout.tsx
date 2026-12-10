@@ -1,14 +1,8 @@
 import { useEffect } from "react";
-import { AppState, Platform } from "react-native";
-import type { AppStateStatus } from "react-native";
+import { AppState } from "react-native";
 import { Stack } from "expo-router";
-import {
-  DarkTheme,
-  DefaultTheme,
-  Theme,
-  ThemeProvider,
-} from "expo-router/react-navigation";
-import { focusManager, QueryClientProvider } from "@tanstack/react-query";
+import { ThemeProvider } from "expo-router/react-navigation";
+import { QueryClientProvider } from "@tanstack/react-query";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -25,45 +19,11 @@ import { OidcLogoutWebView } from "@/components/auth/OidcLogoutWebView";
 import { ReAuthModal } from "@/components/auth/ReAuthModal";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useReloadWhenBackOnTailnet } from "@/hooks/tailscale/use-reload-when-back-on-tailnet";
-import { Colors } from "@/constants/theme";
-import { queryClient } from "@/lib/query-client";
+import { NAVIGATION_THEMES } from "@/constants/navigation-theme";
+import { queryClient, syncQueryFocus } from "@/lib/query-client";
 import { tabHomeHref } from "@/lib/tab-bar";
 
 SplashScreen.preventAutoHideAsync();
-
-// Let React Query see app background/foreground transitions so queries with
-// refetchOnWindowFocus refresh on resume and intervals pause in background.
-function onAppStateChange(status: AppStateStatus) {
-  if (Platform.OS !== "web") {
-    focusManager.setFocused(status === "active");
-  }
-}
-
-const AurralDarkTheme: Theme = {
-  dark: true,
-  colors: {
-    primary: Colors.dark.brand,
-    background: Colors.dark.background,
-    card: Colors.dark.card,
-    text: Colors.dark.text,
-    border: Colors.dark.separator,
-    notification: Colors.dark.error,
-  },
-  fonts: DarkTheme.fonts,
-};
-
-const AurralLightTheme: Theme = {
-  dark: false,
-  colors: {
-    primary: Colors.light.brand,
-    background: Colors.light.background,
-    card: Colors.light.card,
-    text: Colors.light.text,
-    border: Colors.light.separator,
-    notification: Colors.light.error,
-  },
-  fonts: DefaultTheme.fonts,
-};
 
 function RootLayoutNav() {
   const { serverUrl, token, isRestoring, isSwitching } = useAuth();
@@ -84,7 +44,7 @@ function RootLayoutNav() {
 
   return (
     <ThemeProvider
-      value={colorScheme === "dark" ? AurralDarkTheme : AurralLightTheme}
+      value={NAVIGATION_THEMES[colorScheme === "dark" ? "dark" : "light"]}
     >
       {/* On iOS the status bar style comes either from <StatusBar> or from
           react-native-screens, depending on which view controllers are
@@ -121,7 +81,7 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", onAppStateChange);
+    const subscription = AppState.addEventListener("change", syncQueryFocus);
     return () => subscription.remove();
   }, []);
 
