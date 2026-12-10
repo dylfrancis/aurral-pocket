@@ -1,11 +1,15 @@
 import { useCallback, useMemo } from "react";
-import { Alert } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 
 import { EmptyState } from "@/components/library/EmptyState";
 import { NoHeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
+import {
+  ARTWORK_SHADOW,
+  usePlayerColors,
+} from "@/components/player/player-colors";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
@@ -22,9 +26,11 @@ import {
   useTrackJobMenu,
 } from "@/hooks/flow";
 import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
+import { useCoverTint } from "@/hooks/player/use-cover-color";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
+import { getFlowArtworkPath } from "@/lib/api/flow";
 import { saveStatusLine } from "@/lib/offline/format";
 import { useIsOffline } from "@/lib/offline/network";
 import {
@@ -40,10 +46,10 @@ import type {
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import type { FlowJob, PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
-import { useColors } from "@/hooks/use-colors";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 
 const NO_JOBS: FlowJob[] = [];
+const COVER_RADIUS = 12;
 
 export function PlaylistDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -88,9 +94,13 @@ function PlaylistPage({
   playlist: SharedPlaylist;
   stats?: PlaylistStats;
 }) {
-  const colors = useColors();
+  // Secondary text that holds its contrast on the tint.
+  const heroColors = usePlayerColors();
   const coverSize = useHeroCoverSize();
   const router = useRouter();
+  const tint = useCoverTint({
+    coverPath: getFlowArtworkPath(playlist.id, playlist.artworkRevision),
+  });
 
   // Failed tracks stay listed, as an album's missing tracks do. The count above
   // them includes them, and the list would otherwise come up short with no reason.
@@ -319,32 +329,36 @@ function PlaylistPage({
         // A saved playlist's toolbar already says its tracks are on the phone.
         markSavedTracks={!holdsEveryTrack}
         offerLibraryAdd
+        tint={tint}
         header={
           <>
             <CollectionHero
               name={playlist.name}
+              tint={tint}
               artwork={
-                <CollectionArtwork
-                  collection={playlist}
-                  kind="playlist"
-                  stats={stats}
-                  size={coverSize}
-                  radius={12}
-                />
+                <View style={styles.cover}>
+                  <CollectionArtwork
+                    collection={playlist}
+                    kind="playlist"
+                    stats={stats}
+                    size={coverSize}
+                    radius={COVER_RADIUS}
+                  />
+                </View>
               }
             >
               {playlist.sourceName ? (
-                <Text variant="body" style={{ color: colors.subtle }}>
+                <Text variant="body" style={{ color: heroColors.subtle }}>
                   from {playlist.sourceName}
                 </Text>
               ) : null}
               {summary ? (
-                <Text variant="caption" style={{ color: colors.subtle }}>
+                <Text variant="caption" style={{ color: heroColors.subtle }}>
                   {summary}
                 </Text>
               ) : null}
               {saveLine ? (
-                <Text variant="caption" style={{ color: colors.subtle }}>
+                <Text variant="caption" style={{ color: heroColors.subtle }}>
                   {saveLine}
                 </Text>
               ) : null}
@@ -378,3 +392,11 @@ function PlaylistPage({
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  // Lifts the cover off a tint of its own color.
+  cover: {
+    borderRadius: COVER_RADIUS,
+    boxShadow: ARTWORK_SHADOW,
+  },
+});

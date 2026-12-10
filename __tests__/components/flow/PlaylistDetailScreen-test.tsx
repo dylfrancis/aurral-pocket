@@ -190,6 +190,10 @@ jest.mock("@/components/artist/ArtistDetailLayout", () => ({
   ScrollHeaderTitle: () => null,
 }));
 
+jest.mock("@/components/player/CoverTintBackdrop", () => ({
+  CoverTintBackdrop: () => null,
+}));
+
 import React from "react";
 import { Alert } from "react-native";
 import {
