@@ -1,4 +1,8 @@
-import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import {
+  queueEntryId,
+  type PlayerAlbumContext,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 import type { RadioStation } from "@/lib/player/radio";
 
 /** Repeat as the app speaks it. "all" repeats the queue, "one" the track. */
@@ -205,3 +209,27 @@ export const player: PlayerState = {
   restoreAbort: new AbortController(),
   casting: false,
 };
+
+export function entryIdOf(item: PlayerTrack | null): string | null {
+  return item ? queueEntryId(item) : null;
+}
+
+/** Where the entry with queue id `entryId` sits in the queue, or -1. */
+export function entryIndex(entryId: string | null): number {
+  return player.queueOrder.findIndex((item) => queueEntryId(item) === entryId);
+}
+
+/** Playing, or buffering on the way to it. */
+export function isPlaybackActive(): boolean {
+  return (
+    player.playbackState === "playing" || player.playbackState === "buffering"
+  );
+}
+
+/**
+ * Seconds into the current track, as of the engine's last report. For a
+ * display that keeps its own clock between reports, which come once a second.
+ */
+export function currentPosition(): number {
+  return player.lastProgress?.position ?? player.progressSnapshot.position;
+}
