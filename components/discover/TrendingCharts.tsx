@@ -8,6 +8,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ShowAllLink } from "@/components/ui/ShowAllLink";
 import { Text } from "@/components/ui/Text";
 import {
+  rowPlayerId,
   useChartRowActions,
   usePreviewPlayback,
   useRowLinks,
@@ -189,14 +190,15 @@ const TopSongs = memo(function TopSongs({
   );
   const lead = items[0];
   if (!lead) return <ChartPlaceholder title="Top Songs" />;
+  const leadPlayerId = rowPlayerId(lead);
 
   return (
     <>
       <TrendingSpotlightCard
         song={lead.track}
         spotlight={songs.spotlight}
-        isPlaying={playingId === lead.id}
-        isLoading={loadingId === lead.id}
+        isPlaying={playingId === leadPlayerId}
+        isLoading={loadingId === leadPlayerId}
         isLookingUpLink={lookupRowId === lead.id}
         onTogglePreview={() => togglePreview(lead)}
         onOpenArtist={() => openRowArtist(lead)}
@@ -208,24 +210,27 @@ const TopSongs = memo(function TopSongs({
           onNavigate={onShowAll}
           trailing={<SaveChartButton songs={songs} onLeave={stopPreviewClip} />}
         />
-        {items.slice(1, LAST_LISTED_RANK).map((item) => (
-          <EditorialTrackRow
-            key={item.id}
-            item={item}
-            rank={item.track.position}
-            movement={item.track.movement}
-            isPlaying={playingId === item.id}
-            isLoading={loadingId === item.id}
-            progress={playingId === item.id ? progress : 0}
-            isLookingUpLink={lookupRowId === item.id}
-            onTogglePreview={togglePreview}
-            onOpenArtist={openRowArtist}
-            onOpenAlbum={openRowAlbum}
-            onOpenActions={openRowActions}
-            onQueue={queueRow}
-            offerLibraryAdd
-          />
-        ))}
+        {items.slice(1, LAST_LISTED_RANK).map((item) => {
+          const playerId = rowPlayerId(item);
+          return (
+            <EditorialTrackRow
+              key={item.id}
+              item={item}
+              rank={item.track.position}
+              movement={item.track.movement}
+              isPlaying={playingId === playerId}
+              isLoading={loadingId === playerId}
+              progress={playingId === playerId ? progress : 0}
+              isLookingUpLink={lookupRowId === item.id}
+              onTogglePreview={togglePreview}
+              onOpenArtist={openRowArtist}
+              onOpenAlbum={openRowAlbum}
+              onOpenActions={openRowActions}
+              onQueue={queueRow}
+              offerLibraryAdd
+            />
+          );
+        })}
         {songs.items.length > LAST_LISTED_RANK ? (
           <ShowAllLink count={songs.items.length} onPress={onShowAll} />
         ) : null}

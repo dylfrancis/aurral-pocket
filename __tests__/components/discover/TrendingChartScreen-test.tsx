@@ -22,12 +22,13 @@ jest.mock("@/lib/api/library", () => ({
   ),
 }));
 
+let mockPlayerStatus: { isPlaying?: boolean; currentId?: string };
 jest.mock("@/lib/player/player", () => ({
   pause: jest.fn(),
   pauseClip: jest.fn(),
   playItem: jest.fn(() => Promise.resolve()),
   resume: jest.fn(),
-  usePlayerStatus: () => ({}),
+  usePlayerStatus: () => mockPlayerStatus,
 }));
 
 // The test's Reanimated stub has none of what the skeleton animates with.
@@ -56,6 +57,7 @@ import {
   requestTrackDownload,
 } from "@/lib/api/library";
 import { getTrendingCharts, getTrendingGenreChart } from "@/lib/api/search";
+import type { LibraryQueueTrack } from "@/lib/types/library";
 import type { TrendingSong } from "@/lib/types/search";
 
 const mockGetCharts = getTrendingCharts as jest.Mock;
@@ -98,6 +100,7 @@ beforeEach(() => {
   mockGetCharts.mockReset();
   mockGetGenre.mockReset();
   mockGetActive.mockResolvedValue({ albums: [], artists: [], tracks: [] });
+  mockPlayerStatus = {};
 });
 
 afterEach(() => {
@@ -208,6 +211,25 @@ describe("a genre chart", () => {
     expect(mockGetGenre).toHaveBeenCalledWith("132");
     expect(screen.getByLabelText("No. 2")).toBeTruthy();
     expect(screen.queryByText("Save as Playlist")).toBeNull();
+  });
+
+  // The player knows a Library song by its own id, not the chart row's.
+  it("shows a song the Library has as playing", async () => {
+    mockGetGenre.mockResolvedValue({
+      id: 132,
+      name: "Pop",
+      region: "US",
+      updatedAt: 1794180681766,
+      items: [
+        song(1),
+        { ...song(2), owned: { id: "42" } as LibraryQueueTrack },
+      ],
+    });
+    mockPlayerStatus = { isPlaying: true, currentId: "42" };
+
+    await renderScreen({ chart: "132", name: "Pop" });
+
+    expect(await screen.findByLabelText("Pause Song 2")).toBeTruthy();
   });
 
   it("treats a chart the server hasn't loaded as loading, not an error", async () => {

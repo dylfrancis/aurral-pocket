@@ -6,6 +6,7 @@ import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
 import {
+  rowPlayerId,
   useChartRowActions,
   usePreviewRows,
 } from "@/hooks/discover/use-preview-rows";
@@ -140,23 +141,26 @@ function ChartList({
   useBackSwipeStrip();
 
   const renderItem = useCallback(
-    ({ item }: { item: ChartItem }) => (
-      <EditorialTrackRow
-        item={item}
-        rank={item.track.position}
-        movement={"movement" in item.track ? item.track.movement : undefined}
-        isPlaying={playingId === item.id}
-        isLoading={loadingId === item.id}
-        progress={playingId === item.id ? progress : 0}
-        isLookingUpLink={lookupRowId === item.id}
-        onTogglePreview={togglePreview}
-        onOpenArtist={openRowArtist}
-        onOpenAlbum={openRowAlbum}
-        onOpenActions={openRowActions}
-        onQueue={queueRow}
-        offerLibraryAdd
-      />
-    ),
+    ({ item }: { item: ChartItem }) => {
+      const playerId = rowPlayerId(item);
+      return (
+        <EditorialTrackRow
+          item={item}
+          rank={item.track.position}
+          movement={"movement" in item.track ? item.track.movement : undefined}
+          isPlaying={playingId === playerId}
+          isLoading={loadingId === playerId}
+          progress={playingId === playerId ? progress : 0}
+          isLookingUpLink={lookupRowId === item.id}
+          onTogglePreview={togglePreview}
+          onOpenArtist={openRowArtist}
+          onOpenAlbum={openRowAlbum}
+          onOpenActions={openRowActions}
+          onQueue={queueRow}
+          offerLibraryAdd
+        />
+      );
+    },
     [
       playingId,
       loadingId,

@@ -16,7 +16,7 @@ import { deleteLibraryTrack } from "@/lib/api/library";
 import { removeSaved } from "@/lib/offline/saved-library";
 import { removeLibraryTrackFromQueue } from "@/lib/player/player";
 import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
-import { libraryKeys, searchKeys } from "@/lib/query-keys";
+import { discoverKeys, libraryKeys, searchKeys } from "@/lib/query-keys";
 import type { Track } from "@/lib/types/library";
 
 type DeleteTrack = { trackId: string; title: string };
@@ -27,6 +27,9 @@ function invalidateDeletedTrack(queryClient: QueryClient) {
   void queryClient.invalidateQueries({
     queryKey: searchKeys.librarySearchAll(),
   });
+  // A chart would offer to play the deleted song for half an hour otherwise.
+  // The genre charts sit under this key too.
+  void queryClient.invalidateQueries({ queryKey: discoverKeys.trending() });
 }
 
 /**

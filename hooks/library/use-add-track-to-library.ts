@@ -34,6 +34,7 @@ import {
 import { useIsOffline } from "@/lib/offline/network";
 import {
   activityKeys,
+  discoverKeys,
   flowKeys,
   libraryKeys,
   searchKeys,
@@ -76,13 +77,16 @@ async function markJobOwned(queryClient: QueryClient, jobId: string) {
 
 /**
  * Rereads what tells a row its song is in the Library, beyond the Library
- * index a scan refreshes: search's catalog and Library songs, and playlist
- * tracks. A job just marked owned keeps its mark until the scan.
+ * index a scan refreshes: search's catalog and Library songs, the charts
+ * (kept for half an hour otherwise), and playlist tracks. A job just marked
+ * owned keeps its mark until the scan.
  */
 function rereadOwnership(queryClient: QueryClient, { jobs = true } = {}) {
   const keys: QueryKey[] = [
     searchKeys.catalogAll(),
     searchKeys.librarySearchAll(),
+    // The genre charts too, which sit under this key.
+    discoverKeys.trending(),
   ];
   if (jobs) keys.push(flowKeys.jobsAll());
   for (const queryKey of keys) {
