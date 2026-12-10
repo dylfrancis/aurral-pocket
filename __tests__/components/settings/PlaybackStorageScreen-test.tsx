@@ -95,9 +95,10 @@ function render(element: React.ReactElement) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockHasSavedLyrics = false;
-  // No gc timer, which a seeded read would otherwise leave running.
+  // No gc timer, which a seeded read would otherwise leave running. Seeded
+  // reads stay fresh for five minutes, as in the app.
   queryClient = new QueryClient({
-    defaultOptions: { queries: { gcTime: Infinity } },
+    defaultOptions: { queries: { gcTime: Infinity, staleTime: 5 * 60 * 1000 } },
   });
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });

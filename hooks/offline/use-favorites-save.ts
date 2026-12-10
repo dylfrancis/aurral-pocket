@@ -4,7 +4,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { FAVORITE_SORT_OPTIONS } from "@/components/library/AlbumSortPicker";
 import { albumTrackContext } from "@/hooks/library/album-track-context";
-import { getCanonicalAlbumTracks } from "@/lib/api/library";
+import { libraryTracksQueryOptions } from "@/hooks/library/use-library-tracks";
 import { sortByDisc } from "@/lib/album-discs";
 import { confirmDestructive } from "@/lib/feedback";
 import { libraryTracksRef } from "@/lib/library-read";
@@ -29,8 +29,6 @@ import type { Album, FavoriteLists, Track } from "@/lib/types/library";
 export const FAVORITES_SAVE_SORT = FAVORITE_SORT_OPTIONS[0].key;
 
 const ALBUM_READS_AT_ONCE = 3;
-/** An album's tracks seldom change, so a save reuses a recent read. */
-const ALBUM_TRACKS_STALE_MS = 5 * 60 * 1000;
 /**
  * How long the save question waits on album track lists for their sizes.
  * Reads still out then carry on, and the save that follows uses them.
@@ -58,9 +56,11 @@ export async function favoriteSaves(
     ALBUM_READS_AT_ONCE,
     async (album): Promise<FavoriteAlbumSave> => {
       const ref = albumRef(album);
-      const queryKey = libraryKeys.tracks(ref);
       const read = hasSaved("album", ref)
-        ? Promise.resolve(queryClient.getQueryData<Track[]>(queryKey) ?? null)
+        ? Promise.resolve(
+            queryClient.getQueryData(libraryTracksQueryOptions(ref).queryKey) ??
+              null,
+          )
         : readAlbumTracks(queryClient, ref);
       const tracks = await read.then(
         (found) => (found ? sortByDisc(found) : null),
@@ -85,12 +85,9 @@ export async function favoriteSaves(
   return { songs, albums };
 }
 
+/** An album's tracks seldom change, so a save reuses a recent read. */
 function readAlbumTracks(queryClient: QueryClient, ref: string) {
-  return queryClient.fetchQuery({
-    queryKey: libraryKeys.tracks(ref),
-    queryFn: () => getCanonicalAlbumTracks(ref),
-    staleTime: ALBUM_TRACKS_STALE_MS,
-  });
+  return queryClient.fetchQuery(libraryTracksQueryOptions(ref));
 }
 
 /**

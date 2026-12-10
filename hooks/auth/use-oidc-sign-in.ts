@@ -2,9 +2,9 @@ import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
 import { currentSession } from "@/lib/api/client";
-import { getServerHealth } from "@/lib/api/health";
 import { authKeys } from "@/lib/query-keys";
-import type { HealthResponse, OidcSession } from "@/lib/types/auth";
+import { serverHealthQueryOptions } from "@/lib/server-health";
+import type { OidcSession } from "@/lib/types/auth";
 
 /**
  * Stores a session that came from OIDC, the way `useLogin` stores a password
@@ -27,11 +27,9 @@ export function useOidcSignIn() {
       // already cached a fresh health response.
       let logoutUrl: string | null = null;
       try {
-        const health = await queryClient.fetchQuery<HealthResponse>({
-          queryKey: authKeys.health(serverUrl ?? ""),
-          queryFn: getServerHealth,
-          staleTime: 60_000,
-        });
+        const health = await queryClient.fetchQuery(
+          serverHealthQueryOptions(serverUrl ?? ""),
+        );
         logoutUrl = health.oidcLogoutUrl ?? null;
       } catch {
         // An unreachable server costs the logout URL, not the sign-in.

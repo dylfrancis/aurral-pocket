@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
-import { getServerHealth } from "@/lib/api/health";
-import { authKeys } from "@/lib/query-keys";
+import { serverHealthQueryOptions } from "@/lib/server-health";
 
 /**
  * Health for the configured server. Safe before sign-in: an unauthenticated
@@ -11,9 +10,7 @@ export function useServerHealth() {
   const { serverUrl } = useAuth();
 
   return useQuery({
-    queryKey: authKeys.health(serverUrl ?? ""),
-    queryFn: getServerHealth,
+    ...serverHealthQueryOptions(serverUrl ?? ""),
     enabled: !!serverUrl,
-    staleTime: 60_000,
   });
 }

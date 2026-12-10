@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { File } from "expo-file-system";
+import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { ApiError } from "@/lib/api/client";
 import {
   addSharedPlaylistTracks,
@@ -27,7 +28,7 @@ import {
   uploadPlaylistCover,
 } from "@/lib/api/flow";
 import { notifyDone, notifyError } from "@/lib/feedback";
-import { activityKeys, flowKeys } from "@/lib/query-keys";
+import { flowKeys } from "@/lib/query-keys";
 import { waitForStaticPlaylist } from "./use-flow-status";
 import type {
   Flow,
@@ -144,6 +145,7 @@ async function patchCachedFlow(
 
 export function useSetFlowEnabled() {
   const queryClient = useQueryClient();
+  const invalidate = useFlowInvalidate();
   return useMutation({
     mutationFn: ({ flowId, enabled }: { flowId: string; enabled: boolean }) =>
       setFlowEnabled(flowId, enabled),
@@ -158,10 +160,7 @@ export function useSetFlowEnabled() {
         err,
       );
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-      queryClient.invalidateQueries({ queryKey: flowKeys.jobsAll() });
-    },
+    onSettled: () => void invalidate(),
   });
 }
 
@@ -223,8 +222,7 @@ export function useDownloadSavedFlowTracks() {
       notifyDone(
         `Downloading ${savedIds.size} track${savedIds.size === 1 ? "" : "s"}`,
       );
-      void queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-      void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
+      invalidateDownloadState(queryClient, { flow: true, jobs: false });
     },
     onError: (err, flowId, context) => {
       if (context) {

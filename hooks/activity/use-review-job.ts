@@ -4,9 +4,10 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
+import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { applyReviewDecisions } from "@/lib/activity-review";
 import { approveBlockedJob, denyBlockedJob } from "@/lib/api/flow";
-import { activityKeys, flowKeys } from "@/lib/query-keys";
+import { activityKeys } from "@/lib/query-keys";
 import type { ActivityPage } from "@/lib/types/activity";
 
 const DECISION_KEY = ["activity", "reviewDecision"];
@@ -34,11 +35,8 @@ function useJobDecision(
           },
       );
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
-      // Approving imports the track into its playlist, so flow status is stale.
-      queryClient.invalidateQueries({ queryKey: flowKeys.status() });
-    },
+    // Approving imports the track into its playlist.
+    onSettled: () => invalidateDownloadState(queryClient, { flow: true }),
   });
 }
 

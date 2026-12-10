@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { canResearchAurralAlbum } from "@/lib/album-status";
 import { researchAurralAlbum } from "@/lib/api/library";
 import { notifyDone, notifyError } from "@/lib/feedback";
@@ -74,9 +75,7 @@ export function useResearchMissingAlbums(
       notifyDone(`Re-searching ${count} album${count === 1 ? "" : "s"}`),
     onError: () => notifyError("Couldn't re-search albums"),
     onSettled: () => {
-      queryClient.invalidateQueries({
-        queryKey: libraryKeys.downloadStatusesAll(),
-      });
+      invalidateDownloadState(queryClient, { library: true });
       // Re-searching an unmonitored album monitored it.
       void invalidateFilteredLists(queryClient, "status");
     },

@@ -11,8 +11,5 @@ export function useArtistSearch(query: string) {
     queryFn: () => searchArtists(debouncedQuery),
     enabled: debouncedQuery.length >= 2,
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60 * 1000,
-    retry: 2,
-    retryDelay: (attempt) => 1000 * 2 ** attempt,
   });
 }

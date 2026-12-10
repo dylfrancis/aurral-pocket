@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import { invalidateFeedback } from "@/hooks/discover/use-blocklist";
 import {
   addDiscoveryFeedback,
   deleteDiscoveryFeedback,
@@ -70,14 +71,7 @@ export function useArtistFeedback(
             : "Couldn't block artist"
           : "Couldn't save your feedback",
       ),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: discoverKeys.feedback() });
-      // Recommendations are filtered by feedback server-side, so they are
-      // stale the moment it changes.
-      void queryClient.invalidateQueries({
-        queryKey: discoverKeys.discovery(),
-      });
-    },
+    onSettled: () => invalidateFeedback(queryClient),
   });
   const { mutate } = mutation;
 

@@ -1,5 +1,7 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import {
+  discoverKeys,
+  flowKeys,
   isFilteredListKey,
   isLibraryIndexKey,
   libraryKeys,
@@ -40,4 +42,27 @@ export function invalidateLibraryIndex(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     predicate: (query) => isLibraryIndexKey(query.queryKey),
   });
+}
+
+/**
+ * Rereads what tells a row its song is in the Library, beyond the Library
+ * index a scan refreshes: search's catalog and Library songs, the charts
+ * (kept for half an hour otherwise), and playlist tracks. `jobs: false` leaves
+ * the playlists' tracks alone, so a job just marked owned keeps its mark
+ * until the scan.
+ */
+export function invalidateOwnership(
+  queryClient: QueryClient,
+  { jobs = true }: { jobs?: boolean } = {},
+) {
+  const keys: QueryKey[] = [
+    searchKeys.catalogAll(),
+    searchKeys.librarySearchAll(),
+    // The genre charts too, which sit under this key.
+    discoverKeys.trending(),
+  ];
+  if (jobs) keys.push(flowKeys.jobsAll());
+  for (const queryKey of keys) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }

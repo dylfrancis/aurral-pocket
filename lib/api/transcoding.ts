@@ -4,7 +4,7 @@ import {
   customHeadersFor,
   getServerUrl,
 } from "@/lib/api/client";
-import { fetchServerHealth } from "@/lib/api/health";
+import { fetchServerHealth } from "@/lib/server-health";
 import {
   TRANSCODE_FORMATS,
   TRANSCODE_OUTPUT,

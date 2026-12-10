@@ -1,9 +1,9 @@
-import { useCallback } from "react";
 import {
   queryOptions,
   useMutation,
   useQueryClient,
   useSuspenseQuery,
+  type QueryClient,
 } from "@tanstack/react-query";
 import {
   addDiscoveryFeedback,
@@ -27,6 +27,15 @@ export function blocklistQueryOptions() {
 }
 
 /**
+ * Reread the feedback rows, and the recommendations: the server filters them
+ * by feedback, so they are stale the moment it changes.
+ */
+export function invalidateFeedback(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: discoverKeys.feedback() });
+  void queryClient.invalidateQueries({ queryKey: discoverKeys.discovery() });
+}
+
+/**
  * Caller must be inside a Suspense + ErrorBoundary.
  */
 export function useBlocklistSuspense() {
@@ -36,12 +45,7 @@ export function useBlocklistSuspense() {
 export function useBlocklistMutations() {
   const queryClient = useQueryClient();
 
-  const invalidate = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: discoverKeys.feedback() });
-    // Recommendations are filtered by the blocklist server-side, so they are
-    // stale the moment a block changes.
-    queryClient.invalidateQueries({ queryKey: discoverKeys.discovery() });
-  }, [queryClient]);
+  const invalidate = () => invalidateFeedback(queryClient);
 
   const blockArtist = useMutation({
     mutationFn: (artist: {

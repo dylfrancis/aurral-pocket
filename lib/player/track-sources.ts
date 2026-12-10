@@ -5,7 +5,7 @@ import {
   buildAuthenticatedUrl,
   customHeadersFor,
 } from "@/lib/api/client";
-import { serverListsFeature } from "@/lib/api/health";
+import { serverListsFeature } from "@/lib/server-health";
 import {
   conversionOfUrl,
   conversionStreamUrl,

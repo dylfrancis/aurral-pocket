@@ -11,7 +11,6 @@ export function useListeningHistory() {
     queryKey: meKeys.listeningHistory(),
     queryFn: getMyListeningHistory,
     enabled: !!serverUrl && !!token,
-    staleTime: 5 * 60 * 1000,
   });
 }
 
