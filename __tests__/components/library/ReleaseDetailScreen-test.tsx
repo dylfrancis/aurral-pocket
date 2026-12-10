@@ -6,6 +6,7 @@ jest.mock("@/lib/api/library", () => ({
   ),
   getReleaseGroupTracks: jest.fn(() => Promise.resolve([])),
   getReleaseGroupPreviews: jest.fn(() => Promise.resolve({})),
+  getAlbumCover: jest.fn(() => Promise.resolve({ images: [] })),
   requestAlbumFromSearch: jest.fn(),
   lookupLibraryAlbums: jest.fn(() => Promise.resolve({})),
   getActiveLibraryDownloads: jest.fn(() =>
@@ -36,10 +37,12 @@ jest.mock("@/hooks/library/use-audio-preview", () => ({
     playingId: null,
     loadingId: null,
     progress: 0,
-    toggle: jest.fn(),
+    toggle: mockToggle,
     stop: jest.fn(),
   }),
 }));
+
+const mockToggle = jest.fn();
 
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
@@ -103,9 +106,12 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { ReleaseDetailScreen } from "@/components/library/ReleaseDetailScreen";
+import { libraryKeys } from "@/lib/query-keys";
 import {
   addLibraryAlbum,
+  getAlbumCover,
   getAlbumEditions,
+  getReleaseGroupPreviews,
   getReleaseGroupTracks,
   lookupLibraryAlbums,
   requestAlbumFromSearch,
@@ -115,6 +121,8 @@ import {
 const mockAddLibraryAlbum = addLibraryAlbum as jest.Mock;
 const mockGetAlbumEditions = getAlbumEditions as jest.Mock;
 const mockGetReleaseGroupTracks = getReleaseGroupTracks as jest.Mock;
+const mockGetReleaseGroupPreviews = getReleaseGroupPreviews as jest.Mock;
+const mockGetAlbumCover = getAlbumCover as jest.Mock;
 const mockRequestAlbumFromSearch = requestAlbumFromSearch as jest.Mock;
 const mockLookupLibraryAlbums = lookupLibraryAlbums as jest.Mock;
 const mockRequestTrackDownload = requestTrackDownload as jest.Mock;
@@ -317,6 +325,48 @@ describe("ReleaseDetailScreen", () => {
       durationMs: 284000,
       trackNumber: 2,
       discNumber: 1,
+    });
+  });
+
+  it("names the song, artist, album and cover on the player while a clip plays", async () => {
+    mockParams = {
+      mbid: "rg-ok",
+      title: "OK Computer",
+      artistName: "Radiohead",
+    };
+    mockGetReleaseGroupTracks.mockResolvedValue([
+      {
+        id: "rec-0",
+        title: "Airbag",
+        trackNumber: 1,
+        discNumber: 1,
+        length: null,
+        popular: false,
+      },
+    ]);
+    mockGetReleaseGroupPreviews.mockResolvedValue({
+      "rec-0": { preview_url: "/clips/rec-0" },
+    });
+    mockGetAlbumCover.mockResolvedValue({
+      images: [{ front: true, image: "https://covers.example/ok.jpg" }],
+    });
+    await render(
+      <QueryClientProvider client={client}>
+        <ReleaseDetailScreen />
+      </QueryClientProvider>,
+    );
+
+    const preview = await screen.findByLabelText("Preview Airbag");
+    await waitFor(() =>
+      expect(client.getQueryData(libraryKeys.albumCover("rg-ok"))).toBeTruthy(),
+    );
+    await fireEvent.press(preview);
+
+    expect(mockToggle).toHaveBeenCalledWith("rec-0", "/clips/rec-0", {
+      title: "Airbag",
+      artist: "Radiohead",
+      album: "OK Computer",
+      artwork: "https://covers.example/ok.jpg",
     });
   });
 });

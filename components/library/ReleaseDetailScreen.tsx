@@ -34,6 +34,7 @@ import { EditionPicker } from "./EditionPicker";
 import { useAddAlbum } from "@/hooks/library/use-add-album";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
+import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useAlbumEditions } from "@/hooks/library/use-album-editions";
 import {
@@ -173,12 +174,20 @@ export function ReleaseDetailScreen() {
   // Leaving the page must not leave a clip playing behind it.
   useEffect(() => () => stopPreview(), [stopPreview]);
 
+  // For the player and lock screen while a clip plays.
+  const { url: artworkUrl } = useCoverArtUrl({ type: "album", mbid });
+
   const togglePreview = useCallback(
     (track: EditionTrack) => {
       if (!track.preview_url) return;
-      toggleAudio(trackKey(track), track.preview_url);
+      toggleAudio(trackKey(track), track.preview_url, {
+        title: track.title,
+        artist: artistName,
+        album: title,
+        artwork: artworkUrl,
+      });
     },
-    [toggleAudio],
+    [toggleAudio, artistName, title, artworkUrl],
   );
 
   const addAlbum = useAddAlbum({
