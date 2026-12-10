@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
-import { CollectionHero } from "@/components/flow/CollectionPage";
+import { DetailHero } from "@/components/detail/DetailHero";
 import { EmptyState } from "@/components/library/EmptyState";
 import {
   TrackActionsSheet,
@@ -253,7 +253,7 @@ export function EditorialPlaylistScreen() {
         {...scrollProps}
         ListHeaderComponent={
           <View style={styles.listHeader}>
-            <CollectionHero
+            <DetailHero
               name={name}
               artwork={
                 <EditorialArtwork
@@ -274,7 +274,7 @@ export function EditorialPlaylistScreen() {
                 </Text>
               ) : null}
               {metaLine ? <Text variant="caption">{metaLine}</Text> : null}
-            </CollectionHero>
+            </DetailHero>
             <PlayRow
               title={name}
               disabled={!hasLibrarySongs}

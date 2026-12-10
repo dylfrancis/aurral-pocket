@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
-  useWindowDimensions,
   View,
   type NativeSyntheticEvent,
 } from "react-native";
@@ -13,10 +12,9 @@ import { Stack } from "expo-router";
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { EmptyState } from "@/components/library/EmptyState";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
-import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
 import { Text } from "@/components/ui/Text";
 import { PlaylistTrackRow } from "./PlaylistTrackRow";
-import { IS_ANDROID, IS_IOS } from "@/constants/platform";
+import { IS_ANDROID } from "@/constants/platform";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useDetailScroll } from "@/hooks/use-detail-scroll";
@@ -29,9 +27,6 @@ import type { FlowJob, PlaylistStats } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
 type TrackRowItem = { job: FlowJob; position: number };
-
-/** The play row sits below the fade, on the plain background the brand green is made for. */
-const HERO_FADE_STOPS = [0.35, 1] as const;
 
 export function summaryLine(total: number, stats?: PlaylistStats) {
   if (total <= 0) return "";
@@ -218,68 +213,12 @@ export function CollectionPage({
   );
 }
 
-export function CollectionHero({
-  artwork,
-  name,
-  children,
-  tint,
-}: {
-  artwork: ReactNode;
-  name: string;
-  children: ReactNode;
-  /** The cover's color behind the hero, fading out at its foot. Pass it to `CollectionPage` too. */
-  tint?: string;
-}) {
-  const { paddingLeft, paddingRight } = useSidePadding();
-  const windowHeight = useWindowDimensions().height;
-  return (
-    <View style={styles.hero}>
-      {tint ? (
-        // Out under the side rail, past the page's own padding.
-        <View
-          style={[styles.tint, { left: -paddingLeft, right: -paddingRight }]}
-        >
-          <CoverTintBackdrop
-            tint={tint}
-            fadeStops={HERO_FADE_STOPS}
-            // Above the hero: the list's top padding, the iOS header and the
-            // room a pull-down opens.
-            bleed={windowHeight}
-            // Android's header can't ease, so the hero switches with it.
-            animated={IS_IOS}
-          />
-        </View>
-      ) : null}
-      {artwork}
-      <Text variant="title" style={styles.name}>
-        {name}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   listHeader: {
     paddingTop: 24,
   },
   hidden: {
     display: "none",
-  },
-  hero: {
-    alignItems: "center",
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  tint: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    pointerEvents: "none",
-  },
-  name: {
-    textAlign: "center",
-    marginTop: 8,
   },
   loader: {
     paddingVertical: 32,

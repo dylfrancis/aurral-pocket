@@ -13,6 +13,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 
+import { DetailHero } from "@/components/detail/DetailHero";
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import {
   AddToPlaylistSheet,
@@ -266,57 +267,49 @@ export function ReleaseDetailScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollHeaderTitle name={title} scrollY={scrollY} />
       <Animated.ScrollView {...scrollProps}>
-        <View style={styles.hero}>
-          <CoverArtImage
-            type="album"
-            mbid={mbid}
-            size={coverSize}
-            borderRadius={12}
-          />
-          <Text variant="title" style={styles.albumName}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={openArtist}
-            disabled={!params.artistMbid}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        <View style={styles.heroTop}>
+          <DetailHero
+            name={title}
+            artist={{
+              name: artistName,
+              onPress: params.artistMbid ? openArtist : undefined,
+            }}
+            artwork={
+              <CoverArtImage
+                type="album"
+                mbid={mbid}
+                size={coverSize}
+                borderRadius={12}
+              />
+            }
           >
-            <Text
-              variant="body"
-              style={[
-                styles.artistName,
-                { color: params.artistMbid ? colors.brand : colors.subtle },
-              ]}
-            >
-              {artistName}
+            <Text variant="caption" style={{ color: colors.subtle }}>
+              {[
+                year,
+                typeLabel,
+                trackCount
+                  ? `${trackCount} track${trackCount === 1 ? "" : "s"}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </Text>
-          </Pressable>
-          <Text variant="caption" style={{ color: colors.subtle }}>
-            {[
-              year,
-              typeLabel,
-              trackCount
-                ? `${trackCount} track${trackCount === 1 ? "" : "s"}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-          {editions.visible && editions.viewing ? (
-            <EditionPicker
-              editions={editions.editions}
-              selectedId={editions.viewing.id}
-              libraryId={editions.library}
-              onSelect={(id) => {
-                stopPreview();
-                editions.view(id);
-              }}
-              triggerColor={colors.text}
-            />
-          ) : null}
-          {params.status ? (
-            <AlbumSearchStatusBadge status={params.status as AlbumStatus} />
-          ) : null}
+            {editions.visible && editions.viewing ? (
+              <EditionPicker
+                editions={editions.editions}
+                selectedId={editions.viewing.id}
+                libraryId={editions.library}
+                onSelect={(id) => {
+                  stopPreview();
+                  editions.view(id);
+                }}
+                triggerColor={colors.text}
+              />
+            ) : null}
+            {params.status ? (
+              <AlbumSearchStatusBadge status={params.status as AlbumStatus} />
+            ) : null}
+          </DetailHero>
         </View>
 
         <View style={styles.actionWrap}>
@@ -621,19 +614,8 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
 });
 
 const styles = StyleSheet.create({
-  hero: {
-    alignItems: "center",
+  heroTop: {
     paddingTop: 24,
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  albumName: {
-    textAlign: "center",
-    marginTop: 8,
-  },
-  artistName: {
-    textAlign: "center",
-    ...Fonts.medium,
   },
   actionWrap: {
     paddingHorizontal: 24,

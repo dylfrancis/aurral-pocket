@@ -11,7 +11,6 @@ import {
   Linking,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import Animated from "react-native-reanimated";
@@ -21,7 +20,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
-import { CoverTintBackdrop } from "@/components/player/CoverTintBackdrop";
+import { DetailHero } from "@/components/detail/DetailHero";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import {
   ARTWORK_SHADOW,
@@ -109,9 +108,6 @@ import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
 const COVER_RADIUS = 12;
-/** The play row sits below the fade, on the plain background the brand green is made for. */
-const HERO_FADE_STOPS = [0.35, 1] as const;
-const HERO_GUTTER = 24;
 
 type AlbumRouteParams = {
   ref: string;
@@ -146,8 +142,6 @@ export function AlbumDetailScreen() {
   // The tint runs under the side rail; the cover, text and rows stay beside it.
   const sidePadding = useSidePadding();
   const coverSize = useHeroCoverSize();
-  // Covers the iOS header above the hero, and the room a pull-down opens.
-  const tintBleed = useWindowDimensions().height;
   const router = useRouter();
   const queryClient = useQueryClient();
   const hasPermission = useHasPermission();
@@ -702,109 +696,90 @@ export function AlbumDetailScreen() {
       </Stack.Toolbar>
 
       <Animated.ScrollView {...scrollProps}>
-        <View
-          style={[
-            styles.hero,
-            {
-              paddingLeft: HERO_GUTTER + sidePadding.paddingLeft,
-              paddingRight: HERO_GUTTER + sidePadding.paddingRight,
-            },
-          ]}
-        >
-          <CoverTintBackdrop
+        <View style={[sidePadding, styles.content]}>
+          <DetailHero
+            name={title}
+            artist={{
+              name: artistName,
+              onPress: artistRef ? openArtist : undefined,
+            }}
             tint={tint}
-            fadeStops={HERO_FADE_STOPS}
-            bleed={tintBleed}
-            // Android's header can't ease, so the hero switches with it.
-            animated={IS_IOS}
-          />
-          <View style={[styles.cover, { width: coverSize, height: coverSize }]}>
-            <CoverArtImage
-              type="album"
-              mbid={albumMbid}
-              coverUrl={coverUrl}
-              size={coverSize}
-              borderRadius={0}
-            />
-          </View>
-          <Text variant="title" style={styles.albumName}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={openArtist}
-            disabled={!artistRef}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-          >
-            <Text
-              variant="body"
-              style={[styles.artistName, { color: heroColors.subtle }]}
-            >
-              {artistName}
-            </Text>
-          </Pressable>
-          <Text variant="caption" style={{ color: heroColors.subtle }}>
-            {heroMeta.flatMap((part, index) =>
-              index > 0 ? [" · ", part] : [part],
-            )}
-          </Text>
-          {saveLine ? (
-            <Text variant="caption" style={{ color: heroColors.subtle }}>
-              {saveLine}
-            </Text>
-          ) : null}
-          {previewRelease && editions.libraryEdition ? (
-            <View style={styles.editionNote}>
-              <Text
-                variant="caption"
-                style={[styles.centered, { color: heroColors.subtle }]}
+            artwork={
+              <View
+                style={[styles.cover, { width: coverSize, height: coverSize }]}
               >
-                Your Library has the{" "}
-                {editionLabel(editions.libraryEdition.name)}.
+                <CoverArtImage
+                  type="album"
+                  mbid={albumMbid}
+                  coverUrl={coverUrl}
+                  size={coverSize}
+                  borderRadius={0}
+                />
+              </View>
+            }
+          >
+            <Text variant="caption" style={{ color: heroColors.subtle }}>
+              {heroMeta.flatMap((part, index) =>
+                index > 0 ? [" · ", part] : [part],
+              )}
+            </Text>
+            {saveLine ? (
+              <Text variant="caption" style={{ color: heroColors.subtle }}>
+                {saveLine}
               </Text>
-              {canSwitchEdition ? (
-                <Pressable
-                  onPress={() => {
-                    void Haptics.impactAsync(
-                      Haptics.ImpactFeedbackStyle.Medium,
-                    );
-                    switchEdition.mutate(previewRelease);
-                  }}
-                  disabled={switchEdition.isPending}
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  style={({ pressed }) => [
-                    styles.editionAction,
-                    {
-                      borderColor: heroColors.faint,
-                      opacity: pressed || switchEdition.isPending ? 0.6 : 1,
-                    },
-                  ]}
+            ) : null}
+            {previewRelease && editions.libraryEdition ? (
+              <View style={styles.editionNote}>
+                <Text
+                  variant="caption"
+                  style={[styles.centered, { color: heroColors.subtle }]}
                 >
-                  <Text
-                    variant="caption"
-                    style={[
-                      styles.editionActionLabel,
-                      { color: heroColors.text },
+                  Your Library has the{" "}
+                  {editionLabel(editions.libraryEdition.name)}.
+                </Text>
+                {canSwitchEdition ? (
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.impactAsync(
+                        Haptics.ImpactFeedbackStyle.Medium,
+                      );
+                      switchEdition.mutate(previewRelease);
+                    }}
+                    disabled={switchEdition.isPending}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={({ pressed }) => [
+                      styles.editionAction,
+                      {
+                        borderColor: heroColors.faint,
+                        opacity: pressed || switchEdition.isPending ? 0.6 : 1,
+                      },
                     ]}
                   >
-                    {switchEdition.isPending
-                      ? "Switching…"
-                      : "Use This Edition"}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-          {album && (
-            <AlbumStatusBadge
-              album={album}
-              complete={complete}
-              downloadStatus={downloadStatus}
-            />
-          )}
-        </View>
+                    <Text
+                      variant="caption"
+                      style={[
+                        styles.editionActionLabel,
+                        { color: heroColors.text },
+                      ]}
+                    >
+                      {switchEdition.isPending
+                        ? "Switching…"
+                        : "Use This Edition"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {album && (
+              <AlbumStatusBadge
+                album={album}
+                complete={complete}
+                downloadStatus={downloadStatus}
+              />
+            )}
+          </DetailHero>
 
-        <View style={sidePadding}>
           <PlayRow
             title={title}
             disabled={listTracks.length === 0}
@@ -914,23 +889,13 @@ export function AlbumDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    alignItems: "center",
+  content: {
     paddingTop: 24,
-    gap: 8,
   },
   cover: {
     borderRadius: COVER_RADIUS,
     overflow: "hidden",
     boxShadow: ARTWORK_SHADOW,
-  },
-  albumName: {
-    textAlign: "center",
-    marginTop: 8,
-  },
-  artistName: {
-    textAlign: "center",
-    ...Fonts.medium,
   },
   circleSpacer: {
     width: PLAY_ROW_HEIGHT,
