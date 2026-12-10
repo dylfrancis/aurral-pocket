@@ -1,7 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { Alert } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import * as Burnt from "burnt";
 import { PlaylistCollaboratorsSheet } from "@/components/flow/PlaylistCollaboratorsSheet";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
 import { nativeIcon } from "@/constants/icons";
@@ -14,6 +13,7 @@ import {
   useSetPlaylistSync,
 } from "@/hooks/flow/use-playlist-settings";
 import { ApiError } from "@/lib/api/client";
+import { errorMessage, notifyDone, notifyError } from "@/lib/feedback";
 import {
   canManagePlaylist,
   SYNC_INTERVALS,
@@ -54,8 +54,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
     setPublic.mutate(
       { playlistId: playlist.id, isPublic: true },
       {
-        onSuccess: () =>
-          Burnt.toast({ title: `${playlist.name} is public.`, preset: "done" }),
+        onSuccess: () => notifyDone(`${playlist.name} is public.`),
         onError: (err) => {
           const rename = err instanceof ApiError && err.status === 422;
           Alert.alert(
@@ -84,17 +83,12 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
       setPublic.mutate(
         { playlistId: playlist.id, isPublic: false },
         {
-          onSuccess: () =>
-            Burnt.toast({
-              title: `${playlist.name} is private.`,
-              preset: "done",
-            }),
+          onSuccess: () => notifyDone(`${playlist.name} is private.`),
           onError: (err) =>
-            Burnt.toast({
-              title: "Couldn't make it private",
-              message: err.message || "Couldn't reach aurral.org.",
-              preset: "error",
-            }),
+            notifyError(
+              "Couldn't make it private",
+              errorMessage(err) ?? "Couldn't reach aurral.org.",
+            ),
         },
       );
       return;
@@ -131,12 +125,7 @@ export function usePlaylistSettingsMenu(playlist: SharedPlaylist): {
           editMembers.mutate(
             { playlistId: playlist.id, remove: user.id },
             {
-              onError: (err) =>
-                Burnt.toast({
-                  title: "Couldn't leave the playlist",
-                  message: err.message,
-                  preset: "error",
-                }),
+              onError: (err) => notifyError("Couldn't leave the playlist", err),
             },
           );
         },

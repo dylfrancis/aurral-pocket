@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import {
   addPlaylistMember,
   getPlaylistPeople,
@@ -12,6 +11,7 @@ import {
   updateSharedPlaylist,
   type PublicPlaylistState,
 } from "@/lib/api/flow";
+import { notifyError } from "@/lib/feedback";
 import { flowKeys } from "@/lib/query-keys";
 import type {
   FlowStatusSnapshot,
@@ -19,10 +19,6 @@ import type {
   PlaylistMember,
   SharedPlaylist,
 } from "@/lib/types/flow";
-
-function toastError(title: string, err: Error) {
-  Burnt.toast({ title, message: err.message, preset: "error" });
-}
 
 /** Writes a change into the cached status, so menus show it at once. */
 function usePatchPlaylist() {
@@ -60,7 +56,7 @@ export function useSetPlaylistOption() {
         : setPlaylistTrackAvailability(playlistId, enabled),
     onSuccess: (_data, { playlistId, option, enabled }) =>
       patch(playlistId, (playlist) => ({ ...playlist, [option]: enabled })),
-    onError: (err) => toastError("Couldn't change the playlist", err),
+    onError: (err) => notifyError("Couldn't change the playlist", err),
   });
 }
 
@@ -95,7 +91,7 @@ export function useSetPlaylistSync() {
             }
           : playlist,
       ),
-    onError: (err) => toastError("Couldn't change syncing", err),
+    onError: (err) => notifyError("Couldn't change syncing", err),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: flowKeys.status() }),
   });

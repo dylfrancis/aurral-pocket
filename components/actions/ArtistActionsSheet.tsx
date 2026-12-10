@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import {
   ActionsSheetHeader,
   HEADER_ART_SIZE,
@@ -26,6 +25,7 @@ import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
 import { getArtistQueue } from "@/lib/api/library";
 import { isValidMbid } from "@/lib/blocklist";
+import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import {
   queueTrackToPlayerTrack,
@@ -162,11 +162,7 @@ function LibraryArtistActions({
         try {
           await playArtist(shuffled);
         } catch (error) {
-          Burnt.toast({
-            title: `Couldn't load ${name}`,
-            message: error instanceof Error ? error.message : undefined,
-            preset: "error",
-          });
+          notifyError(`Couldn't load ${name}`, error);
         }
       })();
     });

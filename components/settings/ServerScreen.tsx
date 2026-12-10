@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { Alert } from "react-native";
 import { FieldGroup, Host, TextInput } from "@expo/ui";
-import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
 import { SettingsActionMenu } from "@/components/settings/SettingsActionMenu";
 import {
   SettingsNote,
@@ -15,6 +13,7 @@ import { useRejoinTailnet } from "@/hooks/auth/use-rejoin-tailnet";
 import { useSaveCustomHeaders } from "@/hooks/auth/use-save-custom-headers";
 import { ApiError } from "@/lib/api/client";
 import { headerRowsSchema, newHeaderRow } from "@/lib/custom-headers";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { openTailscaleSignIn, useTailscaleStatus } from "@/lib/tailscale";
 import type { TailscaleState } from "@/modules/tailscale";
 
@@ -131,33 +130,23 @@ function useTailscaleSection() {
         : null;
 
   const signIn = () =>
-    openTailscaleSignIn().catch(() => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: "Couldn't open Tailscale sign-in",
-        message: "Check your connection and try again.",
-        preset: "error",
-      });
-    });
+    openTailscaleSignIn().catch(() =>
+      notifyError(
+        "Couldn't open Tailscale sign-in",
+        "Check your connection and try again.",
+      ),
+    );
 
   const join = () => {
     const key = authKey?.trim();
     if (!key || joining) return;
     rejoin.mutate(key, {
       onSuccess: () => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setAuthKey(null);
-        Burnt.toast({ title: "Joined the tailnet", preset: "done" });
+        notifyDone("Joined the tailnet");
       },
-      onError: (error) => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        // Android shows only the title.
-        Burnt.toast({
-          title: "Couldn't join the tailnet",
-          message: error.message,
-          preset: "error",
-        });
-      },
+      // Android shows only the title.
+      onError: (error) => notifyError("Couldn't join the tailnet", error),
     });
   };
 
@@ -262,23 +251,20 @@ function useHeadersSections() {
   const save = (headers: Record<string, string>, toastTitle: string) =>
     saveHeaders.mutate(headers, {
       onSuccess: () => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setDraft(null);
-        Burnt.toast({ title: toastTitle, preset: "done" });
+        notifyDone(toastTitle);
       },
       onError: (error) => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         // Android shows only the title, so it has to say what happened.
         const offline = error instanceof ApiError && error.isNetworkError;
-        Burnt.toast({
-          title: offline
+        notifyError(
+          offline
             ? "Couldn't reach the server"
             : "Server refused these headers",
-          message: offline
+          offline
             ? "Headers not saved. Check your connection."
             : `Headers not saved. ${error.message}`,
-          preset: "error",
-        });
+        );
       },
     });
 

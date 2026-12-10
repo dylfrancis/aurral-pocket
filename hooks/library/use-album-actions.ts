@@ -5,7 +5,6 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
@@ -14,6 +13,7 @@ import {
 } from "@/hooks/library/library-lists";
 import { canResearchAurralAlbum, isUnreleased } from "@/lib/album-status";
 import { deleteAurralAlbum, researchAurralAlbum } from "@/lib/api/library";
+import { notifyError } from "@/lib/feedback";
 import { libraryAlbumsRef, managedAlbumId } from "@/lib/library-read";
 import { libraryKeys } from "@/lib/query-keys";
 import type {
@@ -105,14 +105,7 @@ export function useResearchAlbum({
         (old) => ({ ...(old ?? {}), [albumId]: albumStatus }),
       );
     },
-    onError: (error) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: "Couldn't re-search album",
-        message: error instanceof Error ? error.message : undefined,
-        preset: "error",
-      });
-    },
+    onError: (error) => notifyError("Couldn't re-search album", error),
     // Settled, not success: the server can monitor the album and still answer
     // an error when queueing its tracks fails.
     onSettled: () => {
@@ -180,14 +173,7 @@ export function useDeleteAlbum({
       onDeleted?.();
     },
     // A sheet that asked has already closed, so the failure says so here.
-    onError: (error) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: "Couldn't delete album",
-        message: error instanceof Error ? error.message : undefined,
-        preset: "error",
-      });
-    },
+    onError: (error) => notifyError("Couldn't delete album", error),
   });
   const { mutate } = mutation;
 

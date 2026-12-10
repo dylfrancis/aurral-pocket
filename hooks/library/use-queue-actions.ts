@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import * as Burnt from "burnt";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import {
   addItemsToQueue,
   addToQueue,
@@ -77,7 +77,7 @@ export function useQueueActions() {
         });
         if (!started) toastNothingPlayable();
       } catch (error) {
-        toastFailure(error);
+        notifyError("Playback failed", error);
       }
     },
     [],
@@ -98,7 +98,7 @@ export function useQueueActions() {
         });
         if (!started) toastNothingPlayable();
       } catch (error) {
-        toastFailure(error);
+        notifyError("Playback failed", error);
       }
     },
     [],
@@ -119,12 +119,12 @@ async function confirmQueued(edit: Promise<number>, done: string) {
   try {
     const added = await edit;
     if (added > 0) {
-      Burnt.toast({ title: done, preset: "done" });
+      notifyDone(done);
       return;
     }
     toastNothingQueued();
   } catch (error) {
-    toastFailure(error);
+    notifyError("Playback failed", error);
   }
 }
 
@@ -142,11 +142,10 @@ function toastNothingQueued(): void {
     return;
   }
   // A song already queued goes in again, so only a missing file stops it.
-  Burnt.toast({
-    title: "Nothing to add",
-    message: "Aurral has no readable files for these tracks.",
-    preset: "error",
-  });
+  notifyError(
+    "Nothing to add",
+    "Aurral has no readable files for these tracks.",
+  );
 }
 
 function toastNothingPlayable(): void {
@@ -154,18 +153,8 @@ function toastNothingPlayable(): void {
     toastNotSaved();
     return;
   }
-  Burnt.toast({
-    title: "Cannot play this album",
-    message:
-      "Aurral has no file it can read for any track. Check that its music folder is mounted.",
-    preset: "error",
-  });
-}
-
-function toastFailure(error: unknown): void {
-  Burnt.toast({
-    title: "Playback failed",
-    message: error instanceof Error ? error.message : String(error),
-    preset: "error",
-  });
+  notifyError(
+    "Cannot play this album",
+    "Aurral has no file it can read for any track. Check that its music folder is mounted.",
+  );
 }

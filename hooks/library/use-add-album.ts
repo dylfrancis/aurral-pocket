@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { invalidateEditionReads } from "@/hooks/library/use-album-editions";
@@ -11,18 +10,9 @@ import {
   getLibraryArtistId,
   requestAlbumFromSearch,
 } from "@/lib/api/library";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { libraryAlbumsRef } from "@/lib/library-read";
 import { libraryKeys } from "@/lib/query-keys";
-
-function describeError(error: unknown) {
-  if (error instanceof ApiError) {
-    if (error.status === 403) {
-      return "You don't have permission to add albums.";
-    }
-    return error.message || "Failed to add album.";
-  }
-  return "Failed to add album.";
-}
 
 /**
  * Adds an album the Library lacks, as its release page and its sheet offer
@@ -91,7 +81,6 @@ export function useAddAlbum({
       };
     },
     onSuccess: ({ createdArtist, albumStatus }) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       invalidateLibraryLists(queryClient);
       // The album now has a Library edition.
       void invalidateEditionReads(queryClient, mbid);
@@ -113,27 +102,24 @@ export function useAddAlbum({
       }
       // The date goes in the title, since Android shows only the title.
       if (albumStatus?.status === "unreleased") {
-        Burnt.toast({
-          title: formatReleaseWait(albumStatus.releaseDate),
-          message: `${title} isn't out yet`,
-          preset: "done",
-        });
+        notifyDone(
+          formatReleaseWait(albumStatus.releaseDate),
+          `${title} isn't out yet`,
+        );
         return;
       }
-      Burnt.toast({
-        title: createdArtist ? `Added ${artistName}` : "Added to library",
-        message: createdArtist ? "Now in your library" : title,
-        preset: "done",
-      });
+      notifyDone(
+        createdArtist ? `Added ${artistName}` : "Added to library",
+        createdArtist ? "Now in your library" : title,
+      );
     },
-    onError: (error) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: "Couldn't add album",
-        message: describeError(error),
-        preset: "error",
-      });
-    },
+    onError: (error) =>
+      notifyError(
+        "Couldn't add album",
+        error instanceof ApiError && error.status === 403
+          ? "You don't have permission to add albums."
+          : error,
+      ),
   });
   const { mutate } = mutation;
 

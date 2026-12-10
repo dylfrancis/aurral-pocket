@@ -5,7 +5,6 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import type {
   TrackMenuAction,
@@ -19,6 +18,7 @@ import {
   retryTrackJob,
   type TrackJobControlResult,
 } from "@/lib/api/flow";
+import { notifyError } from "@/lib/feedback";
 import { activityKeys, flowKeys } from "@/lib/query-keys";
 import { flowJobControls } from "@/lib/track-job-controls";
 import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
@@ -31,14 +31,10 @@ import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
 function toastControlError(fallbackTitle: string, err: Error) {
   const reason = conflictReason(err);
   if (reason) {
-    Burnt.toast({
-      title: reason,
-      message: err.message === reason ? undefined : err.message,
-      preset: "error",
-    });
+    notifyError(reason, err.message === reason ? undefined : err);
     return;
   }
-  Burnt.toast({ title: fallbackTitle, message: err.message, preset: "error" });
+  notifyError(fallbackTitle, err);
 }
 
 function conflictReason(err: Error): string | null {

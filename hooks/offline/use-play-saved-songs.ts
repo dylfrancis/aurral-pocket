@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
 import { fillQueueCovers } from "@/hooks/player/queue-covers";
+import { notifyError } from "@/lib/feedback";
 import {
   rememberSongCovers,
   type SavedItem,
@@ -49,11 +49,7 @@ export function usePlaySavedSongs() {
           .then(rememberSongCovers)
           .catch(() => {});
       } catch (error) {
-        Burnt.toast({
-          title: "Playback failed",
-          message: error instanceof Error ? error.message : String(error),
-          preset: "error",
-        });
+        notifyError("Playback failed", error);
       }
     },
     [queryClient],

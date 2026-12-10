@@ -1,10 +1,8 @@
-import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
 import { MonitoringForm } from "@/components/artist/MonitoringForm";
 import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
 import { useMonitoringDefaults } from "@/hooks/library/use-artist-monitoring";
 import { useAddArtist } from "@/hooks/search/use-add-artist";
-import { ApiError } from "@/lib/api/client";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { describeMonitoringPlan } from "@/lib/monitoring-rules";
 import type { ArtistMonitoring } from "@/lib/types/monitoring";
 
@@ -44,23 +42,15 @@ function AddArtistForm({
   const defaults = useMonitoringDefaults();
   const addArtist = useAddArtist(
     (data, { monitoring }) => {
-      Burnt.toast({
-        title: `Added ${artistName}`,
-        message: monitoring.monitored
+      notifyDone(
+        `Added ${artistName}`,
+        monitoring.monitored
           ? describeMonitoringPlan(data.artist?.monitoring, data.artist?.rules)
           : undefined,
-        preset: "done",
-      });
+      );
       onAdded();
     },
-    (error) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: `Couldn't add ${artistName}`,
-        message: error instanceof ApiError ? error.message : undefined,
-        preset: "error",
-      });
-    },
+    (error) => notifyError(`Couldn't add ${artistName}`, error),
   );
 
   const add = (monitoring: ArtistMonitoring) =>

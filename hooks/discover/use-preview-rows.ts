@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo } from "react";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
 import { useTrackActions } from "@/components/library/TrackActionsSheet";
@@ -14,6 +13,7 @@ import {
   editorialClipItem,
   editorialContext,
 } from "@/lib/discover/editorial-queue";
+import { notifyError } from "@/lib/feedback";
 import { editorialTrackRequest } from "@/lib/library-downloads";
 import { isOffline } from "@/lib/offline/network";
 import { playQueueFrom } from "@/lib/player/player";
@@ -47,11 +47,7 @@ async function playLibraryTrack(
       ));
     if (!started && isOffline()) toastNotSaved();
   } catch (error) {
-    Burnt.toast({
-      title: "Playback failed",
-      message: error instanceof Error ? error.message : String(error),
-      preset: "error",
-    });
+    notifyError("Playback failed", error);
   }
 }
 

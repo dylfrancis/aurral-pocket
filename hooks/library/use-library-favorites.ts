@@ -6,12 +6,10 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import {
   FAVORITE_SORT_OPTIONS,
   type LibrarySongSortMode,
 } from "@/components/library/AlbumSortPicker";
-import type { ApiError } from "@/lib/api/client";
 import {
   favoriteEntityId,
   getCanonicalLibraryPage,
@@ -23,6 +21,7 @@ import {
 import { invalidateFilteredLists } from "@/hooks/library/library-lists";
 import { albumsOfPages } from "@/hooks/library/use-library-albums-all";
 import { songsOfPages } from "@/hooks/library/use-song-list";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { serverSort } from "@/lib/library-sorts";
 import { useIsOffline } from "@/lib/offline/network";
 import { libraryKeys } from "@/lib/query-keys";
@@ -330,21 +329,13 @@ export function useToggleFavorite() {
       }
       return { previousReads };
     },
-    onSuccess: (_result, { starred }) => {
-      Burnt.toast({
-        title: starred ? "Added to Favorites" : "Removed from Favorites",
-        preset: "done",
-      });
-    },
+    onSuccess: (_result, { starred }) =>
+      notifyDone(starred ? "Added to Favorites" : "Removed from Favorites"),
     onError: (error, _variables, context) => {
       for (const [queryKey, favorites] of context?.previousReads ?? []) {
         if (favorites) queryClient.setQueryData(queryKey, favorites);
       }
-      Burnt.toast({
-        title: "Couldn't update favorites",
-        message: (error as ApiError)?.message,
-        preset: "error",
-      });
+      notifyError("Couldn't update favorites", error);
     },
     // Returned so the toggle stays pending until the reread lands.
     onSettled: () => {

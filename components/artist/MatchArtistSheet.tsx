@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
-import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
 import {
   AppSheet,
   AppSheetScrollView,
@@ -20,6 +18,7 @@ import {
 import { useDebouncedValue } from "@/hooks/search/use-debounced-value";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
+import { notifyError } from "@/lib/feedback";
 import type { ArtistMatch, ArtistMatchResult } from "@/lib/types/library";
 
 /** The web's match search delay. */
@@ -94,20 +93,8 @@ export function MatchArtistSheet({
   const submit = (mbid: string | null) => {
     if (save.isPending) return;
     save.mutate(mbid, {
-      onSuccess: (result) => {
-        void Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success,
-        );
-        sheet.close(() => onSaved(result));
-      },
-      onError: (error) => {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Burnt.toast({
-          title: "Couldn't save the match",
-          message: error instanceof Error ? error.message : undefined,
-          preset: "error",
-        });
-      },
+      onSuccess: (result) => sheet.close(() => onSaved(result)),
+      onError: (error) => notifyError("Couldn't save the match", error),
     });
   };
 

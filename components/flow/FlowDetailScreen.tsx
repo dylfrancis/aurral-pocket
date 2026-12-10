@@ -3,7 +3,6 @@ import { Alert, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppIcon } from "@/components/ui/AppIcon";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 
 import { EmptyState } from "@/components/library/EmptyState";
@@ -34,6 +33,7 @@ import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
+import { notifyDone } from "@/lib/feedback";
 import { scheduleLabel } from "@/lib/flow-schedule";
 import { flowKeys } from "@/lib/query-keys";
 import type {
@@ -207,12 +207,11 @@ function FlowPage({
             );
             return;
           }
-          Burnt.toast({
-            title: autoDownload
+          notifyDone(
+            autoDownload
               ? "New tracks will download automatically"
               : "New tracks will wait for you to download them",
-            preset: "done",
-          });
+          );
         },
       },
     );

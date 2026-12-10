@@ -4,9 +4,9 @@ import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import { cancelQueuedDownloads } from "@/lib/api/activity";
 import { updateWorkerSettings } from "@/lib/api/flow";
+import { notifyError } from "@/lib/feedback";
 import { activityKeys, flowKeys, libraryKeys } from "@/lib/query-keys";
 import type { ActivityPage } from "@/lib/types/activity";
 
@@ -24,9 +24,7 @@ export function useCancelQueuedDownloads() {
 
   return useMutation({
     mutationFn: (cause: string | null) => cancelQueuedDownloads(cause),
-    onError: () => {
-      Burnt.toast({ title: "Couldn't cancel the downloads", preset: "error" });
-    },
+    onError: () => notifyError("Couldn't cancel the downloads"),
     onSettled: () => invalidateDownloads(queryClient),
   });
 }
@@ -57,12 +55,9 @@ export function usePauseQueue() {
     },
     onError: (_error, paused) => {
       setCachedPaused(queryClient, !paused);
-      Burnt.toast({
-        title: paused
-          ? "Couldn't pause the queue"
-          : "Couldn't resume the queue",
-        preset: "error",
-      });
+      notifyError(
+        paused ? "Couldn't pause the queue" : "Couldn't resume the queue",
+      );
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });

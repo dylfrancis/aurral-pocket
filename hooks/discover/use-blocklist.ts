@@ -5,13 +5,13 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import {
   addDiscoveryFeedback,
   deleteDiscoveryFeedback,
   getDiscoveryFeedback,
 } from "@/lib/api/discovery-feedback";
 import { selectBlockedArtists } from "@/lib/blocklist";
+import { notifyError } from "@/lib/feedback";
 import { discoverKeys } from "@/lib/query-keys";
 import type { BlockedArtist } from "@/lib/types/discovery-feedback";
 
@@ -57,15 +57,13 @@ export function useBlocklistMutations() {
         sourceContext: artist.sourceContext ?? "blocklist",
       }),
     onSuccess: invalidate,
-    onError: () =>
-      Burnt.toast({ title: "Couldn't block artist", preset: "error" }),
+    onError: () => notifyError("Couldn't block artist"),
   });
 
   const unblockArtist = useMutation({
     mutationFn: (blocked: BlockedArtist) => deleteDiscoveryFeedback(blocked.id),
     onSuccess: invalidate,
-    onError: () =>
-      Burnt.toast({ title: "Couldn't unblock artist", preset: "error" }),
+    onError: () => notifyError("Couldn't unblock artist"),
   });
 
   return { blockArtist, unblockArtist };

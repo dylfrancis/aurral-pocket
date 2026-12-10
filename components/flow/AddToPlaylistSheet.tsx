@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import { AppIcon } from "@/components/ui/AppIcon";
 import {
@@ -15,12 +14,12 @@ import { CollectionArtwork } from "./CollectionArtwork";
 import { useAddSharedPlaylistTracks } from "@/hooks/flow/use-flow-mutations";
 import { useSharedPlaylists } from "@/hooks/flow/use-flow-selectors";
 import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { usePlaylistsContaining } from "@/hooks/flow/use-playlists-containing";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Fonts } from "@/constants/theme";
-import type { ApiError } from "@/lib/api/client";
 import type { SharedPlaylist, SharedPlaylistTrack } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
@@ -118,20 +117,11 @@ function AddToPlaylistSheetContent({
 
   const finishSuccess = useCallback(
     (title: string) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Burnt.toast({ title, preset: "done" });
+      notifyDone(title);
       closeSheet();
     },
     [closeSheet],
   );
-
-  const finishError = useCallback((title: string, err: unknown) => {
-    Burnt.toast({
-      title,
-      message: (err as ApiError)?.message,
-      preset: "error",
-    });
-  }, []);
 
   const handlePick = (playlist: SharedPlaylist) => {
     if (isPending) return;
@@ -140,7 +130,7 @@ function AddToPlaylistSheetContent({
       {
         onSuccess: () => finishSuccess(`Added to "${playlist.name}"`),
         onError: (err) =>
-          finishError(
+          notifyError(
             tracks.length === 1 ? "Couldn't add track" : "Couldn't add songs",
             err,
           ),
@@ -258,7 +248,7 @@ function AddToPlaylistSheetContent({
           tracks={tracks}
           subtitle={subtitle}
           onCreated={(name) => finishSuccess(`Created "${name}"`)}
-          onFailed={(err) => finishError("Couldn't create playlist", err)}
+          onFailed={(err) => notifyError("Couldn't create playlist", err)}
           onDismiss={() => setIsNaming(false)}
         />
       ) : null}

@@ -1,12 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
 import {
   getArtistMonitoring,
   getMonitoringDefaults,
   setArtistMonitoring,
 } from "@/lib/api/library";
-import { ApiError } from "@/lib/api/client";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { describeMonitoringPlan } from "@/lib/monitoring-rules";
 import { libraryKeys } from "@/lib/query-keys";
 import type {
@@ -59,25 +57,18 @@ export function useSetArtistMonitoring(mbid: string, artistName: string) {
       queryClient.setQueryData<ArtistMonitoringState>(queryKey, (previous) =>
         nextState(previous, change),
       );
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Burnt.toast({
+      notifyDone(
         // Short, so the iOS toast doesn't cut it off. The capsule shows which rules.
-        title: change.monitored
+        change.monitored
           ? `Monitoring ${artistName}`
           : `Stopped monitoring ${artistName}`,
-        message: change.monitored
+        change.monitored
           ? describeMonitoringPlan(change.monitoring, change.rules)
           : undefined,
-        preset: "done",
-      });
+      );
     },
     onError: (error) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Burnt.toast({
-        title: `Couldn't change monitoring for ${artistName}`,
-        message: error instanceof ApiError ? error.message : undefined,
-        preset: "error",
-      });
+      notifyError(`Couldn't change monitoring for ${artistName}`, error);
       void queryClient.invalidateQueries({ queryKey });
     },
   });

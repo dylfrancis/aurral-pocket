@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { Alert } from "react-native";
 import { FieldGroup, Host, Icon, TextInput } from "@expo/ui";
-import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
 import { confirmRemoveAccount } from "@/components/auth/confirm-remove-account";
 import {
   SettingsNote,
@@ -20,6 +18,7 @@ import { useChangePassword } from "@/hooks/me/use-change-password";
 import { useColors } from "@/hooks/use-colors";
 import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
 import { ApiError } from "@/lib/api/client";
+import { errorMessage, notifyDone, notifyError } from "@/lib/feedback";
 import { copySettings, setSettingsSync } from "@/lib/settings-sync";
 
 const ROLE_LABELS = { admin: "Admin", user: "User" } as const;
@@ -141,12 +140,7 @@ function useSyncSection() {
         {
           text: "Copy",
           onPress: () =>
-            void copySettings().then(() => {
-              Haptics.notificationAsync(
-                Haptics.NotificationFeedbackType.Success,
-              );
-              Burnt.toast({ title: "Settings copied", preset: "done" });
-            }),
+            void copySettings().then(() => notifyDone("Settings copied")),
         },
       ],
     );
@@ -203,31 +197,22 @@ function usePasswordSection() {
       { currentPassword, newPassword },
       {
         onSuccess: () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Burnt.toast({
-            title: "Password updated",
-            message: "Sign in again to continue.",
-            preset: "done",
-          });
+          notifyDone("Password updated", "Sign in again to continue.");
           logout.mutate({ stay: true });
         },
         onError: (error) => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
           // Android shows only the title, so it has to say what to do.
           if (error instanceof ApiError && error.isReauthRequired) {
-            Burnt.toast({
-              title: "Sign in again with SSO",
-              message: "Then you can set a password.",
-              preset: "error",
-            });
+            notifyError(
+              "Sign in again with SSO",
+              "Then you can set a password.",
+            );
             return;
           }
-          Burnt.toast({
-            title: "Couldn't update password",
-            message:
-              error instanceof Error ? error.message : "Please try again.",
-            preset: "error",
-          });
+          notifyError(
+            "Couldn't update password",
+            errorMessage(error) ?? "Please try again.",
+          );
         },
       },
     );

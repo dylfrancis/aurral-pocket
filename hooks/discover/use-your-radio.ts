@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from "react";
-import * as Burnt from "burnt";
 import {
   readShuffleSongs,
   songListContext,
@@ -7,6 +6,7 @@ import {
 } from "@/hooks/library/use-play-library-songs";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
+import { notifyError } from "@/lib/feedback";
 import type { RadioStation } from "@/lib/player/radio";
 
 /** Autoplay builds on the last five plays, and so does Your Radio. */
@@ -38,7 +38,7 @@ export function useYourRadio() {
         );
       }
     } catch {
-      Burnt.toast({ title: "Couldn't start radio", preset: "error" });
+      notifyError("Couldn't start radio");
     } finally {
       starting.current = false;
       setIsStarting(false);

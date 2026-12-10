@@ -1,5 +1,4 @@
 import { useMemo, useState, type ReactNode } from "react";
-import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
 import {
   AlbumActionsSheet,
@@ -29,6 +28,7 @@ import {
 } from "@/components/actions/item-actions-context";
 import { useSheet } from "@/components/ui/AppSheet";
 import { useLibraryScan } from "@/hooks/library/use-library-scan";
+import { notifyDone } from "@/lib/feedback";
 
 type Matching = { libraryArtistId: string; name: string; mbid?: string };
 type Adding = { mbid: string; name: string };
@@ -120,10 +120,7 @@ export function ItemActionsProvider({ children }: { children: ReactNode }) {
           artistName={matching.name}
           currentMbid={matching.mbid}
           onSaved={(result) =>
-            Burnt.toast({
-              title: matchSavedTitle(matching.name, result),
-              preset: "done",
-            })
+            notifyDone(matchSavedTitle(matching.name, result))
           }
           onDismiss={() => setMatching(null)}
         />
@@ -134,11 +131,6 @@ export function ItemActionsProvider({ children }: { children: ReactNode }) {
           mbid={adding.mbid}
           artistName={adding.name}
           sheet={addArtistSheet}
-          onAdded={() =>
-            void Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Success,
-            )
-          }
         />
       ) : null}
     </ItemActionsContext.Provider>

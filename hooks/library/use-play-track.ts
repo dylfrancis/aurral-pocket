@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import * as Burnt from "burnt";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
+import { notifyError } from "@/lib/feedback";
 import { isOffline } from "@/lib/offline/network";
 import { playAlbumFromTrack } from "@/lib/player/player";
 import type { PlayerAlbumContext } from "@/lib/player/track-item";
@@ -19,18 +19,12 @@ export async function playOrExplain(play: () => Promise<boolean>) {
       toastNotSaved();
       return;
     }
-    Burnt.toast({
-      title: "Cannot play this track",
-      message:
-        "Aurral has no file it can read for this track. Check that its music folder is mounted.",
-      preset: "error",
-    });
+    notifyError(
+      "Cannot play this track",
+      "Aurral has no file it can read for this track. Check that its music folder is mounted.",
+    );
   } catch (error) {
-    Burnt.toast({
-      title: "Playback failed",
-      message: error instanceof Error ? error.message : String(error),
-      preset: "error",
-    });
+    notifyError("Playback failed", error);
   }
 }
 

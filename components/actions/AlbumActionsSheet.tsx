@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IconKey } from "@/constants/icons";
-import * as Burnt from "burnt";
 import {
   ActionsSheetHeader,
   HEADER_ART_SIZE,
@@ -34,6 +33,7 @@ import { sortByDisc } from "@/lib/album-discs";
 import { getCanonicalAlbumTracks } from "@/lib/api/library";
 import { getEditorialLinks } from "@/lib/api/search";
 import { releaseYear } from "@/lib/date-time";
+import { notifyError } from "@/lib/feedback";
 import { albumDownloadStatus } from "@/lib/library-read";
 import { isOffline, useIsOffline } from "@/lib/offline/network";
 import {
@@ -263,11 +263,7 @@ function LibraryAlbumActions({
           })));
       await run(sortByDisc(list ?? []));
     } catch (error) {
-      Burnt.toast({
-        title: `Couldn't load ${title}`,
-        message: error instanceof Error ? error.message : undefined,
-        preset: "error",
-      });
+      notifyError(`Couldn't load ${title}`, error);
     }
   };
   const afterClose = (action: () => Promise<void>) =>
@@ -279,7 +275,7 @@ function LibraryAlbumActions({
       .map((track) => libraryPlaylistTrack(track, playContext))
       .filter((song): song is SharedPlaylistTrack => song !== null);
     if (songs.length === 0) {
-      Burnt.toast({ title: "No songs to add", preset: "error" });
+      notifyError("No songs to add");
       return;
     }
     onAddToPlaylist({ tracks: songs, subtitle: `${title} · ${artistName}` });

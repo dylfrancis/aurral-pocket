@@ -4,7 +4,6 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import { File } from "expo-file-system";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -27,6 +26,7 @@ import {
   updateSharedPlaylist,
   uploadPlaylistCover,
 } from "@/lib/api/flow";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { activityKeys, flowKeys } from "@/lib/query-keys";
 import { waitForStaticPlaylist } from "./use-flow-status";
 import type {
@@ -37,14 +37,6 @@ import type {
   PlaylistCoverDraft,
   SharedPlaylistTrack,
 } from "@/lib/types/flow";
-
-/**
- * An ApiError's message is the server's `message` field, or its `error` field
- * when the body has no `message`.
- */
-function toastError(title: string, err: Error) {
-  Burnt.toast({ title, message: err.message, preset: "error" });
-}
 
 const NAME_CONFLICT = /^(?:Flow name|Playlist) "(.+)" already exists$/;
 
@@ -130,7 +122,7 @@ export function useDeleteFlow() {
   return useMutation({
     mutationFn: (flowId: string) => deleteFlow(flowId),
     onSettled: invalidate,
-    onError: (err) => toastError("Couldn't delete flow", err),
+    onError: (err) => notifyError("Couldn't delete flow", err),
   });
 }
 
@@ -161,7 +153,7 @@ export function useSetFlowEnabled() {
       if (context?.prev) {
         queryClient.setQueryData(flowKeys.status(), context.prev);
       }
-      toastError(
+      notifyError(
         enabled ? "Couldn't turn on flow" : "Couldn't turn off flow",
         err,
       );
@@ -189,7 +181,7 @@ export function useSetFlowAutoDownload() {
       if (context?.prev) {
         queryClient.setQueryData(flowKeys.status(), context.prev);
       }
-      toastError("Couldn't change automatic downloads", err);
+      notifyError("Couldn't change automatic downloads", err);
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: flowKeys.status() }),
@@ -228,10 +220,9 @@ export function useDownloadSavedFlowTracks() {
       return { savedIds };
     },
     onSuccess: (_data, _flowId, { savedIds }) => {
-      Burnt.toast({
-        title: `Downloading ${savedIds.size} track${savedIds.size === 1 ? "" : "s"}`,
-        preset: "done",
-      });
+      notifyDone(
+        `Downloading ${savedIds.size} track${savedIds.size === 1 ? "" : "s"}`,
+      );
       void queryClient.invalidateQueries({ queryKey: flowKeys.status() });
       void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
     },
@@ -246,7 +237,7 @@ export function useDownloadSavedFlowTracks() {
         Alert.alert("Couldn't Download", err.message);
         return;
       }
-      toastError("Couldn't download tracks", err);
+      notifyError("Couldn't download tracks", err);
     },
   });
 }
@@ -257,7 +248,7 @@ export function useStartFlow() {
     mutationFn: ({ flowId, limit }: { flowId: string; limit?: number }) =>
       startFlow(flowId, limit),
     onSuccess: invalidate,
-    onError: (err) => toastError("Couldn't start flow", err),
+    onError: (err) => notifyError("Couldn't start flow", err),
   });
 }
 
@@ -268,14 +259,10 @@ export function useConvertFlowToStaticPlaylist() {
       convertFlowToStaticPlaylist(flowId, name).catch(rethrowClearNameConflict),
     onSuccess: (playlist) => {
       // Android's toast shows only the title, so the place goes there.
-      Burnt.toast({
-        title: "Saved to Playlists in Library",
-        message: playlist.name,
-        preset: "done",
-      });
+      notifyDone("Saved to Playlists in Library", playlist.name);
       return invalidate();
     },
-    onError: (err) => toastError("Couldn't save playlist", err),
+    onError: (err) => notifyError("Couldn't save playlist", err),
   });
 }
 
@@ -408,7 +395,7 @@ export function useDeleteSharedPlaylist() {
   return useMutation({
     mutationFn: (playlistId: string) => deleteSharedPlaylist(playlistId),
     onSettled: invalidate,
-    onError: (err) => toastError("Couldn't delete playlist", err),
+    onError: (err) => notifyError("Couldn't delete playlist", err),
   });
 }
 
@@ -423,6 +410,6 @@ export function useDeleteSharedPlaylistTrack() {
       jobId: string;
     }) => deleteSharedPlaylistTrack(playlistId, jobId),
     onSuccess: invalidate,
-    onError: (err) => toastError("Couldn't remove track", err),
+    onError: (err) => notifyError("Couldn't remove track", err),
   });
 }

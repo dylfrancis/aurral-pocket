@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
+import { notifyError } from "@/lib/feedback";
 import { isOffline } from "@/lib/offline/network";
 import { canPlayNow } from "@/lib/offline/saved-library";
 import { cachedAlbumCover, fillQueueCovers } from "@/hooks/player/queue-covers";
@@ -45,7 +45,7 @@ export function usePlaylistPlayback(
       const first = pickFirst(items.filter((item) => canPlayNow(item.id)));
       if (!first) {
         if (isOffline()) toastNotSaved();
-        else Burnt.toast({ title: "Cannot play this track", preset: "error" });
+        else notifyError("Cannot play this track");
         return;
       }
       try {
@@ -62,11 +62,7 @@ export function usePlaylistPlayback(
         // The track that's starting goes first: its cover is the one on screen.
         void fillQueueCovers(queryClient, [first, ...items]);
       } catch (error) {
-        Burnt.toast({
-          title: "Playback failed",
-          message: error instanceof Error ? error.message : String(error),
-          preset: "error",
-        });
+        notifyError("Playback failed", error);
       }
     },
     [jobs, collection, queryClient],

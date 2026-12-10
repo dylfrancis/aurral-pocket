@@ -14,6 +14,7 @@ import {
   getPlaylistCoverPreviewSource,
   shufflePlaylistCover,
 } from "@/lib/api/flow";
+import { notifyError } from "@/lib/feedback";
 import type {
   PlaylistCoverDraft as CoverDraft,
   PlaylistCoverPick,
@@ -68,11 +69,7 @@ export function PlaylistCoverEditor({
         });
       }
     } catch (err) {
-      Burnt.toast({
-        title: "Couldn't shuffle the cover",
-        message: (err as Error)?.message,
-        preset: "error",
-      });
+      notifyError("Couldn't shuffle the cover", err);
     } finally {
       setShuffling(false);
     }
@@ -98,11 +95,7 @@ export function PlaylistCoverEditor({
     const asset = result.canceled ? null : result.assets[0];
     if (!asset) return;
     if (asset.fileSize != null && asset.fileSize > MAX_UPLOAD_BYTES) {
-      Burnt.toast({
-        title: "That photo is over 8 MB",
-        message: "Pick a smaller one.",
-        preset: "error",
-      });
+      notifyError("That photo is over 8 MB", "Pick a smaller one.");
       return;
     }
     onDraft({

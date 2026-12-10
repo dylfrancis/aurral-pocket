@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Burnt from "burnt";
 import { invalidateLibraryIndex } from "@/hooks/library/library-lists";
 import {
   getCanonicalLibraryRefresh,
   refreshCanonicalLibrary,
 } from "@/lib/api/library";
+import { notifyDone, notifyError } from "@/lib/feedback";
 import { libraryKeys } from "@/lib/query-keys";
 import type { LibraryScanScope, LibraryScanStatus } from "@/lib/types/library";
 
@@ -50,15 +50,8 @@ export function useLibraryScan() {
     const copy = toasts.current;
     toasts.current = null;
     if (!copy) return;
-    Burnt.toast(
-      status.status === "completed"
-        ? { title: copy.done, preset: "done" }
-        : {
-            title: copy.failed,
-            message: status.error ?? undefined,
-            preset: "error",
-          },
-    );
+    if (status.status === "completed") notifyDone(copy.done);
+    else notifyError(copy.failed, status.error);
   }, [finished, status, queryClient]);
 
   const scan = useCallback(
@@ -66,16 +59,11 @@ export function useLibraryScan() {
       toasts.current = copy;
       start.mutate(scope, {
         onSuccess: () => {
-          if (copy.started)
-            Burnt.toast({ title: copy.started, preset: "done" });
+          if (copy.started) notifyDone(copy.started);
         },
         onError: (error) => {
           toasts.current = null;
-          Burnt.toast({
-            title: copy.failed,
-            message: error instanceof Error ? error.message : undefined,
-            preset: "error",
-          });
+          notifyError(copy.failed, error);
         },
       });
     },

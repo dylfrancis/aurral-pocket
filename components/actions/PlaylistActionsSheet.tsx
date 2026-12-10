@@ -1,6 +1,5 @@
 import { useEffect, useMemo } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import * as Burnt from "burnt";
 import {
   ActionsSheetHeader,
   HEADER_ART_SIZE,
@@ -25,6 +24,7 @@ import {
   editorialQueue,
 } from "@/lib/discover/editorial-queue";
 import { formatTrackCount } from "@/lib/discover/format";
+import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import type {
@@ -133,10 +133,7 @@ function PlaylistActions({
   const withSongs = (run: (songs: PlayerTrack[]) => unknown) =>
     closeThen(() => {
       if (songs.length === 0) {
-        Burnt.toast({
-          title: "None of these songs are in your Library",
-          preset: "error",
-        });
+        notifyError("None of these songs are in your Library");
         return;
       }
       void run(songs);

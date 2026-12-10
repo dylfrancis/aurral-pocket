@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import * as Burnt from "burnt";
+import { notifyError } from "@/lib/feedback";
 import { startRadio } from "@/lib/player/player";
 import type { RadioStation } from "@/lib/player/radio";
 import type { PlayerTrack } from "@/lib/player/track-item";
@@ -14,15 +14,12 @@ export function useStartRadio() {
       try {
         const result = await startRadio(station, first);
         if (result === "offline") {
-          Burnt.toast({ title: "Radio needs a connection", preset: "error" });
+          notifyError("Radio needs a connection");
         } else if (result === "empty") {
-          Burnt.toast({
-            title: "No similar music in your Library",
-            preset: "error",
-          });
+          notifyError("No similar music in your Library");
         }
       } catch {
-        Burnt.toast({ title: "Couldn't start radio", preset: "error" });
+        notifyError("Couldn't start radio");
       }
     },
     [],

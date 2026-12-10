@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { FieldGroup, Host, Text, TextInput } from "@expo/ui";
 import { useLocalSearchParams } from "expo-router";
-import * as Burnt from "burnt";
-import * as Haptics from "expo-haptics";
 import {
   connectedLabel,
   historyValue,
@@ -24,13 +22,8 @@ import {
   useScrobbleStatus,
   useUnlinkScrobbler,
 } from "@/hooks/me/use-scrobbling";
+import { errorMessage, notifyDone, notifyError } from "@/lib/feedback";
 import type { ScrobbleProvider, ScrobbleStatus } from "@/lib/types/scrobbling";
-
-function errorMessage(error: unknown) {
-  return error instanceof Error && error.message
-    ? error.message
-    : "Please try again.";
-}
 
 export function ListeningServiceScreen() {
   const { service } = useLocalSearchParams<{ service: string }>();
@@ -88,18 +81,14 @@ function useHistorySection(service: ScrobbleProvider) {
       { [service]: draft.text.trim() || null },
       {
         onSuccess: () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           setDraft(null);
-          Burnt.toast({ title: "Listening history saved", preset: "done" });
+          notifyDone("Listening history saved");
         },
-        onError: (error) => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-          Burnt.toast({
-            title: "Couldn't save listening history",
-            message: errorMessage(error),
-            preset: "error",
-          });
-        },
+        onError: (error) =>
+          notifyError(
+            "Couldn't save listening history",
+            errorMessage(error) ?? "Please try again.",
+          ),
       },
     );
   };
@@ -189,21 +178,12 @@ function useDisconnect(service: ScrobbleProvider) {
   const unlink = useUnlinkScrobbler(service);
   const disconnect = () =>
     unlink.mutate(undefined, {
-      onSuccess: () => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Burnt.toast({
-          title: `${SERVICE_LABELS[service]} disconnected`,
-          preset: "done",
-        });
-      },
-      onError: (error) => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Burnt.toast({
-          title: `Couldn't disconnect ${SERVICE_LABELS[service]}`,
-          message: errorMessage(error),
-          preset: "error",
-        });
-      },
+      onSuccess: () => notifyDone(`${SERVICE_LABELS[service]} disconnected`),
+      onError: (error) =>
+        notifyError(
+          `Couldn't disconnect ${SERVICE_LABELS[service]}`,
+          errorMessage(error) ?? "Please try again.",
+        ),
     });
   return { disconnect, disconnecting: unlink.isPending };
 }
@@ -236,20 +216,16 @@ function useTokenScrobbling(
     if (!trimmed || busy) return;
     link.mutate(trimmed, {
       onSuccess: () => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setFieldKey((key) => key + 1);
         setToken("");
-        Burnt.toast({ title: `${label} connected`, preset: "done" });
+        notifyDone(`${label} connected`);
       },
-      onError: (error) => {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        // Android shows only the title, so it carries the server's reason.
-        Burnt.toast({
-          title: errorMessage(error),
-          message: `${label} isn't connected.`,
-          preset: "error",
-        });
-      },
+      // Android shows only the title, so it carries the server's reason.
+      onError: (error) =>
+        notifyError(
+          errorMessage(error) ?? "Please try again.",
+          `${label} isn't connected.`,
+        ),
     });
   };
 
