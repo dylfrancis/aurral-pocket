@@ -43,6 +43,9 @@ export function TrendingSpotlightCard({
   const colors = useColors();
   // As on the web: a single's album is named after it, so it says nothing new.
   const showAlbum = !!song.albumName && song.albumName !== song.trackName;
+  // The Library's song plays in full, and needs no clip.
+  const canPlay = !!song.owned || !!song.preview_url;
+  const playLabel = isPlaying ? "Pause" : song.owned ? "Play" : "Preview";
 
   return (
     <Card bordered style={styles.card}>
@@ -89,11 +92,11 @@ export function TrendingSpotlightCard({
             </Pressable>
           ) : null}
           <View style={styles.actions}>
-            {song.preview_url ? (
+            {canPlay ? (
               <Pressable
                 onPress={onTogglePreview}
                 accessibilityRole="button"
-                accessibilityLabel={`${isPlaying ? "Pause" : "Preview"} ${song.trackName}`}
+                accessibilityLabel={`${playLabel} ${song.trackName}`}
                 style={({ pressed }) => [
                   styles.previewButton,
                   { backgroundColor: colors.brand, opacity: pressed ? 0.7 : 1 },
@@ -118,7 +121,7 @@ export function TrendingSpotlightCard({
                     { color: colors.buttonPrimaryText },
                   ]}
                 >
-                  {isPlaying ? "Pause" : "Preview"}
+                  {playLabel}
                 </Text>
               </Pressable>
             ) : null}

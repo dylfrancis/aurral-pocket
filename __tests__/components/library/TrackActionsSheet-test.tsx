@@ -76,7 +76,7 @@ import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
 import { removeSaved } from "@/lib/offline/saved-library";
 import { removeLibraryTrackFromQueue } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
-import { libraryKeys } from "@/lib/query-keys";
+import { discoverKeys, libraryKeys } from "@/lib/query-keys";
 import type { Album, ReleaseGroupDetails, Track } from "@/lib/types/library";
 import type { PluginAction } from "@/lib/types/plugins";
 
@@ -670,6 +670,7 @@ describe("Delete from Library", () => {
     mockPermissions.add("deleteTrack");
     mockDeleteLibraryTrack.mockResolvedValue({ success: true });
     client.setQueryData(libraryKeys.tracks("12"), [DOWNLOADED]);
+    client.setQueryData(discoverKeys.trending(), { songs: null });
     const confirm = holdConfirmation();
     const onDeleted = await renderSheet({ track: DOWNLOADED, album: ALBUM });
 
@@ -691,6 +692,10 @@ describe("Delete from Library", () => {
     expect(mockRemoveFromQueue).toHaveBeenCalledWith("77");
     expect(mockRemoveSaved).toHaveBeenCalledWith("song", "77");
     expect(client.getQueryState(libraryKeys.tracks("12"))?.isInvalidated).toBe(
+      true,
+    );
+    // The charts stop offering it as the Library's.
+    expect(client.getQueryState(discoverKeys.trending())?.isInvalidated).toBe(
       true,
     );
     expect(onDeleted).toHaveBeenCalled();

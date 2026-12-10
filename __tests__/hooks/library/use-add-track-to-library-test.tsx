@@ -33,7 +33,12 @@ import {
   type TrackDownloadRequest,
   type TrackDownloadResult,
 } from "@/lib/api/library";
-import { flowKeys, libraryKeys, searchKeys } from "@/lib/query-keys";
+import {
+  discoverKeys,
+  flowKeys,
+  libraryKeys,
+  searchKeys,
+} from "@/lib/query-keys";
 import { mockLive } from "@/test-support/live-socket";
 
 const mockGetActive = getActiveLibraryDownloads as jest.Mock;
@@ -55,6 +60,8 @@ const downloading = (
 ): ActiveLibraryDownloads => ({ albums, artists: [], tracks });
 
 const CATALOG = searchKeys.catalog("karma");
+const CHARTS = discoverKeys.trending();
+const GENRE_CHART = discoverKeys.trendingGenre("132");
 
 let client: QueryClient;
 
@@ -78,6 +85,8 @@ beforeEach(() => {
     },
   });
   client.setQueryData(CATALOG, { songs: [] });
+  client.setQueryData(CHARTS, { songs: null });
+  client.setQueryData(GENRE_CHART, { items: [] });
   client.setQueryData(flowKeys.jobs("p1"), []);
   mockGetActive.mockResolvedValue(NOTHING);
 });
@@ -126,8 +135,10 @@ describe("useSongAdd", () => {
       client.refetchQueries({ queryKey: libraryKeys.activeDownloads() }),
     );
     expect(result.current.state).toBe("idle");
-    // Search lists the song as the Library's once it lands.
+    // Search and the charts list the song as the Library's once it lands.
     expect(client.getQueryState(CATALOG)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(CHARTS)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(GENRE_CHART)?.isInvalidated).toBe(true);
   });
 
   it.each<[string, ActiveLibraryDownloads, string]>([

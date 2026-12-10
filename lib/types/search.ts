@@ -320,7 +320,7 @@ export type EditorialTrack = {
   preview_url: string | null;
   artworkUrl: string | null;
   deezerAlbumId: string | null;
-  /** Browse playlist tracks only. Set when the Library has the track. */
+  /** Browse playlist and chart songs only. Set when the Library has the song. */
   owned?: LibraryQueueTrack | null;
 };
 

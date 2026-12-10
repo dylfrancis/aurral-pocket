@@ -27,12 +27,14 @@ jest.mock("@/lib/api/flow", () => ({
   ),
 }));
 
+let mockPlayerStatus: { isPlaying?: boolean; currentId?: string };
 jest.mock("@/lib/player/player", () => ({
   pause: jest.fn(),
   pauseClip: jest.fn(),
   playItem: jest.fn(() => Promise.resolve()),
+  playQueueFrom: jest.fn(() => Promise.resolve(true)),
   resume: jest.fn(),
-  usePlayerStatus: () => ({}),
+  usePlayerStatus: () => mockPlayerStatus,
 }));
 
 // The test's Reanimated stub has none of what the skeleton animates with.
@@ -62,7 +64,8 @@ import {
   getEditorialLinks,
   getTrendingCharts,
 } from "@/lib/api/search";
-import { pauseClip, playItem } from "@/lib/player/player";
+import { pauseClip, playItem, playQueueFrom } from "@/lib/player/player";
+import type { LibraryQueueTrack } from "@/lib/types/library";
 import type {
   TrendingChartSong,
   TrendingChartsResponse,
@@ -89,6 +92,28 @@ function song(
     preview_url: `/api/deezer/preview/${position}.mp3`,
     movement: null,
     ...overrides,
+  };
+}
+
+/** The Library's copy of a chart song, as Aurral sends it in `owned`. */
+function libraryCopy(id: string): LibraryQueueTrack {
+  return {
+    id,
+    title: "Library Song",
+    artist: "Library Artist",
+    album: "Library Album",
+    streamPath: `/library/stream/7/${id}`,
+    streamFormat: "flac",
+    quality: "FLAC",
+    durationMs: 200000,
+    artistMbid: null,
+    albumMbid: null,
+    trackMbid: null,
+    libraryTrackId: Number(id),
+    libraryAlbumId: 7,
+    libraryArtistId: null,
+    artworkUrl: null,
+    artworkSource: "album",
   };
 }
 
@@ -181,6 +206,7 @@ beforeEach(() => {
   mockAdd.mockReset();
   mockGetLinks.mockReset();
   mockUser = { role: "user", permissions: { accessPlaylists: true } };
+  mockPlayerStatus = {};
 });
 
 afterEach(() => {
@@ -378,6 +404,47 @@ describe("taps", () => {
         }),
       ),
     );
+  });
+
+  it("plays the Library's copy of a No. 1 the Library has, even with no clip", async () => {
+    const data = charts();
+    data.songs!.items[0] = song(1, {
+      preview_url: null,
+      owned: libraryCopy("42"),
+    });
+    await renderCharts(data);
+
+    await fireEvent.press(await screen.findByLabelText("Play Song 1"));
+
+    await waitFor(() =>
+      expect(playQueueFrom).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            id: "42",
+            url: expect.stringContaining("/library/stream/7/42"),
+          }),
+        ],
+        "42",
+        expect.anything(),
+      ),
+    );
+    expect(playItem).not.toHaveBeenCalled();
+  });
+
+  // The player knows a Library song by its own id, not the chart row's.
+  it.each([
+    ["No. 1", 0],
+    ["a listed song", 1],
+  ])("shows %s the Library has as playing", async (_where, index) => {
+    const data = charts();
+    data.songs!.items[index] = song(index + 1, { owned: libraryCopy("42") });
+    mockPlayerStatus = { isPlaying: true, currentId: "42" };
+
+    await renderCharts(data);
+
+    expect(
+      await screen.findByLabelText(`Pause Song ${index + 1}`),
+    ).toBeTruthy();
   });
 
   it("opens an artist's page only when it has an MBID", async () => {
