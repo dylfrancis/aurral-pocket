@@ -39,6 +39,5 @@ export function useReleaseFeed(when: ReleaseWindow) {
       lastPage.hasMore
         ? pages.reduce((count, page) => count + page.releases.length, 0)
         : undefined,
-    staleTime: 5 * 60 * 1000,
   });
 }

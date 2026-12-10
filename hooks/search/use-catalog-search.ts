@@ -17,7 +17,5 @@ export function useCatalogSearch(query: string) {
     // An answer from an outage is asked again on the next look.
     staleTime: (query) =>
       query.state.data?.status === "unavailable" ? 0 : FRESH_MS,
-    retry: 2,
-    retryDelay: (attempt) => 1000 * 2 ** attempt,
   });
 }

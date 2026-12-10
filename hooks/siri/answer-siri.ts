@@ -347,7 +347,6 @@ async function genreCandidates(): Promise<SiriCandidate<SiriPlayable>[]> {
   const genres = await queryClient.fetchQuery({
     queryKey: libraryKeys.genres(),
     queryFn: getCanonicalGenres,
-    staleTime: 5 * 60 * 1000,
     retry: false,
   });
   return genres

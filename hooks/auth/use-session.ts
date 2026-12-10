@@ -23,6 +23,5 @@ export function useSession() {
       if (error instanceof ApiError && error.status === 401) return false;
       return failureCount < 2;
     },
-    staleTime: 5 * 60 * 1000,
   });
 }

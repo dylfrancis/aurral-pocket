@@ -61,10 +61,4 @@ describe("useArtistSearch", () => {
     const config = mockUseQuery.mock.calls[0][0];
     expect(config.placeholderData).toBe(keepPreviousData);
   });
-
-  it("sets staleTime to 5 minutes", () => {
-    useArtistSearch("test");
-    const config = mockUseQuery.mock.calls[0][0];
-    expect(config.staleTime).toBe(5 * 60 * 1000);
-  });
 });

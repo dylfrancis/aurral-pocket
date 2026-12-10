@@ -11,6 +11,5 @@ export function useArtistsByTag(
     queryKey: searchKeys.artistsByTag(tag ?? "", scope),
     queryFn: () => getArtistsByTag(tag ?? "", scope),
     enabled: !!tag,
-    staleTime: 5 * 60 * 1000,
   });
 }

@@ -8,7 +8,5 @@ export function useDiscovery() {
     queryFn: () => getDiscovery(),
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
-    retry: 2,
-    retryDelay: (attempt) => 1000 * 2 ** attempt,
   });
 }

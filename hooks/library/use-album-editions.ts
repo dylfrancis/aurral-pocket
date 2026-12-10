@@ -17,7 +17,6 @@ export function useAlbumEditions(
     queryKey: libraryKeys.albumEditions(releaseGroupMbid!),
     queryFn: () => getAlbumEditions(releaseGroupMbid!),
     enabled: !!releaseGroupMbid,
-    staleTime: 5 * 60 * 1000,
   });
   const [picked, setPicked] = useState<string | null>(null);
 
