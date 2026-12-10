@@ -12,8 +12,10 @@ const ACTION_TIMEOUT_MS = 150_000;
  * mode.
  */
 export async function getPluginActions(): Promise<PluginAction[]> {
-  const r = await api.get<{ actions?: PluginAction[] }>("/plugins/actions");
-  return r.data.actions ?? [];
+  const { actions } = await api.get<{ actions?: PluginAction[] }>(
+    "/plugins/actions",
+  );
+  return actions ?? [];
 }
 
 /**
@@ -24,10 +26,10 @@ export async function runPluginAction(
   action: PluginAction,
   input: PluginActionInput,
 ): Promise<string> {
-  const r = await api.post<{ message: string }>(
+  const { message } = await api.post<{ message: string }>(
     `/plugins/${encodeURIComponent(action.pluginId)}/actions/${encodeURIComponent(action.id)}`,
     input,
     { timeout: ACTION_TIMEOUT_MS },
   );
-  return r.data.message;
+  return message;
 }

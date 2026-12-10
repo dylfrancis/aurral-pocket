@@ -9,9 +9,7 @@ import type { HealthLiveResponse, HealthResponse } from "@/lib/types/auth";
 export const SUPPORTED_API_VERSION = 2;
 
 export function checkServerLive() {
-  return api
-    .get<HealthLiveResponse>("/health/live", { timeout: 10_000 })
-    .then((r) => r.data);
+  return api.get<HealthLiveResponse>("/health/live", { timeout: 10_000 });
 }
 
 /**
@@ -26,8 +24,8 @@ export function getServerHealth() {
   // form, so a server that never answers falls back to the form within 10 s.
   return api
     .get<HealthResponse>("/health/bootstrap", { timeout: 10_000 })
-    .then((r) => {
-      setDateTimeFormat(r.data.dateTimeFormat);
-      return r.data;
+    .then((health) => {
+      setDateTimeFormat(health.dateTimeFormat);
+      return health;
     });
 }

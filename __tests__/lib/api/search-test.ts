@@ -42,23 +42,21 @@ beforeEach(() => {
 describe("searchArtists", () => {
   it("calls the contract's GET /search with scope=artist", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        scope: "artist",
-        query: "radiohead",
-        count: 1,
-        offset: 0,
-        items: [
-          {
-            type: "artist",
-            id: "mbid-1",
-            name: "Radiohead",
-            image: null,
-            tags: ["rock"],
-            inLibrary: false,
-            score: 0,
-          },
-        ],
-      },
+      scope: "artist",
+      query: "radiohead",
+      count: 1,
+      offset: 0,
+      items: [
+        {
+          type: "artist",
+          id: "mbid-1",
+          name: "Radiohead",
+          image: null,
+          tags: ["rock"],
+          inLibrary: false,
+          score: 0,
+        },
+      ],
     });
 
     const result = await searchArtists("radiohead");
@@ -73,14 +71,12 @@ describe("searchArtists", () => {
 
   it("keeps the disambiguation that tells same-named artists apart", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        count: 2,
-        offset: 0,
-        items: [
-          { id: "nv-us", name: "Nirvana", disambiguation: "US grunge band" },
-          { id: "nv-uk", name: "Nirvana", disambiguation: "60s UK band" },
-        ],
-      },
+      count: 2,
+      offset: 0,
+      items: [
+        { id: "nv-us", name: "Nirvana", disambiguation: "US grunge band" },
+        { id: "nv-uk", name: "Nirvana", disambiguation: "60s UK band" },
+      ],
     });
 
     const { artists } = await searchArtists("nirvana");
@@ -101,12 +97,10 @@ describe("searchLibraryTracks", () => {
   it("asks GET /search/library for the query and returns its tracks", async () => {
     const track = { id: "9", title: "Blinding Lights", streamPath: "/s" };
     mockApi.get.mockResolvedValue({
-      data: {
-        query: "Blinding Lights",
-        artists: [],
-        albums: [],
-        tracks: [track],
-      },
+      query: "Blinding Lights",
+      artists: [],
+      albums: [],
+      tracks: [track],
     });
 
     await expect(searchLibraryTracks("Blinding Lights")).resolves.toEqual([
@@ -125,13 +119,11 @@ describe("searchLibrary", () => {
     const track = { id: "77", title: "Karma Police", streamPath: "/s" };
     const playlist = { id: "f1", name: "Karma Mix", sourceFlowId: "f1" };
     mockApi.get.mockResolvedValue({
-      data: {
-        query: "karma",
-        artists: [artist],
-        albums: [album],
-        tracks: [track],
-        playlists: [playlist],
-      },
+      query: "karma",
+      artists: [artist],
+      albums: [album],
+      tracks: [track],
+      playlists: [playlist],
     });
 
     await expect(searchLibrary("karma")).resolves.toEqual({
@@ -151,7 +143,7 @@ describe("resolveStreamingLink", () => {
   it("passes the link to GET /search/link as url", async () => {
     const link =
       "https://music.apple.com/us/album/after-hours/1499378108?i=1499378615";
-    mockApi.get.mockResolvedValue({ data: { kind: "track" } });
+    mockApi.get.mockResolvedValue({ kind: "track" });
 
     await resolveStreamingLink(link);
 
@@ -164,42 +156,40 @@ describe("resolveStreamingLink", () => {
 describe("searchCatalog", () => {
   it("reads catalog artists, albums, songs and the outage status from GET /search/unified", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        query: "abbey road",
-        status: "unavailable",
-        top: null,
-        artists: [{ id: "a-1", name: "The Beatles", inLibrary: true }],
-        albums: [
-          {
-            id: "rg-1",
-            title: "Abbey Road",
-            artistName: "The Beatles",
-            artistMbid: "a-1",
-            releaseDate: "1969-09-26",
-            primaryType: "Album",
-            secondaryTypes: [],
-            coverUrl: null,
-          },
-          // A Library album with no MBID has no release page to open.
-          { id: null, title: "Rips", artistName: "Unknown", artistMbid: null },
-        ],
-        tracks: [
-          {
-            type: "track",
-            source: "metadata",
-            id: "rec-1",
-            key: "rec-1",
-            title: "Come Together",
-            artistName: "The Beatles",
-            albumTitle: "Abbey Road",
-            albumMbid: "rg-1",
-            artistMbid: "a-1",
-            coverUrl: "https://coverartarchive.org/release/r-1/front.jpg",
-            streamPath: null,
-            inLibrary: false,
-          },
-        ],
-      },
+      query: "abbey road",
+      status: "unavailable",
+      top: null,
+      artists: [{ id: "a-1", name: "The Beatles", inLibrary: true }],
+      albums: [
+        {
+          id: "rg-1",
+          title: "Abbey Road",
+          artistName: "The Beatles",
+          artistMbid: "a-1",
+          releaseDate: "1969-09-26",
+          primaryType: "Album",
+          secondaryTypes: [],
+          coverUrl: null,
+        },
+        // A Library album with no MBID has no release page to open.
+        { id: null, title: "Rips", artistName: "Unknown", artistMbid: null },
+      ],
+      tracks: [
+        {
+          type: "track",
+          source: "metadata",
+          id: "rec-1",
+          key: "rec-1",
+          title: "Come Together",
+          artistName: "The Beatles",
+          albumTitle: "Abbey Road",
+          albumMbid: "rg-1",
+          artistMbid: "a-1",
+          coverUrl: "https://coverartarchive.org/release/r-1/front.jpg",
+          streamPath: null,
+          inLibrary: false,
+        },
+      ],
     });
 
     const result = await searchCatalog("abbey road");
@@ -245,7 +235,7 @@ describe("addArtist", () => {
       queued: true,
       artistName: "Radiohead",
     };
-    mockApi.post.mockResolvedValue({ data: response });
+    mockApi.post.mockResolvedValue(response);
 
     const result = await addArtist({
       foreignArtistId: "abc-123",
@@ -277,7 +267,7 @@ describe("getSimilarArtists", () => {
     const similar = [
       { id: "2", name: "Atoms for Peace", image: null, match: 80 },
     ];
-    mockApi.get.mockResolvedValue({ data: { artists: similar } });
+    mockApi.get.mockResolvedValue({ artists: similar });
 
     const result = await getSimilarArtists("abc-123");
     expect(mockApi.get).toHaveBeenCalledWith("/artists/abc-123/similar", {
@@ -287,7 +277,7 @@ describe("getSimilarArtists", () => {
   });
 
   it("passes custom limit", async () => {
-    mockApi.get.mockResolvedValue({ data: { artists: [] } });
+    mockApi.get.mockResolvedValue({ artists: [] });
 
     await getSimilarArtists("abc-123", 5);
     expect(mockApi.get).toHaveBeenCalledWith("/artists/abc-123/similar", {
@@ -308,7 +298,7 @@ describe("getDiscovery", () => {
   };
 
   it("calls GET /discover without params", async () => {
-    mockApi.get.mockResolvedValue({ data: emptyResponse });
+    mockApi.get.mockResolvedValue(emptyResponse);
 
     const result = await getDiscovery();
     expect(mockApi.get).toHaveBeenCalledWith("/discover");
@@ -331,7 +321,7 @@ describe("getRecentlyAdded", () => {
         addedAt: "2026-04-01T00:00:00Z",
       },
     ];
-    mockApi.get.mockResolvedValue({ data: response });
+    mockApi.get.mockResolvedValue(response);
 
     const result = await getRecentlyAdded();
     expect(mockApi.get).toHaveBeenCalledWith("/library/recent");
@@ -355,7 +345,7 @@ describe("getRecentReleases", () => {
         releaseDate: "2007-10-10",
       },
     ];
-    mockApi.get.mockResolvedValue({ data: response });
+    mockApi.get.mockResolvedValue(response);
 
     const result = await getRecentReleases();
     expect(mockApi.get).toHaveBeenCalledWith("/library/recent-releases");
@@ -371,7 +361,7 @@ describe("getRecentReleases", () => {
 describe("getReleaseFeed", () => {
   it("asks GET /library/releases for one window's page", async () => {
     const response = { releases: [], hasMore: false };
-    mockApi.get.mockResolvedValue({ data: response });
+    mockApi.get.mockResolvedValue(response);
 
     const result = await getReleaseFeed("upcoming", 24, 24);
 
@@ -390,7 +380,7 @@ describe("getNearbyShows", () => {
   };
 
   it("calls GET /discover/nearby-shows without params when nothing is provided", async () => {
-    mockApi.get.mockResolvedValue({ data: emptyResponse });
+    mockApi.get.mockResolvedValue(emptyResponse);
 
     await getNearbyShows();
     expect(mockApi.get).toHaveBeenCalledWith("/discover/nearby-shows", {
@@ -406,7 +396,7 @@ describe("getNearbyShows", () => {
     ],
     [{ zip: "", country: "" }, undefined],
   ])("sends the location %o as %o", async (location, params) => {
-    mockApi.get.mockResolvedValue({ data: emptyResponse });
+    mockApi.get.mockResolvedValue(emptyResponse);
 
     await getNearbyShows(location);
     expect(mockApi.get).toHaveBeenCalledWith("/discover/nearby-shows", {
@@ -422,7 +412,7 @@ describe("getNearbyShows", () => {
 
 describe("Browse playlists", () => {
   it("reads the shelf, its featured scope, Made for You, and a playlist by provider and id", async () => {
-    mockApi.get.mockResolvedValue({ data: {} });
+    mockApi.get.mockResolvedValue({});
 
     await getEditorialShelf();
     await getEditorialShelf("featured");
@@ -438,7 +428,7 @@ describe("Browse playlists", () => {
   });
 
   it("saves a playlist through its library route", async () => {
-    mockApi.post.mockResolvedValue({ data: {} });
+    mockApi.post.mockResolvedValue({});
 
     await addEditorialPlaylistToLibrary("deezer", "878989033");
 
@@ -448,7 +438,7 @@ describe("Browse playlists", () => {
   });
 
   it("names the link lookup's query as the server reads it", async () => {
-    mockApi.get.mockResolvedValue({ data: {} });
+    mockApi.get.mockResolvedValue({});
     const params = { artist: "Nirvana", album: "Nevermind", albumId: "119853" };
 
     await getEditorialLinks(params);

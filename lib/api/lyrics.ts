@@ -7,9 +7,8 @@ import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
  * then asks LRCLIB. Null when it finds none, and for an instrumental.
  */
 export async function getLyrics(lookup: LyricsLookup): Promise<Lyrics | null> {
-  const r = await api.get<{ lyrics: Lyrics | null }>("/lyrics", {
+  const { lyrics } = await api.get<{ lyrics: Lyrics | null }>("/lyrics", {
     params: lookup,
   });
-  const lyrics = r.data.lyrics;
   return lyrics && lyrics.lines.length > 0 ? lyrics : null;
 }

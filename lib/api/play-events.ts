@@ -20,8 +20,11 @@ type RecordPlayEventResponse = {
  * title, and artist; every other field is optional.
  */
 export async function recordPlayEvent(input: PlayEventInput) {
-  const r = await api.post<RecordPlayEventResponse>("/play-events", input);
-  return r.data?.event ?? null;
+  const recorded = await api.post<RecordPlayEventResponse>(
+    "/play-events",
+    input,
+  );
+  return recorded?.event ?? null;
 }
 
 /**

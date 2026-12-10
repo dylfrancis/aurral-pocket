@@ -36,9 +36,7 @@ beforeEach(() => {
 
 describe("recordPlayEvent", () => {
   it("posts the play and unwraps the stored event", async () => {
-    mockPost.mockResolvedValue({
-      data: { event: { ...event, id: 1, userId: 2 } },
-    });
+    mockPost.mockResolvedValue({ event: { ...event, id: 1, userId: 2 } });
 
     const result = await recordPlayEvent(event);
 
@@ -47,7 +45,7 @@ describe("recordPlayEvent", () => {
   });
 
   it("returns null when the envelope carries no event", async () => {
-    mockPost.mockResolvedValue({ data: {} });
+    mockPost.mockResolvedValue({});
     await expect(recordPlayEvent(event)).resolves.toBeNull();
   });
 });

@@ -60,8 +60,6 @@ type RequestConfig = {
   _retried?: boolean;
 };
 
-type ApiResponse<T> = { data: T; status: number };
-
 let baseURL = "";
 let authToken: string | null = null;
 let customHeaders: Record<string, string> = {};
@@ -270,7 +268,7 @@ async function attemptSilentReAuth(
     const creds = await SecureStorage.getCredentials();
     if (!creds || session !== sessionCount) return "failed";
 
-    const { data } = await request<LoginResponse>("POST", "/auth/login", creds);
+    const data = await request<LoginResponse>("POST", "/auth/login", creds);
     if (session !== sessionCount) return "failed";
 
     authToken = data.token;
@@ -312,16 +310,17 @@ function isLostSession(error: ApiError, path: string) {
   );
 }
 
+/** Sends the request again once signed back in. Throws when it can't. */
 async function handle401<T>(
   method: string,
   path: string,
   body: unknown,
   config: RequestConfig,
   session: number,
-): Promise<ApiResponse<T> | null> {
+): Promise<T> {
   // An answer that arrived after sign-out, or after switching accounts, has no
   // session to recover.
-  if (!authToken || session !== sessionCount) return null;
+  if (!authToken || session !== sessionCount) throw sessionExpired();
 
   if (!reAuthPromise) {
     const attempt = (async () => {
@@ -361,7 +360,11 @@ async function handle401<T>(
   if (success && session === sessionCount) {
     return request<T>(method, path, body, { ...config, _retried: true });
   }
-  return null;
+  throw sessionExpired();
+}
+
+function sessionExpired() {
+  return new ApiError(401, "Session expired");
 }
 
 async function request<T>(
@@ -369,7 +372,7 @@ async function request<T>(
   path: string,
   body?: unknown,
   config: RequestConfig = {},
-): Promise<ApiResponse<T>> {
+): Promise<T> {
   const session = sessionCount;
   const url = buildUrl(path, config.params);
   const headers: Record<string, string> = {
@@ -436,9 +439,7 @@ async function request<T>(
     const msg = errorBody?.message || errorBody?.error || response.statusText;
     const error = new ApiError(response.status, msg, parsed ?? text);
     if (isLostSession(error, path) && !config._retried) {
-      const retried = await handle401<T>(method, path, body, config, session);
-      if (retried) return retried;
-      throw new ApiError(401, "Session expired");
+      return handle401<T>(method, path, body, config, session);
     }
     throw error;
   }
@@ -454,7 +455,7 @@ async function request<T>(
     );
   }
 
-  return { data: parsed as T, status: response.status };
+  return parsed as T;
 }
 
 // Cloudflare's Bot Fight Mode / Browser Integrity Check / Managed Challenge

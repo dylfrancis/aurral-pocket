@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 describe("getDiscoveryFeedback", () => {
-  // Aurral wraps the list as { feedback: [...] }; reading r.data directly
+  // Aurral wraps the list as { feedback: [...] }; reading the body as the list
   // yields an empty blocklist with no error to show for it.
   it("unwraps the feedback array from the response envelope", async () => {
     const entry = {
@@ -39,7 +39,7 @@ describe("getDiscoveryFeedback", () => {
       action: "block_artist",
       sourceContext: "blocklist",
     };
-    mockGet.mockResolvedValue({ data: { feedback: [entry] } });
+    mockGet.mockResolvedValue({ feedback: [entry] });
 
     const result = await getDiscoveryFeedback();
 
@@ -48,21 +48,21 @@ describe("getDiscoveryFeedback", () => {
   });
 
   it("returns an empty array when the envelope has no feedback", async () => {
-    mockGet.mockResolvedValue({ data: {} });
+    mockGet.mockResolvedValue({});
     await expect(getDiscoveryFeedback()).resolves.toEqual([]);
   });
 
   it("returns an empty array for a bare array body", async () => {
     // Defensive: an unwrapped body is not the documented shape, so it should
     // degrade to empty rather than be trusted.
-    mockGet.mockResolvedValue({ data: [] });
+    mockGet.mockResolvedValue([]);
     await expect(getDiscoveryFeedback()).resolves.toEqual([]);
   });
 });
 
 describe("addDiscoveryFeedback", () => {
   it("posts the block payload", async () => {
-    mockPost.mockResolvedValue({ data: { success: true } });
+    mockPost.mockResolvedValue({ success: true });
 
     await addDiscoveryFeedback({
       action: "block_artist",
@@ -82,7 +82,7 @@ describe("addDiscoveryFeedback", () => {
 
 describe("deleteDiscoveryFeedback", () => {
   it("encodes the id in the path", async () => {
-    mockDelete.mockResolvedValue({ data: { success: true } });
+    mockDelete.mockResolvedValue({ success: true });
 
     await deleteDiscoveryFeedback("fb/1");
 

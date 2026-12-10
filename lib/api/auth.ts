@@ -3,11 +3,11 @@ import { api } from "./client";
 import type { LoginRequest, LoginResponse, MeResponse } from "@/lib/types/auth";
 
 export function login(creds: LoginRequest) {
-  return api.post<LoginResponse>("/auth/login", creds).then((r) => r.data);
+  return api.post<LoginResponse>("/auth/login", creds);
 }
 
 export function getMe() {
-  return api.get<MeResponse>("/auth/me").then((r) => r.data);
+  return api.get<MeResponse>("/auth/me");
 }
 
 /**
@@ -15,13 +15,11 @@ export function getMe() {
  * a new session.
  */
 export function reauth(currentPassword: string) {
-  return api
-    .post<{ success: boolean }>("/auth/reauth", { currentPassword })
-    .then((r) => r.data);
+  return api.post<{ success: boolean }>("/auth/reauth", { currentPassword });
 }
 
 export function logout() {
-  return api.post("/auth/logout").then((r) => r.data);
+  return api.post("/auth/logout");
 }
 
 /** Signs out on a server other than the one the API client talks to. */
@@ -41,7 +39,8 @@ export async function endSessionAt(
  * stands in for the browser's cookie, which the app never sees.
  */
 export function exchangeOidcCode(code: string, codeVerifier: string) {
-  return api
-    .post<unknown>("/auth/oidc/exchange", { code, code_verifier: codeVerifier })
-    .then((r) => r.data);
+  return api.post<unknown>("/auth/oidc/exchange", {
+    code,
+    code_verifier: codeVerifier,
+  });
 }

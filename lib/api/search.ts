@@ -37,11 +37,11 @@ export async function searchArtists(
   query: string,
   limit = 24,
 ): Promise<SearchArtistsResponse> {
-  const r = await api.get<SearchArtistsWire>("/search", {
+  const { items } = await api.get<SearchArtistsWire>("/search", {
     params: { q: query, scope: "artist", limit },
   });
   return {
-    artists: r.data.items.map(({ id, name, disambiguation }) => ({
+    artists: items.map(({ id, name, disambiguation }) => ({
       id,
       name,
       disambiguation: disambiguation || null,
@@ -58,17 +58,18 @@ export async function searchCatalog(
   query: string,
   limit = 30,
 ): Promise<CatalogSearchResponse> {
-  const r = await api.get<CatalogSearchWire>("/search/unified", {
-    params: { q: query, limit },
-  });
+  const { status, artists, albums, tracks } = await api.get<CatalogSearchWire>(
+    "/search/unified",
+    { params: { q: query, limit } },
+  );
   return {
-    status: r.data.status,
-    artists: r.data.artists.map(({ id, name, disambiguation }) => ({
+    status,
+    artists: artists.map(({ id, name, disambiguation }) => ({
       id,
       name,
       disambiguation: disambiguation || null,
     })),
-    albums: r.data.albums.flatMap((album) =>
+    albums: albums.flatMap((album) =>
       album.id
         ? [
             {
@@ -85,7 +86,7 @@ export async function searchCatalog(
           ]
         : [],
     ),
-    songs: r.data.tracks.map((song) => ({
+    songs: tracks.map((song) => ({
       id: song.id,
       title: song.title,
       artistName: song.artistName,
@@ -113,29 +114,27 @@ export async function searchLibraryTracks(query: string, limit = 30) {
  * server allows at most 30.
  */
 export async function searchLibrary(query: string, limit = 30) {
-  const r = await api.get<LibrarySearchResponse>("/search/library", {
-    params: { q: query, limit },
-  });
-  const { artists, albums, tracks, playlists } = r.data;
+  const { artists, albums, tracks, playlists } =
+    await api.get<LibrarySearchResponse>("/search/library", {
+      params: { q: query, limit },
+    });
   return { query, artists, albums, tracks, playlists };
 }
 
 /** What a Spotify, Apple Music, TIDAL, Deezer or YouTube Music link names. */
 export async function resolveStreamingLink(url: string) {
-  const r = await api.get<StreamingLink>("/search/link", { params: { url } });
-  return r.data;
+  return api.get<StreamingLink>("/search/link", { params: { url } });
 }
 
 export async function addArtist(params: AddArtistRequest) {
-  const r = await api.post<AddArtistResponse>("/library/artists", params);
-  return r.data;
+  return api.post<AddArtistResponse>("/library/artists", params);
 }
 
 export async function getTagSuggestions(query: string, limit = 10) {
-  const r = await api.get<TagSuggestionsResponse>("/discover/tags", {
+  const { tags } = await api.get<TagSuggestionsResponse>("/discover/tags", {
     params: { q: query, limit },
   });
-  return r.data.tags;
+  return tags;
 }
 
 export async function getArtistsByTag(
@@ -144,32 +143,31 @@ export async function getArtistsByTag(
   limit = 24,
   offset = 0,
 ) {
-  const r = await api.get<TagArtistsResponse>("/discover/by-tag", {
+  return api.get<TagArtistsResponse>("/discover/by-tag", {
     params: { tag, scope, limit, offset },
   });
-  return r.data;
 }
 
 export async function getSimilarArtists(mbid: string, limit = 10) {
-  const r = await api.get<SimilarArtistsResponse>(`/artists/${mbid}/similar`, {
-    params: { limit },
-  });
-  return r.data.artists;
+  const { artists } = await api.get<SimilarArtistsResponse>(
+    `/artists/${mbid}/similar`,
+    {
+      params: { limit },
+    },
+  );
+  return artists;
 }
 
 export async function getDiscovery() {
-  const r = await api.get<DiscoveryResponse>("/discover");
-  return r.data;
+  return api.get<DiscoveryResponse>("/discover");
 }
 
 export async function getRecentlyAdded() {
-  const r = await api.get<RecentlyAddedResponse>("/library/recent");
-  return r.data;
+  return api.get<RecentlyAddedResponse>("/library/recent");
 }
 
 export async function getRecentReleases() {
-  const r = await api.get<RecentReleasesResponse>("/library/recent-releases");
-  return r.data;
+  return api.get<RecentReleasesResponse>("/library/recent-releases");
 }
 
 /** One page of the web's Releases page: released newest first, upcoming soonest first. */
@@ -178,44 +176,37 @@ export async function getReleaseFeed(
   offset: number,
   limit: number,
 ) {
-  const r = await api.get<ReleaseFeedResponse>("/library/releases", {
+  return api.get<ReleaseFeedResponse>("/library/releases", {
     params: { when, offset, limit },
   });
-  return r.data;
 }
 
 export async function getEditorialShelf(scope?: EditorialShelfScope) {
-  const r = await api.get<EditorialShelfResponse>("/discover/playlists", {
+  return api.get<EditorialShelfResponse>("/discover/playlists", {
     params: scope ? { scope } : undefined,
   });
-  return r.data;
 }
 
 export async function getMadeForYou() {
-  const r = await api.get<MadeForYouResponse>(
-    "/discover/playlists/made-for-you",
-  );
-  return r.data;
+  return api.get<MadeForYouResponse>("/discover/playlists/made-for-you");
 }
 
 export async function getEditorialPlaylist(
   provider: BrowseProvider,
   playlistId: string,
 ) {
-  const r = await api.get<EditorialPlaylist>(
+  return api.get<EditorialPlaylist>(
     `/discover/playlists/${encodeURIComponent(provider)}/${encodeURIComponent(playlistId)}`,
   );
-  return r.data;
 }
 
 export async function addEditorialPlaylistToLibrary(
   provider: BrowseProvider,
   playlistId: string,
 ) {
-  const r = await api.post<EditorialLibraryAddResponse>(
+  return api.post<EditorialLibraryAddResponse>(
     `/discover/playlists/${encodeURIComponent(provider)}/${encodeURIComponent(playlistId)}/library`,
   );
-  return r.data;
 }
 
 export async function getEditorialLinks(params: {
@@ -223,22 +214,19 @@ export async function getEditorialLinks(params: {
   album?: string | null;
   albumId?: string | null;
 }) {
-  const r = await api.get<EditorialLinks>("/discover/playlists/links", {
+  return api.get<EditorialLinks>("/discover/playlists/links", {
     params,
   });
-  return r.data;
 }
 
 export async function getTrendingCharts() {
-  const r = await api.get<TrendingChartsResponse>("/discover/trending");
-  return r.data;
+  return api.get<TrendingChartsResponse>("/discover/trending");
 }
 
 export async function getTrendingGenreChart(genreId: string) {
-  const r = await api.get<TrendingGenreChart>(
+  return api.get<TrendingGenreChart>(
     `/discover/trending/genres/${encodeURIComponent(genreId)}`,
   );
-  return r.data;
 }
 
 export async function getNearbyShows({
@@ -251,8 +239,7 @@ export async function getNearbyShows({
   const params: Record<string, string> = {};
   if (zip) params.zip = zip;
   if (country) params.country = country;
-  const r = await api.get<NearbyShowsResponse>("/discover/nearby-shows", {
+  return api.get<NearbyShowsResponse>("/discover/nearby-shows", {
     params: Object.keys(params).length > 0 ? params : undefined,
   });
-  return r.data;
 }

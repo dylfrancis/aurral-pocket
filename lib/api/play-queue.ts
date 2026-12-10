@@ -36,8 +36,8 @@ export type PlayQueueSave = {
 };
 
 export async function getPlayQueue(): Promise<PlayQueue | null> {
-  const r = await api.get<{ queue: PlayQueue | null }>("/play-queue");
-  return r.data.queue ?? null;
+  const { queue } = await api.get<{ queue: PlayQueue | null }>("/play-queue");
+  return queue ?? null;
 }
 
 /**
@@ -47,6 +47,9 @@ export async function getPlayQueue(): Promise<PlayQueue | null> {
 export async function savePlayQueue(
   save: PlayQueueSave,
 ): Promise<number | null> {
-  const r = await api.put<{ changed: number | null }>("/play-queue", save);
-  return r.data.changed ?? null;
+  const { changed } = await api.put<{ changed: number | null }>(
+    "/play-queue",
+    save,
+  );
+  return changed ?? null;
 }

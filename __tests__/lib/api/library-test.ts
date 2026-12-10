@@ -49,7 +49,7 @@ beforeEach(() => {
 describe("getLibraryArtist", () => {
   it("calls GET /library/artists/:mbid", async () => {
     const artist = { id: "1", mbid: "abc-123", artistName: "Test" };
-    mockApi.get.mockResolvedValue({ data: artist });
+    mockApi.get.mockResolvedValue(artist);
 
     const result = await getLibraryArtist("abc-123");
     expect(mockApi.get).toHaveBeenCalledWith("/library/artists/abc-123");
@@ -60,7 +60,7 @@ describe("getLibraryArtist", () => {
 describe("getArtistCover", () => {
   it("calls GET /artists/:mbid/cover", async () => {
     const cover = { images: [{ image: "https://img.com/1.jpg", front: true }] };
-    mockApi.get.mockResolvedValue({ data: cover });
+    mockApi.get.mockResolvedValue(cover);
 
     const result = await getArtistCover("abc-123");
     expect(mockApi.get).toHaveBeenCalledWith("/artists/abc-123/cover");
@@ -71,7 +71,7 @@ describe("getArtistCover", () => {
 describe("getAlbumCover", () => {
   it("calls GET /artists/release-group/:mbid/cover", async () => {
     const cover = { images: [{ image: "https://img.com/2.jpg", front: true }] };
-    mockApi.get.mockResolvedValue({ data: cover });
+    mockApi.get.mockResolvedValue(cover);
 
     const result = await getAlbumCover("def-456");
     expect(mockApi.get).toHaveBeenCalledWith(
@@ -82,7 +82,7 @@ describe("getAlbumCover", () => {
   });
 
   it("sends the names the server can search by", async () => {
-    mockApi.get.mockResolvedValue({ data: { images: [] } });
+    mockApi.get.mockResolvedValue({ images: [] });
 
     await getAlbumCover("def-456", {
       artistName: "Tinashe",
@@ -98,7 +98,7 @@ describe("getAlbumCover", () => {
 
 describe("deleteAurralAlbum", () => {
   it("deletes the album's files by Library id when asked to", async () => {
-    mockApi.delete.mockResolvedValue({ data: { success: true } });
+    mockApi.delete.mockResolvedValue({ success: true });
 
     await deleteAurralAlbum("14", true);
     expect(mockApi.delete).toHaveBeenCalledWith("/library/albums/14", {
@@ -109,8 +109,8 @@ describe("deleteAurralAlbum", () => {
 
 describe("album editions", () => {
   it("names an edition by its release the way each route takes it", async () => {
-    mockApi.get.mockResolvedValue({ data: { previews: {} } });
-    mockApi.put.mockResolvedValue({ data: { success: true } });
+    mockApi.get.mockResolvedValue({ previews: {} });
+    mockApi.put.mockResolvedValue({ success: true });
 
     await getReleaseGroupTracks("rg-1", "rel-2");
     await getReleaseGroupPreviews("rg-1", {
@@ -143,7 +143,7 @@ describe("researchAurralAlbum", () => {
 
   it("monitors an unmonitored album, which queues its missing tracks", async () => {
     mockApi.put.mockResolvedValue({
-      data: { albumStatus: { status: "queued", releaseDate: null } },
+      albumStatus: { status: "queued", releaseDate: null },
     });
 
     const status = await researchAurralAlbum(
@@ -160,7 +160,7 @@ describe("researchAurralAlbum", () => {
 
   it("requests a monitored album again", async () => {
     mockApi.post.mockResolvedValue({
-      data: { albumStatus: { status: "queued", releaseDate: null } },
+      albumStatus: { status: "queued", releaseDate: null },
     });
 
     await researchAurralAlbum({ ...album, monitored: true }, artist);
@@ -184,7 +184,7 @@ describe("requestAlbumFromSearch", () => {
   };
 
   it("posts to /library/albums/request with the payload", async () => {
-    mockApi.post.mockResolvedValue({ data: { createdArtist: false } });
+    mockApi.post.mockResolvedValue({ createdArtist: false });
 
     await requestAlbumFromSearch(payload);
     expect(mockApi.post).toHaveBeenCalledWith(
@@ -194,7 +194,7 @@ describe("requestAlbumFromSearch", () => {
   });
 
   it("returns the response data", async () => {
-    mockApi.post.mockResolvedValue({ data: { createdArtist: true } });
+    mockApi.post.mockResolvedValue({ createdArtist: true });
 
     const result = await requestAlbumFromSearch(payload);
     expect(result).toEqual({ createdArtist: true });
@@ -208,7 +208,7 @@ describe("requestAlbumFromSearch", () => {
 
 describe("getCanonicalLibraryPage", () => {
   it("sends only the parameters the caller set", async () => {
-    mockApi.get.mockResolvedValue({ data: { kind: "albums" } });
+    mockApi.get.mockResolvedValue({ kind: "albums" });
 
     await getCanonicalLibraryPage({
       kind: "albums",
@@ -224,7 +224,7 @@ describe("getCanonicalLibraryPage", () => {
   });
 
   it("serialises every supported filter", async () => {
-    mockApi.get.mockResolvedValue({ data: { kind: "tracks" } });
+    mockApi.get.mockResolvedValue({ kind: "tracks" });
 
     await getCanonicalLibraryPage({
       kind: "tracks",
@@ -263,7 +263,7 @@ describe("getCanonicalLibraryPage", () => {
   it("sends availableOnly=false rather than omitting it", async () => {
     // Aurral 2.9 reads an omitted availableOnly as the server's library view,
     // which hides wanted albums. Only an explicit "false" asks for them.
-    mockApi.get.mockResolvedValue({ data: { kind: "artists" } });
+    mockApi.get.mockResolvedValue({ kind: "artists" });
 
     await getCanonicalLibraryPage({ kind: "artists", availableOnly: false });
     expect(mockApi.get).toHaveBeenCalledWith("/library", {
@@ -272,7 +272,7 @@ describe("getCanonicalLibraryPage", () => {
   });
 
   it("defaults pageSize to 100 because Aurral 2.6 rejects requests without it", async () => {
-    mockApi.get.mockResolvedValue({ data: { kind: "genres" } });
+    mockApi.get.mockResolvedValue({ kind: "genres" });
 
     await getCanonicalLibraryPage({ kind: "genres" });
     expect(mockApi.get).toHaveBeenCalledWith("/library", {
@@ -285,31 +285,29 @@ describe("getCanonicalLibraryPage", () => {
     // are flat, and the id is a number. Reading `artistName` off a raw row
     // crashed the library screen's sort.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "artists",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [
-          {
-            id: 7,
-            identityKey: "artist:radiohead",
-            mbid: "mb-1",
-            name: "Radiohead",
-            sortName: "Radiohead",
-            monitored: true,
-            albumCount: 3,
-            trackCount: 30,
-            sizeOnDisk: 123,
-            sources: ["aurral"],
-            available: true,
-            coverUrl: "/api/library/artists/7/cover?v=abc",
-          },
-        ],
-        albums: [],
-        tracks: [],
-      },
+      kind: "artists",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [
+        {
+          id: 7,
+          identityKey: "artist:radiohead",
+          mbid: "mb-1",
+          name: "Radiohead",
+          sortName: "Radiohead",
+          monitored: true,
+          albumCount: 3,
+          trackCount: 30,
+          sizeOnDisk: 123,
+          sources: ["aurral"],
+          available: true,
+          coverUrl: "/api/library/artists/7/cover?v=abc",
+        },
+      ],
+      albums: [],
+      tracks: [],
     });
 
     const page = await getCanonicalLibraryPage({ kind: "artists" });
@@ -336,34 +334,32 @@ describe("getCanonicalLibraryPage", () => {
     // (trackCount, availableTrackCount). The screens read the legacy Album
     // shape, so the page must map every row before returning.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "albums",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [
-          {
-            id: 12,
-            identityKey: "album:in-rainbows",
-            mbid: "mb-album-1",
-            releaseGroupMbid: "mb-rg-1",
-            artistId: 7,
-            title: "In Rainbows",
-            albumArtist: "Radiohead",
-            releaseDate: "2007-10-10",
-            monitored: true,
-            managed: true,
-            trackCount: 10,
-            availableTrackCount: 5,
-            sources: ["aurral"],
-            available: true,
-            coverUrl: "/api/library/albums/12/cover?v=abc",
-          },
-        ],
-        tracks: [],
-      },
+      kind: "albums",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [
+        {
+          id: 12,
+          identityKey: "album:in-rainbows",
+          mbid: "mb-album-1",
+          releaseGroupMbid: "mb-rg-1",
+          artistId: 7,
+          title: "In Rainbows",
+          albumArtist: "Radiohead",
+          releaseDate: "2007-10-10",
+          monitored: true,
+          managed: true,
+          trackCount: 10,
+          availableTrackCount: 5,
+          sources: ["aurral"],
+          available: true,
+          coverUrl: "/api/library/albums/12/cover?v=abc",
+        },
+      ],
+      tracks: [],
     });
 
     const page = await getCanonicalLibraryPage({ kind: "albums" });
@@ -397,33 +393,31 @@ describe("getCanonicalLibraryPage", () => {
     // A monitored album that is still downloading has canonical track rows
     // but no media files. The artist screen must keep showing it at 0%.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "albums",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [
-          {
-            id: 13,
-            identityKey: "album:wanted",
-            mbid: null,
-            releaseGroupMbid: "mb-rg-2",
-            artistId: 7,
-            title: "Wanted Album",
-            albumArtist: "Radiohead",
-            releaseDate: null,
-            monitored: true,
-            managed: true,
-            trackCount: 8,
-            availableTrackCount: 0,
-            sources: ["aurral"],
-            available: false,
-          },
-        ],
-        tracks: [],
-      },
+      kind: "albums",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [
+        {
+          id: 13,
+          identityKey: "album:wanted",
+          mbid: null,
+          releaseGroupMbid: "mb-rg-2",
+          artistId: 7,
+          title: "Wanted Album",
+          albumArtist: "Radiohead",
+          releaseDate: null,
+          monitored: true,
+          managed: true,
+          trackCount: 8,
+          availableTrackCount: 0,
+          sources: ["aurral"],
+          available: false,
+        },
+      ],
+      tracks: [],
     });
 
     const page = await getCanonicalLibraryPage({ kind: "albums" });
@@ -456,16 +450,14 @@ describe("getCanonicalLibraryPage", () => {
     // A missed flag would offer the monitor and delete actions on an album
     // their routes refuse.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "albums",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [{ id: 16, title: "Scanned Album", managed: false }],
-        tracks: [],
-      },
+      kind: "albums",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [{ id: 16, title: "Scanned Album", managed: false }],
+      tracks: [],
     });
 
     const page = await getCanonicalLibraryPage({ kind: "albums" });
@@ -477,44 +469,42 @@ describe("getCanonicalLibraryPage", () => {
     // link against the requested albumId for the disc and track number, and
     // derives streamPath the same way the server's read adapter does.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "tracks",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [],
-        tracks: [
-          {
-            id: 31,
-            identityKey: "song:weird-fishes",
-            mbid: "mb-track-1",
-            title: "Weird Fishes",
-            artistName: "Radiohead",
-            // The scanner can read a tag as a list.
-            metadata: { tags: { discsubtitle: ["The Night Side"] } },
-            albums: [
-              { albumId: 99, discNumber: 1, trackNumber: 9 },
-              { albumId: 12, discNumber: 2, trackNumber: 4 },
-            ],
-            files: [
-              {
-                id: 501,
-                albumId: 12,
-                source: "lidarr",
-                format: "flac",
-                size: 31457280,
-                durationMs: 318_000,
-                quality: { format: "FLAC", bitrate: 1024000 },
-                available: true,
-              },
-            ],
-            sources: ["lidarr"],
-            available: true,
-          },
-        ],
-      },
+      kind: "tracks",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [],
+      tracks: [
+        {
+          id: 31,
+          identityKey: "song:weird-fishes",
+          mbid: "mb-track-1",
+          title: "Weird Fishes",
+          artistName: "Radiohead",
+          // The scanner can read a tag as a list.
+          metadata: { tags: { discsubtitle: ["The Night Side"] } },
+          albums: [
+            { albumId: 99, discNumber: 1, trackNumber: 9 },
+            { albumId: 12, discNumber: 2, trackNumber: 4 },
+          ],
+          files: [
+            {
+              id: 501,
+              albumId: 12,
+              source: "lidarr",
+              format: "flac",
+              size: 31457280,
+              durationMs: 318_000,
+              quality: { format: "FLAC", bitrate: 1024000 },
+              available: true,
+            },
+          ],
+          sources: ["lidarr"],
+          available: true,
+        },
+      ],
     });
 
     const page = await getCanonicalLibraryPage({
@@ -550,27 +540,25 @@ describe("getCanonicalLibraryPage", () => {
     // A track the library wants but does not own drives the missing marker
     // in the track list, and must never look playable.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "tracks",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [],
-        tracks: [
-          {
-            id: 32,
-            identityKey: "song:wanted",
-            mbid: null,
-            title: "Wanted Track",
-            albums: [{ albumId: 12, discNumber: 1, trackNumber: 5 }],
-            files: [],
-            sources: ["lidarr"],
-            available: false,
-          },
-        ],
-      },
+      kind: "tracks",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [],
+      tracks: [
+        {
+          id: 32,
+          identityKey: "song:wanted",
+          mbid: null,
+          title: "Wanted Track",
+          albums: [{ albumId: 12, discNumber: 1, trackNumber: 5 }],
+          files: [],
+          sources: ["lidarr"],
+          available: false,
+        },
+      ],
     });
 
     const page = await getCanonicalLibraryPage({
@@ -604,35 +592,33 @@ describe("getCanonicalLibraryPage", () => {
     // A file Aurral can't stat, such as one on an unmounted drive, is still
     // listed. Aurral can't serve it, so the track must read as missing.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "tracks",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [],
-        tracks: [
-          {
-            id: 34,
-            identityKey: "song:unseen",
-            mbid: "mb-track-4",
-            title: "Unseen Track",
-            albums: [{ albumId: 12, discNumber: 1, trackNumber: 7 }],
-            files: [
-              {
-                id: 701,
-                albumId: 12,
-                format: "flac",
-                size: 300,
-                available: false,
-              },
-            ],
-            sources: ["aurral"],
-            available: false,
-          },
-        ],
-      },
+      kind: "tracks",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [],
+      tracks: [
+        {
+          id: 34,
+          identityKey: "song:unseen",
+          mbid: "mb-track-4",
+          title: "Unseen Track",
+          albums: [{ albumId: 12, discNumber: 1, trackNumber: 7 }],
+          files: [
+            {
+              id: 701,
+              albumId: 12,
+              format: "flac",
+              size: 300,
+              available: false,
+            },
+          ],
+          sources: ["aurral"],
+          available: false,
+        },
+      ],
     });
 
     const page = await getCanonicalLibraryPage({
@@ -651,42 +637,40 @@ describe("getCanonicalLibraryPage", () => {
     // pick order mirrors the server adapter: available album-scoped file,
     // then available unscoped file, then any file.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "tracks",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [],
-        tracks: [
-          {
-            id: 33,
-            identityKey: "song:two-files",
-            mbid: "mb-track-3",
-            title: "Two Files",
-            albums: [{ albumId: 12, discNumber: 1, trackNumber: 6 }],
-            files: [
-              {
-                id: 601,
-                albumId: 12,
-                format: "mp3",
-                size: 100,
-                available: false,
-              },
-              {
-                id: 602,
-                albumId: null,
-                format: "flac",
-                size: 200,
-                available: true,
-              },
-            ],
-            sources: ["aurral"],
-            available: true,
-          },
-        ],
-      },
+      kind: "tracks",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [],
+      tracks: [
+        {
+          id: 33,
+          identityKey: "song:two-files",
+          mbid: "mb-track-3",
+          title: "Two Files",
+          albums: [{ albumId: 12, discNumber: 1, trackNumber: 6 }],
+          files: [
+            {
+              id: 601,
+              albumId: 12,
+              format: "mp3",
+              size: 100,
+              available: false,
+            },
+            {
+              id: 602,
+              albumId: null,
+              format: "flac",
+              size: 200,
+              available: true,
+            },
+          ],
+          sources: ["aurral"],
+          available: true,
+        },
+      ],
     });
 
     const page = await getCanonicalLibraryPage({
@@ -705,37 +689,35 @@ describe("getCanonicalLibraryPage", () => {
     // The Songs list reads tracks from every album. A track on a compilation
     // and its own album has its file on only one of them.
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "tracks",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [],
-        albums: [],
-        tracks: [
-          {
-            id: 35,
-            identityKey: "song:on-two-albums",
-            title: "On Two Albums",
-            albums: [
-              { albumId: 12, discNumber: 1, trackNumber: 3 },
-              { albumId: 15, discNumber: 1, trackNumber: 9 },
-            ],
-            files: [
-              {
-                id: 801,
-                albumId: 15,
-                format: "flac",
-                size: 400,
-                available: true,
-              },
-            ],
-            sources: ["aurral"],
-            available: true,
-          },
-        ],
-      },
+      kind: "tracks",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [],
+      albums: [],
+      tracks: [
+        {
+          id: 35,
+          identityKey: "song:on-two-albums",
+          title: "On Two Albums",
+          albums: [
+            { albumId: 12, discNumber: 1, trackNumber: 3 },
+            { albumId: 15, discNumber: 1, trackNumber: 9 },
+          ],
+          files: [
+            {
+              id: 801,
+              albumId: 15,
+              format: "flac",
+              size: 400,
+              available: true,
+            },
+          ],
+          sources: ["aurral"],
+          available: true,
+        },
+      ],
     });
 
     const page = await getCanonicalLibraryPage({
@@ -750,18 +732,16 @@ describe("getCanonicalLibraryPage", () => {
 
   it("fills defaults for a file-scanned artist with no MBID", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        kind: "artists",
-        page: 1,
-        pageSize: 100,
-        total: 1,
-        hasMore: false,
-        artists: [
-          { id: 8, identityKey: "artist:unknown", mbid: null, name: "Unknown" },
-        ],
-        albums: [],
-        tracks: [],
-      },
+      kind: "artists",
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      hasMore: false,
+      artists: [
+        { id: 8, identityKey: "artist:unknown", mbid: null, name: "Unknown" },
+      ],
+      albums: [],
+      tracks: [],
     });
 
     const page = await getCanonicalLibraryPage({ kind: "artists" });
@@ -799,16 +779,14 @@ function trackRow(id: number, title: string) {
 
 function trackPage(page: number, hasMore: boolean, rows: unknown[]) {
   return {
-    data: {
-      kind: "tracks",
-      page,
-      pageSize: 100,
-      total: 150,
-      hasMore,
-      artists: [],
-      albums: [],
-      tracks: rows,
-    },
+    kind: "tracks",
+    page,
+    pageSize: 100,
+    total: 150,
+    hasMore,
+    artists: [],
+    albums: [],
+    tracks: rows,
   };
 }
 
@@ -831,16 +809,14 @@ function albumRow(id: number, title: string) {
 
 function albumPage(page: number, hasMore: boolean, rows: unknown[]) {
   return {
-    data: {
-      kind: "albums",
-      page,
-      pageSize: 100,
-      total: 150,
-      hasMore,
-      artists: [],
-      albums: rows,
-      tracks: [],
-    },
+    kind: "albums",
+    page,
+    pageSize: 100,
+    total: 150,
+    hasMore,
+    artists: [],
+    albums: rows,
+    tracks: [],
   };
 }
 
@@ -854,8 +830,8 @@ describe("getCanonicalArtist", () => {
   it("resolves the MBID, then reads the artist's row from a page of albums", async () => {
     mockApi.get.mockImplementation(async (path: string) =>
       path === "/library/lookup/mb-1"
-        ? { data: { libraryArtistId: "7" } }
-        : { data: { hasMore: false, artists: [artistRow] } },
+        ? { libraryArtistId: "7" }
+        : { hasMore: false, artists: [artistRow] },
     );
 
     const artist = await getCanonicalArtist("mb-1");
@@ -873,7 +849,7 @@ describe("getCanonicalArtist", () => {
   });
 
   it("reads as null until the canonical library indexes the artist", async () => {
-    mockApi.get.mockResolvedValue({ data: { libraryArtistId: null } });
+    mockApi.get.mockResolvedValue({ libraryArtistId: null });
 
     await expect(getCanonicalArtist("mb-1")).resolves.toBeNull();
     expect(mockApi.get).toHaveBeenCalledTimes(1);
@@ -881,7 +857,8 @@ describe("getCanonicalArtist", () => {
 
   it("ignores another artist's row, which a credit on the album can add", async () => {
     mockApi.get.mockResolvedValue({
-      data: { hasMore: false, artists: [{ ...artistRow, id: 8 }] },
+      hasMore: false,
+      artists: [{ ...artistRow, id: 8 }],
     });
 
     await expect(getCanonicalArtist("7")).resolves.toBeNull();
@@ -894,7 +871,7 @@ describe("getCanonicalArtistAlbums", () => {
     // numeric id only, and the screens hold an MBID. The artist lookup
     // translates one into the other.
     mockApi.get
-      .mockResolvedValueOnce({ data: { exists: true, libraryArtistId: "7" } })
+      .mockResolvedValueOnce({ exists: true, libraryArtistId: "7" })
       .mockResolvedValueOnce(albumPage(1, true, [albumRow(12, "In Rainbows")]))
       .mockResolvedValueOnce(albumPage(2, false, [albumRow(13, "Kid A")]));
 
@@ -923,9 +900,7 @@ describe("getCanonicalArtistAlbums", () => {
   it("returns no albums when the canonical library has not indexed the artist yet", async () => {
     // An artist added a minute ago is not in the canonical library until a
     // scan runs. The screen shows an empty album list and keeps polling.
-    mockApi.get.mockResolvedValueOnce({
-      data: { exists: false, libraryArtistId: null },
-    });
+    mockApi.get.mockResolvedValueOnce({ exists: false, libraryArtistId: null });
 
     const albums = await getCanonicalArtistAlbums("mb-artist-1");
 
@@ -965,9 +940,8 @@ describe.each([
     // The batch routes answer 400 above 100 unique MBIDs.
     const mbids = Array.from({ length: 150 }, (_, i) => `mb-${i}`);
     mockApi.post.mockImplementation(
-      async (_path: string, { mbids: batch }: { mbids: string[] }) => ({
-        data: Object.fromEntries(batch.map((mbid) => [mbid, `answer-${mbid}`])),
-      }),
+      async (_path: string, { mbids: batch }: { mbids: string[] }) =>
+        Object.fromEntries(batch.map((mbid) => [mbid, `answer-${mbid}`])),
     );
 
     const result = await lookup(mbids);
@@ -1046,15 +1020,13 @@ describe("getCanonicalGenres", () => {
     const jazz = { name: "Jazz", artists: 1, albums: 2, tracks: 20 };
     const rock = { name: "Rock", artists: 3, albums: 4, tracks: 40 };
     mockApi.get.mockResolvedValueOnce({
-      data: {
-        kind: "genres",
-        page: 1,
-        pageSize: 1,
-        total: 2,
-        hasMore: true,
-        items: [jazz],
-        genres: [jazz, rock],
-      },
+      kind: "genres",
+      page: 1,
+      pageSize: 1,
+      total: 2,
+      hasMore: true,
+      items: [jazz],
+      genres: [jazz, rock],
     });
 
     await expect(getCanonicalGenres()).resolves.toEqual([jazz, rock]);
@@ -1073,7 +1045,7 @@ describe("canonical library scan", () => {
       jobId: 1,
       status: { jobId: 1, status: "queued", error: null },
     };
-    mockApi.post.mockResolvedValue({ data: job });
+    mockApi.post.mockResolvedValue(job);
 
     const result = await refreshCanonicalLibrary({ artistId: 7 });
     expect(mockApi.post).toHaveBeenCalledWith("/library/refresh", {
@@ -1084,7 +1056,7 @@ describe("canonical library scan", () => {
 
   it("reads one scan status", async () => {
     const status = { jobId: 1, status: "running", error: null };
-    mockApi.get.mockResolvedValue({ data: status });
+    mockApi.get.mockResolvedValue(status);
 
     const result = await getCanonicalLibraryRefresh(1);
     expect(mockApi.get).toHaveBeenCalledWith("/library/refresh/1");
@@ -1094,7 +1066,7 @@ describe("canonical library scan", () => {
 
 describe("artist matching", () => {
   it("searches by the typed query, or by the artist's name when it's empty", async () => {
-    mockApi.get.mockResolvedValue({ data: { items: [] } });
+    mockApi.get.mockResolvedValue({ items: [] });
 
     await getArtistMatches("12", "AC/DC");
     await getArtistMatches("12", "");
@@ -1112,7 +1084,7 @@ describe("artist matching", () => {
   });
 
   it("clears a match with a null MBID", async () => {
-    mockApi.put.mockResolvedValue({ data: {} });
+    mockApi.put.mockResolvedValue({});
 
     await setLibraryArtistMbid("12", null);
 
@@ -1194,7 +1166,7 @@ describe("getLibraryFavorites", () => {
   };
 
   it("keeps only the starred rows and drops their parents", async () => {
-    mockApi.get.mockResolvedValue({ data: wire });
+    mockApi.get.mockResolvedValue(wire);
 
     const result = await getLibraryFavorites();
     expect(mockApi.get).toHaveBeenCalledWith("/library/favorites");
@@ -1204,7 +1176,7 @@ describe("getLibraryFavorites", () => {
   });
 
   it("marks every row as a favorite, because the route's rows carry no flag", async () => {
-    mockApi.get.mockResolvedValue({ data: wire });
+    mockApi.get.mockResolvedValue(wire);
 
     const { artists, albums, tracks } = await getLibraryFavorites();
     expect(
@@ -1213,7 +1185,7 @@ describe("getLibraryFavorites", () => {
   });
 
   it("names a track's album and its artist from the unstarred parent rows", async () => {
-    mockApi.get.mockResolvedValue({ data: wire });
+    mockApi.get.mockResolvedValue(wire);
 
     const { tracks } = await getLibraryFavorites();
     expect(tracks[0].album).toMatchObject({
@@ -1226,23 +1198,21 @@ describe("getLibraryFavorites", () => {
 
   it("streams a track from the album that holds its file, not its first album", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        songIds: ["song:recording:nude"],
-        library: {
-          albums: [
-            { id: 1, title: "Compilation" },
-            { id: 2, title: "In Rainbows" },
-          ],
-          tracks: [
-            {
-              id: 100,
-              title: "Nude",
-              identityKey: "recording:nude",
-              albums: [{ albumId: 1 }, { albumId: 2 }],
-              files: [{ id: 5, albumId: 2, available: true }],
-            },
-          ],
-        },
+      songIds: ["song:recording:nude"],
+      library: {
+        albums: [
+          { id: 1, title: "Compilation" },
+          { id: 2, title: "In Rainbows" },
+        ],
+        tracks: [
+          {
+            id: 100,
+            title: "Nude",
+            identityKey: "recording:nude",
+            albums: [{ albumId: 1 }, { albumId: 2 }],
+            files: [{ id: 5, albumId: 2, available: true }],
+          },
+        ],
       },
     });
 
@@ -1253,17 +1223,15 @@ describe("getLibraryFavorites", () => {
 
   it("matches on the encoded id, not the raw identity key", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        albumIds: ["album:name:album:mbid%201111:second%20album"],
-        library: {
-          albums: [
-            {
-              id: "1",
-              title: "Second Album",
-              identityKey: "name:album:mbid 1111:second album",
-            },
-          ],
-        },
+      albumIds: ["album:name:album:mbid%201111:second%20album"],
+      library: {
+        albums: [
+          {
+            id: "1",
+            title: "Second Album",
+            identityKey: "name:album:mbid 1111:second album",
+          },
+        ],
       },
     });
 
@@ -1273,16 +1241,14 @@ describe("getLibraryFavorites", () => {
 
   it("keeps the ids of starred flow and playlist downloads, matched to a library track or not", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        ...wire,
-        songIds: [
-          ...wire.songIds,
-          "flow-song:flow-1:job-1",
-          "shared-song:pl-1:job-2",
-        ],
-        // Aurral leaves out the one it matched to a library track.
-        playlistSongs: [{ id: "flow-song:flow-1:job-1" }],
-      },
+      ...wire,
+      songIds: [
+        ...wire.songIds,
+        "flow-song:flow-1:job-1",
+        "shared-song:pl-1:job-2",
+      ],
+      // Aurral leaves out the one it matched to a library track.
+      playlistSongs: [{ id: "flow-song:flow-1:job-1" }],
     });
 
     expect((await getLibraryFavorites()).playlistSongIds).toEqual([
@@ -1293,17 +1259,15 @@ describe("getLibraryFavorites", () => {
 
   it("drops rows with no identity key rather than matching them loosely", async () => {
     mockApi.get.mockResolvedValue({
-      data: {
-        artistIds: ["artist:undefined"],
-        library: { artists: [{ id: "1", name: "Keyless" }] },
-      },
+      artistIds: ["artist:undefined"],
+      library: { artists: [{ id: "1", name: "Keyless" }] },
     });
 
     expect((await getLibraryFavorites()).artists).toEqual([]);
   });
 
   it("reads an empty response as empty sections", async () => {
-    mockApi.get.mockResolvedValue({ data: {} });
+    mockApi.get.mockResolvedValue({});
 
     expect(await getLibraryFavorites()).toEqual({
       artists: [],
@@ -1316,7 +1280,7 @@ describe("getLibraryFavorites", () => {
 
 describe("updateLibraryFavorites", () => {
   it("posts the ids and the starred flag", async () => {
-    mockApi.post.mockResolvedValue({ data: { changedIds: ["album:x"] } });
+    mockApi.post.mockResolvedValue({ changedIds: ["album:x"] });
 
     const result = await updateLibraryFavorites(["album:x"], true);
     expect(mockApi.post).toHaveBeenCalledWith("/library/favorites", {

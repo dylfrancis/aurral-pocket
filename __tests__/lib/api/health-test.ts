@@ -29,7 +29,7 @@ beforeEach(() => {
 
 describe("checkServerLive", () => {
   it("calls GET /health/live with 10s timeout", async () => {
-    mockGet.mockResolvedValue({ data: { status: "ok" } });
+    mockGet.mockResolvedValue({ status: "ok" });
 
     const result = await checkServerLive();
 
@@ -51,7 +51,7 @@ describe("getServerHealth", () => {
       onboardingRequired: false,
       timestamp: "2026-03-29T00:00:00Z",
     };
-    mockGet.mockResolvedValue({ data: health });
+    mockGet.mockResolvedValue(health);
 
     const result = await getServerHealth();
 
@@ -63,13 +63,11 @@ describe("getServerHealth", () => {
 
   it("adopts the date and time format the server sends", async () => {
     mockGet.mockResolvedValue({
-      data: {
-        status: "ok",
-        authRequired: true,
-        onboardingRequired: false,
-        timestamp: "2026-03-29T00:00:00Z",
-        dateTimeFormat: "day-first",
-      },
+      status: "ok",
+      authRequired: true,
+      onboardingRequired: false,
+      timestamp: "2026-03-29T00:00:00Z",
+      dateTimeFormat: "day-first",
     });
 
     await getServerHealth();
@@ -79,12 +77,10 @@ describe("getServerHealth", () => {
 
   it("passes an absent format through, so it normalizes to browser", async () => {
     mockGet.mockResolvedValue({
-      data: {
-        status: "ok",
-        authRequired: true,
-        onboardingRequired: false,
-        timestamp: "2026-03-29T00:00:00Z",
-      },
+      status: "ok",
+      authRequired: true,
+      onboardingRequired: false,
+      timestamp: "2026-03-29T00:00:00Z",
     });
 
     await getServerHealth();

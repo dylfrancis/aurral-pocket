@@ -35,13 +35,10 @@ const TRACK: SharedPlaylistTrack = {
 };
 
 const QUEUED_RESPONSE = {
-  data: {
-    success: true,
-    playlistId: "pl-1",
-    queued: true,
-    operationId: "op-1",
-  },
-  status: 200,
+  success: true,
+  playlistId: "pl-1",
+  queued: true,
+  operationId: "op-1",
 };
 
 describe("flow templates", () => {
@@ -53,10 +50,7 @@ describe("flow templates", () => {
         "Up to one track from each recent album missing in your library",
       available: true,
     };
-    (api.get as jest.Mock).mockResolvedValueOnce({
-      data: { templates: [template] },
-      status: 200,
-    });
+    (api.get as jest.Mock).mockResolvedValueOnce({ templates: [template] });
 
     await expect(getFlowTemplates()).resolves.toEqual([template]);
     expect(api.get).toHaveBeenCalledWith("/playlists/flow-templates");
@@ -64,10 +58,7 @@ describe("flow templates", () => {
 
   it("creates a flow from a template by its id", async () => {
     const flow = { id: "flow-1", name: "Release Radar" };
-    (api.post as jest.Mock).mockResolvedValueOnce({
-      data: { success: true, flow },
-      status: 200,
-    });
+    (api.post as jest.Mock).mockResolvedValueOnce({ success: true, flow });
 
     await expect(createFlowFromTemplate("release-radar")).resolves.toEqual(
       flow,
@@ -108,12 +99,10 @@ describe("addSharedPlaylistTracks", () => {
 describe("getPlaylistsContaining", () => {
   it("asks with the track's identity and returns the playlist ids", async () => {
     (api.get as jest.Mock).mockResolvedValueOnce({
-      data: {
-        playlists: [
-          { id: "pl-1", jobId: "job-9" },
-          { id: "pl-3", jobId: null },
-        ],
-      },
+      playlists: [
+        { id: "pl-1", jobId: "job-9" },
+        { id: "pl-3", jobId: null },
+      ],
     });
     const result = await getPlaylistsContaining({
       ...TRACK,

@@ -28,7 +28,7 @@ export async function getActivityPage({
   limit,
   refresh,
 }: ActivityPageParams): Promise<ActivityPage> {
-  const r = await api.get<ActivityPage>("/requests/page", {
+  return api.get<ActivityPage>("/requests/page", {
     params: {
       view,
       status: status ?? undefined,
@@ -38,7 +38,6 @@ export async function getActivityPage({
       refresh: refresh ? "1" : undefined,
     },
   });
-  return r.data;
 }
 
 /**
@@ -48,10 +47,7 @@ export async function getActivityPage({
 export async function cancelQueuedDownloads(
   cause: string | null,
 ): Promise<CancelDownloadsResult> {
-  const r = await api.post<CancelDownloadsResult>(
-    "/playlists/jobs/cancel",
-    undefined,
-    { params: { cause: cause ?? undefined } },
-  );
-  return r.data;
+  return api.post<CancelDownloadsResult>("/playlists/jobs/cancel", undefined, {
+    params: { cause: cause ?? undefined },
+  });
 }

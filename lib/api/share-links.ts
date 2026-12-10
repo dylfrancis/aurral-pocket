@@ -15,10 +15,10 @@ const SHARE_URL = /^https:\/\/aurral\.org\/s\/s[A-Za-z0-9_-]{15}$/;
 export async function createTrackShareLink(
   track: ShareTrack,
 ): Promise<string | null> {
-  const r = await api.post<PlainShareResponse>("/share-links/plain", {
+  const shared = await api.post<PlainShareResponse>("/share-links/plain", {
     manifest: { kind: "track", ...track, tracks: [track] },
   });
-  const link = r.data?.link;
+  const link = shared?.link;
   return link?.shareFiles === false &&
     link.expiresAt === null &&
     typeof link.url === "string" &&
