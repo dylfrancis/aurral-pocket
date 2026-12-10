@@ -180,6 +180,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as Burnt from "burnt";
 import { AlbumDetailScreen } from "@/components/library/AlbumDetailScreen";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { PlayerColors } from "@/components/player/player-colors";
@@ -301,6 +302,23 @@ describe("AlbumDetailScreen", () => {
         { mbid: "artist-mb", name: "Radiohead" },
       );
       expect(mockDeleteAurralAlbum).toHaveBeenCalledWith("14", true);
+    });
+
+    it("says when a re-search fails", async () => {
+      mockResearchAurralAlbum.mockRejectedValueOnce(
+        new Error("Server unavailable"),
+      );
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Re-search"));
+
+      await waitFor(() =>
+        expect(Burnt.toast).toHaveBeenCalledWith({
+          title: "Couldn't re-search album",
+          message: "Server unavailable",
+          preset: "error",
+        }),
+      );
     });
 
     it("offers an unmonitored album that isn't out yet for when it's out", async () => {

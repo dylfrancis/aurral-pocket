@@ -12,6 +12,7 @@ jest.mock("expo-image", () => {
 
 jest.mock("@/lib/api/library", () => ({
   deleteLibraryArtist: jest.fn(),
+  getArtistMonitoring: jest.fn(),
   getArtistQueue: jest.fn(() => Promise.resolve([])),
   getArtistPreviewTracks: jest.fn(() => Promise.resolve([])),
   updateLibraryFavorites: jest.fn(() => Promise.resolve({ changedIds: [] })),
@@ -316,10 +317,19 @@ jest.mock("@/lib/api/plugins", () => ({
 }));
 
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Alert } from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { useLocalSearchParams } from "expo-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  deleteLibraryArtist,
+  getArtistMonitoring,
   getArtistPreviewTracks,
   getArtistQueue,
   getCanonicalLibraryPage,
@@ -1121,6 +1131,49 @@ describe("an artist's plugin actions", () => {
 
     expect(await screen.findByText("Block Artist")).toBeTruthy();
     expect(screen.queryByText("Note this artist")).toBeNull();
+  });
+});
+
+describe("removing a Library artist", () => {
+  it("says when the remove fails", async () => {
+    const rules = {
+      catalog: "all",
+      sinceYear: null,
+      latestCount: 1,
+      newReleases: true,
+      types: ["album"],
+      extraTypes: [],
+      edition: "standard",
+      topTracks: 0,
+    };
+    (getArtistMonitoring as jest.Mock).mockResolvedValue({
+      added: true,
+      monitored: true,
+      useDefault: true,
+      rules,
+      defaultRules: rules,
+    });
+    (deleteLibraryArtist as jest.Mock).mockRejectedValue(
+      new Error("Server unavailable"),
+    );
+    // Confirms, as a tap on Remove would.
+    const alert = jest
+      .spyOn(Alert, "alert")
+      .mockImplementation((_title, _message, buttons) =>
+        buttons?.find((button) => button.style === "destructive")?.onPress?.(),
+      );
+
+    await renderScreen();
+    await fireEvent.press(await screen.findByText("Remove from Library"));
+
+    await waitFor(() =>
+      expect(Burnt.toast).toHaveBeenCalledWith({
+        title: "Couldn't remove artist",
+        message: "Server unavailable",
+        preset: "error",
+      }),
+    );
+    alert.mockRestore();
   });
 });
 

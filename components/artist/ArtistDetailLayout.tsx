@@ -367,6 +367,14 @@ export function ArtistDetailLayout({
       if (mbid) setArtistInLibrary(queryClient, mbid, false);
       invalidateLibraryLists(queryClient);
     },
+    onError: (error) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Burnt.toast({
+        title: "Couldn't remove artist",
+        message: error instanceof Error ? error.message : undefined,
+        preset: "error",
+      });
+    },
   });
 
   const handleRemove = useCallback(() => {

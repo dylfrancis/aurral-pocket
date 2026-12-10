@@ -105,6 +105,14 @@ export function useResearchAlbum({
         (old) => ({ ...(old ?? {}), [albumId]: albumStatus }),
       );
     },
+    onError: (error) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Burnt.toast({
+        title: "Couldn't re-search album",
+        message: error instanceof Error ? error.message : undefined,
+        preset: "error",
+      });
+    },
     // Settled, not success: the server can monitor the album and still answer
     // an error when queueing its tracks fails.
     onSettled: () => {
