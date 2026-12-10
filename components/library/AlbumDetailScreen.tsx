@@ -6,13 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
@@ -21,6 +15,7 @@ import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { DetailHero } from "@/components/detail/DetailHero";
+import { ListStatus } from "@/components/detail/ListStatus";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import {
   ARTWORK_SHADOW,
@@ -35,7 +30,6 @@ import { CoverArtImage } from "./CoverArtImage";
 import { DiscHeading } from "./DiscHeading";
 import type { LibraryRequest } from "./AddToLibraryButton";
 import { EditionClipRow } from "./EditionClipRow";
-import { EmptyState } from "./EmptyState";
 import { TrackActionsSheet, useTrackActions } from "./TrackActionsSheet";
 import { TrackRow } from "./TrackRow";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -448,6 +442,14 @@ export function AlbumDetailScreen() {
         : null,
     [previewRelease, editionTracks, albumTracks],
   );
+  const tracksPending =
+    showTracksLoading || (!!previewRelease && editionTracksLoading);
+  const editionTracksUnavailable = !!previewRelease && editionTracksFailed;
+  const listsTracks =
+    !tracksPending &&
+    !tracksUnavailable &&
+    !editionTracksUnavailable &&
+    (!!preview || albumRows.length > 0);
   // Every row's number slot is as wide as this number, so the titles line up.
   const highestTrackNumber = useMemo(() => {
     const numbers = preview
@@ -804,19 +806,21 @@ export function AlbumDetailScreen() {
             )}
           </PlayRow>
 
-          {showTracksLoading || (previewRelease && editionTracksLoading) ? (
-            <ActivityIndicator style={styles.loader} color={colors.brand} />
-          ) : tracksUnavailable ? (
-            <EmptyState
-              icon="offline"
-              message="Couldn't load this album's tracks"
-              actionLabel="Try Again"
-              onAction={() => void refetchTracks()}
+          {!listsTracks ? (
+            <ListStatus
+              loading={tracksPending}
+              error={
+                tracksUnavailable && {
+                  message: "Couldn't load this album's tracks",
+                  onRetry: () => void refetchTracks(),
+                }
+              }
+              message={
+                editionTracksUnavailable
+                  ? "Couldn't load this edition's tracks"
+                  : "No tracks available"
+              }
             />
-          ) : previewRelease && editionTracksFailed ? (
-            <Text variant="caption" style={styles.emptyText}>
-              Couldn&apos;t load this edition&apos;s tracks
-            </Text>
           ) : preview ? (
             <>
               {preview.rows.map((row, index) => (
@@ -851,7 +855,7 @@ export function AlbumDetailScreen() {
               ) : null}
               {preview.extras.map((track) => renderTrack(track))}
             </>
-          ) : albumRows.length > 0 ? (
+          ) : (
             albumRows.map((row, index) => (
               <Fragment key={row.key}>
                 <DiscHeading title={albumHeadings[index]} first={index === 0} />
@@ -871,10 +875,6 @@ export function AlbumDetailScreen() {
                 )}
               </Fragment>
             ))
-          ) : (
-            <Text variant="caption" style={styles.emptyText}>
-              No tracks available
-            </Text>
           )}
         </View>
       </Animated.ScrollView>
@@ -899,13 +899,6 @@ const styles = StyleSheet.create({
   },
   circleSpacer: {
     width: PLAY_ROW_HEIGHT,
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingVertical: 32,
   },
   centered: {
     textAlign: "center",

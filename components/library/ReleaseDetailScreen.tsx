@@ -14,6 +14,7 @@ import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 
 import { DetailHero } from "@/components/detail/DetailHero";
+import { ListStatus } from "@/components/detail/ListStatus";
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import {
   AddToPlaylistSheet,
@@ -31,7 +32,6 @@ import { CoverArtImage } from "./CoverArtImage";
 import { AlbumTrackRow } from "./AlbumTrackRow";
 import { DiscHeading } from "./DiscHeading";
 import { EditionPicker } from "./EditionPicker";
-import { EmptyState } from "./EmptyState";
 import { useAddAlbum } from "@/hooks/library/use-add-album";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
@@ -351,16 +351,7 @@ export function ReleaseDetailScreen() {
             )}
         </View>
 
-        {tracksLoading ? (
-          <ActivityIndicator style={styles.loader} color={colors.brand} />
-        ) : tracksFailed && !tracks ? (
-          <EmptyState
-            icon="offline"
-            message="Couldn't load this album's tracks"
-            actionLabel="Try Again"
-            onAction={() => void refetchTracks()}
-          />
-        ) : tracks && tracks.length > 0 ? (
+        {!tracksLoading && tracks && tracks.length > 0 ? (
           tracks.map((track, i) => {
             const key = trackKey(track);
             const isPlaying = playingId === key;
@@ -388,9 +379,17 @@ export function ReleaseDetailScreen() {
             );
           })
         ) : (
-          <Text variant="caption" style={styles.emptyText}>
-            No tracks available
-          </Text>
+          <ListStatus
+            loading={tracksLoading}
+            error={
+              tracksFailed &&
+              !tracks && {
+                message: "Couldn't load this album's tracks",
+                onRetry: () => void refetchTracks(),
+              }
+            }
+            message="No tracks available"
+          />
         )}
       </Animated.ScrollView>
 
@@ -661,13 +660,6 @@ const styles = StyleSheet.create({
   progressFill: {
     height: "100%",
     borderRadius: 1,
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingVertical: 32,
   },
   sheet: {
     paddingHorizontal: 16,

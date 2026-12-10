@@ -1,18 +1,13 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-  type NativeSyntheticEvent,
-} from "react-native";
+import { StyleSheet, View, type NativeSyntheticEvent } from "react-native";
 import Animated from "react-native-reanimated";
 import type { SearchBarTextEventData } from "react-native-screens";
 import { Stack } from "expo-router";
 
+import { ListStatus } from "@/components/detail/ListStatus";
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { EmptyState } from "@/components/library/EmptyState";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
-import { Text } from "@/components/ui/Text";
 import { PlaylistTrackRow } from "./PlaylistTrackRow";
 import { IS_ANDROID } from "@/constants/platform";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
@@ -195,17 +190,13 @@ export function CollectionPage({
           </View>
         }
         ListEmptyComponent={
-          jobsLoading ? (
-            <ActivityIndicator style={styles.loader} color={colors.brand} />
-          ) : trimmedQuery ? (
+          trimmedQuery && !jobsLoading ? (
             <EmptyState
               icon="search"
               message={`No results matching “${trimmedQuery}”`}
             />
           ) : (
-            <Text variant="caption" style={styles.emptyText}>
-              {emptyMessage}
-            </Text>
+            <ListStatus loading={jobsLoading} message={emptyMessage} />
           )
         }
       />
@@ -219,13 +210,5 @@ const styles = StyleSheet.create({
   },
   hidden: {
     display: "none",
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 32,
   },
 });

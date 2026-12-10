@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { DetailHero } from "@/components/detail/DetailHero";
+import { ListStatus } from "@/components/detail/ListStatus";
 import { EmptyState } from "@/components/library/EmptyState";
 import {
   TrackActionsSheet,
@@ -310,13 +311,10 @@ export function EditorialPlaylistScreen() {
           </View>
         }
         ListEmptyComponent={
-          isPending ? (
-            <ActivityIndicator style={styles.loader} color={colors.brand} />
-          ) : (
-            <Text variant="caption" style={styles.emptyText}>
-              This playlist has no tracks
-            </Text>
-          )
+          <ListStatus
+            loading={isPending}
+            message="This playlist has no tracks"
+          />
         }
       />
       <TrackActionsSheet
@@ -337,13 +335,5 @@ const styles = StyleSheet.create({
   circleSpacer: {
     width: PLAY_ROW_HEIGHT,
     height: PLAY_ROW_HEIGHT,
-  },
-  loader: {
-    paddingVertical: 32,
-  },
-  emptyText: {
-    textAlign: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 32,
   },
 });
