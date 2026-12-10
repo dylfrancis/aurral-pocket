@@ -78,6 +78,12 @@ module.exports = ({ config }) => {
   if (typeof fullVersion === "string") {
     config.version = fullVersion.split("-")[0];
   }
+  // Android's version name takes any string, so a nightly keeps its full
+  // version there. Obtainium compares it with the nightly's GitHub release tag
+  // (v0.19.0-nightly.20261204) to tell whether that APK is installed.
+  if (process.env.APP_VERSION) {
+    config.android = { ...config.android, version: process.env.APP_VERSION };
+  }
   applyBuildNumber(config);
 
   config.extra = {
