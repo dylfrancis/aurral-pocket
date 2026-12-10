@@ -16,7 +16,6 @@ import {
   type Sheet,
 } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
-import { IS_IOS } from "@/constants/platform";
 import { useShazam } from "@/hooks/shazam/use-shazam";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
 import {
@@ -44,17 +43,12 @@ type Props = {
   onSearchManually: (query: string) => void;
 };
 
+// Fits its content and scrolls past most of the screen: a sheet with snap
+// points doesn't scroll its content.
 export function ShazamSheet({ sheet, ...props }: Props) {
-  const [expanded, setExpanded] = useState(false);
-
   return (
-    <AppSheet
-      sheet={sheet}
-      // A result that needs room grows the sheet. Android keeps the height a
-      // sheet opened at, so there it stays draggable instead.
-      snapPoints={IS_IOS && expanded ? ["full"] : ["half", "full"]}
-    >
-      <ShazamSession sheet={sheet} onExpand={setExpanded} {...props} />
+    <AppSheet sheet={sheet}>
+      <ShazamSession sheet={sheet} {...props} />
     </AppSheet>
   );
 }
@@ -62,11 +56,10 @@ export function ShazamSheet({ sheet, ...props }: Props) {
 /** Mounts only while the sheet is up, so it listens from each opening. */
 function ShazamSession({
   sheet,
-  onExpand,
   onViewArtist,
   onViewRelease,
   onSearchManually,
-}: Props & { onExpand: (expanded: boolean) => void }) {
+}: Props) {
   const colors = useColors();
   const router = useRouter();
   const shazam = useShazam();
@@ -109,14 +102,6 @@ function ShazamSession({
     if (!isPresented) cancel();
   }, [isPresented, cancel]);
 
-  // The next opening starts compact.
-  useEffect(() => () => onExpand(false), [onExpand]);
-
-  // Listening again, as after a retry, needs no room.
-  useEffect(() => {
-    if (status === "listening") onExpand(false);
-  }, [status, onExpand]);
-
   const dismiss = useCallback(() => close(), [close]);
 
   const handleRetry = useCallback(() => {
@@ -156,7 +141,6 @@ function ShazamSession({
           onViewArtist={handleViewArtist}
           onViewRelease={handleViewRelease}
           onSearchManually={handleSearchManually}
-          onResolved={onExpand}
         />
       ) : status === "matched" && shazam.match ? (
         <ShazamMatchResult
@@ -164,7 +148,6 @@ function ShazamSession({
           onViewArtist={handleViewArtist}
           onViewRelease={handleViewRelease}
           onSearchManually={handleSearchManually}
-          onResolved={onExpand}
         />
       ) : status === "permission_denied" ? (
         <CenteredState
