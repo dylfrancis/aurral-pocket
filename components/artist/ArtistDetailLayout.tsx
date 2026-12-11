@@ -158,6 +158,15 @@ export function ArtistDetailLayout({
     isPending: canonicalArtistLoading,
     refetch: refetchCanonicalArtist,
   } = useCanonicalArtist(inLibrary ? artistRef : undefined);
+  // The live record wins over the row that opened the page, which may carry a
+  // cover version from before the artwork changed.
+  const artistCoverUrl = canonicalArtist?.coverUrl || coverUrl;
+  // A Library artist's photo is the server's copy on its canonical row. Until
+  // that row loads, the MBID lookup would show the metadata's photo, often
+  // another picture and a far larger file, and then swap it out.
+  const coverPending =
+    !artistCoverUrl &&
+    (libraryStatusLoading || (inLibrary && canonicalArtistLoading));
   const toggleFavorite = useToggleFavorite();
   // Shows the tap at once. A refused toggle falls back to the artist's own flag.
   const isFavorite = toggleFavorite.isPending
@@ -480,7 +489,7 @@ export function ArtistDetailLayout({
         <ArtistFavoritesRow
           artistName={artistName}
           mbid={mbid ?? ""}
-          coverUrl={canonicalArtist?.coverUrl || coverUrl}
+          coverUrl={artistCoverUrl}
           albumCount={favoriteCounts.albums}
           songCount={favoriteCounts.songs}
           onPress={() =>
@@ -645,13 +654,8 @@ export function ArtistDetailLayout({
       >
         <View style={{ marginTop: -heroBleed }}>
           <ArtistHero
-            // The live record wins over the row that opened the page, which may
-            // carry a cover version from before the artwork changed.
-            artist={{
-              mbid: mbid ?? "",
-              artistName,
-              coverUrl: canonicalArtist?.coverUrl || coverUrl,
-            }}
+            artist={{ mbid: mbid ?? "", artistName, coverUrl: artistCoverUrl }}
+            coverPending={coverPending}
             listeners={details?.listeners}
             scrollY={scrollY}
             refreshing={refreshing}
