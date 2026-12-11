@@ -4,7 +4,7 @@ import { IS_IOS } from "@/constants/platform";
 import { Fonts } from "@/constants/theme";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { useRouter } from "expo-router";
-import React, { memo, useCallback, useState } from "react";
+import { memo, useCallback, useState } from "react";
 import {
   Alert,
   Pressable,

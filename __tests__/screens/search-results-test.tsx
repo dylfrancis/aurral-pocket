@@ -120,7 +120,6 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 
-import React from "react";
 import { render, fireEvent, screen } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";

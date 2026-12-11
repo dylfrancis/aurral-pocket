@@ -23,7 +23,6 @@ jest.mock("@/lib/tailscale", () => ({
   },
 }));
 
-import React from "react";
 import { render, fireEvent } from "@testing-library/react-native";
 import { RouteErrorBoundary } from "@/components/ui/RouteErrorBoundary";
 import { ApiError } from "@/lib/api/client";

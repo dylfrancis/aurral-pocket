@@ -15,7 +15,6 @@ jest.mock("expo-image", () => {
   };
 });
 
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { PlayerArtwork } from "@/components/player/PlayerArtwork";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";

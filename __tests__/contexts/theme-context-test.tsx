@@ -4,7 +4,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
   removeItem: jest.fn(),
 }));
 
-import React, { useCallback } from "react";
+import { useCallback } from "react";
 import { Appearance, Pressable, Text } from "react-native";
 import { render, waitFor, fireEvent, act } from "@testing-library/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";

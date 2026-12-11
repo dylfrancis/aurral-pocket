@@ -1,4 +1,3 @@
-import React from "react";
 import { Text } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";

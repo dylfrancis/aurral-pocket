@@ -23,7 +23,6 @@ jest.mock("@/components/settings/SettingsSwitch", () => ({
 jest.mock("@/components/ui/PillRow", () => ({ PillRow: () => null }));
 jest.mock("@/components/ui/Skeleton", () => ({ Skeleton: () => null }));
 
-import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   cleanup,

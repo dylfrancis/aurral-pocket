@@ -11,7 +11,6 @@ jest.mock("@/components/library/CoverArtImage", () => ({
   CoverArtImage: () => null,
 }));
 
-import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   fireEvent,

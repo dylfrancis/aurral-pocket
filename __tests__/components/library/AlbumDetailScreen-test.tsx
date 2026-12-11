@@ -171,7 +171,6 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
   }),
 }));
 
-import React from "react";
 import { Alert, StyleSheet } from "react-native";
 import {
   act,

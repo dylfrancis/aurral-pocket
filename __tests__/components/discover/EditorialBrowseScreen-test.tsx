@@ -38,7 +38,6 @@ jest.mock("@/components/ui/PillRow", () => {
   };
 });
 
-import React from "react";
 import {
   cleanup,
   fireEvent,

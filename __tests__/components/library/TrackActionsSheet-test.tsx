@@ -51,7 +51,6 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
   AddToPlaylistSheet: () => null,
 }));
 
-import React from "react";
 import { Alert, type AlertButton } from "react-native";
 import {
   act,

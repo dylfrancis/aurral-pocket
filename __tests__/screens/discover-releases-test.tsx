@@ -57,7 +57,6 @@ jest.mock("@/components/ui/PillRow", () => {
   };
 });
 
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ReleasesScreen from "@/app/(app)/(tabs)/(discover,library)/releases";

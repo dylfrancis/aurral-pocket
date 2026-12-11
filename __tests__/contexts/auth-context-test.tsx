@@ -46,7 +46,7 @@ jest.mock("@/lib/tailscale", () => ({
   stopGateway: jest.fn(() => Promise.resolve()),
 }));
 
-import React, { useCallback } from "react";
+import { useCallback } from "react";
 import { AppState, type AppStateStatus, Text, Pressable } from "react-native";
 import { render, waitFor, fireEvent, act } from "@testing-library/react-native";
 import * as SecureStore from "expo-secure-store";

@@ -54,7 +54,6 @@ jest.mock("react-native-reorderable-list", () => {
   };
 });
 
-import React from "react";
 import { Alert } from "react-native";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { DiscoverLayoutScreen } from "@/components/settings/DiscoverLayoutScreen";

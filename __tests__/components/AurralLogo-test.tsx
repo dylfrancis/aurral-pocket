@@ -9,7 +9,6 @@ jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "light"),
 }));
 
-import React from "react";
 import { render } from "@testing-library/react-native";
 import { AurralLogo } from "@/components/AurralLogo";
 import { useColorScheme } from "@/hooks/use-color-scheme";

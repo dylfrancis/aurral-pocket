@@ -219,7 +219,6 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 
-import React from "react";
 import {
   act,
   fireEvent,

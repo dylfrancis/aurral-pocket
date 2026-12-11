@@ -16,7 +16,6 @@ jest.mock("@/components/activity/ActivityList", () => {
   };
 });
 
-import React from "react";
 import { Stack } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import LibraryActivityScreen from "@/app/(app)/(tabs)/(library)/activity";

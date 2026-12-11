@@ -165,7 +165,6 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
-import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import DiscoverScreen from "@/app/(app)/(tabs)/(discover)/index";
 import { useDiscoverLayout } from "@/hooks/discover";

@@ -15,7 +15,6 @@ jest.mock("@/lib/storage", () => ({
   AppStorage: { getOidcLogoutUrl: jest.fn() },
 }));
 
-import React from "react";
 import { act, renderHook } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRemoveAccount } from "@/hooks/auth/use-remove-account";

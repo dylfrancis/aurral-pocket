@@ -32,7 +32,6 @@ jest.mock("@/components/settings/SettingsSwitch", () => {
   };
 });
 
-import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";

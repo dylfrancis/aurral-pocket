@@ -42,7 +42,6 @@ jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
 }));
 
-import React from "react";
 import {
   cleanup,
   fireEvent,

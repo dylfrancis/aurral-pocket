@@ -25,7 +25,6 @@ jest.mock("expo-image", () => {
   };
 });
 
-import React from "react";
 import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { FlowCard } from "@/components/flow/FlowCard";

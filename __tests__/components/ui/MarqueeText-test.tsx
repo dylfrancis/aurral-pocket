@@ -14,7 +14,6 @@ jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "dark"),
 }));
 
-import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { MarqueeText } from "@/components/ui/MarqueeText";
 
