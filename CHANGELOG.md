@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.19.0](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.3...v0.19.0) (2026-12-11)
+
+
+### Features
+
+* **accounts:** switch between several servers and accounts ([#537](https://github.com/dylfrancis/aurral-pocket/issues/537)) ([#598](https://github.com/dylfrancis/aurral-pocket/issues/598)) ([e7786d9](https://github.com/dylfrancis/aurral-pocket/commit/e7786d955470838917b71e0be8677728893c7935))
+* **discord:** show the playing song on Discord ([#565](https://github.com/dylfrancis/aurral-pocket/issues/565)) ([#606](https://github.com/dylfrancis/aurral-pocket/issues/606)) ([d16f573](https://github.com/dylfrancis/aurral-pocket/commit/d16f57325a49896efb0019b604023aa9f854f60d))
+* **player:** offer Opus as a transcoding format on iOS ([#553](https://github.com/dylfrancis/aurral-pocket/issues/553)) ([#596](https://github.com/dylfrancis/aurral-pocket/issues/596)) ([e525164](https://github.com/dylfrancis/aurral-pocket/commit/e5251649fc233ce56213d2c617226af0818d211e))
+* **player:** play added songs before the rest of the album or playlist ([#546](https://github.com/dylfrancis/aurral-pocket/issues/546)) ([#603](https://github.com/dylfrancis/aurral-pocket/issues/603)) ([d912462](https://github.com/dylfrancis/aurral-pocket/commit/d9124622fd14b5e8585cc6e7aebdf16ff76bfcce))
+* **player:** play on Google Cast devices ([#511](https://github.com/dylfrancis/aurral-pocket/issues/511)) ([#592](https://github.com/dylfrancis/aurral-pocket/issues/592)) ([1bf6b80](https://github.com/dylfrancis/aurral-pocket/commit/1bf6b80bfa8f1808f30426bc9ff4716a9d2fd00a))
+* **player:** turn Google Cast on only when asked ([#511](https://github.com/dylfrancis/aurral-pocket/issues/511)) ([#594](https://github.com/dylfrancis/aurral-pocket/issues/594)) ([92cfa04](https://github.com/dylfrancis/aurral-pocket/commit/92cfa0439453714f54d660bcd10ac1e7db5c9bb9))
+* **player:** turn up quiet tracks by up to 6 dB ([#530](https://github.com/dylfrancis/aurral-pocket/issues/530)) ([#608](https://github.com/dylfrancis/aurral-pocket/issues/608)) ([28a7598](https://github.com/dylfrancis/aurral-pocket/commit/28a7598fd7ef28177cfaa7996dfcfb09f884ee90))
+* **playlists:** sort playlists by when they were last played ([#548](https://github.com/dylfrancis/aurral-pocket/issues/548)) ([#613](https://github.com/dylfrancis/aurral-pocket/issues/613)) ([9dce5f0](https://github.com/dylfrancis/aurral-pocket/commit/9dce5f08dac17af6f49f6d2524207228e8815284))
+* **search:** choose which sections search shows and their order ([#529](https://github.com/dylfrancis/aurral-pocket/issues/529)) ([#595](https://github.com/dylfrancis/aurral-pocket/issues/595)) ([93554a5](https://github.com/dylfrancis/aurral-pocket/commit/93554a5d91d1fad07f7182ed471775b6cd8b67e8))
+* **search:** find Discover's Made for You and Deezer playlists in Search ([#582](https://github.com/dylfrancis/aurral-pocket/issues/582)) ([#612](https://github.com/dylfrancis/aurral-pocket/issues/612)) ([155ca29](https://github.com/dylfrancis/aurral-pocket/commit/155ca291511ca6e6e9e79142cdebe36cf56f3c86))
+* **search:** focus the search bar when the Search tab is tapped again ([#607](https://github.com/dylfrancis/aurral-pocket/issues/607)) ([682daba](https://github.com/dylfrancis/aurral-pocket/commit/682daba6dee46dfb1503cc9bb0a69d1ba8c859ce))
+* **shazam:** keep each identified song in a per-account history ([#588](https://github.com/dylfrancis/aurral-pocket/issues/588)) ([#616](https://github.com/dylfrancis/aurral-pocket/issues/616)) ([ba5fda7](https://github.com/dylfrancis/aurral-pocket/commit/ba5fda72eca05a64f46e857df9feb0025f54d526))
+
+
+### Bug Fixes
+
+* **activity:** share one album status read with the Library screens ([6b5d31c](https://github.com/dylfrancis/aurral-pocket/commit/6b5d31c51b570b5a680e01cfc2b156aec9dc062b))
+* **album:** name the song and album on the player while a release clip plays ([643839c](https://github.com/dylfrancis/aurral-pocket/commit/643839ce2e7fb02230e3cfc29065f8fb0e99606b))
+* **album:** play a compilation's clips under each song's own artist ([071935f](https://github.com/dylfrancis/aurral-pocket/commit/071935fcfabda2a3177fe09dd6a8cec455169735))
+* **album:** say when an album's tracks can't load, with Try Again ([cd92a4e](https://github.com/dylfrancis/aurral-pocket/commit/cd92a4eb4345e960f23c690a384bdcae348851ce))
+* **android:** build expo-network from source ([f60f9fb](https://github.com/dylfrancis/aurral-pocket/commit/f60f9fbf698168d6322a69f2e65013eedb37bf21))
+* **artist:** hold the photo lookup until the Library row loads ([#638](https://github.com/dylfrancis/aurral-pocket/issues/638)) ([94c0045](https://github.com/dylfrancis/aurral-pocket/commit/94c0045e03884854efc9962cbde22af6b197794d))
+* **artist:** keep the artist page's refresh control from the first render ([#643](https://github.com/dylfrancis/aurral-pocket/issues/643)) ([03d0d0c](https://github.com/dylfrancis/aurral-pocket/commit/03d0d0c56a504c75afd4f284d9eb53d5a5205821))
+* **artist:** load artist photos through Aurral's artist image route ([#641](https://github.com/dylfrancis/aurral-pocket/issues/641)) ([994f550](https://github.com/dylfrancis/aurral-pocket/commit/994f550dbe999f4eda3651210f06f891bf17a893))
+* **discord:** show the album cover Aurral finds ([#640](https://github.com/dylfrancis/aurral-pocket/issues/640)) ([f64ad0c](https://github.com/dylfrancis/aurral-pocket/commit/f64ad0c9caeeba35d07dead4888c5a77eef93a7c))
+* **discover:** play Library songs in full from the charts ([#584](https://github.com/dylfrancis/aurral-pocket/issues/584)) ([#614](https://github.com/dylfrancis/aurral-pocket/issues/614)) ([4fc1d32](https://github.com/dylfrancis/aurral-pocket/commit/4fc1d3276804098630ed9db61865d5d7e8f8c93e))
+* **discover:** show a playlist's requested songs as downloading ([3a6b40e](https://github.com/dylfrancis/aurral-pocket/commit/3a6b40eb6bdc9824c906c25d94118a493843bef8))
+* **favorites:** play the favorites on from a tapped song ([#626](https://github.com/dylfrancis/aurral-pocket/issues/626)) ([#627](https://github.com/dylfrancis/aurral-pocket/issues/627)) ([8a16915](https://github.com/dylfrancis/aurral-pocket/commit/8a16915e70683f07f6b5ace01d57e1bab5ee6091))
+* **library:** say when a block, remove or re-search fails ([e10bae8](https://github.com/dylfrancis/aurral-pocket/commit/e10bae89a77842915db470d8a6b2064af7becbe2))
+* **native:** harden stream recovery, Shazam and CarPlay, and add a player log ([#599](https://github.com/dylfrancis/aurral-pocket/issues/599), [#600](https://github.com/dylfrancis/aurral-pocket/issues/600), [#601](https://github.com/dylfrancis/aurral-pocket/issues/601)) ([#602](https://github.com/dylfrancis/aurral-pocket/issues/602)) ([edf4c56](https://github.com/dylfrancis/aurral-pocket/commit/edf4c564a7167797714b8646af448e61ac2e8ca2))
+* **player:** play a finished queue's last song from where it was scrubbed ([#609](https://github.com/dylfrancis/aurral-pocket/issues/609)) ([#611](https://github.com/dylfrancis/aurral-pocket/issues/611)) ([30731f4](https://github.com/dylfrancis/aurral-pocket/commit/30731f4f9321b3cc2658a82a9718d805c1f809c8))
+* **player:** read a conversion to its end on iOS ([#605](https://github.com/dylfrancis/aurral-pocket/issues/605)) ([4275a0d](https://github.com/dylfrancis/aurral-pocket/commit/4275a0df6b2a617a5db01e92bb70b5071a9b0aa1))
+* **player:** stream conversions from plain http servers on iOS ([#597](https://github.com/dylfrancis/aurral-pocket/issues/597)) ([2177b65](https://github.com/dylfrancis/aurral-pocket/commit/2177b6552fef8323c2acc4e4d0bc3856854da19b))
+* **playlists:** write playlist play times in the order they were recorded ([0b368a9](https://github.com/dylfrancis/aurral-pocket/commit/0b368a9fd545a7ae4187a823aebe240e0b1eb979))
+* **ui:** tint the playing song's title in the darker brand green ([22b1417](https://github.com/dylfrancis/aurral-pocket/commit/22b1417c8d082a1bb2ed5a2cebf9c3be9457c6ab))
+
 ## [0.18.3](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.2...v0.18.3) (2026-12-07)
 
 
