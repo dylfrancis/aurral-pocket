@@ -1,9 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  albumCoverQuery,
-  coverArtUrlFrom,
-} from "@/hooks/library/use-cover-art-url";
+import { albumCoverQuery } from "@/hooks/library/use-cover-art-url";
 import type { AlbumCoverHints } from "@/lib/api/library";
+import { coverArtUrlFrom } from "@/lib/cover-art";
 import { setQueuedAlbumCovers } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";

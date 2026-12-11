@@ -4,10 +4,8 @@ import type {
   TrackMenuAction,
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
-import {
-  albumCoverQuery,
-  coverArtUrlFrom,
-} from "@/hooks/library/use-cover-art-url";
+import { albumCoverQuery } from "@/hooks/library/use-cover-art-url";
+import { coverArtUrlFrom } from "@/lib/cover-art";
 import { albumCoverHints, needsAlbumCover } from "@/hooks/player/queue-covers";
 import { notifyDone } from "@/lib/feedback";
 import {

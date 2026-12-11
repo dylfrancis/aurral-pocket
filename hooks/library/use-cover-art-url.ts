@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { absolutizeImageUrl } from "@/lib/api/client";
 import {
   getArtistCover,
   getAlbumCover,
   type AlbumCoverHints,
 } from "@/lib/api/library";
+import { coverArtUrlFrom } from "@/lib/cover-art";
 import { libraryKeys } from "@/lib/query-keys";
 import type { CoverArtResponse, CoverArtType } from "@/lib/types/library";
 
@@ -13,13 +13,6 @@ type CoverArtOptions = {
   mbid: string | undefined;
   hints?: AlbumCoverHints;
 };
-
-export function coverArtUrlFrom(cover: CoverArtResponse | undefined) {
-  const images = cover?.images;
-  const raw =
-    images?.find((img) => img.front)?.image ?? images?.[0]?.image ?? null;
-  return absolutizeImageUrl(raw);
-}
 
 const COVER_QUERY_OPTIONS = {
   staleTime: (query: { state: { error: unknown } }) =>

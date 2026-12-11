@@ -52,7 +52,13 @@ jest.mock("@/lib/api/share-links", () => ({
   createTrackShareLink: jest.fn(),
 }));
 
+jest.mock("@/lib/api/library", () => ({
+  getAlbumCover: jest.fn(),
+}));
+
 import { act, renderHook } from "@testing-library/react-native";
+import { setBaseUrl } from "@/lib/api/client";
+import { getAlbumCover } from "@/lib/api/library";
 import * as shareLinksModule from "@/lib/api/share-links";
 import * as discord from "@/lib/discord";
 import { onSettingsSyncStarted } from "@/lib/settings-sync";
@@ -286,6 +292,58 @@ describe("showing the song", () => {
       );
     },
   );
+
+  describe("the album cover", () => {
+    const ARCHIVE = "https://coverartarchive.org/release/r-1/123";
+
+    beforeEach(() => setBaseUrl("https://music.example"));
+    afterEach(() => setBaseUrl(""));
+
+    // Discord fetches the image itself, so it can't load one from the server.
+    it.each([
+      [
+        "the cover Aurral finds",
+        `${ARCHIVE}-1200.jpg`,
+        [],
+        `${ARCHIVE}-1200.jpg`,
+      ],
+      [
+        "the original when the archive has no thumbnail yet",
+        `${ARCHIVE}-1200.jpg`,
+        [`${ARCHIVE}-1200.jpg`],
+        `${ARCHIVE}.jpg`,
+      ],
+      [
+        "no cover when only Aurral serves it",
+        "/api/library/albums/12/cover",
+        [],
+        undefined,
+      ],
+    ])("shows %s", async (name, image, missing: string[], shown) => {
+      (getAlbumCover as jest.Mock).mockResolvedValue({
+        images: [{ image, front: true }],
+      });
+      global.fetch = jest.fn((url: string) =>
+        Promise.resolve({ ok: !missing.includes(url) }),
+      ) as jest.Mock;
+      storeLink(ACCOUNT_LINK, "own");
+      await start();
+      await connect();
+      const song = { title: `Kid A ${name}`, albumMbid: `rg-${name}` };
+      play(11, song);
+      await settle();
+      jest.advanceTimersByTime(5_000);
+      play(16, song);
+
+      expect(getAlbumCover).toHaveBeenCalledWith(`rg-${name}`, {
+        artistName: "Radiohead",
+        albumTitle: "Kid A",
+      });
+      expect(native.showOnDiscord).toHaveBeenLastCalledWith(
+        expect.objectContaining({ coverUrl: shown }),
+      );
+    });
+  });
 });
 
 describe("whose Discord shows", () => {
