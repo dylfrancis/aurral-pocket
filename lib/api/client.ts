@@ -159,6 +159,31 @@ export function serverImageSource(
   return toImageSource(uri, headers);
 }
 
+/** The widths Aurral resizes artwork to, in pixels. */
+const ARTWORK_WIDTHS = [128, 256, 512];
+
+/**
+ * An artist's photo as the Aurral web app loads it: the Library's own copy
+ * for a Library artist, otherwise a redirect to the metadata's photo. An image
+ * loader sends a request's headers on to the host it's redirected to, so the
+ * token goes in the URL and nothing goes in headers. Null when the server
+ * needs headers to be reached, such as behind Cloudflare Access, and while
+ * signed out. The width rounds up to a size Aurral makes; a bigger image
+ * loads whole.
+ */
+export function artistImageSource(
+  mbid: string,
+  pixels: number,
+): ServerImageSource | null {
+  if (Object.keys(customHeaders).length > 0) return null;
+  const width = ARTWORK_WIDTHS.find((size) => size >= pixels);
+  const uri = buildAuthenticatedUrl(
+    `/artists/${encodeURIComponent(mbid)}/image`,
+    width ? { w: width } : undefined,
+  );
+  return uri ? { uri } : null;
+}
+
 /**
  * An artwork URL that authenticates itself, for a reader that cannot send
  * headers: the engine fetches the lock screen's image with a plain request.
