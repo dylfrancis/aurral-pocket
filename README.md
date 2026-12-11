@@ -28,7 +28,15 @@ A mobile app for [Aurral](https://github.com/lklynet/aurral). Discover music, ma
 
 - **iOS:** join the [TestFlight beta](https://testflight.apple.com/join/wMfHs7zE).
 - **Google Play:** join the [closed testers group](https://groups.google.com/g/aurral-closed-testers) first, then opt in on the [web](https://play.google.com/apps/testing/com.aurral.aurralpocket) or in the [Play Store](https://play.google.com/store/apps/details?id=com.aurral.aurralpocket).
-- **Android APK:** download it from the [latest release](https://github.com/dylfrancis/aurral-pocket/releases/latest), or add this repo to [Obtainium](https://github.com/ImranR98/Obtainium) to get each release automatically. For nightly builds too, turn on Include prereleases in Obtainium, or grab the APK from the newest nightly prerelease. The APK and the Play build are signed with different keys, so to switch, uninstall first. That signs you out and removes offline saves.
+- **Android APK:** download it from the [latest release](https://github.com/dylfrancis/aurral-pocket/releases/latest), or add this repo to [Obtainium](https://github.com/ImranR98/Obtainium) to get each release automatically. The APK and the Play build are signed with different keys, so to switch, uninstall first. That signs you out and removes offline saves.
+
+### Nightly builds
+
+A nightly build comes out each night a feature or fix lands on `main`, so you get changes before they're released, along with any new bugs. Nightly testers get each release too, so there's no need to join both.
+
+- **iOS:** join the [nightly TestFlight beta](https://testflight.apple.com/join/xpBRYR4y).
+- **Google Play:** join the [nightly testers group](https://groups.google.com/g/aurral-closed-nightly-testers) first, then opt in on the [web](https://play.google.com/apps/testing/com.aurral.aurralpocket) or in the [Play Store](https://play.google.com/store/apps/details?id=com.aurral.aurralpocket).
+- **Android APK:** turn on Include prereleases for this repo in Obtainium, or download the APK from the newest nightly prerelease on the [releases page](https://github.com/dylfrancis/aurral-pocket/releases).
 
 ## Compatibility
 
