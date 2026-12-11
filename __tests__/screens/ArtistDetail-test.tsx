@@ -12,6 +12,7 @@ jest.mock("expo-image", () => {
 
 jest.mock("@/lib/api/library", () => ({
   deleteLibraryArtist: jest.fn(),
+  getArtistCover: jest.fn(),
   getArtistMonitoring: jest.fn(),
   getArtistQueue: jest.fn(() => Promise.resolve([])),
   getArtistPreviewTracks: jest.fn(() => Promise.resolve([])),
@@ -77,12 +78,10 @@ jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "dark"),
 }));
 
+// Each test starts with a found photo; see beforeEach.
 jest.mock("@/hooks/library/use-cover-art-url", () => ({
   ...jest.requireActual("@/hooks/library/use-cover-art-url"),
-  useCoverArtUrl: jest.fn(() => ({
-    url: "https://example.com/art.jpg",
-    isLoading: false,
-  })),
+  useCoverArtUrl: jest.fn(),
 }));
 
 const mockPush = jest.fn();
@@ -328,6 +327,7 @@ import { useLocalSearchParams } from "expo-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   deleteLibraryArtist,
+  getArtistCover,
   getArtistMonitoring,
   getArtistPreviewTracks,
   getArtistQueue,
@@ -344,6 +344,7 @@ import {
 import { DEFAULT_ARTIST_PAGE_SECTIONS } from "@/hooks/library/use-artist-page-layout";
 import { useLibraryAlbums } from "@/hooks/library/use-library-albums";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
+import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
 import * as Burnt from "burnt";
@@ -461,6 +462,10 @@ beforeEach(() => {
     refetch: jest.fn().mockResolvedValue({}),
   });
   mockUseLibraryAlbums.mockReturnValue({ ...defaultAlbumHook });
+  (useCoverArtUrl as jest.Mock).mockImplementation(() => ({
+    url: "https://example.com/art.jpg",
+    isLoading: false,
+  }));
   mockUseLibraryLookup.mockReturnValue({
     isInLibrary: () => true,
     isLoading: false,
@@ -540,6 +545,65 @@ describe("ArtistDetailScreen", () => {
         "https://music.example/api/library/artists/7/cover?v=2",
         "https://music.example/api/library/artists/7/cover?v=2",
       ]);
+    });
+
+    it("opened with no cover, waits for the Library's photo before looking one up by MBID", async () => {
+      // The lookup's photo is often another picture, and the Library's
+      // replaced it once the row loaded.
+      const { useCoverArtUrl: realUseCoverArtUrl } = jest.requireActual(
+        "@/hooks/library/use-cover-art-url",
+      );
+      (useCoverArtUrl as jest.Mock).mockImplementation(realUseCoverArtUrl);
+      (getArtistCover as jest.Mock).mockResolvedValue({
+        images: [{ image: "https://fanart.example/poster.jpg", front: true }],
+      });
+      const heroImages = () =>
+        screen
+          .queryAllByTestId("cover-image")
+          .map((image) => image.props.accessibilityLabel);
+
+      mockUseCanonicalArtist.mockReturnValue({
+        data: undefined,
+        isPending: true,
+        refetch: jest.fn(),
+      });
+      const pending = await renderScreen();
+      expect(heroImages()).toEqual([]);
+      expect(getArtistCover).not.toHaveBeenCalled();
+      await pending.unmount();
+
+      // Not indexed yet, so the Library has no photo to give.
+      mockUseCanonicalArtist.mockReturnValue({
+        data: null,
+        isPending: false,
+        refetch: jest.fn(),
+      });
+      const unindexed = await renderScreen();
+      await waitFor(() =>
+        expect(heroImages()).toEqual([
+          "https://fanart.example/poster.jpg",
+          "https://fanart.example/poster.jpg",
+        ]),
+      );
+      await unindexed.unmount();
+
+      // Outside the Library the row is never read, so nothing is waited for.
+      mockUseLibraryLookup.mockReturnValue({
+        isInLibrary: () => false,
+        isLoading: false,
+      });
+      mockUseCanonicalArtist.mockReturnValue({
+        data: undefined,
+        isPending: true,
+        refetch: jest.fn(),
+      });
+      await renderScreen();
+      await waitFor(() =>
+        expect(heroImages()).toEqual([
+          "https://fanart.example/poster.jpg",
+          "https://fanart.example/poster.jpg",
+        ]),
+      );
     });
 
     it("offers neither Add to Library nor the badge until the lookup answers", async () => {

@@ -28,6 +28,11 @@ type CoverArtImageProps = {
    * fails gets its full-size original tried first.
    */
   coverUrl?: string | null;
+  /**
+   * The `coverUrl` is still on its way. Shows the loading placeholder and
+   * holds off the MBID lookup, which can find another picture.
+   */
+  coverPending?: boolean;
   hints?: AlbumCoverHints;
   /** Drawn in place of the placeholder when no image loads. */
   fallback?: ReactNode;
@@ -41,6 +46,7 @@ export function CoverArtImage({
   borderRadius: borderRadiusProp,
   blurRadius,
   coverUrl,
+  coverPending,
   hints,
   fallback,
 }: CoverArtImageProps) {
@@ -61,13 +67,13 @@ export function CoverArtImage({
   );
   const mbidLookup = useCoverArtUrl({
     type,
-    mbid: serverSource ? undefined : mbid,
+    mbid: serverSource || coverPending ? undefined : mbid,
     hints,
   });
   const source =
     serverSource ??
     firstUnfailed(mbidLookup.url ? imageSource(mbidLookup.url) : null);
-  const isLoading = !serverSource && mbidLookup.isLoading;
+  const isLoading = !serverSource && (coverPending || mbidLookup.isLoading);
 
   const colors = useColors();
   const recyclingKey = source?.uri ?? `${type}-${mbid}`;

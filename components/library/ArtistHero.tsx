@@ -30,6 +30,8 @@ const CAPSULE_PLACEHOLDER = { width: 196, height: 28 };
 
 type ArtistHeroProps = {
   artist: Pick<Artist, "mbid" | "artistName" | "coverUrl">;
+  /** The artist's `coverUrl` is still loading. */
+  coverPending?: boolean;
   /** Shown under the name. Omitted while the artist loads or with no count. */
   listeners?: number | null;
   scrollY?: SharedValue<number>;
@@ -46,6 +48,7 @@ type ArtistHeroProps = {
 
 export function ArtistHero({
   artist,
+  coverPending,
   listeners,
   scrollY,
   refreshing,
@@ -78,6 +81,7 @@ export function ArtistHero({
           type="artist"
           mbid={artist.mbid}
           coverUrl={artist.coverUrl}
+          coverPending={coverPending}
           size={photoHeight}
           style={{ width }}
           borderRadius={0}
@@ -107,6 +111,7 @@ export function ArtistHero({
           type="artist"
           mbid={artist.mbid}
           coverUrl={artist.coverUrl}
+          coverPending={coverPending}
           size={200}
         />
         <View style={styles.nameBlock}>
