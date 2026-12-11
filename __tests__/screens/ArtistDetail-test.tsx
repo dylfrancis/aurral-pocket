@@ -315,7 +315,7 @@ jest.mock("@/lib/api/plugins", () => ({
   runPluginAction: jest.fn(),
 }));
 
-import { Alert } from "react-native";
+import { Alert, RefreshControl } from "react-native";
 import {
   act,
   fireEvent,
@@ -604,6 +604,38 @@ describe("ArtistDetailScreen", () => {
           "https://fanart.example/poster.jpg",
         ]),
       );
+    });
+
+    it("has its refresh control before the Library lookup answers, refreshing only a Library artist", async () => {
+      // React Native puts the control before the content on iOS and around
+      // the scroll view on Android, so one added once the lookup answered
+      // rebuilt the whole page: a black frame, then every image again. Jest's
+      // ScrollView keeps a place for it either way, so this checks the cause.
+      // Its mock keeps the mounted control, not its props, in the host tree.
+      const control = RefreshControl as unknown as {
+        latestRef: { props: { enabled?: boolean; onRefresh?: unknown } } | null;
+      };
+      const mounted = () => control.latestRef?.props;
+      control.latestRef = null;
+      mockUseLibraryLookup.mockReturnValue({
+        isInLibrary: () => false,
+        isLoading: true,
+      });
+      const loading = await renderScreen();
+      expect(mounted()).toMatchObject({ enabled: false });
+      expect(mounted()?.onRefresh).toBeUndefined();
+      await loading.unmount();
+
+      control.latestRef = null;
+      mockUseLibraryLookup.mockReturnValue({
+        isInLibrary: () => true,
+        isLoading: false,
+      });
+      await renderScreen();
+      expect(mounted()).toMatchObject({
+        enabled: true,
+        onRefresh: expect.any(Function),
+      });
     });
 
     it("offers neither Add to Library nor the badge until the lookup answers", async () => {

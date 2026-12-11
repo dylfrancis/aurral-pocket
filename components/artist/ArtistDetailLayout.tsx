@@ -642,14 +642,17 @@ export function ArtistDetailLayout({
         }}
         onScroll={scrollHandler}
         scrollEventThrottle={16}
+        // Always there: React Native puts a refresh control before the content
+        // on iOS and around the scroll view on Android, so one added once the
+        // Library lookup answered rebuilt the whole page. Only a Library
+        // artist refreshes; iOS has no way to turn the control off.
         refreshControl={
-          inLibrary ? (
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor="transparent"
-            />
-          ) : undefined
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={inLibrary ? onRefresh : undefined}
+            enabled={inLibrary}
+            tintColor="transparent"
+          />
         }
       >
         <View style={{ marginTop: -heroBleed }}>
