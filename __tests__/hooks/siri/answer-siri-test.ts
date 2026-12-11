@@ -136,6 +136,7 @@ function savedKidA(): SaveStatus {
     saved: 2,
     failed: 0,
     bytes: 2,
+    waitsForCard: false,
   };
 }
 

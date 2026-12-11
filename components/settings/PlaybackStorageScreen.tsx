@@ -11,6 +11,7 @@ import {
   formatAt,
   formatValue,
   profileSummary,
+  saveVolumeChoices,
   TRANSCODE_FORMAT_CHOICES,
 } from "@/components/settings/playback";
 import { SettingsPicker } from "@/components/settings/SettingsPicker";
@@ -24,6 +25,7 @@ import { confirmDestructive } from "@/lib/feedback";
 import { clearAudioCache, useCachedBytes } from "@/lib/offline/audio-cache";
 import { formatBytes } from "@/lib/offline/format";
 import { useHasSavedLyrics, useSavedBytes } from "@/lib/offline/saved-library";
+import { useMountedVolumes } from "@/lib/offline/storage-volumes";
 import {
   setPlaybackSettings,
   usePlaybackSettings,
@@ -41,6 +43,21 @@ const PLAYBACK_NOTE = [
     : "Quiet tracks stay as they are.",
 ].join(" ");
 
+/** The Storage footer. Save Offline To is explained only where it shows. */
+function storageNote(cardOut: boolean, hasVolumeChoice: boolean): string {
+  return [
+    "Save Favorites keeps your favorite songs, and albums if you choose, on this phone, and saves new favorites as you add them.",
+    hasVolumeChoice
+      ? cardOut
+        ? "The SD card your saves go to isn’t in. Songs saved on it stream until it’s back, and new saves wait for it. Choose Internal Storage to save there instead."
+        : "Save Offline To sets where new saves go. Songs already saved stay where they are."
+      : null,
+    "Clearing the cache keeps the track that’s playing and fetches again from the next one. What you saved offline stays.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function PlaybackStorageScreen() {
   const router = useRouter();
   const row = useSettingsRow();
@@ -56,6 +73,13 @@ export function PlaybackStorageScreen() {
   const hasSavedLyrics = useHasSavedLyrics();
   // A cancelled turn-off redraws the switch, which would otherwise show off.
   const [saveLyricsKey, setSaveLyricsKey] = useState(0);
+  const volumes = useMountedVolumes();
+  const volumeChoices = saveVolumeChoices(volumes, settings.saveVolume);
+  // Only on Android, with a card in or one chosen.
+  const hasVolumeChoice = volumeChoices.ids.length > 1;
+  const cardOut =
+    settings.saveVolume !== null &&
+    !volumes.some((volume) => volume.id === settings.saveVolume);
 
   const clear = () => {
     setClearing(true);
@@ -284,6 +308,23 @@ export function PlaybackStorageScreen() {
           })}
           {row({ label: "Cache", value: formatBytes(cachedBytes) })}
           {row({ label: "Saved Offline", value: formatBytes(savedBytes) })}
+          {hasVolumeChoice
+            ? row({
+                label: "Save Offline To",
+                trailing: (
+                  <SettingsPicker
+                    accessibilityLabel="Save Offline To"
+                    value={volumeChoices.value}
+                    options={volumeChoices.options}
+                    onChange={(value) =>
+                      setPlaybackSettings({
+                        saveVolume: volumeChoices.ids[value] ?? null,
+                      })
+                    }
+                  />
+                ),
+              })
+            : null}
           {row({
             label: "Save Favorites",
             trailing: (
@@ -308,12 +349,7 @@ export function PlaybackStorageScreen() {
             onPress: clear,
           })}
           <FieldGroup.SectionFooter>
-            <SettingsNote>
-              Save Favorites keeps your favorite songs, and albums if you
-              choose, on this phone, and saves new favorites as you add them.
-              Clearing the cache keeps the track that’s playing and fetches
-              again from the next one. What you saved offline stays.
-            </SettingsNote>
+            <SettingsNote>{storageNote(cardOut, hasVolumeChoice)}</SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
       </FieldGroup>

@@ -40,6 +40,11 @@ export type SystemDownloadsModule = {
   finishAsync(id: number): Promise<number>;
   /** Stops and forgets downloads, deleting their files. */
   removeAsync(ids: number[]): Promise<void>;
+  /**
+   * Deletes the parts of downloads removed while their SD card was out, which
+   * the system couldn't reach to delete.
+   */
+  sweepIncomingAsync(): Promise<void>;
   /** A download finished or failed. */
   addListener(
     event: "onComplete",

@@ -107,6 +107,8 @@ export type FileVersion = {
   flacCopy?: true;
   /** Saved as a conversion at this quality. */
   transcode?: TranscodeRequest;
+  /** The SD card it's on, by the card's id. Absent on internal storage. */
+  volume?: string;
 };
 
 /** One audio file, shared by every item that holds its track. */
@@ -183,7 +185,15 @@ export function parseRecord(raw: string | null): SavedRecord {
     if (isRecord(parsed.files)) {
       for (const [id, file] of Object.entries(parsed.files)) {
         if (isSavedFile(file)) {
-          const { loudness, lyrics, source, transcode, resave, ...rest } = file;
+          const {
+            loudness,
+            lyrics,
+            source,
+            transcode,
+            resave,
+            volume,
+            ...rest
+          } = file;
           files[id] = {
             ...rest,
             streamPath: upgradeStreamPath(file.streamPath),
@@ -192,6 +202,7 @@ export function parseRecord(raw: string | null): SavedRecord {
             ...(isFileSource(source) ? { source } : {}),
             ...(isTranscode(transcode) ? { transcode } : {}),
             ...(resave === true ? { resave } : {}),
+            ...(typeof volume === "string" && volume ? { volume } : {}),
           };
         }
       }
