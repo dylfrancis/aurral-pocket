@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import { Image, type ImageStyle } from "expo-image";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import {
+  artistImageSource,
   imageSource,
   serverImageSource,
   type ServerImageSource,
 } from "@/lib/api/client";
 import type { AlbumCoverHints } from "@/lib/api/library";
+import { isValidMbid } from "@/lib/blocklist";
 import type { CoverArtType } from "@/lib/types/library";
 import { fullSizeCoverUrl } from "@/lib/url";
 import { useColors } from "@/hooks/use-colors";
@@ -23,11 +25,17 @@ type CoverArtImageProps = {
   borderRadius?: number;
   blurRadius?: number;
   /**
-   * A server artwork path, such as an album's `coverUrl`. Loaded instead of
-   * the MBID lookup, which runs only if it fails. An archive thumbnail that
-   * fails gets its full-size original tried first.
+   * A server artwork path, such as an album's `coverUrl`, or a photo from the
+   * metadata. Loaded first, and an archive thumbnail that fails gets its
+   * full-size original tried. When neither loads, an artist's photo comes
+   * from Aurral's artist image route, and anything else from the MBID lookup.
    */
   coverUrl?: string | null;
+  /**
+   * The artist is in the Library, so Aurral's own copy of the photo comes
+   * before a `coverUrl` from elsewhere, as on the web.
+   */
+  inLibrary?: boolean;
   /**
    * The `coverUrl` is still on its way. Shows the loading placeholder and
    * holds off the MBID lookup, which can find another picture.
@@ -46,6 +54,7 @@ export function CoverArtImage({
   borderRadius: borderRadiusProp,
   blurRadius,
   coverUrl,
+  inLibrary,
   coverPending,
   hints,
   fallback,
@@ -62,18 +71,30 @@ export function CoverArtImage({
   const firstUnfailed = (first: ServerImageSource | null) =>
     withFullSize(first).find(({ uri }) => !failedUris.includes(uri)) ?? null;
 
-  const serverSource = firstUnfailed(
-    coverUrl ? serverImageSource(coverUrl) : null,
-  );
+  const given = withFullSize(coverUrl ? serverImageSource(coverUrl) : null);
+  const artistImage =
+    type === "artist" && !coverPending && isValidMbid(mbid)
+      ? artistImageSource(mbid, pixelsFor(size))
+      : null;
+  const ownCopyFirst = inLibrary && !coverUrl?.startsWith("/");
+  const listed =
+    (artistImage
+      ? ownCopyFirst
+        ? [artistImage, ...given]
+        : [...given, artistImage]
+      : given
+    ).find(({ uri }) => !failedUris.includes(uri)) ?? null;
+  // Only where the artist image route can't be used, since the route answers
+  // with the photo the lookup would find.
   const mbidLookup = useCoverArtUrl({
     type,
-    mbid: serverSource || coverPending ? undefined : mbid,
+    mbid: listed || coverPending || artistImage ? undefined : mbid,
     hints,
   });
   const source =
-    serverSource ??
+    listed ??
     firstUnfailed(mbidLookup.url ? imageSource(mbidLookup.url) : null);
-  const isLoading = !serverSource && (coverPending || mbidLookup.isLoading);
+  const isLoading = !listed && (coverPending || mbidLookup.isLoading);
 
   const colors = useColors();
   const recyclingKey = source?.uri ?? `${type}-${mbid}`;
@@ -131,6 +152,11 @@ export function CoverArtImage({
       )}
     </View>
   );
+}
+
+/** The image's width on screen in pixels. A cell that fills its column gets 512. */
+function pixelsFor(size: number | "fill"): number {
+  return size === "fill" ? 512 : size * PixelRatio.get();
 }
 
 /** A source, then its full-size original when it is a sized archive thumbnail. */

@@ -11,10 +11,14 @@ jest.mock("expo-image", () => {
   const React = require("react");
   const { View } = require("react-native");
   return {
-    Image: (props: { source?: { uri?: string }; onError?: () => void }) =>
+    Image: (props: {
+      source?: { uri?: string; headers?: Record<string, string> };
+      onError?: () => void;
+    }) =>
       React.createElement(View, {
         testID: "cover-image",
         accessibilityLabel: props.source?.uri,
+        accessibilityHint: Object.keys(props.source?.headers ?? {}).join(","),
         onError: props.onError,
       }),
   };
@@ -26,27 +30,41 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
+import { PixelRatio } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
-import { getAlbumCover } from "@/lib/api/library";
-import { setBaseUrl } from "@/lib/api/client";
+import { getAlbumCover, getArtistCover } from "@/lib/api/library";
+import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
+import type { CoverArtType } from "@/lib/types/library";
 
 const mockGetAlbumCover = getAlbumCover as jest.Mock;
+const mockGetArtistCover = getArtistCover as jest.Mock;
 
-async function renderCover(props: { mbid: string; coverUrl?: string }) {
+async function renderCover(props: {
+  mbid: string;
+  coverUrl?: string;
+  type?: CoverArtType;
+  inLibrary?: boolean;
+}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
-  await render(
+  return render(
     <QueryClientProvider client={client}>
       <CoverArtImage type="album" size={150} {...props} />
     </QueryClientProvider>,
   );
 }
 
+const shownUri = () =>
+  screen.getByTestId("cover-image").props.accessibilityLabel;
+
 beforeEach(() => {
   jest.clearAllMocks();
   setBaseUrl("https://music.example");
+  setAuthToken("tok");
+  setCustomHeaders({});
+  jest.spyOn(PixelRatio, "get").mockReturnValue(3);
 });
 
 describe("CoverArtImage", () => {
@@ -107,5 +125,68 @@ describe("CoverArtImage", () => {
     // The lookup gives back the same thumbnail, so nothing is left to load.
     expect(mockGetAlbumCover).toHaveBeenCalledWith("rg-1", undefined);
     await waitFor(() => expect(screen.queryByTestId("cover-image")).toBeNull());
+  });
+});
+
+describe("an artist's photo", () => {
+  const MBID = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+  // 150 points at 3x is 450 pixels, which Aurral makes at 512.
+  const ARTIST_IMAGE = `https://music.example/api/artists/${MBID}/image?w=512&token=tok`;
+
+  it("comes from Aurral's artist image route, with the token in the URL and no headers", async () => {
+    // Aurral redirects to the metadata's photo for an artist outside the
+    // Library, and an image loader would send headers on to that host.
+    mockGetArtistCover.mockResolvedValue({
+      images: [{ image: "https://fanart.example/a.jpg", front: true }],
+    });
+    await renderCover({ type: "artist", mbid: MBID });
+
+    expect(shownUri()).toBe(ARTIST_IMAGE);
+    expect(screen.getByTestId("cover-image").props.accessibilityHint).toBe("");
+    expect(mockGetArtistCover).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Aurral's artist image route when a photo from elsewhere fails", async () => {
+    await renderCover({
+      type: "artist",
+      mbid: MBID,
+      coverUrl: "https://cdn.example/a.jpg",
+    });
+    expect(shownUri()).toBe("https://cdn.example/a.jpg");
+
+    await fireEvent(screen.getByTestId("cover-image"), "error");
+
+    expect(shownUri()).toBe(ARTIST_IMAGE);
+    expect(mockGetArtistCover).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [true, "https://cdn.example/a.jpg", ARTIST_IMAGE],
+    [false, "https://cdn.example/a.jpg", "https://cdn.example/a.jpg"],
+    [
+      true,
+      "/api/library/artists/7/cover?v=1",
+      "https://music.example/api/library/artists/7/cover?v=1",
+    ],
+  ])(
+    "puts a Library artist's own copy first, unless the Library's cover came (in Library: %s, %s)",
+    async (inLibrary, coverUrl, shown) => {
+      await renderCover({ type: "artist", mbid: MBID, coverUrl, inLibrary });
+
+      expect(shownUri()).toBe(shown);
+    },
+  );
+
+  it("is looked up by MBID instead behind a proxy that needs headers", async () => {
+    setCustomHeaders({ "CF-Access-Client-Id": "id" });
+    mockGetArtistCover.mockResolvedValue({
+      images: [{ image: "https://fanart.example/a.jpg", front: true }],
+    });
+    await renderCover({ type: "artist", mbid: MBID });
+
+    await waitFor(() =>
+      expect(shownUri()).toBe("https://fanart.example/a.jpg"),
+    );
+    expect(mockGetArtistCover).toHaveBeenCalledWith(MBID);
   });
 });

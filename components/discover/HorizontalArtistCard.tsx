@@ -47,6 +47,7 @@ function HorizontalArtistCardComponent({
           type="artist"
           mbid={mbid}
           coverUrl={imageUrl}
+          inLibrary={isInLibrary}
           size={fill ? "fill" : ARTIST_CARD_WIDTH}
         />
         {isInLibrary && (
