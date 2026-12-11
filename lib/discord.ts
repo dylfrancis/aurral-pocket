@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { getServerUrl } from "@/lib/api/client";
+import { getAlbumCover } from "@/lib/api/library";
+import { coverArtUrlFrom } from "@/lib/cover-art";
 import { createTrackShareLink } from "@/lib/api/share-links";
 import { createListeners } from "@/lib/listeners";
 import { getPlaybackSettings } from "@/lib/player/playback-settings";
@@ -11,6 +14,7 @@ import {
 import { queueEntryId, type PlayerTrack } from "@/lib/player/track-item";
 import { onSettingsSyncStarted } from "@/lib/settings-sync";
 import { SecureStorage, SHARED_DISCORD_SLOT } from "@/lib/storage";
+import { fullSizeCoverUrl, originOf } from "@/lib/url";
 import {
   addDiscordStatusListener,
   authorizeDiscord,
@@ -294,20 +298,26 @@ async function isReachable(url: string): Promise<boolean> {
 }
 
 /**
- * The Cover Art Archive's, which Discord can fetch. A new upload has no
- * smaller sizes for a few days, so the original stands in.
+ * The album's cover as Aurral finds it. Discord fetches the image itself, so a
+ * cover Aurral serves from its own address can't be shown. An archive cover
+ * has no smaller sizes for a few days after an upload, so the original stands
+ * in for a missing one.
  */
 function coverFor(track: PlayerTrack): string | undefined {
   const mbid = track.albumMbid;
   if (!mbid) return undefined;
-  const base = `https://coverartarchive.org/release-group/${mbid}/front`;
-  return lookUp(covers, mbid, async () =>
-    (await isReachable(`${base}-500`))
-      ? `${base}-500`
-      : (await isReachable(base))
-        ? base
-        : null,
-  );
+  return lookUp(covers, mbid, async () => {
+    const url = coverArtUrlFrom(
+      await getAlbumCover(mbid, {
+        artistName: track.artist,
+        albumTitle: track.album || undefined,
+      }),
+    );
+    if (!url || originOf(url) === originOf(getServerUrl())) return null;
+    if (await isReachable(url)) return url;
+    const original = fullSizeCoverUrl(url);
+    return original !== url && (await isReachable(original)) ? original : null;
+  });
 }
 
 function buttonFor(track: PlayerTrack): string | undefined {
