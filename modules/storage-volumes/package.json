@@ -1,0 +1,9 @@
+{
+  "name": "storage-volumes",
+  "version": "0.1.0",
+  "description": "Local Expo module that finds Pocket's folder on each SD card Android has mounted.",
+  "main": "index.ts",
+  "author": "Dylan Francis",
+  "license": "MIT",
+  "homepage": "https://github.com/dylfrancis/aurral-pocket"
+}

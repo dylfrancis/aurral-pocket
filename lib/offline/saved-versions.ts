@@ -171,7 +171,10 @@ function flacCopyVersion(id: string): FileVersion {
   return { name: fileName(id, "flac", null), expectedBytes: 0, flacCopy: true };
 }
 
-/** The copy of a file that Offline Saves keeps now. */
+/**
+ * The copy of a file that Offline Saves keeps now. Where it goes is settled
+ * when its download starts.
+ */
 export function wantedVersion(id: string, file: SavedFile): FileVersion {
   return versionFor(id, file.source, offlineQuality());
 }
@@ -181,6 +184,7 @@ export function withVersion(file: SavedFile, version: FileVersion): SavedFile {
   const {
     flacCopy: _flacCopy,
     transcode: _transcode,
+    volume: _volume,
     ...rest
   } = withoutResave(file);
   return {
@@ -189,6 +193,7 @@ export function withVersion(file: SavedFile, version: FileVersion): SavedFile {
     expectedBytes: version.expectedBytes,
     ...(version.flacCopy ? { flacCopy: true } : {}),
     ...(version.transcode ? { transcode: version.transcode } : {}),
+    ...(version.volume ? { volume: version.volume } : {}),
   };
 }
 

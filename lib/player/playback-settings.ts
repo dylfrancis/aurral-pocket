@@ -36,6 +36,11 @@ export type PlaybackSettings = {
   keepScreenOnWithLyrics: boolean;
   /** Offline saves keep each song's lyrics on the phone too. */
   saveLyrics: boolean;
+  /**
+   * The SD card new offline saves go to, by the card's id. Null for internal
+   * storage. Songs already saved stay where they are.
+   */
+  saveVolume: string | null;
   /** Google's Cast SDK runs only with this on. Change it with setGoogleCast. */
   googleCast: boolean;
   /**
@@ -70,6 +75,7 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   turnUpQuietTracks: false,
   keepScreenOnWithLyrics: true,
   saveLyrics: true,
+  saveVolume: null,
   googleCast: false,
   discordTrackLinks: false,
   transcoding: DEFAULT_TRANSCODING,
@@ -267,6 +273,10 @@ function parse(raw: string | null): PlaybackSettings {
         typeof value.saveLyrics === "boolean"
           ? value.saveLyrics
           : DEFAULT_PLAYBACK_SETTINGS.saveLyrics,
+      saveVolume:
+        typeof value.saveVolume === "string" && value.saveVolume
+          ? value.saveVolume
+          : DEFAULT_PLAYBACK_SETTINGS.saveVolume,
       googleCast: value.googleCast === true,
       discordTrackLinks: value.discordTrackLinks === true,
       transcoding: parseTranscoding(value.transcoding),

@@ -2,6 +2,7 @@ import type * as Testing from "@testing-library/react-native/pure";
 import { IS_ANDROID } from "@/constants/platform";
 import type * as SavedLibrary from "@/lib/offline/saved-library";
 import type * as FakeFileSystem from "@/test-support/expo-file-system";
+import type { FakeStorageVolumes } from "@/test-support/storage-volumes";
 import type { FakeSystemDownloads } from "@/test-support/system-downloads";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
@@ -16,6 +17,11 @@ jest.mock("@/modules/system-downloads", () => ({
   __esModule: true,
   default:
     require("@/test-support/system-downloads").createFakeSystemDownloads(),
+}));
+// No SD card unless a test inserts one.
+jest.mock("@/modules/storage-volumes", () => ({
+  __esModule: true,
+  default: require("@/test-support/storage-volumes").createFakeStorageVolumes(),
 }));
 
 // The lyrics lookup stands in for the server. It answers none unless a test
@@ -48,9 +54,11 @@ afterEach(async () => {
   await cleanup?.();
   mockGatewayRunning = false;
   require("@/test-support/system-downloads").resetFakeSystemDownloads();
+  require("@/test-support/storage-volumes").resetFakeStorageVolumes();
 });
 let fs: typeof FakeFileSystem;
 let systemDownloads: FakeSystemDownloads;
+let volumes: FakeStorageVolumes;
 let storage: {
   getItem: (key: string) => Promise<string | null>;
   setItem: (key: string, value: string) => Promise<void>;
@@ -62,15 +70,28 @@ let network: {
 
 const SERVER = "https://music.example";
 const DIRECTORY = "file:///documents/saved-offline";
+const CARD = {
+  id: "1234-ABCD",
+  label: "SanDisk SD card",
+  uri: "file:///storage/1234-ABCD/Android/data/pocket/files",
+};
+const CARD_DIRECTORY = `${CARD.uri}/saved-offline`;
+const CARD_PATH = "/storage/1234-ABCD/Android/data/pocket/files/saved-offline";
 
 function start({
   record,
   files = {},
+  cardFiles = {},
+  cards = [],
   offline = false,
   metered = false,
 }: {
   record?: unknown;
   files?: Record<string, number>;
+  /** By path within Pocket's folder on the SD card, in or not. */
+  cardFiles?: Record<string, number>;
+  /** SD cards in at launch. */
+  cards?: (typeof CARD)[];
   offline?: boolean;
   /** On cellular data. */
   metered?: boolean;
@@ -81,6 +102,7 @@ function start({
   network = require("expo-network");
   fs = require("@/test-support/expo-file-system");
   systemDownloads = require("@/modules/system-downloads").default;
+  volumes = require("@/modules/storage-volumes").default;
   const client = require("@/lib/api/client");
   // The pure entry registers no hooks of its own, so it can load mid-test.
   ({
@@ -96,6 +118,10 @@ function start({
   for (const [name, bytes] of Object.entries(files)) {
     fs.writeFakeFile(`${DIRECTORY}/${name}`, bytes);
   }
+  for (const [path, bytes] of Object.entries(cardFiles)) {
+    fs.writeFakeFile(`${CARD.uri}/${path}`, bytes);
+  }
+  cards.forEach(volumes.insert);
   network.getNetworkStateAsync.mockResolvedValue({
     isConnected: !offline,
     isInternetReachable: !offline,
@@ -535,6 +561,199 @@ describe("with Wi-Fi Only on", () => {
       });
     },
   );
+});
+
+// Android only: iOS has no SD card.
+(IS_ANDROID ? describe : describe.skip)("on an SD card", () => {
+  function saveTo(volume: string | null) {
+    require("@/lib/player/playback-settings").setPlaybackSettings({
+      saveVolume: volume,
+    });
+  }
+
+  const savedOnCard = (name: string) => ({
+    streamPath: `/library/stream/12/${name}`,
+    name: `${name}.flac`,
+    expectedBytes: 1_000,
+    bytes: 1_000,
+    failed: false,
+    volume: CARD.id,
+  });
+
+  it("saves new files to the chosen card, and leaves the ones already saved where they are", async () => {
+    start({ cards: [CARD] });
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+
+    saveTo(CARD.id);
+    await saveAndFinish("13", [track("72")]);
+
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+    expect(lib.savedFilePath("72")).toBe(`${CARD_PATH}/72.flac`);
+    expect(fs.fakeFileExists(`${CARD_DIRECTORY}/72.flac`)).toBe(true);
+    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    expect(record.files["72"].volume).toBe(CARD.id);
+  });
+
+  it("starts a file on its way to the old place again at the new one", async () => {
+    start({ cards: [CARD] });
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    await settle();
+    expect(fs.downloads[0].destination).toBe(`${DIRECTORY}/71.flac`);
+
+    saveTo(CARD.id);
+    await settle();
+
+    expect(fs.downloads[0].cancelled).toBe(true);
+    expect(fs.downloads[1].destination).toBe(`${CARD_DIRECTORY}/71.flac`);
+  });
+
+  it("with the chosen card out, waits for it to save", async () => {
+    start();
+    saveTo(CARD.id);
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    await settle();
+    const { result } = await renderHook(() =>
+      lib.useSavedStatus("album", "12"),
+    );
+
+    expect(fs.downloads).toHaveLength(0);
+    expect(result.current).toMatchObject({
+      state: "waiting",
+      waitsForCard: true,
+    });
+
+    await act(async () => {
+      volumes.insert(CARD);
+      await settle();
+    });
+    expect(fs.downloads[0].destination).toBe(`${CARD_DIRECTORY}/71.flac`);
+    expect(result.current).toMatchObject({
+      state: "saving",
+      waitsForCard: false,
+    });
+  });
+
+  it("counts a card's songs as not saved while it's out, holds what was saving for it, and gives it all back when it's in", async () => {
+    start({ cards: [CARD] });
+    saveTo(CARD.id);
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71")]);
+    lib.saveAlbum({ ref: "13", route, tracks: [track("72")] });
+    await settle();
+    const { result } = await renderHook(() =>
+      lib.useSavedStatus("album", "12"),
+    );
+
+    await act(async () => {
+      volumes.remove(CARD.id);
+      await settle();
+    });
+    expect(lib.savedFilePath("71")).toBeNull();
+    expect(result.current).toMatchObject({
+      state: "waiting",
+      saved: 0,
+      waitsForCard: true,
+    });
+    expect(fs.downloads.every((download) => download.cancelled)).toBe(true);
+
+    const asked = fs.downloads.length;
+    await act(async () => {
+      volumes.insert(CARD);
+      await settle();
+    });
+    expect(lib.savedFilePath("71")).toBe(`${CARD_PATH}/71.flac`);
+    expect(result.current?.state).toBe("saved");
+    expect(fs.downloads[asked].destination).toBe(`${CARD_DIRECTORY}/72.flac`);
+  });
+
+  // Android can report the failed write before it reports the card gone.
+  it("waits for the card when a download to it fails because it's out", async () => {
+    start({ cards: [CARD] });
+    saveTo(CARD.id);
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+    await settle();
+
+    volumes.removeUnheard(CARD.id);
+    fs.downloads[0].fail("DownloadManager error 1007");
+    await settle();
+    const { result } = await renderHook(() =>
+      lib.useSavedStatus("album", "12"),
+    );
+
+    expect(result.current).toMatchObject({
+      state: "waiting",
+      failed: 0,
+      waitsForCard: true,
+    });
+    expect(fs.downloads).toHaveLength(1);
+  });
+
+  it("at launch, keeps a card's songs for when it's in, then saves again one it lost and deletes files it doesn't know", async () => {
+    start({
+      record: {
+        version: 1,
+        items: [
+          {
+            kind: "album",
+            id: "12",
+            userId: 1,
+            savedAt: 1,
+            route,
+            tracks: [track("71"), track("72")],
+          },
+        ],
+        files: { "71": savedOnCard("71"), "72": savedOnCard("72") },
+      },
+      cardFiles: {
+        "saved-offline/71.flac": 1_000,
+        "saved-offline/99.flac": 500,
+      },
+    });
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(lib.savedFilePath("71")).toBeNull();
+    expect(fs.downloads).toHaveLength(0);
+    expect(fs.fakeFileExists(`${CARD_DIRECTORY}/99.flac`)).toBe(true);
+
+    volumes.insert(CARD);
+    await settle();
+
+    expect(lib.savedFilePath("71")).toBe(`${CARD_PATH}/71.flac`);
+    expect(lib.savedFilePath("72")).toBeNull();
+    // Saves go to internal storage, as chosen now.
+    expect(fs.downloads.map((download) => download.destination)).toEqual([
+      `${DIRECTORY}/72.flac`,
+    ]);
+    expect(fs.fakeFileExists(`${CARD_DIRECTORY}/99.flac`)).toBe(false);
+  });
+
+  it("deletes the folder of a server whose saves went while the card was out", async () => {
+    start({
+      cards: [CARD],
+      cardFiles: {
+        "saved-offline.2/81.flac": 1_000,
+        "saved-offline.3/91.flac": 1_000,
+        "saved-offline-incoming/saved-offline-71.flac": 1_000,
+      },
+    });
+    // Server 3 still has saves.
+    void storage.setItem("saved_offline.3", JSON.stringify({ version: 1 }));
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(fs.fakeFolderExists(`${CARD.uri}/saved-offline.2`)).toBe(false);
+    expect(fs.fakeFileExists(`${CARD.uri}/saved-offline.3/91.flac`)).toBe(true);
+    expect(
+      fs.fakeFileExists(
+        `${CARD.uri}/saved-offline-incoming/saved-offline-71.flac`,
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("at launch", () => {

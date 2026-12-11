@@ -739,6 +739,18 @@ export const AppStorage = {
     }
   },
 
+  /** Whether a server has a saves record. Null when it can't be read. */
+  async hasSavedOffline(server: string): Promise<boolean | null> {
+    try {
+      const raw = await AsyncStorage.getItem(
+        scopedName(KEYS.SAVED_OFFLINE, server),
+      );
+      return raw !== null;
+    } catch {
+      return null;
+    }
+  },
+
   async setSavedOffline(
     json: string,
     server = activeServerId(),

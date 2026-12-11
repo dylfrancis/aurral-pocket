@@ -17,7 +17,7 @@ import java.io.File
 
 /**
  * Saves through the system's download provider, which carries on after Pocket
- * stops. It writes only to shared storage, so each file moves in once whole.
+ * stops. It writes only to external storage, so each file moves in once whole.
  * Only this module's downloads are listed or removed: the app's WebViews use
  * the same provider.
  */
@@ -37,6 +37,9 @@ class SystemDownloadsModule : Module() {
 
   private var receiver: BroadcastReceiver? = null
   private var receiverContext: Context? = null
+
+  /** A sweep never runs between a download's enqueue and its record. */
+  private val enqueueLock = Any()
 
   override fun definition() =
     ModuleDefinition {
@@ -63,26 +66,50 @@ class SystemDownloadsModule : Module() {
           allowMetered: Boolean,
           key: String,
         ->
-        // Each account saves to a folder of its own, and two accounts can
-        // hold a song under the same file name.
-        val to = fileOf(destination)
-        val name = "${to.parentFile?.name.orEmpty()}-${to.name}"
-        val incoming = File(context.getExternalFilesDir(null), INCOMING)
-        incoming.mkdirs()
+        val incoming = incomingFileFor(fileOf(destination))
+        incoming.parentFile?.mkdirs()
         // The provider gives a download a new name rather than replace a file.
-        File(incoming, name).delete()
+        incoming.delete()
         val request =
           DownloadManager
             .Request(Uri.parse(url))
-            .setDestinationInExternalFilesDir(context, null, "$INCOMING/$name")
+            .setDestinationUri(Uri.fromFile(incoming))
             .setAllowedOverMetered(allowMetered)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         if (title != null) request.setTitle(title)
         headers.forEach { (field, value) -> request.addRequestHeader(field, value) }
-        val id = manager.enqueue(request)
-        val record = JSONObject().put("destination", destination).put("key", key)
-        records.edit().putString(id.toString(), record.toString()).apply()
-        id
+        synchronized(enqueueLock) {
+          val id = manager.enqueue(request)
+          val record = JSONObject().put("destination", destination).put("key", key)
+          records.edit().putString(id.toString(), record.toString()).apply()
+          id
+        }
+      }
+
+      // The provider deletes a removed download's part, unless it's on a card
+      // that's out at the time. Those are found here once the card is back.
+      AsyncFunction("sweepIncomingAsync") {
+        synchronized(enqueueLock) {
+          val kept = mutableSetOf<String>()
+          // No answer, as with the provider turned off, deletes nothing.
+          (manager.query(DownloadManager.Query()) ?: return@AsyncFunction null).use { cursor ->
+            while (cursor.moveToNext()) {
+              val id = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
+              val record = recordOf(id) ?: continue
+              cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))?.let { uri ->
+                runCatching { kept += fileOf(uri).canonicalPath }
+              }
+              record.optString("destination").takeIf { it.isNotEmpty() }?.let { destination ->
+                runCatching { kept += incomingFileFor(fileOf(destination)).canonicalPath }
+              }
+            }
+          }
+          for (folder in context.getExternalFilesDirs(null).filterNotNull()) {
+            File(folder, INCOMING).listFiles()?.forEach { file ->
+              if (file.isFile && file.canonicalPath !in kept) file.delete()
+            }
+          }
+        }
       }
 
       AsyncFunction("listAsync") {
@@ -131,6 +158,23 @@ class SystemDownloadsModule : Module() {
 
       OnDestroy { stopListening() }
     }
+
+  /**
+   * A file going to an SD card waits on the card, so it never takes room on
+   * the phone and moves in without a copy. The rest wait in the phone's shared
+   * storage.
+   */
+  private fun incomingFileFor(to: File): File {
+    val path = to.canonicalPath
+    val base =
+      context.getExternalFilesDirs(null).filterNotNull().firstOrNull { folder ->
+        path.startsWith(folder.canonicalPath + File.separator)
+      } ?: context.getExternalFilesDir(null)
+        ?: throw IllegalStateException("Shared storage isn't mounted")
+    // Each account saves to a folder of its own, and two accounts can hold a
+    // song under the same file name.
+    return File(File(base, INCOMING), "${to.parentFile?.name.orEmpty()}-${to.name}")
+  }
 
   /** Removing a download deletes its file, whole or not. */
   private fun removeDownloads(ids: List<Long>) {
