@@ -20,7 +20,10 @@ export function saveStatusLine(status: SaveStatus | null): string | null {
   // Not "Saving 0 of 1".
   if (status.item.kind === "song") {
     if (state === "incomplete") return "Couldn’t be saved";
-    return state === "waiting" ? "Waiting to save" : "Saving…";
+    if (state === "waiting") {
+      return status.waitsForCard ? "Waiting for SD card" : "Waiting to save";
+    }
+    return "Saving…";
   }
   return progressLine(status);
 }
@@ -35,6 +38,11 @@ export function progressLine(progress: SaveProgress | null): string | null {
       ? "1 track couldn’t be saved"
       : `${failed} tracks couldn’t be saved`;
   }
-  if (state === "waiting") return `Waiting to save · ${saved} of ${total}`;
+  if (state === "waiting") {
+    const waiting = progress.waitsForCard
+      ? "Waiting for SD card"
+      : "Waiting to save";
+    return `${waiting} · ${saved} of ${total}`;
+  }
   return `Saving ${saved} of ${total}`;
 }

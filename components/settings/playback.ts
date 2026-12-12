@@ -1,5 +1,6 @@
 import type { SettingsPickerOption } from "@/components/settings/settings-controls";
 import type { FavoritesSaveMode } from "@/lib/offline/saved-library";
+import type { StorageVolume } from "@/lib/offline/storage-volumes";
 import {
   CACHE_SIZE_OPTIONS,
   PREFETCH_OPTIONS,
@@ -98,4 +99,25 @@ export function favoritesSaveValue(mode: FavoritesSaveMode | null): number {
 
 export function favoritesSaveAt(value: number): FavoritesSaveMode | null {
   return FAVORITES_SAVES[value] ?? null;
+}
+
+/**
+ * Internal storage, each SD card that's in, then the chosen card if it's out.
+ * `ids[value]` is a choice's card id, null for internal storage.
+ */
+export function saveVolumeChoices(
+  volumes: readonly StorageVolume[],
+  chosen: string | null,
+): { options: SettingsPickerOption[]; ids: (string | null)[]; value: number } {
+  const ids: (string | null)[] = [null, ...volumes.map((volume) => volume.id)];
+  const labels = ["Internal Storage", ...volumes.map((volume) => volume.label)];
+  if (chosen !== null && !ids.includes(chosen)) {
+    ids.push(chosen);
+    labels.push("SD Card (Removed)");
+  }
+  return {
+    options: labels.map((label, value) => ({ value, label })),
+    ids,
+    value: Math.max(0, ids.indexOf(chosen)),
+  };
 }

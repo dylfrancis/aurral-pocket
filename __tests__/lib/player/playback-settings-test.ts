@@ -32,7 +32,7 @@ async function settle() {
 }
 
 describe("playback settings", () => {
-  it("start at one track ahead, a gigabyte of cache, no queue limit, Wi-Fi Only, Turn Up Quiet Tracks, Google Cast and Discord song links off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
+  it("start at one track ahead, a gigabyte of cache, no queue limit, saves on internal storage, Wi-Fi Only, Turn Up Quiet Tracks, Google Cast and Discord song links off, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
     await start();
 
     expect(settings.getPlaybackSettings()).toEqual({
@@ -45,6 +45,7 @@ describe("playback settings", () => {
       turnUpQuietTracks: false,
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
+      saveVolume: null,
       googleCast: false,
       discordTrackLinks: false,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
@@ -61,6 +62,7 @@ describe("playback settings", () => {
       turnUpQuietTracks: true,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
+      saveVolume: "1234-ABCD",
       googleCast: true,
       discordTrackLinks: true,
     });
@@ -88,6 +90,7 @@ describe("playback settings", () => {
       turnUpQuietTracks: true,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
+      saveVolume: "1234-ABCD",
       googleCast: true,
       discordTrackLinks: true,
       transcoding,
@@ -162,6 +165,7 @@ describe("playback settings", () => {
       turnUpQuietTracks: false,
       keepScreenOnWithLyrics: true,
       saveLyrics: true,
+      saveVolume: null,
       googleCast: false,
       discordTrackLinks: false,
       transcoding: { ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding, wifi },

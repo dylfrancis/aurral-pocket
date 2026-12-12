@@ -134,6 +134,7 @@ export function createFakeSystemDownloads(): FakeSystemDownloads {
         entries.delete(id);
       }
     },
+    sweepIncomingAsync: async () => {},
     addListener(_event, listener) {
       listeners.add(listener);
       return { remove: () => listeners.delete(listener) };

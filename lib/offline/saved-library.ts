@@ -25,6 +25,12 @@ import {
 } from "@/lib/offline/download";
 import { isOffline, useIsOffline } from "@/lib/offline/network";
 import {
+  mountedVolumes,
+  onVolumesChange,
+  refreshVolumes,
+  type StorageVolume,
+} from "@/lib/offline/storage-volumes";
+import {
   deleteLyricsFile,
   deleteLyricsFiles,
   deleteLyricsFolder,
@@ -61,6 +67,7 @@ import {
 import {
   createSystemDownloadTask,
   forgetSystemDownloads,
+  sweepSystemDownloads,
   systemDownloadsAvailable,
   takeSystemDownloads,
 } from "@/lib/offline/system-downloads";
@@ -122,6 +129,10 @@ import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
  * original, or a smaller copy Aurral converts. A change of quality leaves the
  * files already on the phone as they are, unless they're saved again; each
  * then plays from its old copy until the new one is whole.
+ *
+ * On Android a file can go to an SD card instead, chosen in Settings when it
+ * starts. Changing the choice moves nothing. While a card is out, its songs
+ * count as not saved and stream, and files bound for it wait for it.
  */
 
 export type {
@@ -165,6 +176,8 @@ export type SaveProgress = {
   saved: number;
   failed: number;
   bytes: number;
+  /** Some of it waits for an SD card that's out. */
+  waitsForCard: boolean;
 };
 
 export type SaveStatus = SaveProgress & { item: SavedItem };
@@ -179,6 +192,10 @@ type Snapshot = {
   favorites: Record<string, FavoritesSaveMode>;
   userId: number | null;
   blocked: "session" | "network" | null;
+  /** The SD cards in now. A file on any other card is out of reach. */
+  volumes: readonly StorageVolume[];
+  /** The card new files go to, by id. Null for internal storage. */
+  saveVolume: string | null;
 };
 
 /**
@@ -208,11 +225,13 @@ let snapshot: Snapshot = {
   favorites: {},
   userId: null,
   blocked: null,
+  volumes: [],
+  saveVolume: null,
 };
 /** The signed-in account's tracks with a file on disk. */
 let savedTrackIds = new Set<string>();
-/** The name of each of those files, to tell the player which ones changed. */
-let savedNames = new Map<string, string>();
+/** Where each of those files is, to tell the player which ones changed. */
+let savedPlaces = new Map<string, string>();
 let loaded: Promise<void> | null = null;
 /** The server whose saves are open. */
 let openServerId = FIRST_ACCOUNT_ID;
@@ -233,6 +252,8 @@ const inFlight = new Map<
     allowMetered: boolean | null;
     /** The file it saves to, which names its quality. */
     name: string;
+    /** The card it saves to. Undefined for internal storage. */
+    volume: string | undefined;
   }
 >();
 /** Set while a file waits out a lost connection or a busy server. */
@@ -269,16 +290,66 @@ const listeners = createListeners();
 const refusedListeners = createListeners();
 const fileListeners = createListeners<[trackIds: string[]]>();
 
-function audioDirectory(): Directory {
-  return audioDirectoryOf(openServerId);
+const SAVES_FOLDER = "saved-offline";
+
+/** A server's folder in a place. Null for a card that's out. */
+function folderOn(
+  volume: string | undefined,
+  serverId = openServerId,
+): Directory | null {
+  const name = scopedName(SAVES_FOLDER, serverId);
+  if (volume === undefined) return new Directory(Paths.document, name);
+  const card = snapshot.volumes.find((entry) => entry.id === volume);
+  return card ? new Directory(card.uri, name) : null;
 }
 
-function audioDirectoryOf(serverId: string): Directory {
-  return new Directory(Paths.document, scopedName("saved-offline", serverId));
+/** The open server's folders, on internal storage and each card that's in. */
+function allFolders(serverId = openServerId): Directory[] {
+  return [undefined, ...snapshot.volumes.map((volume) => volume.id)].flatMap(
+    (volume) => folderOn(volume, serverId) ?? [],
+  );
 }
 
-function fileFor(name: string): File {
-  return new File(audioDirectory(), name);
+/** Null when the file is on a card that's out. */
+function fileAt(version: Pick<FileVersion, "name" | "volume">): File | null {
+  const folder = folderOn(version.volume);
+  return folder ? new File(folder, version.name) : null;
+}
+
+function deleteAt(version: Pick<FileVersion, "name" | "volume">): void {
+  const file = fileAt(version);
+  if (file) deleteQuietly(file);
+}
+
+function samePlace(
+  a: Pick<FileVersion, "name" | "volume">,
+  b: Pick<FileVersion, "name" | "volume">,
+): boolean {
+  return a.name === b.name && a.volume === b.volume;
+}
+
+function isMounted(state: Snapshot, volume: string | undefined): boolean {
+  return (
+    volume === undefined || state.volumes.some((entry) => entry.id === volume)
+  );
+}
+
+/** Saved, and on internal storage or a card that's in. */
+function isOnPhone(
+  state: Snapshot,
+  file: SavedFile | undefined,
+): file is SavedFile & { bytes: number } {
+  return file?.bytes != null && isMounted(state, file.volume);
+}
+
+/** Files starting now would go to a card that's out, so they wait. */
+function chosenCardIsOut(state: Snapshot): boolean {
+  return state.saveVolume !== null && !isMounted(state, state.saveVolume);
+}
+
+/** Where a file starting now goes. Undefined for internal storage. */
+function savePlace(): string | undefined {
+  return snapshot.saveVolume ?? undefined;
 }
 
 function itemKey(kind: SavedKind, id: string): string {
@@ -316,17 +387,20 @@ function commit(next: Partial<Snapshot>, { persist = true } = {}): void {
   savedTrackIds = new Set(
     itemsOf(snapshot)
       .flatMap(trackIdsOf)
-      .filter((id) => snapshot.files[id]?.bytes != null),
+      .filter((id) => isOnPhone(snapshot, snapshot.files[id])),
   );
-  const before = savedNames;
-  savedNames = new Map(
-    [...savedTrackIds].map((id) => [id, snapshot.files[id].name]),
+  const before = savedPlaces;
+  savedPlaces = new Map(
+    [...savedTrackIds].map((id) => {
+      const file = snapshot.files[id];
+      return [id, `${file.volume ?? ""}/${file.name}`];
+    }),
   );
   if (persist) write();
   listeners.emit();
-  const changed = [...new Set([...before.keys(), ...savedNames.keys()])].filter(
-    (id) => before.get(id) !== savedNames.get(id),
-  );
+  const changed = [
+    ...new Set([...before.keys(), ...savedPlaces.keys()]),
+  ].filter((id) => before.get(id) !== savedPlaces.get(id));
   if (changed.length > 0) {
     fileListeners.emit(changed);
   }
@@ -354,6 +428,8 @@ function load(): Promise<void> {
     await lastWrite;
     const raw = await AppStorage.getSavedOffline(openServerId);
     const { items, files, favorites } = parseRecord(raw);
+    // Reconcile looks in each card that's in.
+    commit({ volumes: mountedVolumes() }, { persist: false });
     // The account can be named before the record is read, and a restored
     // queue needs to know its saves the moment this settles.
     commit(
@@ -369,16 +445,20 @@ function load(): Promise<void> {
     );
     write();
     wire();
+    void sweepCards(snapshot.volumes);
     // The listener hears only changes, so the setting as read is followed once.
     await playbackSettingsReady();
     followLyricsSetting(getPlaybackSettings().saveLyrics);
     followedSaveQuality ??= getPlaybackSettings().transcoding.offline;
+    followSaveVolume(getPlaybackSettings().saveVolume);
     // Android carries on downloads an earlier run handed it. A file still
     // waiting takes its download back; the rest go. Which copy a file waits
-    // for depends on Offline Saves, so that's read first.
+    // for, and where, depends on the settings, so they're read first.
     await takeSystemDownloads((destination) =>
       waitingDestinations(snapshot.items).has(destination),
     );
+    // A download removed while its card was out left its part there.
+    sweepSystemDownloads();
   })();
   return loaded;
 }
@@ -409,7 +489,9 @@ function wire(): void {
     }
     followLyricsSetting(next.saveLyrics);
     followSaveQuality(next.transcoding.offline);
+    followSaveVolume(next.saveVolume);
   });
+  onVolumesChange(followVolumes);
 }
 
 /**
@@ -445,11 +527,15 @@ export async function followActiveServer(): Promise<void> {
 function waitingDestinations(items: SavedItem[]): Set<string> {
   const destinations = new Set<string>();
   for (const id of items.flatMap(trackIdsOf)) {
-    // Where its download goes at the quality of the moment. One an earlier
-    // run started at another quality isn't taken back.
+    // Where its download goes at the quality and place of the moment. One an
+    // earlier run started at another isn't taken back.
     const file = snapshot.files[id];
     if (file && (file.bytes === null ? !file.failed : file.resave)) {
-      destinations.add(fileFor(wantedVersion(id, file).name).uri);
+      const destination = fileAt({
+        name: wantedVersion(id, file).name,
+        volume: savePlace(),
+      });
+      if (destination) destinations.add(destination.uri);
     }
   }
   return destinations;
@@ -458,41 +544,145 @@ function waitingDestinations(items: SavedItem[]): Set<string> {
 /**
  * A file the record calls saved but that's gone is saved again. A file left
  * by a download the app didn't see finish is kept when it's whole, and any
- * file the record doesn't know is deleted.
+ * file the record doesn't know is deleted. A card that's out, and a file
+ * being saved, are left as they are.
  */
 function reconcile(
   files: Record<string, SavedFile>,
+  volumes: (string | undefined)[] = [
+    undefined,
+    ...snapshot.volumes.map((volume) => volume.id),
+  ],
 ): Record<string, SavedFile> {
-  const result: Record<string, SavedFile> = {};
-  try {
-    const directory = audioDirectory();
-    directory.create({ intermediates: true, idempotent: true });
-    const knownNames = new Set<string>();
-    for (const [id, file] of Object.entries(files)) {
-      knownNames.add(file.name);
-      const onDisk = fileFor(file.name);
-      if (file.bytes !== null) {
-        result[id] = onDisk.exists ? file : { ...file, bytes: null };
-      } else if (
-        onDisk.exists &&
-        file.expectedBytes > 0 &&
-        onDisk.size === file.expectedBytes
-      ) {
-        result[id] = { ...file, bytes: onDisk.size };
-      } else {
-        deleteQuietly(onDisk);
-        result[id] = file;
+  const result: Record<string, SavedFile> = { ...files };
+  for (const volume of volumes) {
+    try {
+      const directory = folderOn(volume);
+      if (!directory) continue;
+      directory.create({ intermediates: true, idempotent: true });
+      const knownNames = new Set<string>();
+      for (const [id, file] of Object.entries(files)) {
+        if (file.volume !== volume) continue;
+        knownNames.add(file.name);
+        if (inFlight.has(id)) continue;
+        const onDisk = new File(directory, file.name);
+        if (file.bytes !== null) {
+          result[id] = onDisk.exists ? file : { ...file, bytes: null };
+        } else if (
+          onDisk.exists &&
+          file.expectedBytes > 0 &&
+          onDisk.size === file.expectedBytes
+        ) {
+          result[id] = { ...file, bytes: onDisk.size };
+        } else {
+          deleteQuietly(onDisk);
+        }
       }
-    }
-    for (const entry of directory.list()) {
-      if (entry instanceof File && !knownNames.has(entry.name)) {
-        deleteQuietly(entry);
+      // A copy saving again, or kept for the player, is named by the download
+      // or the copy, not the record.
+      for (const download of inFlight.values()) {
+        if (download.volume === volume) knownNames.add(download.name);
       }
-    }
-  } catch {
-    return files;
+      for (const old of retired.values()) {
+        if (old.volume === volume) knownNames.add(old.name);
+      }
+      for (const entry of directory.list()) {
+        if (entry instanceof File && !knownNames.has(entry.name)) {
+          deleteQuietly(entry);
+        }
+      }
+    } catch {}
   }
   return result;
+}
+
+/**
+ * Follows cards going in and out. Files bound for one that went wait for it,
+ * with no try spent. One that came back is looked through, in case its files
+ * changed while it was out.
+ */
+function followVolumes(): void {
+  const next = mountedVolumes();
+  const before = snapshot.volumes;
+  const inserted = next.filter(
+    (volume) =>
+      !before.some(
+        (entry) => entry.id === volume.id && entry.uri === volume.uri,
+      ),
+  );
+  for (const [trackId, download] of [...inFlight]) {
+    if (
+      download.volume !== undefined &&
+      !next.some((volume) => volume.id === download.volume)
+    ) {
+      cancelSave(trackId);
+    }
+  }
+  commit({ volumes: next }, { persist: false });
+  if (inserted.length === 0) {
+    void saveWaitingFiles();
+    return;
+  }
+  const generation = libraryGeneration;
+  void load()
+    .then(() => {
+      if (generation !== libraryGeneration) return;
+      const files = reconcile(
+        snapshot.files,
+        inserted.map((volume) => volume.id),
+      );
+      if (
+        Object.entries(files).some(([id, file]) => snapshot.files[id] !== file)
+      ) {
+        commit({ files });
+      }
+      void sweepCards(inserted);
+      sweepSystemDownloads();
+      void saveWaitingFiles();
+    })
+    .catch(() => {});
+}
+
+/**
+ * Follows a change of where saves go. Nothing saved moves, and a file on its
+ * way to the old place starts again at the new one.
+ */
+function followSaveVolume(saveVolume: string | null): void {
+  if (saveVolume === snapshot.saveVolume) return;
+  commit({ saveVolume }, { persist: false });
+  const place = savePlace();
+  for (const [trackId, download] of [...inFlight]) {
+    if (download.volume !== place) cancelSave(trackId);
+  }
+  void saveWaitingFiles();
+}
+
+/**
+ * Deletes, from cards just looked at, the folders of servers whose saves were
+ * deleted while the card was out. The open server's are reconciled instead.
+ */
+async function sweepCards(volumes: readonly StorageVolume[]): Promise<void> {
+  for (const volume of volumes) {
+    try {
+      for (const entry of new Directory(volume.uri).list()) {
+        if (!(entry instanceof Directory)) continue;
+        const serverId = serverOfFolder(entry.name);
+        if (serverId === null || serverId === openServerId) continue;
+        // A record that can't be read isn't a deleted one.
+        const hasRecord = await AppStorage.hasSavedOffline(serverId);
+        // The server can have opened while its record was read.
+        if (hasRecord === false && serverId !== openServerId) entry.delete();
+      }
+    } catch {}
+  }
+}
+
+/** Null for a folder that isn't a server's saves. */
+function serverOfFolder(name: string): string | null {
+  if (name === SAVES_FOLDER) return FIRST_ACCOUNT_ID;
+  return name.startsWith(`${SAVES_FOLDER}.`)
+    ? name.slice(SAVES_FOLDER.length + 1)
+    : null;
 }
 
 /**
@@ -570,10 +760,10 @@ export function onSaveRefused(listener: () => void): () => void {
 export function savedFilePath(trackId: string): string | null {
   if (!savedTrackIds.has(trackId)) return null;
   const file = snapshot.files[trackId];
-  if (!file) return null;
+  const onDisk = file ? fileAt(file) : null;
   // The app's folder can move on an update, so the path is built fresh
   // rather than stored.
-  return enginePath(fileFor(file.name));
+  return onDisk ? enginePath(onDisk) : null;
 }
 
 /** Whether the signed-in account has this item saved, in any state. */
@@ -768,10 +958,16 @@ function dropUnheldFiles(
       continue;
     }
     cancelSave(id);
-    const destination = fileFor(file.name);
-    dropped.add(destination.uri);
-    deleteQuietly(destination);
-    if (file.resave) dropped.add(fileFor(wantedVersion(id, file).name).uri);
+    // On a card that's out, it's deleted once the card is back.
+    const destination = fileAt(file);
+    if (destination) {
+      dropped.add(destination.uri);
+      deleteQuietly(destination);
+    }
+    const resave = file.resave
+      ? fileAt({ name: wantedVersion(id, file).name, volume: savePlace() })
+      : null;
+    if (resave) dropped.add(resave.uri);
     deleteRetired(id);
     deleteLyricsFile(id);
     attempts.delete(id);
@@ -1110,10 +1306,12 @@ export function forgetSavesOf(userId: number): Promise<void> {
 /** Delete the saves of a server that isn't open, files and record. */
 export async function forgetSavesOfServer(serverId: string): Promise<void> {
   await lastWrite;
-  try {
-    const directory = audioDirectoryOf(serverId);
-    if (directory.exists) directory.delete();
-  } catch {}
+  // A card that's out keeps the server's folder until it's back.
+  for (const directory of allFolders(serverId)) {
+    try {
+      if (directory.exists) directory.delete();
+    } catch {}
+  }
   deleteLyricsFolder(serverId);
   await AppStorage.deleteSavedOffline(serverId);
 }
@@ -1132,10 +1330,12 @@ export function forgetSavedLibrary(): Promise<void> {
       attempts.clear();
       unseenFavorites.clear();
       forgetLyrics();
-      try {
-        const directory = audioDirectory();
-        if (directory.exists) directory.delete();
-      } catch {}
+      // A card that's out is reconciled once it's back.
+      for (const directory of allFolders()) {
+        try {
+          if (directory.exists) directory.delete();
+        } catch {}
+      }
       commit(
         { items: [], files: {}, favorites: {}, blocked: null },
         { persist: false },
@@ -1260,6 +1460,7 @@ async function saveWaitingFiles(): Promise<void> {
       inFlight.size < filesAtOnce() &&
       retryWait === null &&
       snapshot.blocked === null &&
+      !chosenCardIsOut(snapshot) &&
       snapshot.userId !== null
     ) {
       const next = nextToSave();
@@ -1283,24 +1484,31 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     commit({ blocked: "network" }, { persist: false });
     return;
   }
-  const version = wantedVersion(trackId, file);
+  const volume = savePlace();
+  const version: FileVersion = {
+    ...wantedVersion(trackId, file),
+    ...(volume ? { volume } : {}),
+  };
   const url = urlFor(file.streamPath, version);
   if (!url) {
     commit({ blocked: "session" }, { persist: false });
     return;
   }
-  // A file still to come takes the quality of the moment it starts.
-  if (file.bytes === null && version.name !== file.name) {
+  // The pump checks the card is in before it asks for a file.
+  const destination = fileAt(version);
+  if (!destination) return;
+  // A file still to come takes the quality and place of the moment it starts.
+  if (file.bytes === null && !samePlace(version, file)) {
     replaceFile(trackId, withVersion(file, version));
   }
 
   const startGeneration = libraryGeneration;
-  const destination = fileFor(version.name);
   const download = {
     cancel: () => {},
     cancelled: false,
     allowMetered: null as boolean | null,
     name: version.name,
+    volume: version.volume,
   };
   inFlight.set(trackId, download);
   let task: SaveTask | null = null;
@@ -1316,9 +1524,9 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     // A cancel can land after the file is whole, as when a batch finished
     // with the phone locked. The file goes only if no save still wants it.
     const current = snapshot.files[trackId];
-    const replaces = current?.bytes != null && current.name !== version.name;
+    const replaces = current?.bytes != null && !samePlace(current, version);
     if (!current || (current.bytes !== null && !(current.resave && replaces))) {
-      if (current?.name !== version.name) deleteQuietly(destination);
+      if (!current || !samePlace(current, version)) deleteQuietly(destination);
       return;
     }
     attempts.delete(trackId);
@@ -1341,6 +1549,9 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     // own, so the one it replaces is never the destination.
     deleteQuietly(destination);
     if (download.cancelled) return;
+    // Its card went out. It waits for the card, with no try spent.
+    if (version.volume !== undefined) refreshVolumes();
+    if (download.cancelled || !isMounted(snapshot, version.volume)) return;
     await afterFailure(trackId, url, httpStatusOf(error));
   } finally {
     if (inFlight.get(trackId) === download) inFlight.delete(trackId);
@@ -1427,10 +1638,11 @@ function retire(trackId: string, old: FileVersion): void {
       name: old.name,
       expectedBytes: old.expectedBytes,
       ...(old.transcode ? { transcode: old.transcode } : {}),
+      ...(old.volume ? { volume: old.volume } : {}),
     });
     return;
   }
-  deleteQuietly(fileFor(old.name));
+  deleteAt(old);
 }
 
 function deleteRetired(trackId: string): void {
@@ -1438,9 +1650,8 @@ function deleteRetired(trackId: string): void {
   if (!old) return;
   retired.delete(trackId);
   // Removed and saved again, the track can be back at that copy.
-  if (snapshot.files[trackId]?.name !== old.name) {
-    deleteQuietly(fileFor(old.name));
-  }
+  const file = snapshot.files[trackId];
+  if (!file || !samePlace(file, old)) deleteAt(old);
 }
 
 /**
@@ -1474,13 +1685,14 @@ export function savedTranscode(
 ): TranscodeRequest | undefined {
   const file = snapshot.files[trackId];
   if (!file || !savedTrackIds.has(trackId)) return undefined;
-  if (path === undefined || path === enginePath(fileFor(file.name))) {
-    return file.transcode;
-  }
+  if (path === undefined || isPathOf(file, path)) return file.transcode;
   const old = retired.get(trackId);
-  return old && path === enginePath(fileFor(old.name))
-    ? old.transcode
-    : undefined;
+  return old && isPathOf(old, path) ? old.transcode : undefined;
+}
+
+function isPathOf(version: FileVersion, path: string): boolean {
+  const file = fileAt(version);
+  return file !== null && path === enginePath(file);
 }
 
 /** Whether `path` is the track's saved file, or the copy one replaced. */
@@ -1488,10 +1700,7 @@ export function isSavedFilePath(trackId: string, path: string): boolean {
   const file = snapshot.files[trackId];
   if (!file || !savedTrackIds.has(trackId)) return false;
   const old = retired.get(trackId);
-  return (
-    path === enginePath(fileFor(file.name)) ||
-    (old !== undefined && path === enginePath(fileFor(old.name)))
-  );
+  return isPathOf(file, path) || (old !== undefined && isPathOf(old, path));
 }
 
 /** Follows a change of Offline Saves: nothing is saved again until asked. */
@@ -1840,29 +2049,45 @@ function statusOf(state: Snapshot, item: SavedItem): SaveStatus {
   return { item, ...progressOf(state, trackIdsOf(item)) };
 }
 
+/** A file on a card that's out counts as not saved, and waits for the card. */
 function progressOf(state: Snapshot, ids: string[]): SaveProgress {
   let saved = 0;
   let failed = 0;
   let bytes = 0;
+  let savedOnCardsOut = 0;
   for (const id of ids) {
     const file = state.files[id];
-    if (file?.bytes != null) {
+    if (isOnPhone(state, file)) {
       saved += 1;
       bytes += file.bytes;
+    } else if (file?.bytes != null) {
+      savedOnCardsOut += 1;
     } else if (file?.failed) {
       failed += 1;
     }
   }
   const total = ids.length;
+  // While other files still save, it's saving, not waiting for the card.
+  const toSave = total - saved - failed - savedOnCardsOut;
+  const waitsForCard = chosenCardIsOut(state)
+    ? saved + failed < total
+    : savedOnCardsOut > 0 && toSave === 0;
   const stage: SaveState =
     saved === total
       ? "saved"
       : saved + failed === total
         ? "incomplete"
-        : state.blocked !== null
+        : state.blocked !== null || waitsForCard
           ? "waiting"
           : "saving";
-  return { state: stage, total, saved, failed, bytes };
+  return {
+    state: stage,
+    total,
+    saved,
+    failed,
+    bytes,
+    waitsForCard: stage === "waiting" && waitsForCard,
+  };
 }
 
 function findStatus(
@@ -2038,7 +2263,10 @@ export function useSavedBytes(): number {
   return useMemo(() => {
     const ids = new Set(itemsOf(state).flatMap(trackIdsOf));
     let bytes = 0;
-    for (const id of ids) bytes += state.files[id]?.bytes ?? 0;
+    for (const id of ids) {
+      const file = state.files[id];
+      if (isOnPhone(state, file)) bytes += file.bytes;
+    }
     return bytes;
   }, [state]);
 }

@@ -137,7 +137,11 @@ export class Directory {
     directories.add(this.uri);
   }
   delete(): void {
-    directories.delete(this.uri);
+    for (const uri of [...directories]) {
+      if (uri === this.uri || uri.startsWith(`${this.uri}/`)) {
+        directories.delete(uri);
+      }
+    }
     for (const uri of [...files.keys()]) {
       if (uri.startsWith(`${this.uri}/`)) {
         files.delete(uri);
@@ -145,10 +149,19 @@ export class Directory {
       }
     }
   }
-  list(): File[] {
-    return [...files.keys()]
-      .filter((uri) => parentOf(uri) === this.uri)
-      .map((uri) => new File(uri));
+  /** Folders first, then files, as children of this folder. */
+  list(): (Directory | File)[] {
+    return [
+      ...[...directories]
+        .filter((uri) => parentOf(uri) === this.uri)
+        .map((uri) => new Directory(uri)),
+      ...[...files.keys()]
+        .filter((uri) => parentOf(uri) === this.uri)
+        .map((uri) => new File(uri)),
+    ];
+  }
+  get name(): string {
+    return this.uri.slice(this.uri.lastIndexOf("/") + 1);
   }
 }
 
@@ -169,6 +182,10 @@ export function writeFakeFile(uri: string, bytes: number): void {
 
 export function fakeFileExists(uri: string): boolean {
   return files.has(uri);
+}
+
+export function fakeFolderExists(uri: string): boolean {
+  return directories.has(uri);
 }
 
 /** Put a text file on the fake disk, as an earlier run would have written it. */

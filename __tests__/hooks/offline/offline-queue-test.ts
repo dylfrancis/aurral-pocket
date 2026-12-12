@@ -11,6 +11,7 @@ const status = (item: SavedItem): SaveStatus => ({
   saved: 1,
   failed: 0,
   bytes: 0,
+  waitsForCard: false,
 });
 
 const albumTrack = (id: string, title: string) =>

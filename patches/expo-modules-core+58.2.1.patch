@@ -1,0 +1,28 @@
+diff --git a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/services/FilePermissionService.kt b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/services/FilePermissionService.kt
+index 69149e9..b35b740 100644
+--- a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/services/FilePermissionService.kt
++++ b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/services/FilePermissionService.kt
+@@ -32,12 +32,22 @@ open class FilePermissionService : Service {
+       if (file.canRead()) {
+         add(Permission.READ)
+       }
+-      if (file.canWrite()) {
++      // A file or folder not made yet, as in the app's own folder on an SD
++      // card, can be written where its nearest folder can.
++      if (file.canWrite() || (!file.exists() && nearestFolder(file)?.canWrite() == true)) {
+         add(Permission.WRITE)
+       }
+     }
+   }
+ 
++  private fun nearestFolder(file: File): File? {
++    var folder = file.absoluteFile.parentFile
++    while (folder != null && !folder.exists()) {
++      folder = folder.parentFile
++    }
++    return folder
++  }
++
+   @Throws(IOException::class)
+   private fun getInternalPaths(context: Context): List<String> =
+     listOf(

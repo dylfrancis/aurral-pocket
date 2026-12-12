@@ -204,6 +204,11 @@ export async function takeSystemDownloads(
   } catch {}
 }
 
+/** Deletes parts the system left on an SD card that was out. */
+export function sweepSystemDownloads(): void {
+  SystemDownloads?.sweepIncomingAsync().catch(() => {});
+}
+
 /** Removes the earlier run's downloads no save still wants. */
 export function forgetSystemDownloads(
   wanted: (destination: string) => boolean = () => false,

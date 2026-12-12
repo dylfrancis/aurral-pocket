@@ -56,6 +56,11 @@ let mockHasSavedLyrics = false;
 /** Saved songs at another quality than Offline Saves keeps. */
 const mockCountSavedAtOtherQuality = jest.fn(() => Promise.resolve(0));
 const mockSaveAgain = jest.fn(() => Promise.resolve());
+/** The SD cards in. Android only; iOS never has one. */
+let mockVolumes: { id: string; label: string; uri: string }[] = [];
+jest.mock("@/lib/offline/storage-volumes", () => ({
+  useMountedVolumes: () => mockVolumes,
+}));
 jest.mock("@/lib/offline/saved-library", () => ({
   useSavedBytes: () => 2_400_000_000,
   useFavoritesSave: () => null,
@@ -95,6 +100,7 @@ function render(element: React.ReactElement) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockHasSavedLyrics = false;
+  mockVolumes = [];
   // No gc timer, which a seeded read would otherwise leave running. Seeded
   // reads stay fresh for five minutes, as in the app.
   queryClient = new QueryClient({
@@ -135,6 +141,7 @@ describe("PlaybackStorageScreen", () => {
       turnUpQuietTracks: true,
       keepScreenOnWithLyrics: false,
       saveLyrics: false,
+      saveVolume: null,
       googleCast: true,
       discordTrackLinks: false,
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
@@ -146,6 +153,48 @@ describe("PlaybackStorageScreen", () => {
       if (checked.includes(index)) expect(toggle).toBeChecked();
       else expect(toggle).not.toBeChecked();
     }
+  });
+
+  it("offers Save Offline To only with an SD card in, and saves new songs where it's set", async () => {
+    await render(<PlaybackStorageScreen />);
+    expect(screen.queryByLabelText("Save Offline To")).toBeNull();
+    expect(screen.queryByText(/Save Offline To sets/)).toBeNull();
+
+    mockVolumes = [
+      { id: "1234-ABCD", label: "SanDisk SD card", uri: "file:///card" },
+    ];
+    await render(<PlaybackStorageScreen />);
+    const choose = (choice: string) =>
+      fireEvent.press(
+        within(screen.getByLabelText("Save Offline To")).getByLabelText(choice),
+      );
+    await choose("SanDisk SD card");
+    expect(getPlaybackSettings().saveVolume).toBe("1234-ABCD");
+    expect(
+      screen.getByText(
+        /Save Offline To sets where new saves go\. Songs already saved stay where they are\./,
+      ),
+    ).toBeOnTheScreen();
+
+    await choose("Internal Storage");
+    expect(getPlaybackSettings().saveVolume).toBeNull();
+  });
+
+  it("says when the SD card saves go to is out, and offers Internal Storage", async () => {
+    await act(async () => setPlaybackSettings({ saveVolume: "1234-ABCD" }));
+    await render(<PlaybackStorageScreen />);
+
+    const picker = within(screen.getByLabelText("Save Offline To"));
+    expect(picker.getByLabelText("SD Card (Removed)")).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        /The SD card your saves go to isn’t in\. Songs saved on it stream until it’s back, and new saves wait for it\. Choose Internal Storage to save there instead\./,
+      ),
+    ).toBeOnTheScreen();
+
+    await fireEvent.press(picker.getByLabelText("Internal Storage"));
+    expect(getPlaybackSettings().saveVolume).toBeNull();
+    expect(screen.queryByLabelText("Save Offline To")).toBeNull();
   });
 
   it("asks before turning Save Lyrics Offline off deletes the lyrics saved", async () => {
