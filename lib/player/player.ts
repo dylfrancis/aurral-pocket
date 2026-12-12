@@ -2360,8 +2360,9 @@ const RESUME_TOLERANCE_SECONDS = 2;
 
 /**
  * Give the queue the current session's token after a new sign-in replaced the
- * old one, as when a restored backup drops every session. Does nothing when the
- * token hasn't changed.
+ * old one, as when a restored backup drops every session, or the address the
+ * app now reaches the server at, as when a client certificate moves it onto
+ * the gateway. Does nothing when neither has changed.
  *
  * The playlist is rebuilt, not updated: the engine refuses a new URL for the
  * track it holds, and the old URL stops working with the old session. A track

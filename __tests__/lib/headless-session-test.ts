@@ -86,7 +86,10 @@ describe("headlessSession", () => {
       userId: 7,
     });
 
-    expect(startGateway).toHaveBeenCalledWith("http://aurral-host:3002", {});
+    expect(startGateway).toHaveBeenCalledWith("http://aurral-host:3002", {
+      tailscale: {},
+      certificate: null,
+    });
     expect(getServerUrl()).toBe("http://127.0.0.1:47862");
   });
 

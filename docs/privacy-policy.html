@@ -261,6 +261,12 @@
           to your server.
         </li>
         <li>
+          <strong>Optional client certificate.</strong> A certificate you
+          import as a file (iPhone) or pick from the ones installed on the
+          phone (Android), for a server that asks for one (mutual TLS). It is
+          shown only to your Aurral server.
+        </li>
+        <li>
           <strong>Optional listening service keys.</strong> A ListenBrainz
           user token or Koito API key you enter in Settings &gt; Listening.
           The app sends it
@@ -303,6 +309,12 @@
             <li>Your biometric (Face ID / Touch ID) preference</li>
             <li>Custom headers you added for your server</li>
             <li>
+              On iPhone, a client certificate file you imported and its
+              password, kept on this phone only and never backed up. On
+              Android the certificate stays in Android's own certificate
+              store.
+            </li>
+            <li>
               The name this phone uses for queue sync and remote playback (see
               2.3), which is never restored onto another phone
             </li>
@@ -313,6 +325,10 @@
           <code>AsyncStorage</code>):
           <ul>
             <li>Your configured Aurral server URL</li>
+            <li>
+              Which client certificate your server is shown: its name and
+              expiry date
+            </li>
             <li>
               Recent search history (kept on-device; you can clear it from the
               search screen)
@@ -511,6 +527,10 @@
           proxy in front of it.
         </li>
         <li>
+          A client certificate is shown only to your Aurral server, when it
+          asks for one.
+        </li>
+        <li>
           Recent searches and nearby-location preferences are used only to
           populate UI on your device.
         </li>
@@ -649,14 +669,15 @@
           info, playback queue, audio loaded ahead of time, and the playlist
           names and played items given to Siri. It also stops playback on a
           connected Cast device. It keeps your
-          server address, custom headers, saved sign-in (if you chose "Remember
-          me"), songs saved offline, and plays not yet sent, which are sent
-          when the same account signs back in.
+          server address, custom headers, client certificate, saved sign-in
+          (if you chose "Remember me"), songs saved offline, and plays not yet
+          sent, which are sent when the same account signs back in.
         </li>
         <li>
           <strong>Changing server</strong> (Settings &gt; Server &gt; Change
-          Server) also removes your server address, custom headers, saved
-          sign-in, songs saved offline, and plays not yet sent. The app does
+          Server) also removes your server address, custom headers, client
+          certificate, saved sign-in, songs saved offline, and plays not yet
+          sent. The app does
           the same after 30 days without use. App settings and recent searches
           stay until you clear them or uninstall.
         </li>
@@ -685,12 +706,12 @@
       <h2>9. Security</h2>
       <p>
         Sensitive values (session token, saved credentials if you enable
-        "Remember me", custom headers, session metadata) are stored using the
-        operating
+        "Remember me", custom headers, client certificate, session metadata)
+        are stored using the operating
         system's secure keystore. On iPhone, the session token, profile info,
-        custom headers, and last-active time can be read while the phone is
-        locked, once it has been unlocked since it started, so Siri can play
-        music from a locked phone. Your saved password can still be read only
+        custom headers, client certificate, and last-active time can be read
+        while the phone is locked, once it has been unlocked since it started,
+        so Siri can play music from a locked phone. Your saved password can still be read only
         while the phone is unlocked. Traffic between the app and your Aurral
         server is only as secure as the address you configure; we strongly
         recommend using HTTPS.

@@ -2,6 +2,7 @@ import { AppStorage, SecureStorage } from "@/lib/storage";
 import { timeoutSignal } from "@/lib/timeout-signal";
 import type { LoginResponse } from "@/lib/types/auth";
 import { originOf } from "@/lib/url";
+import { areClientCertificatesAvailable } from "@/modules/tailscale/client-certificates";
 import { fetch } from "expo/fetch";
 
 /**
@@ -43,6 +44,35 @@ export class ApiError extends Error {
     return this.status === 403 && isAccountSuspendedMessage(this.message);
   }
 
+  /**
+   * Why the app's own gateway refused the request, as when the server didn't
+   * take the client certificate. Undefined for anything else.
+   */
+  get gatewayRefusal(): GatewayRefusal | undefined {
+    return this.status === 0 && typeof this.body === "object" && this.body
+      ? (this.body as { gateway?: GatewayRefusal }).gateway
+      : undefined;
+  }
+
+  /**
+   * The server, or the proxy in front of it, wants a client certificate
+   * (mTLS) and got none, or refused the one it got, or the phone couldn't
+   * show it.
+   */
+  get certificateProblem(): CertificateProblem | undefined {
+    switch (this.gatewayRefusal) {
+      case "certificate-needed":
+        return "needed";
+      case "certificate-refused":
+        return "refused";
+      case "certificate-unavailable":
+        return "unavailable";
+    }
+    return this.status === 400 && typeof this.body === "object" && this.body
+      ? (this.body as { certificate?: CertificateProblem }).certificate
+      : undefined;
+  }
+
   private get errorLabel() {
     return typeof this.body === "object" && this.body !== null
       ? (this.body as { error?: unknown }).error
@@ -81,11 +111,56 @@ export function setBaseUrl(url: string) {
 }
 
 /**
- * The Tailscale gateway marks the 502 it sends when it can't reach the server
- * over the tailnet (gateway/proxy.go): what a direct connection meets as a
+ * The app's gateway marks the 502 it sends when it can't reach the server
+ * (gateway/proxy.go), with the reason: what a direct connection meets as a
  * network error, not an answer from Aurral.
  */
 const GATEWAY_HEADER = "X-Pocket-Gateway";
+
+export type GatewayRefusal =
+  | "needs-login"
+  | "unreachable"
+  | "server-unreachable"
+  | "certificate-needed"
+  | "certificate-unavailable"
+  | "certificate-refused"
+  | "server-untrusted";
+
+export type CertificateProblem = "needed" | "refused" | "unavailable";
+
+const CERTIFICATE_NEEDED = areClientCertificatesAvailable
+  ? "This server asks for a client certificate. Add one in Settings › Server."
+  : "This server asks for a client certificate, which this copy of Aurral Pocket can’t send.";
+
+/**
+ * nginx finishes the TLS handshake whatever the client certificate, then
+ * answers 400 with one of these pages.
+ */
+const NGINX_CERTIFICATE_PAGES: [RegExp, CertificateProblem, string][] = [
+  [
+    /<title>400 No required SSL certificate was sent<\/title>/,
+    "needed",
+    CERTIFICATE_NEEDED,
+  ],
+  [
+    /<title>400 The SSL certificate error<\/title>/,
+    "refused",
+    "The server refused your client certificate. Check that it’s still valid, or choose another in Settings › Server.",
+  ],
+];
+
+const GATEWAY_REFUSALS: Partial<Record<GatewayRefusal, string>> = {
+  "needs-login":
+    "Tailscale needs you to sign in again. Go to Settings › Server.",
+  unreachable: "Unable to reach server over Tailscale. Check your connection.",
+  "certificate-needed": CERTIFICATE_NEEDED,
+  "certificate-unavailable":
+    "Aurral Pocket can’t use your client certificate. Choose it again in Settings › Server.",
+  "certificate-refused":
+    "The server refused your client certificate. Check that it’s still valid, or choose another in Settings › Server.",
+  "server-untrusted":
+    "The server’s certificate isn’t trusted on this phone. Install its certificate authority in the phone’s settings.",
+};
 
 export function getServerUrl(): string {
   return baseURL.replace(/\/api\/?$/, "");
@@ -437,9 +512,9 @@ async function request<T>(
   if (gateway) {
     throw new ApiError(
       0,
-      gateway === "needs-login"
-        ? "Tailscale needs you to sign in again. Go to Settings › Server."
-        : "Unable to reach server over Tailscale. Check your connection.",
+      GATEWAY_REFUSALS[gateway as GatewayRefusal] ??
+        "Unable to reach server. Check your connection.",
+      { gateway },
     );
   }
 
@@ -454,6 +529,14 @@ async function request<T>(
   }
 
   if (!response.ok) {
+    const certificatePage =
+      response.status === 400
+        ? NGINX_CERTIFICATE_PAGES.find(([page]) => page.test(text))
+        : undefined;
+    if (certificatePage) {
+      const [, certificate, message] = certificatePage;
+      throw new ApiError(400, message, { certificate });
+    }
     const errorBody =
       typeof parsed === "object" && parsed !== null
         ? (parsed as { error?: string; message?: string })

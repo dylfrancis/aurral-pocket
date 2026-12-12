@@ -10,6 +10,8 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 
 class StartOptions : Record {
+  /** Through the app's own Tailscale node, or straight over the network. */
+  @Field val tailnet: Boolean = true
   @Field val upstream: String = ""
   @Field val node: String? = null
   @Field val hostname: String = "aurral-pocket"
@@ -17,6 +19,8 @@ class StartOptions : Record {
   @Field val authKey: String? = null
   @Field val port: Int = 0
   @Field val verbose: Boolean = false
+  /** The system key store's alias for a client certificate, for mTLS. */
+  @Field val certificate: String? = null
 }
 
 internal const val OFF_STATUS = """{"state":"Off"}"""
@@ -24,7 +28,10 @@ internal const val OFF_STATUS = """{"state":"Off"}"""
 internal class GatewayUnavailableException :
   CodedException("Tailscale isn't built into this copy of Aurral Pocket.")
 
-/** GatewayBridge is the gomobile library, or a stub when it wasn't built. */
+/**
+ * The loopback gateway, which reaches the server over the app's own Tailscale node or with a client
+ * certificate. GatewayBridge is the gomobile library, or a stub when it wasn't built.
+ */
 class TailscaleModule : Module() {
   private val context: Context
     get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()

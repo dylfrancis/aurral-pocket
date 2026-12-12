@@ -19,4 +19,6 @@ internal object GatewayBridge {
   fun signIn() {}
 
   fun status(): String = OFF_STATUS
+
+  fun describe(context: Context, alias: String): String = throw GatewayUnavailableException()
 }

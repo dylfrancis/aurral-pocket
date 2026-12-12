@@ -5,6 +5,8 @@ import Gateway
 #endif
 
 struct StartOptions: Record {
+  /// Through the app's own Tailscale node, or straight over the network.
+  @Field var tailnet: Bool = true
   @Field var upstream: String = ""
   @Field var node: String?
   @Field var hostname: String = "aurral-pocket"
@@ -12,6 +14,8 @@ struct StartOptions: Record {
   @Field var authKey: String?
   @Field var port: Int = 0
   @Field var verbose: Bool = false
+  /// A client certificate ClientCertificateModule kept, for mTLS.
+  @Field var certificate: String?
 }
 
 #if canImport(Gateway)
@@ -29,8 +33,10 @@ private final class StatusRelay: NSObject, GatewayStatusListenerProtocol {
 }
 #endif
 
-/// Built without Gateway.xcframework (scripts/build-tailscale-gateway.sh), it
-/// reports Tailscale unavailable instead of failing to compile.
+/// The loopback gateway, which reaches the server over the app's own Tailscale
+/// node or with a client certificate. Built without Gateway.xcframework
+/// (scripts/build-tailscale-gateway.sh), it reports Tailscale unavailable
+/// instead of failing to compile.
 public final class TailscaleModule: Module {
   #if canImport(Gateway)
   private var relay: StatusRelay?
@@ -116,20 +122,25 @@ public final class TailscaleModule: Module {
   }
 
   #if canImport(Gateway)
-  private static let isAvailable = true
+  static let isAvailable = true
 
   private static func start(_ options: StartOptions) throws -> Int {
     let config = GatewayConfig()
-    config.stateDir = try stateDirectory(node: options.node).path
+    config.tailnet = options.tailnet
+    if options.tailnet {
+      config.stateDir = try stateDirectory(node: options.node).path
+    }
     config.hostname = options.hostname
     config.controlURL = options.controlURL ?? ""
     config.authKey = options.authKey ?? ""
     config.upstream = options.upstream
     config.port = options.port
     config.verbose = options.verbose
+    config.certificate = options.certificate ?? ""
+    let identity = options.certificate.map { ClientCertificateStore.identity(id: $0) }
     var port = 0
     var error: NSError?
-    guard GatewayStart(config, &port, &error) else {
+    guard GatewayStart(config, identity, &port, &error) else {
       throw gatewayException(error)
     }
     return port
@@ -156,7 +167,7 @@ public final class TailscaleModule: Module {
     GatewayStatus()
   }
   #else
-  private static let isAvailable = false
+  static let isAvailable = false
 
   private static func start(_ options: StartOptions) throws -> Int {
     throw gatewayException(nil)

@@ -10,7 +10,7 @@ import { createListeners } from "@/lib/listeners";
 import { setSavedLibraryUser } from "@/lib/offline/saved-library";
 import { startPlayHistory } from "@/lib/player/play-history";
 import { AppStorage, INACTIVITY_RESET_MS, SecureStorage } from "@/lib/storage";
-import type { TailscaleSettings } from "@/lib/types/tailscale";
+import { needsGateway, type GatewayRoute } from "@/lib/gateway-route";
 import { isTailscaleAvailable, startGateway } from "@/lib/tailscale";
 
 /**
@@ -25,15 +25,23 @@ export async function headlessSession(): Promise<{
 } | null> {
   await accountsReady();
   const accountId = activeAccountId();
-  const [serverUrl, token, userJson, headers, lastActive, tailscale] =
-    await Promise.all([
-      AppStorage.getServerUrl(),
-      SecureStorage.getToken(),
-      SecureStorage.getUser(),
-      SecureStorage.getCustomHeaders(),
-      SecureStorage.getLastActiveAt(),
-      AppStorage.getTailscale(),
-    ]);
+  const [
+    serverUrl,
+    token,
+    userJson,
+    headers,
+    lastActive,
+    tailscale,
+    certificate,
+  ] = await Promise.all([
+    AppStorage.getServerUrl(),
+    SecureStorage.getToken(),
+    SecureStorage.getUser(),
+    SecureStorage.getCustomHeaders(),
+    SecureStorage.getLastActiveAt(),
+    AppStorage.getTailscale(),
+    AppStorage.getClientCertificate(),
+  ]);
   if (!serverUrl || !token) return null;
   // The provider resets an app left this long, once a screen opens.
   if (lastActive && Date.now() - lastActive > INACTIVITY_RESET_MS) return null;
@@ -41,7 +49,7 @@ export async function headlessSession(): Promise<{
   if (userId === null) return null;
 
   // Before the check, so two wakes can't both pass it while the gateway starts.
-  const baseUrl = await gatewayOrServer(serverUrl, tailscale);
+  const baseUrl = await gatewayOrServer(serverUrl, { tailscale, certificate });
   // Another account was opened meanwhile.
   if (accountId !== activeAccountId()) return null;
   if (!getServerUrl()) {
@@ -57,16 +65,17 @@ export async function headlessSession(): Promise<{
 }
 
 /**
- * The gateway, for a server reached through the app's own Tailscale node. If
- * it won't start, the server itself, which works only on the tailnet.
+ * The gateway, for a server reached through the app's own Tailscale node or
+ * with a client certificate. If it won't start, the server itself, which
+ * works only on the tailnet or without a certificate.
  */
 async function gatewayOrServer(
   serverUrl: string,
-  tailscale: TailscaleSettings | null,
+  route: GatewayRoute,
 ): Promise<string> {
-  if (!tailscale || !isTailscaleAvailable) return serverUrl;
+  if (!needsGateway(route) || !isTailscaleAvailable) return serverUrl;
   try {
-    return await startGateway(serverUrl, tailscale);
+    return await startGateway(serverUrl, route);
   } catch {
     return serverUrl;
   }

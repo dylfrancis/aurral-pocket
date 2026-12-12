@@ -11,9 +11,16 @@ jest.mock("expo-haptics", () => ({
   ImpactFeedbackStyle: { Heavy: "heavy" },
 }));
 
+const CERTIFICATE = {
+  id: "ab12",
+  name: "Ada's iPhone",
+  expiresAt: Date.UTC(2099, 5, 1),
+};
+
 const mockAuth = {
   serverUrl: "https://aurral.example.com",
   tailscale: null as { controlURL?: string } | null,
+  clientCertificate: null as typeof CERTIFICATE | null,
   customHeaders: { "CF-Access-Client-Id": "client-id" } as Record<
     string,
     string
@@ -38,6 +45,20 @@ jest.mock("@/hooks/auth/use-rejoin-tailnet", () => ({
 const mockSave = jest.fn();
 jest.mock("@/hooks/auth/use-save-custom-headers", () => ({
   useSaveCustomHeaders: () => ({ mutate: mockSave, isPending: false }),
+}));
+
+const mockSaveCertificate = jest.fn();
+jest.mock("@/hooks/auth/use-save-client-certificate", () => ({
+  useSaveClientCertificate: () => ({
+    mutate: mockSaveCertificate,
+    isPending: false,
+  }),
+}));
+
+const mockPickCertificate = jest.fn();
+jest.mock("@/lib/client-certificates", () => ({
+  areClientCertificatesAvailable: true,
+  pickClientCertificate: (serverUrl: string) => mockPickCertificate(serverUrl),
 }));
 
 const mockScan = jest.fn();
@@ -79,6 +100,7 @@ function pressAlertButton(text: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockAuth.tailscale = null;
+  mockAuth.clientCertificate = null;
   mockTailscaleStatus = { state: "Off" };
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
@@ -191,6 +213,35 @@ describe("ServerScreen", () => {
     pressAlertButton("Remove");
 
     expect(mockSave).toHaveBeenCalledWith({}, expect.anything());
+  });
+
+  describe("a client certificate", () => {
+    it("is checked with the server before it's kept", async () => {
+      mockPickCertificate.mockResolvedValue(CERTIFICATE);
+      const utils = await render(<ServerScreen />);
+
+      await fireEvent.press(utils.getByText(/^(Import|Choose) Certificate$/));
+
+      expect(mockPickCertificate).toHaveBeenCalledWith(
+        "https://aurral.example.com",
+      );
+      expect(mockSaveCertificate).toHaveBeenCalledWith(
+        CERTIFICATE,
+        expect.anything(),
+      );
+    });
+
+    it("is removed after asking", async () => {
+      mockAuth.clientCertificate = CERTIFICATE;
+      const utils = await render(<ServerScreen />);
+      expect(utils.getByText("Ada's iPhone")).toBeTruthy();
+
+      await fireEvent.press(utils.getByText("Remove Certificate"));
+      expect(mockSaveCertificate).not.toHaveBeenCalled();
+      pressAlertButton("Remove");
+
+      expect(mockSaveCertificate).toHaveBeenCalledWith(null, expect.anything());
+    });
   });
 
   it.each([

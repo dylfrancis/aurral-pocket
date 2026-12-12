@@ -7,7 +7,7 @@ import { rejoinTailnet } from "@/lib/tailscale";
  * key expired, without signing out of Aurral.
  */
 export function useRejoinTailnet() {
-  const { serverUrl, tailscale } = useAuth();
+  const { serverUrl, tailscale, clientCertificate } = useAuth();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -15,7 +15,11 @@ export function useRejoinTailnet() {
       if (!serverUrl || !tailscale) {
         throw new Error("This server isn't reached through Tailscale.");
       }
-      await rejoinTailnet(serverUrl, tailscale, authKey);
+      await rejoinTailnet(
+        serverUrl,
+        { tailscale, certificate: clientCertificate },
+        authKey,
+      );
     },
     onSuccess: () => {
       // What failed while the phone was off the tailnet.

@@ -1,9 +1,12 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["TailscaleModule"]
+    "modules": ["TailscaleModule", "ClientCertificateModule"]
   },
   "android": {
-    "modules": ["expo.modules.tailscale.TailscaleModule"]
+    "modules": [
+      "expo.modules.tailscale.TailscaleModule",
+      "expo.modules.tailscale.ClientCertificateModule"
+    ]
   }
 }

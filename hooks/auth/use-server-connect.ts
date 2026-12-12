@@ -6,6 +6,7 @@ import {
   getServerHealth,
   SUPPORTED_API_VERSION,
 } from "@/lib/api/health";
+import type { ClientCertificate } from "@/lib/client-certificates";
 import { startGateway, stopGateway, waitForTailnet } from "@/lib/tailscale";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
 
@@ -19,6 +20,8 @@ type ServerConnection = {
   headers: Record<string, string>;
   /** Reach the server through the app's own Tailscale node. */
   tailscale?: { authKey?: string; controlURL?: string } | null;
+  /** Show the server this certificate, through the app's own gateway. */
+  certificate?: ClientCertificate | null;
   /** Aborts joining the tailnet, as when the sheet closes. */
   signal?: AbortSignal;
 };
@@ -33,6 +36,7 @@ export function useServerConnect() {
       url,
       headers,
       tailscale,
+      certificate = null,
       signal,
     }: ServerConnection) => {
       const normalized = normalizeUrl(url);
@@ -52,14 +56,18 @@ export function useServerConnect() {
               : {}),
             ...(account === FIRST_ACCOUNT_ID ? {} : { node: account }),
           };
+        }
+        if (settings || certificate) {
           const gateway = await startGateway(
             normalized,
-            settings,
-            tailscale.authKey,
+            { tailscale: settings, certificate },
+            tailscale?.authKey,
           );
           stillConnecting();
           setBaseUrl(gateway);
-          await waitForTailnet({ signal, usingAuthKey: !!tailscale.authKey });
+          if (tailscale) {
+            await waitForTailnet({ signal, usingAuthKey: !!tailscale.authKey });
+          }
         } else {
           // A gateway left by an earlier try mustn't fail this connect.
           await stopGateway().catch(() => {});
@@ -83,7 +91,13 @@ export function useServerConnect() {
             "This server runs an older Aurral than Aurral Pocket supports. Update Aurral and try again.",
           );
         }
-        return { url: normalized, health, headers, tailscale: settings };
+        return {
+          url: normalized,
+          health,
+          headers,
+          tailscale: settings,
+          certificate,
+        };
       } catch (error) {
         if (currentSession() === session) {
           setBaseUrl("");

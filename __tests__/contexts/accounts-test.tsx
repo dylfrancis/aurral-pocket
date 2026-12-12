@@ -38,7 +38,8 @@ import {
   settingsCopied,
 } from "@/lib/settings-sync";
 import { AppStorage } from "@/lib/storage";
-import { forgetGateway } from "@/lib/tailscale";
+import type { ClientCertificate } from "@/lib/client-certificates";
+import { forgetGateway, startGateway } from "@/lib/tailscale";
 import { saveThemePreference } from "@/lib/theme-preference";
 import type { HealthResponse, User } from "@/lib/types/auth";
 
@@ -86,8 +87,9 @@ async function connect(
   url: string,
   headers = {},
   tailscale: { node?: string } | null = null,
+  certificate: ClientCertificate | null = null,
 ) {
-  await act(() => auth.setServer(url, HEALTH, headers, tailscale));
+  await act(() => auth.setServer(url, HEALTH, headers, tailscale, certificate));
 }
 
 async function addSignedIn(url: string, user: User, token: string) {
@@ -275,6 +277,51 @@ describe("two servers at one address", () => {
 
     const [first, second] = accounts;
     expect(second.serverId).not.toBe(first.serverId);
+  });
+});
+
+describe("a server that asks for a client certificate", () => {
+  const CERTIFICATE: ClientCertificate = {
+    id: "ab12",
+    name: "Ada's iPhone",
+    expiresAt: Date.UTC(2027, 5, 1),
+  };
+
+  it("is reached through the gateway with it, back from another account and at launch", async () => {
+    await act(() => auth.addAccount());
+    await connect(FRIEND, {}, null, CERTIFICATE);
+    await act(() => auth.setAuth("ada-friend", ada));
+    await act(() => auth.switchAccount("1"));
+    expect(getServerUrl()).toBe(HOME);
+    jest.mocked(startGateway).mockClear();
+
+    await act(() => auth.switchAccount("2"));
+    await launch();
+
+    expect(startGateway).toHaveBeenCalledTimes(2);
+    expect(startGateway).toHaveBeenLastCalledWith(FRIEND, {
+      tailscale: null,
+      certificate: CERTIFICATE,
+    });
+    expect(getServerUrl()).toBe("http://127.0.0.1:47862");
+    expect(auth.clientCertificate).toEqual(CERTIFICATE);
+  });
+
+  it("goes with the account another user signs in to at its sign-in screen", async () => {
+    await act(() => auth.addAccount());
+    await connect(FRIEND, {}, null, CERTIFICATE);
+    await act(() => auth.setAuth("ada-friend", ada));
+    await act(() => auth.clearAuth({ stay: true }));
+
+    await act(() => auth.setAuth("bob-friend", bob));
+    await launch();
+
+    expect(activeName()).toBe("bob");
+    expect(auth.clientCertificate).toEqual(CERTIFICATE);
+    expect(startGateway).toHaveBeenLastCalledWith(FRIEND, {
+      tailscale: null,
+      certificate: CERTIFICATE,
+    });
   });
 });
 

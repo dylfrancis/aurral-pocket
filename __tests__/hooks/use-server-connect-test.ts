@@ -64,6 +64,7 @@ describe("useServerConnect", () => {
       health: { authRequired: true },
       headers: {},
       tailscale: null,
+      certificate: null,
     });
   });
 
@@ -83,7 +84,7 @@ describe("useServerConnect", () => {
 
     expect(startGateway).toHaveBeenCalledWith(
       "http://aurral-host:3002",
-      { controlURL: "https://hs.example" },
+      { tailscale: { controlURL: "https://hs.example" }, certificate: null },
       "tskey-auth-1",
     );
     expect(mockSetBaseUrl).toHaveBeenCalledWith("http://127.0.0.1:47862");
@@ -97,7 +98,34 @@ describe("useServerConnect", () => {
       health: { authRequired: true },
       headers: {},
       tailscale: { controlURL: "https://hs.example" },
+      certificate: null,
     });
+  });
+
+  it("checks a server that asks for a client certificate through the gateway, with no tailnet", async () => {
+    mockCheckServerLive.mockResolvedValue(undefined);
+    mockGetServerHealth.mockResolvedValue({ authRequired: true });
+    const certificate = { id: "ab12", name: "Ada's iPhone", expiresAt: 1 };
+
+    useServerConnect();
+    const { config } = mockUseMutation.mock.results[0].value;
+    const result = await config.mutationFn({
+      url: "https://aurral.example/",
+      headers: {},
+      certificate,
+    });
+
+    expect(startGateway).toHaveBeenCalledWith(
+      "https://aurral.example",
+      { tailscale: null, certificate },
+      undefined,
+    );
+    expect(waitForTailnet).not.toHaveBeenCalled();
+    expect(mockSetBaseUrl.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      mockCheckServerLive.mock.invocationCallOrder[0],
+    );
+    expect(mockSetBaseUrl).toHaveBeenLastCalledWith("http://127.0.0.1:47862");
+    expect(result.certificate).toBe(certificate);
   });
 
   it("checks no server when the tailnet can't be joined", async () => {

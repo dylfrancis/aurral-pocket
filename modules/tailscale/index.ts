@@ -24,8 +24,13 @@ export type TailscaleStatus = {
   error?: string;
 };
 
-export type TailscaleStartOptions = {
-  /** The server's tailnet URL. */
+export type GatewayStartOptions = {
+  /**
+   * Through the app's own Tailscale node. Without it, straight over the
+   * network, for a client certificate, and the Tailscale options go unread.
+   */
+  tailnet: boolean;
+  /** The server's URL: its tailnet URL through Tailscale. */
   upstream: string;
   /** Whose keys to use, each in a folder of its own. Left out, the first's. */
   node?: string;
@@ -37,12 +42,14 @@ export type TailscaleStartOptions = {
   /** The loopback port to try first. */
   port?: number;
   verbose?: boolean;
+  /** The id of a client certificate to show the server (mTLS). */
+  certificate?: string;
 };
 
 type TailscaleNativeModule = {
   /** False in a build without the gateway library. */
   isAvailable: boolean;
-  start(options: TailscaleStartOptions): Promise<number>;
+  start(options: GatewayStartOptions): Promise<number>;
   stop(): Promise<void>;
   forget(controlURL: string | null, node: string | null): Promise<void>;
   signIn(): Promise<void>;
@@ -72,21 +79,30 @@ function required(): TailscaleNativeModule {
   return Tailscale;
 }
 
-/** Resolves with the loopback port once it's open, before the node connects. */
-export function startTailscale(
-  options: TailscaleStartOptions,
+/**
+ * Opens the loopback gateway, and joins the tailnet with `tailnet`. Resolves
+ * with the port once it's open, before the node connects.
+ */
+export function startNativeGateway(
+  options: GatewayStartOptions,
 ): Promise<number> {
   return required().start(options);
 }
 
-/** Leaves the tailnet until the next start. The node stays registered. */
+/**
+ * Closes the gateway, and leaves the tailnet until the next start. The node
+ * stays registered.
+ */
 export function stopTailscale(): Promise<void> {
   return isTailscaleAvailable && Tailscale
     ? Tailscale.stop()
     : Promise.resolve();
 }
 
-/** Removes this phone's node from the tailnet and deletes its keys. */
+/**
+ * Removes this phone's node from the tailnet and deletes its keys. A gateway
+ * without a tailnet keeps running.
+ */
 export function forgetTailscale(
   controlURL?: string,
   node?: string,

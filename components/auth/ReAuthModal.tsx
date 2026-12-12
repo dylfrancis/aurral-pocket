@@ -40,6 +40,12 @@ function getErrorMessage(error: unknown): string | null {
   if (error instanceof ApiError) {
     if (error.status === 401) return "Invalid password.";
     if (error.status === 429) return "Too many attempts. Please wait.";
+    if (
+      error.certificateProblem ||
+      error.gatewayRefusal === "server-untrusted"
+    ) {
+      return error.message;
+    }
     if (error.isNetworkError) return "Unable to reach server.";
     return error.message;
   }

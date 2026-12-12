@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { FieldGroup, Host, TextInput } from "@expo/ui";
+import {
+  CERTIFICATE_NOTE,
+  PICK_CERTIFICATE_LABEL,
+  certificateExpiry,
+} from "@/components/auth/ClientCertificatePicker";
 import { SettingsActionMenu } from "@/components/settings/SettingsActionMenu";
 import {
   SettingsNote,
@@ -9,9 +14,16 @@ import {
 import { useAuth } from "@/contexts/auth-context";
 import { useLibraryScan } from "@/hooks/library/use-library-scan";
 import { useRejoinTailnet } from "@/hooks/auth/use-rejoin-tailnet";
+import { useSaveClientCertificate } from "@/hooks/auth/use-save-client-certificate";
 import { useSaveCustomHeaders } from "@/hooks/auth/use-save-custom-headers";
 import { ApiError } from "@/lib/api/client";
+import {
+  areClientCertificatesAvailable,
+  pickClientCertificate,
+  type ClientCertificate,
+} from "@/lib/client-certificates";
 import { headerRowsSchema, newHeaderRow } from "@/lib/custom-headers";
+import { IS_ANDROID } from "@/constants/platform";
 import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
 import { openTailscaleSignIn, useTailscaleStatus } from "@/lib/tailscale";
 import type { TailscaleState } from "@/modules/tailscale";
@@ -35,6 +47,9 @@ const TAILSCALE_STATES: Record<TailscaleState, string> = {
   Off: "Not Connected",
 };
 
+const CERTIFICATE_CHANGE_NOTE =
+  "The server has to answer with a change before it’s kept.";
+
 const HEADERS_NOTE =
   "Sent with every request, for a reverse proxy in front of your server. The server has to answer with a change before it’s kept.";
 
@@ -43,6 +58,7 @@ export function ServerScreen() {
   const { serverUrl } = useAuth();
   const headersSections = useHeadersSections();
   const tailscaleSection = useTailscaleSection();
+  const certificateSection = useCertificateSection();
   const libraryScan = useLibraryScan();
 
   return (
@@ -52,6 +68,7 @@ export function ServerScreen() {
           {row({ label: "URL", value: serverUrl })}
         </FieldGroup.Section>
         {tailscaleSection}
+        {certificateSection}
         <FieldGroup.Section title="Library">
           {row({
             label: "Scan Library",
@@ -207,6 +224,120 @@ function useTailscaleSection() {
         </FieldGroup.Section>
       ) : null}
     </>
+  );
+}
+
+/**
+ * What went wrong, for a toast title: Android shows only the title. A server
+ * says no more than that it refused the certificate, so one that has expired
+ * is named here.
+ */
+function certificateNotSaved(
+  error: Error,
+  certificate: ClientCertificate | null,
+): string {
+  if (!(error instanceof ApiError)) return "Certificate not saved";
+  switch (error.certificateProblem) {
+    case "refused":
+      return certificate && certificate.expiresAt < Date.now()
+        ? "That certificate has expired"
+        : "Server refused the certificate";
+    case "needed":
+      return "Server still asks for a certificate";
+    case "unavailable":
+      return "Couldn't use the certificate";
+  }
+  if (error.gatewayRefusal === "server-untrusted") {
+    return "Server’s certificate isn’t trusted";
+  }
+  return error.isNetworkError
+    ? "Couldn't reach the server"
+    : "Certificate not saved";
+}
+
+/**
+ * The client certificate the server is shown (mTLS), and ways to change or
+ * remove it. Returns the section element itself, or null.
+ */
+function useCertificateSection() {
+  const row = useSettingsRow();
+  const { serverUrl, clientCertificate } = useAuth();
+  const saveCertificate = useSaveClientCertificate();
+  const [picking, setPicking] = useState(false);
+  const [now] = useState(Date.now);
+  if (!areClientCertificatesAvailable || !serverUrl) return null;
+  const expiry = clientCertificate
+    ? certificateExpiry(clientCertificate, now)
+    : null;
+  const busy = picking || saveCertificate.isPending;
+
+  const save = (certificate: ClientCertificate | null, toastTitle: string) =>
+    saveCertificate.mutate(certificate, {
+      onSuccess: () => notifyDone(toastTitle),
+      onError: (error) => {
+        notifyError(
+          certificateNotSaved(error, certificate),
+          `Certificate not saved. ${error.message}`,
+        );
+      },
+    });
+
+  const pick = async () => {
+    setPicking(true);
+    try {
+      const certificate = await pickClientCertificate(serverUrl);
+      if (certificate) save(certificate, "Certificate saved");
+    } catch (error) {
+      notifyError("Couldn't use that certificate", error);
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const confirmRemove = (certificate: ClientCertificate) =>
+    confirmDestructive({
+      title: `Remove “${certificate.name}”?`,
+      message:
+        "Aurral Pocket stops showing it to the server. If the server asks for it, it has to answer without it first.",
+      confirm: "Remove",
+      onConfirm: () => save(null, "Certificate removed"),
+    });
+
+  return (
+    <FieldGroup.Section key="certificate" title="Client Certificate">
+      {clientCertificate
+        ? row({ label: "Certificate", value: clientCertificate.name })
+        : null}
+      {expiry
+        ? row({
+            label: expiry.expired ? "Expired" : "Expires",
+            value: expiry.date,
+          })
+        : null}
+      {row({
+        label: saveCertificate.isPending
+          ? "Saving…"
+          : clientCertificate
+            ? IS_ANDROID
+              ? "Choose Another"
+              : "Import Another"
+            : PICK_CERTIFICATE_LABEL,
+        action: true,
+        disabled: busy,
+        onPress: () => void pick(),
+      })}
+      {clientCertificate
+        ? row({
+            label: "Remove Certificate",
+            destructive: true,
+            disabled: busy,
+            onPress: () => confirmRemove(clientCertificate),
+          })
+        : null}
+      <FieldGroup.SectionFooter>
+        <SettingsNote>{`${CERTIFICATE_NOTE} ${CERTIFICATE_CHANGE_NOTE}`}</SettingsNote>
+      </FieldGroup.SectionFooter>
+    </FieldGroup.Section>
   );
 }
 
