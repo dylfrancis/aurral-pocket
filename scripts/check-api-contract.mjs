@@ -277,10 +277,26 @@ const CONTRACT_PATTERNS = new Set([...CONTRACT.keys()].map(routePattern));
 
 const LIVE_TIMEOUT_MS = 10_000;
 
+/** The remote playback protocol version pocket says hello with. */
+const PLAYER_CONNECT_VERSION = readPlayerConnectVersion();
+const CONTRACT_PLAYER = "Aurral Pocket contract check";
+
+/** The roster fields pocket reads for each of the account's players. */
+const ROSTER_DEVICE_FIELDS = {
+  clientId: "string",
+  writerId: "string",
+  name: "string",
+  kind: "string",
+  canSetVolume: "boolean",
+  hasQueue: "boolean",
+  isPlaying: "boolean",
+};
+
 /**
  * How the check makes Aurral send a socket message, keyed "<channel> <type>"
- * and run in this order. Without a `trigger` route, subscribing sends it.
- * `check` returns what the message got wrong.
+ * and run in this order. A `trigger` route or a `send` message makes Aurral
+ * send it; with neither, subscribing does. `check` returns what the message
+ * got wrong.
  */
 const LIVE_PROBES = new Map([
   [
@@ -295,6 +311,40 @@ const LIVE_PROBES = new Map([
           CONTRACT.get("GET /playlists/status"),
           shape,
         ).map((error) => `\`status\` must carry ${error}`);
+      },
+    },
+  ],
+  [
+    "player-connect player_roster",
+    {
+      // Aurral ignores a hello in a protocol version it doesn't speak, and
+      // then lists nothing: remote playback would go quiet.
+      send: {
+        type: "player_hello",
+        version: PLAYER_CONNECT_VERSION,
+        writerId: CONTRACT_PLAYER,
+        name: CONTRACT_PLAYER,
+        kind: "mobile",
+        canSetVolume: false,
+        outputLabel: null,
+      },
+      check: (message) => {
+        if (typeof message.selfClientId !== "string") {
+          return ["`selfClientId` must be a string"];
+        }
+        const self = message.devices?.find?.(
+          (device) => device.clientId === message.selfClientId,
+        );
+        if (!self) {
+          return ["`devices` must list the player that said hello"];
+        }
+        const errors = Object.entries(ROSTER_DEVICE_FIELDS)
+          .filter(([field, kind]) => typeof self[field] !== kind)
+          .map(([field, kind]) => `\`devices[].${field}\` must be a ${kind}`);
+        if (self.writerId !== CONTRACT_PLAYER) {
+          errors.push("`devices[].writerId` must be the hello's writerId");
+        }
+        return errors;
       },
     },
   ],
@@ -694,6 +744,23 @@ function readPocketLiveChannels() {
   return handled;
 }
 
+/** PLAYER_CONNECT_VERSION from lib/types/player-connect.ts. */
+function readPlayerConnectVersion() {
+  const src = readFileSync(
+    join(ROOT, "lib", "types", "player-connect.ts"),
+    "utf8",
+  );
+  const version = /PLAYER_CONNECT_VERSION = (\d+);/.exec(src)?.[1];
+  if (!version) {
+    console.error(
+      "FAIL: could not read PLAYER_CONNECT_VERSION from " +
+        "lib/types/player-connect.ts. Update readPlayerConnectVersion.",
+    );
+    process.exit(1);
+  }
+  return Number(version);
+}
+
 /** A socket to Aurral that keeps every JSON message it receives. */
 function openLiveSocket(token) {
   const url =
@@ -825,7 +892,15 @@ async function probeLiveChannels(live, handled, token) {
       );
       continue;
     }
-    const cue = probe.trigger ? `after ${probe.trigger}` : "on subscribing";
+    const cue = probe.trigger
+      ? `after ${probe.trigger}`
+      : probe.send
+        ? `after ${probe.send.type}`
+        : "on subscribing";
+    if (probe.send) {
+      from = live.count;
+      live.send(probe.send);
+    }
     if (probe.trigger) {
       const [method, path] = probe.trigger.split(" ");
       from = live.count;
@@ -863,10 +938,10 @@ async function probeLiveChannels(live, handled, token) {
   );
   console.log(`\nSocket channels: ${channels.join(", ")}`);
   for (const m of probed) {
-    console.log(`  ok       ${m.channel.padEnd(11)} ${m.type} (${m.cue})`);
+    console.log(`  ok       ${m.channel.padEnd(14)} ${m.type} (${m.cue})`);
   }
   for (const m of unprobed) {
-    console.log(`  unprobed ${m.channel.padEnd(11)} ${m.type}`);
+    console.log(`  unprobed ${m.channel.padEnd(14)} ${m.type}`);
   }
   const total = [...handled.values()].reduce((n, t) => n + t.length, 0);
   console.log(
