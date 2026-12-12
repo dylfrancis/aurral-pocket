@@ -17,11 +17,6 @@ import (
 	"time"
 )
 
-func directDial(ctx context.Context, network, address string) (net.Conn, error) {
-	var d net.Dialer
-	return d.DialContext(ctx, network, address)
-}
-
 type logBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -65,7 +60,7 @@ func startGateway(t *testing.T, upstream http.Handler, dial dialFunc) (string, *
 	t.Cleanup(server.Close)
 	target, _ := url.Parse(server.URL)
 	logs := &logBuffer{}
-	loopback, err := openLoopbackServer(0, newProxy(target, dial, logs.logf), logs.logf)
+	loopback, err := openLoopbackServer(0, newProxy(target, dial, nil, "unreachable", logs.logf), logs.logf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +300,7 @@ func TestKeepsRedirectsToTheServerOnTheGateway(t *testing.T) {
 	upstreamURL = server.URL
 	target, _ := url.Parse(server.URL)
 	logs := &logBuffer{}
-	loopback, err := openLoopbackServer(0, newProxy(target, directDial, logs.logf), logs.logf)
+	loopback, err := openLoopbackServer(0, newProxy(target, directDial, nil, "unreachable", logs.logf), logs.logf)
 	if err != nil {
 		t.Fatal(err)
 	}

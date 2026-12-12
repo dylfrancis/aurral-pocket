@@ -2,7 +2,10 @@ module github.com/dylfrancis/aurral-pocket/gateway
 
 go 1.27.4
 
-require tailscale.com v1.106.1
+require (
+	software.sslmate.com/src/go-pkcs12 v0.8.0
+	tailscale.com v1.106.1
+)
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect

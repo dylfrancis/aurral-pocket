@@ -1,14 +1,17 @@
-// Package gateway joins a tailnet with tsnet and serves a loopback HTTP proxy
-// to one Aurral server on it. gomobile binds every exported name, so only the
-// mobile API is exported.
+// Package gateway serves a loopback HTTP proxy to one Aurral server, so every
+// client in the app reaches it the same way: over a tailnet it joins with
+// tsnet, or straight over the network with a client certificate (mTLS).
+// gomobile binds every exported name, so only the mobile API is exported.
 package gateway
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,6 +26,10 @@ import (
 )
 
 type Config struct {
+	// Tailnet reaches Upstream through the app's own Tailscale node. Without
+	// it the gateway reaches Upstream straight over the network, for a client
+	// certificate, and the Tailscale fields go unread.
+	Tailnet bool
 	// StateDir holds the node's keys. Keep it out of backups: a key restored on
 	// a second phone would fight the first for the same node.
 	StateDir string
@@ -37,6 +44,13 @@ type Config struct {
 	// Port is the loopback port to try first. URLs the app already handed the
 	// player stay valid while it doesn't change.
 	Port int
+	// Certificate names the identity Start is given, "" for none, so a second
+	// Start can tell whether it's asking for the gateway already running.
+	Certificate string
+	// RootsPEM, when set, replaces the system's roots for trusting an https
+	// Upstream. Android passes the ones it trusts, the user's included, which
+	// Go can't read there.
+	RootsPEM string
 	// Verbose adds tsnet's backend logs, which are long.
 	Verbose bool
 }
@@ -47,7 +61,8 @@ type StatusListener interface {
 
 type status struct {
 	// State is "Off" or a tailscale backend state: NoState, NeedsLogin,
-	// NeedsMachineAuth, Starting, Running or Stopped.
+	// NeedsMachineAuth, Starting, Running or Stopped. A gateway without a
+	// tailnet is Running as soon as it listens.
 	State      string   `json:"state"`
 	LoginURL   string   `json:"loginURL,omitempty"`
 	Port       int      `json:"port,omitempty"`
@@ -57,13 +72,26 @@ type status struct {
 }
 
 var (
-	mu       sync.Mutex
-	current  *gateway
-	upstream string
+	mu      sync.Mutex
+	current *gateway
+	// running is what current was started for.
+	running startedFor
 
 	listenerMu sync.Mutex
 	listener   StatusListener
 )
+
+// startedFor is what a running gateway serves. A Start for anything else is
+// refused rather than answered with it.
+type startedFor struct {
+	upstream    string
+	tailnet     bool
+	certificate string
+}
+
+func startedForConfig(config *Config) startedFor {
+	return startedFor{config.Upstream, config.Tailnet, config.Certificate}
+}
 
 var logger = log.New(os.Stderr, "[gateway] ", log.LstdFlags|log.Lmicroseconds)
 
@@ -120,18 +148,20 @@ func SetStatusListener(l StatusListener) {
 	listenerMu.Unlock()
 }
 
-// Start joins the tailnet and opens the loopback proxy, returning its port.
-// It returns as soon as the port is open: requests wait there until the node
-// is connected. Calling it again for the same upstream returns the same port.
-func Start(config *Config) (int, error) {
+// Start opens the loopback proxy, returning its port, and joins the tailnet
+// when config.Tailnet says so. It returns as soon as the port is open: requests
+// wait there until the node is connected. identity, when set, is the client
+// certificate the server asks for. Calling it again for the same upstream,
+// tailnet and certificate returns the same port.
+func Start(config *Config, identity Identity) (int, error) {
 	mu.Lock()
 	defer mu.Unlock()
-	if config == nil || config.Upstream == "" || config.StateDir == "" {
-		return 0, errors.New("gateway: Upstream and StateDir are required")
+	if config == nil || config.Upstream == "" || (config.Tailnet && config.StateDir == "") {
+		return 0, errors.New("gateway: Upstream is required, and StateDir with Tailnet")
 	}
 	if current != nil {
-		if config.Upstream != upstream {
-			return 0, fmt.Errorf("gateway: already running for another server")
+		if running != startedForConfig(config) {
+			return 0, fmt.Errorf("gateway: already running for another server or certificate")
 		}
 		return current.loopback.currentPort(), nil
 	}
@@ -139,7 +169,44 @@ func Start(config *Config) (int, error) {
 	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" {
 		return 0, fmt.Errorf("gateway: %q is not an http or https URL", config.Upstream)
 	}
+	if identity != nil && target.Scheme != "https" {
+		return 0, errors.New("gateway: a client certificate needs an https server")
+	}
+	tlsConfig, err := clientTLS(config.RootsPEM, identity)
+	if err != nil {
+		return 0, err
+	}
 
+	var g *gateway
+	ctx, cancel := context.WithCancel(context.Background())
+	if config.Tailnet {
+		g, err = joinTailnet(config, target, tlsConfig, cancel)
+		if err != nil {
+			cancel()
+			return 0, err
+		}
+	} else {
+		g = newGateway(nil, cancel, "")
+		g.proxy = newProxy(target, directDial, tlsConfig, "server-unreachable", logf)
+	}
+	loopback, err := openLoopbackServer(config.Port, g.gate(g.proxy), logf)
+	if err != nil {
+		g.close()
+		return 0, fmt.Errorf("gateway: opening the loopback port: %w", err)
+	}
+	g.loopback = loopback
+	current, running = g, startedForConfig(config)
+	if config.Tailnet {
+		go g.watch(ctx)
+	} else {
+		g.update(func(s *status) { s.State = ipn.Running.String() })
+	}
+	go g.watchdog(ctx)
+	logf("listening on 127.0.0.1:%d for %s", loopback.currentPort(), target.Redacted())
+	return loopback.currentPort(), nil
+}
+
+func joinTailnet(config *Config, target *url.URL, tlsConfig *tls.Config, cancel context.CancelFunc) (*gateway, error) {
 	// Nothing about the phone goes to log.tailscale.com.
 	envknob.SetNoLogsNoSupport()
 	ts := &tsnet.Server{
@@ -153,9 +220,8 @@ func Start(config *Config) (int, error) {
 		ts.Logf = logf
 	}
 	if err := ts.Start(); err != nil {
-		return 0, fmt.Errorf("gateway: starting tailscale: %w", err)
+		return nil, fmt.Errorf("gateway: starting tailscale: %w", err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
 	g := newGateway(ts, cancel, config.StateDir)
 	g.withKey = config.AuthKey != ""
 	g.dropKey = func(ctx context.Context) error {
@@ -166,23 +232,17 @@ func Start(config *Config) (int, error) {
 		// Empty options keep the saved prefs and leave the key out.
 		return lc.Start(ctx, ipn.Options{})
 	}
-	g.proxy = newProxy(target, ts.Dial, logf)
-	loopback, err := openLoopbackServer(config.Port, g.gate(g.proxy), logf)
-	if err != nil {
-		cancel()
-		ts.Close()
-		return 0, fmt.Errorf("gateway: opening the loopback port: %w", err)
-	}
-	g.loopback = loopback
-	current, upstream = g, config.Upstream
-	go g.watch(ctx)
-	go g.watchdog(ctx)
-	logf("listening on 127.0.0.1:%d for %s", loopback.currentPort(), target.Redacted())
-	return loopback.currentPort(), nil
+	g.proxy = newProxy(target, ts.Dial, tlsConfig, "unreachable", logf)
+	return g, nil
 }
 
-// Stop closes the proxy and leaves the tailnet until the next Start. The node
-// stays registered.
+func directDial(ctx context.Context, network, address string) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, network, address)
+}
+
+// Stop closes the proxy, and leaves the tailnet until the next Start when it's
+// on one. The node stays registered.
 func Stop() error {
 	g := take()
 	if g == nil {
@@ -195,11 +255,12 @@ func Stop() error {
 
 // Forget logs this phone's node out of the tailnet, bringing it up briefly if
 // the gateway isn't running, then deletes its keys in stateDir either way.
+// A gateway without a tailnet keeps running.
 func Forget(stateDir, controlURL string) error {
 	if stateDir == "" {
 		return errors.New("gateway: StateDir is required")
 	}
-	g := take()
+	g := takeTailnet()
 	var ts *tsnet.Server
 	if g != nil {
 		ts = g.ts
@@ -227,7 +288,12 @@ func Forget(stateDir, controlURL string) error {
 		ts.Close()
 	}
 	err = errors.Join(err, os.RemoveAll(stateDir))
-	notify(status{State: "Off"})
+	mu.Lock()
+	running := current != nil
+	mu.Unlock()
+	if !running {
+		notify(status{State: "Off"})
+	}
 	return err
 }
 
@@ -286,13 +352,35 @@ func take() *gateway {
 	mu.Lock()
 	defer mu.Unlock()
 	g := current
-	current, upstream = nil, ""
+	current, running = nil, startedFor{}
+	return g
+}
+
+// takeTailnet takes the running gateway only if it's on a tailnet.
+func takeTailnet() *gateway {
+	mu.Lock()
+	defer mu.Unlock()
+	g := current
+	if g == nil || g.ts == nil {
+		return nil
+	}
+	current, running = nil, startedFor{}
 	return g
 }
 
 func (g *gateway) close() error {
 	g.cancel()
-	g.loopback.close()
+	if g.loopback != nil {
+		g.loopback.close()
+	}
+	// Without a tailnet to take them down, they'd stay open, showing the
+	// server a certificate that's no longer in use.
+	if g.proxy != nil {
+		g.proxy.transport.CloseIdleConnections()
+	}
+	if g.ts == nil {
+		return nil
+	}
 	return g.ts.Close()
 }
 
