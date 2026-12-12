@@ -12,6 +12,7 @@ import BarChart from "@expo/material-symbols/bar_chart.xml";
 import Block from "@expo/material-symbols/block.xml";
 import Bookmark from "@expo/material-symbols/bookmark.xml";
 import Bluetooth from "@expo/material-symbols/bluetooth.xml";
+import Computer from "@expo/material-symbols/computer.xml";
 import Devices from "@expo/material-symbols/devices.xml";
 import DirectionsCar from "@expo/material-symbols/directions_car.xml";
 import Mobile from "@expo/material-symbols/mobile.xml";
@@ -189,6 +190,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   viewGrid: GridView,
   viewList: ViewList,
   car: DirectionsCar,
+  computer: Computer,
   otherDevice: Devices,
   otherOutputs: Bluetooth,
   phone: Mobile,
@@ -218,6 +220,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   playlist: LibraryMusic,
   popular: LocalFireDepartment,
   public: Public,
+  webPlayer: Public,
   radio: Radio,
   recommended: ThumbUp,
   server: Dns,

@@ -37,12 +37,15 @@ import {
   player,
   trackAfter,
   type QueueToLoad,
+  type PlaybackState,
   type RepeatMode,
   type SetAsideQueue,
 } from "@/lib/player/player-state";
 import {
   conversionFailedListeners,
+  currentQueueRevision,
   playbackFailedListeners,
+  publishSeekHere,
   playbackStateChangeListeners,
   progressListeners,
   publishDisplayedTrack,
@@ -84,6 +87,7 @@ import {
   readCastDevice,
   sendCastUrls,
 } from "@/lib/player/cast-playback";
+import { remoteRoute } from "@/lib/player/remote-route";
 import {
   REPEAT_BUTTON,
   SHUFFLE_BUTTON,
@@ -126,6 +130,7 @@ import {
   getPlaybackSettings,
   onPlaybackSettingsChange,
   playbackSettingsReady,
+  setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import { conversionOfUrl } from "@/lib/api/transcoding";
 import { fetchServerHealth } from "@/lib/server-health";
@@ -137,6 +142,7 @@ import {
   radioContext,
   radioExclude,
   radioSeedFor,
+  type RadioStart,
   type RadioStation,
 } from "@/lib/player/radio";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
@@ -165,8 +171,22 @@ export {
   type TrackProgress,
 } from "@/lib/player/player-state";
 export {
+  controlledDevice,
   hasQueue,
   onCastFailed,
+  onPlayerHereChange,
+  onShownProgress,
+  publishRemotePlayer,
+  remotePlayerShown,
+  shownPosition,
+  tickRemoteProgress,
+  useControlledAutoplay,
+  useControlledDevice,
+  usePlaysHere,
+  useTrackHere,
+  type ControlledDevice,
+  type RemoteAnchor,
+  type RemotePlayer,
   onConversionFailed,
   onPlaybackFailed,
   onPlaybackStateChange,
@@ -200,6 +220,11 @@ export {
   type FavoriteStar,
 } from "@/lib/player/lock-screen-favorite";
 export { shelveForCar } from "@/lib/player/car-shelves";
+export {
+  hereOnly,
+  setRemoteRoute,
+  type RemoteRoute,
+} from "@/lib/player/remote-route";
 
 /**
  * The player facade — the only part of the app that plays through the audio
@@ -308,6 +333,8 @@ async function deleteEnginePlaylists(): Promise<void> {
  */
 export function playItem(item: PlayerClip): Promise<void> {
   const track = clipTrack(item);
+  const remote = remoteRoute();
+  if (remote) return remote.playClip(track);
   player.queueClaims++;
   return inTurn(async () => {
     await replaceAndPlay([track], track.id, null);
@@ -338,6 +365,8 @@ function clipTrack(item: PlayerClip): PlayerTrack {
  */
 export function playInPlaceOfQueue(item: PlayerClip): Promise<void> {
   const track = clipTrack(item);
+  const remote = remoteRoute();
+  if (remote) return remote.playInPlaceOfQueue(track);
   player.queueClaims++;
   return inTurn(async () => {
     const aside = player.standIn ? player.standIn.queue : queueToSetAside();
@@ -372,6 +401,8 @@ function queueToSetAside(): SetAsideQueue | null {
 
 /** The clip playing in the queue's place, or null. */
 export function clipInPlaceOfQueue(): string | null {
+  const remote = remoteRoute();
+  if (remote) return remote.clipInPlaceOfQueue();
   return player.standIn?.clipId ?? null;
 }
 
@@ -385,6 +416,8 @@ function standsIn(track: PlayerTrack | null): track is PlayerTrack {
  * or with none given any clip, still plays in the queue's place.
  */
 export function returnToQueue(clipId?: string): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.returnToQueue(clipId);
   return putQueueBack(clipId, false);
 }
 
@@ -484,6 +517,15 @@ export async function playAlbumFromTrack(
   { shuffle }: PlayOptions = {},
 ): Promise<boolean> {
   const startItem = toPlayerTrack(startTrack, album);
+  const remote = remoteRoute();
+  if (remote) {
+    if (!startItem) return false;
+    const items = toPlayerTracks(tracks, album);
+    const sent = items.some((item) => item.id === startItem.id)
+      ? items
+      : [startItem];
+    return remote.play(sent, startItem.id, album, shuffle);
+  }
   if (!startItem || !canPlayNow(startItem.id)) return false;
 
   const items = playableNow(
@@ -916,6 +958,12 @@ export async function playQueueFrom(
   context: PlayerAlbumContext,
   { shuffle }: PlayOptions = {},
 ): Promise<boolean> {
+  const remote = remoteRoute();
+  if (remote) {
+    if (!items.some((item) => item.id === startId)) return false;
+    if (context.playlistId) void recordPlaylistPlay(context.playlistId);
+    return remote.play(items, startId, context, shuffle);
+  }
   const playable = playableNow(items);
   if (!playable.some((item) => item.id === startId)) return false;
   player.queueClaims++;
@@ -929,8 +977,7 @@ export async function playQueueFrom(
   return true;
 }
 
-/** How a station start went, for the caller to report. */
-export type RadioStart = "started" | "empty" | "offline";
+export type { RadioStart } from "@/lib/player/radio";
 
 /**
  * A first track plays at once and the station follows; without one nothing
@@ -941,6 +988,8 @@ export async function startRadio(
   station: RadioStation,
   first: PlayerTrack | null = null,
 ): Promise<RadioStart> {
+  const remote = remoteRoute();
+  if (remote) return remote.startRadio(station, first);
   if (isOffline()) return "offline";
   const claim = ++player.queueClaims;
   if (first) {
@@ -1163,7 +1212,14 @@ function mapQueuedTracks(update: (item: PlayerTrack) => PlayerTrack): void {
   if (player.displayedTrack) setDisplayedTrack(update(player.displayedTrack));
 }
 
-export async function pause(): Promise<void> {
+export function pause(): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.pause();
+  return pauseHere();
+}
+
+/** Pause the phone's own player, even while it controls another device. */
+export async function pauseHere(): Promise<void> {
   await TrackPlayer.pause();
   persistQueue();
 }
@@ -1175,11 +1231,19 @@ export async function pause(): Promise<void> {
  * clip in the queue's place, which no preview surface started.
  */
 export async function pauseClip(): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.pauseClip();
   if (player.queueAlbumContext !== null || player.standIn) return;
-  await pause();
+  await pauseHere();
 }
 
-export async function resume(): Promise<void> {
+export function resume(): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.resume();
+  return resumeHere();
+}
+
+async function resumeHere(): Promise<void> {
   // Offline, a restored or stopped track that isn't saved can't resume; the
   // next saved one plays instead.
   if (
@@ -1228,19 +1292,21 @@ export async function resume(): Promise<void> {
  * shown.
  */
 export function togglePlayback(): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.togglePlayback();
   if (
     player.playbackState === "playing" ||
     player.playbackState === "buffering"
   ) {
-    return pause();
+    return pauseHere();
   }
   if (player.endedAtQueueEnd && player.displayedTrack) {
-    return playQueueItem(
+    return playQueueItemHere(
       queueEntryId(player.displayedTrack),
       currentPosition(),
     );
   }
-  return resume();
+  return resumeHere();
 }
 
 export type PlaybackHold = {
@@ -1260,7 +1326,7 @@ export function holdPlayback(): PlaybackHold {
   let paused = Promise.resolve();
   if (isPlaybackActive()) {
     player.claimPausedByHold = player.queueClaims;
-    paused = pause().catch(() => {});
+    paused = pauseHere().catch(() => {});
   }
   let released = false;
   return {
@@ -1282,24 +1348,36 @@ export async function resumeAfterHold(): Promise<void> {
   if (player.playbackHoldCount > 0 || claim === null) return;
   player.claimPausedByHold = null;
   if (claim !== player.queueClaims || isPlaybackActive()) return;
-  await resume();
+  await resumeHere();
 }
 
-export async function next(): Promise<void> {
+export function next(): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.next();
+  return nextHere();
+}
+
+async function nextHere(): Promise<void> {
   // Past a clip in the queue's place is the queue, playing on if it played.
   if (player.standIn)
     return putQueueBack(player.standIn.clipId, isPlaybackActive());
   // A Cast device that played the queue out holds nothing to skip within.
   if (player.casting && player.endedAtQueueEnd) {
     const after = player.displayedTrack && trackAfter(player.displayedTrack);
-    return after ? playQueueItem(queueEntryId(after)) : undefined;
+    return after ? playQueueItemHere(queueEntryId(after)) : undefined;
   }
   player.pendingRestoreSeek = null;
   await TrackPlayer.skipToNext();
 }
 
 /** Move playback to a position, in seconds, within the current track. */
-export async function seekTo(positionSeconds: number): Promise<void> {
+export function seekTo(positionSeconds: number): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.seekTo(positionSeconds);
+  return seekHere(positionSeconds);
+}
+
+async function seekHere(positionSeconds: number): Promise<void> {
   // A queue that played out has nothing on the engine to seek, so the
   // position waits here for the tap on play.
   if (player.endedAtQueueEnd) {
@@ -1339,6 +1417,12 @@ export async function seekTo(positionSeconds: number): Promise<void> {
  * `from` starts it that many seconds in, as a new play.
  */
 export function playQueueItem(id: string, from = 0): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.playQueueItem(id);
+  return playQueueItemHere(id, from);
+}
+
+function playQueueItemHere(id: string, from = 0): Promise<void> {
   return inTurn(async () => {
     if (!player.currentPlaylistId) return;
     await bringAddedAfter(id, addedPassedOver(id), player.currentPlaylistId);
@@ -1503,6 +1587,10 @@ function editQueue(
   album: PlayerAlbumContext,
   position: "afterCurrent" | "end",
 ): Promise<number> {
+  const remote = remoteRoute();
+  if (remote) {
+    return remote.queue(toItems(), album, position === "end" ? "end" : "next");
+  }
   return inTurn(async (): Promise<number> => {
     const playable = playableNow(toItems());
     if (playable.length === 0) return 0;
@@ -1578,6 +1666,8 @@ export function removeLibraryTrackFromQueue(
  * does. This queue's station and Autoplay won't queue them again.
  */
 export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.removeFromQueue(entryIds);
   return inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
@@ -1603,6 +1693,8 @@ export function clearFromQueue(
   entryIds: readonly string[],
   section: "added" | "source",
 ): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.clearFromQueue(entryIds, section);
   return inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
@@ -1632,6 +1724,8 @@ export function moveInQueue(
   beforeId: string | null,
   section: QueueSection,
 ): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.moveInQueue(entryId, beforeId, section);
   return inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
@@ -1676,17 +1770,7 @@ async function dropEntries(
     (item) => !gone.has(queueEntryId(item)),
   );
   if (kept.length === 0) {
-    // As in forgetQueue: a station's first batch, or a transcode of a
-    // removed file, must not land on the cleared queue.
-    player.queueClaims++;
-    cancelTranscodes();
-    clearQueueState();
-    try {
-      await TrackPlayer.pause();
-    } catch {}
-    await PlayerQueue.deletePlaylist(playlistId).catch(() => {});
-    player.currentPlaylistId = null;
-    player.lastSave = player.lastSave.then(clearSavedQueue).catch(() => {});
+    await emptyQueue(playlistId);
     return;
   }
 
@@ -1719,6 +1803,211 @@ async function dropEntries(
     if (play) await TrackPlayer.play();
   }
   await PlayerQueue.removeTracksFromPlaylist(playlistId, [...gone]);
+}
+
+/** The queue goes, in the engine and in storage, and nothing plays. */
+async function emptyQueue(playlistId: string): Promise<void> {
+  // As in forgetQueue: a station's first batch, or a transcode of a removed
+  // file, must not land on the cleared queue.
+  player.queueClaims++;
+  cancelTranscodes();
+  clearQueueState();
+  try {
+    await TrackPlayer.pause();
+  } catch {}
+  await PlayerQueue.deletePlaylist(playlistId).catch(() => {});
+  player.currentPlaylistId = null;
+  player.lastSave = player.lastSave.then(clearSavedQueue).catch(() => {});
+}
+
+/**
+ * Stop and empty the phone's queue, as once it has moved to another player.
+ * Shuffle and repeat stay as they are.
+ */
+export function clearQueueHere(): Promise<void> {
+  return inTurn(async () => {
+    const playlistId = player.currentPlaylistId;
+    if (playlistId) await emptyQueue(playlistId);
+    else if (player.queueOrder.length > 0) clearQueueState();
+  });
+}
+
+/**
+ * Put the upcoming songs in the order of `entryIds`, which must name each once.
+ * The listener's own queue stays first and Autoplay last: a song moved out of
+ * either joins the rest. False when the ids don't match what's upcoming.
+ */
+export function reorderUpcomingHere(
+  entryIds: readonly string[],
+): Promise<boolean> {
+  return inTurn(async () => {
+    const playlistId = player.currentPlaylistId;
+    if (!playlistId) return false;
+    const currentIndex = entryIndex(entryIdOf(player.displayedTrack));
+    const upcoming = player.queueOrder.slice(currentIndex + 1);
+    const byId = new Map(upcoming.map((item) => [queueEntryId(item), item]));
+    const ordered = entryIds.flatMap((id) => {
+      const item = byId.get(id);
+      byId.delete(id);
+      return item ? [item] : [];
+    });
+    if (ordered.length !== upcoming.length) return false;
+    const firstOther = ordered.findIndex((item) => !item.added);
+    const lastOther = ordered.findLastIndex((item) => !item.autoplay);
+    const sorted = ordered.map((item, index) =>
+      (item.added && firstOther >= 0 && index > firstOther) ||
+      (item.autoplay && index < lastOther)
+        ? inSection(item, "source")
+        : item,
+    );
+    const changed = new Map(
+      sorted.flatMap((item, index) =>
+        item === ordered[index] ? [] : [[queueEntryId(item), item] as const],
+      ),
+    );
+    await applyOrder(playlistId, [
+      ...player.queueOrder.slice(0, currentIndex + 1),
+      ...sorted,
+    ]);
+    player.originalOrder = player.shuffleOn
+      ? player.originalOrder.map(
+          (item) => changed.get(queueEntryId(item)) ?? item,
+        )
+      : player.queueOrder;
+    refreshQueueSnapshot();
+    return true;
+  });
+}
+
+/**
+ * Bring back upcoming songs a clear took, right after the playing one, with
+ * the station the clear ended.
+ */
+export function restoreUpcomingHere(
+  items: readonly PlayerTrack[],
+  station: RadioStation | null,
+): Promise<void> {
+  return inTurn(async () => {
+    const playlistId = player.currentPlaylistId;
+    if (!playlistId) return;
+    const back = items
+      .filter((item) => entryIndex(queueEntryId(item)) < 0)
+      .map(withCurrentToken);
+    if (back.length === 0) return;
+    const currentId = entryIdOf(player.displayedTrack);
+    const at = insertIndexAfter(player.queueOrder, currentId);
+    const engineItems = back.map(toEngineTrack);
+    if (at === player.queueOrder.length) {
+      await PlayerQueue.addTracksToPlaylist(playlistId, engineItems);
+    } else {
+      await PlayerQueue.addTracksToPlaylist(playlistId, engineItems, at);
+    }
+    player.queueOrder = insertedAt(player.queueOrder, back, at);
+    player.originalOrder = insertedAt(
+      player.originalOrder,
+      back,
+      insertIndexAfter(player.originalOrder, currentId),
+    );
+    const returned = new Set(back.map(queueEntryId));
+    player.removedFromQueue = player.removedFromQueue.filter(
+      (item) => !returned.has(queueEntryId(item)),
+    );
+    if (station && !player.queueStation) player.queueStation = station;
+    refreshQueueSnapshot();
+  });
+}
+
+/** A queue another Aurral player moved to this phone. */
+export type MovedQueue = {
+  /** In play order. */
+  items: PlayerTrack[];
+  /** The same entries before any shuffle. */
+  original: PlayerTrack[];
+  currentIndex: number;
+  position: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  album: PlayerAlbumContext;
+  station: RadioStation | null;
+  play: boolean;
+};
+
+/**
+ * Play a queue another player moved here, from where it was, with its shuffle
+ * and repeat. False when it has nothing to play.
+ */
+export function loadMovedQueue(moved: MovedQueue): Promise<boolean> {
+  player.listenerPlays++;
+  return inTurn(async () => {
+    const current = moved.items[moved.currentIndex];
+    if (!current) return false;
+    await Promise.all([playbackSettingsReady(), networkKnown()]);
+    let { items, original } = moved;
+    // Settings' queue length keeps the current track and those after it.
+    const limit = getPlaybackSettings().queueLimit;
+    if (limit > 0 && items.length > limit) {
+      items = items.slice(moved.currentIndex, moved.currentIndex + limit);
+      const kept = new Set(items);
+      original = original.filter((item) => kept.has(item));
+    }
+    readQueueQuality();
+    await loadQueueAt({
+      items,
+      original,
+      current,
+      position: moved.position,
+      duration: current.duration,
+      album: moved.album,
+      station: moved.station,
+      shuffle: moved.shuffle,
+      repeat: moved.repeat,
+      play: moved.play,
+    });
+    persistQueue(moved.position);
+    return true;
+  });
+}
+
+/** The phone's own player as it stands, for the account's other players. */
+export type PlayerHere = {
+  /** In play order. */
+  items: PlayerTrack[];
+  original: PlayerTrack[];
+  /** Where in `items` the current entry is, or -1. */
+  currentIndex: number;
+  playbackState: PlaybackState;
+  /** Seconds. */
+  position: number;
+  duration: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  album: PlayerAlbumContext | null;
+  station: RadioStation | null;
+  /** Goes up with each change to the queue or its current entry. */
+  revision: number;
+};
+
+export function playerHere(): PlayerHere {
+  const currentId = entryIdOf(player.displayedTrack);
+  // A restored queue waits for a tap at the place it was saved at.
+  const held =
+    player.pendingRestoreSeek?.trackId === currentId
+      ? player.pendingRestoreSeek
+      : null;
+  return {
+    items: player.queueOrder,
+    original: player.originalOrder,
+    currentIndex: entryIndex(currentId),
+    playbackState: player.playbackState,
+    position: held?.position ?? currentPosition(),
+    duration:
+      player.progressSnapshot.duration || player.displayedTrack?.duration || 0,
+    shuffle: player.shuffleOn,
+    repeat: player.repeatMode,
+    album: player.queueAlbumContext,
+    station: player.queueStation,
+    revision: currentQueueRevision(),
+  };
 }
 
 /**
@@ -2420,6 +2709,7 @@ function wireEngineEvents(): void {
     }
     const progress = { track, position, duration: totalDuration, seeked };
     player.lastProgress = progress;
+    if (seeked) publishSeekHere();
     if (looped) {
       trackStartedListeners.emit(track);
     }
@@ -2445,7 +2735,7 @@ function wireEngineEvents(): void {
         player.playbackState === "buffering";
       player.playbackState = state;
       if (player.playbackHoldCount > 0 && isPlaybackActive()) {
-        void pause().catch(() => {});
+        void pauseHere().catch(() => {});
       } else if (state === "playing") {
         player.claimPausedByHold = null;
       }
@@ -2483,7 +2773,7 @@ function wireEngineEvents(): void {
         if (standsIn(player.currentEventTrack)) {
           const clipId = queueEntryId(player.currentEventTrack);
           playbackFailedListeners.emit();
-          void returnToQueue(clipId);
+          void putQueueBack(clipId, false);
           return;
         }
         // A streamed track can play out its buffer after the connection goes.
@@ -2498,7 +2788,7 @@ function wireEngineEvents(): void {
         recoverConversion(wasPlaying);
       }
       if (!ended) return;
-      if (standsIn(ended)) void returnToQueue(queueEntryId(ended));
+      if (standsIn(ended)) void putQueueBack(queueEntryId(ended), false);
       // Android's Cast player stops at the end instead of repeating the queue.
       if (
         player.casting &&
@@ -2506,7 +2796,9 @@ function wireEngineEvents(): void {
         !player.standIn &&
         player.queueOrder[0]
       ) {
-        void playQueueItem(queueEntryId(player.queueOrder[0])).catch(() => {});
+        void playQueueItemHere(queueEntryId(player.queueOrder[0])).catch(
+          () => {},
+        );
       }
     },
   );
@@ -2582,6 +2874,12 @@ function showSourceOf(engineTrack: TrackItem): void {
  * playlist that a pending play is about to delete would land on the wrong one.
  */
 export function setShuffle(on: boolean): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.setShuffle(on);
+  return setShuffleHere(on);
+}
+
+function setShuffleHere(on: boolean): Promise<void> {
   player.shuffleOn = on;
   notifyModesChanged();
   return inTurn(function reorder(): Promise<void> {
@@ -2678,7 +2976,24 @@ const APP_REPEAT_MODE: Record<EngineRepeatMode, RepeatMode> = {
   track: "one",
 };
 
-export async function setRepeatMode(mode: RepeatMode): Promise<void> {
+/**
+ * Turn Autoplay on or off: the phone's setting, or while it controls another
+ * player, that player's.
+ */
+export function setAutoplay(on: boolean): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.setAutoplay(on);
+  setPlaybackSettings({ autoplay: on });
+  return Promise.resolve();
+}
+
+export function setRepeatMode(mode: RepeatMode): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.setRepeatMode(mode);
+  return setRepeatModeHere(mode);
+}
+
+async function setRepeatModeHere(mode: RepeatMode): Promise<void> {
   followRepeatMode(mode);
   // A clip in the queue's place still ends, and the queue takes the mode.
   if (player.standIn) return followEngineRepeat();
@@ -2703,14 +3018,14 @@ function handleCarButton(
   { isActive, repeatMode: engineMode }: NotificationButtonEvent,
 ): void {
   if (buttonId === SHUFFLE_BUTTON && isActive !== undefined) {
-    if (isActive !== player.shuffleOn) void setShuffle(isActive);
+    if (isActive !== player.shuffleOn) void setShuffleHere(isActive);
   } else if (buttonId === REPEAT_BUTTON && engineMode) {
     followRepeatMode(APP_REPEAT_MODE[engineMode]);
     // The engine took the mode, which a clip in the queue's place mustn't.
     player.repeatHeldOff = false;
     void followEngineRepeat().catch(() => {});
   } else if (buttonId === REPEAT_BUTTON && isActive !== undefined) {
-    void setRepeatMode(isActive ? "all" : "off");
+    void setRepeatModeHere(isActive ? "all" : "off");
   }
 }
 
@@ -2726,16 +3041,22 @@ function showModesOnButtons(): void {
   });
 }
 
-export async function previous(): Promise<void> {
+export function previous(): Promise<void> {
+  const remote = remoteRoute();
+  if (remote) return remote.previous();
+  return previousHere();
+}
+
+async function previousHere(): Promise<void> {
   // A queue that played out keeps its scrubbed place here, not on the engine.
   if (
     player.endedAtQueueEnd &&
     currentPosition() >= RESTART_THRESHOLD_SECONDS
   ) {
-    return seekTo(0);
+    return seekHere(0);
   }
   if (player.casting && player.endedAtQueueEnd && player.displayedTrack) {
-    return playQueueItem(queueEntryId(player.displayedTrack));
+    return playQueueItemHere(queueEntryId(player.displayedTrack));
   }
   player.pendingRestoreSeek = null;
   const state = await TrackPlayer.getState();

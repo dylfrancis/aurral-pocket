@@ -11,6 +11,7 @@ type ChannelListener = {
 const channelListeners = new Set<ChannelListener>();
 const statusListeners = new Set<() => void>();
 let connected = false;
+let sent: { type: string; [key: string]: unknown }[] = [];
 
 export function subscribeToLiveChannel(
   channel: string,
@@ -31,6 +32,15 @@ export function isLiveSocketConnected(): boolean {
   return connected;
 }
 
+export function sendLiveMessage(message: {
+  type: string;
+  [key: string]: unknown;
+}): boolean {
+  if (!connected) return false;
+  sent.push(message);
+  return true;
+}
+
 export const mockLive = {
   channels(): string[] {
     return [...new Set([...channelListeners].map((entry) => entry.channel))];
@@ -46,8 +56,19 @@ export const mockLive = {
       }
     }
   },
+  /** What the app sent, oldest first. */
+  sent(): { type: string; [key: string]: unknown }[] {
+    return sent;
+  },
+  /** Takes what the app sent so far, leaving none. */
+  takeSent(): { type: string; [key: string]: unknown }[] {
+    const taken = sent;
+    sent = [];
+    return taken;
+  },
   /** Between tests: forgets the connection. Unmounting drops the listeners. */
   reset(): void {
     connected = false;
+    sent = [];
   },
 };

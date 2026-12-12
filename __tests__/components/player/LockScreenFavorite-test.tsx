@@ -11,7 +11,7 @@ let mockTrack: PlayerTrack | null = null;
 const mockSetStar = jest.fn();
 let mockTapStar: ((press: FavoriteStar) => void) | null = null;
 jest.mock("@/lib/player/player", () => ({
-  useCurrentTrack: () => mockTrack,
+  useTrackHere: () => mockTrack,
   setLockScreenFavorite: (star: FavoriteStar | null) => mockSetStar(star),
   onLockScreenFavoritePress: (listener: (press: FavoriteStar) => void) => {
     mockTapStar = listener;

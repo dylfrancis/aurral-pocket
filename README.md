@@ -48,6 +48,7 @@ Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral
 - **Library:** artists, albums, songs, genres, favorites and playlists, with search, sorts and filters
 - **Search:** artists, albums, songs and playlists
 - **Player:** background playback, a queue, synced lyrics, radio with Autoplay, loudness levelling, and queue sync across devices
+- **Remote playback:** control Aurral on your computer from the phone, or the phone from Aurral on your computer, and move the music between them
 - **Offline and streaming:** save albums, playlists and songs, and set Wi-Fi and cellular streaming quality
 - **Flows:** auto-generated playlists on a schedule
 - **Activity:** requests and downloads grouped by what started them, with Pause and Cancel All

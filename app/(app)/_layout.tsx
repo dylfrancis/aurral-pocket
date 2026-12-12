@@ -18,6 +18,7 @@ import { usePluginActionResults } from "@/hooks/plugins/use-plugin-actions";
 import { useCastFailureToast } from "@/hooks/player/use-cast-failure-toast";
 import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure-toast";
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
+import { usePlayerConnect } from "@/hooks/player/use-player-connect";
 import { useQueueSync } from "@/hooks/player/use-queue-sync";
 import { useSiriVocabulary } from "@/hooks/siri/use-siri-vocabulary";
 import { startDiscordPresence } from "@/lib/discord";
@@ -52,6 +53,7 @@ export default function AppLayout() {
   useConversionFailureToast();
   useCastFailureToast();
   useQueueSync();
+  usePlayerConnect();
   useSavedLibraryFollowsSession();
   useLiveSocketFollowsSession();
   usePluginActionResults();

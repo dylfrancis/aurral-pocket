@@ -1,4 +1,5 @@
 import type { FlowStatusSnapshot } from "@/lib/types/flow";
+import type { PlayerConnectChannelMessages } from "@/lib/types/player-connect";
 
 /** The messages each of Aurral's socket channels carries, by channel. */
 export type LiveChannelMessages = {
@@ -24,6 +25,7 @@ export type LiveChannelMessages = {
     changed: number;
     changedBy: string;
   };
+  "player-connect": PlayerConnectChannelMessages;
 };
 
 export type LiveChannel = keyof LiveChannelMessages;
@@ -38,6 +40,14 @@ export const LIVE_MESSAGE_TYPES = {
   discovery: ["discovery_update"],
   plugins: ["plugin_action_finished"],
   "play-queue": ["play_queue_changed"],
+  "player-connect": [
+    "player_roster",
+    "player_state",
+    "player_state_request",
+    "player_command",
+    "player_command_result",
+    "player_detached",
+  ],
 } as const satisfies {
   [C in LiveChannel]: readonly LiveChannelMessages[C]["type"][];
 };

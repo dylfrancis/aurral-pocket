@@ -5,6 +5,7 @@ import { callbackManager } from "react-native-nitro-player/src/hooks/callbackMan
 import { IS_ANDROID } from "@/constants/platform";
 import { createListeners, type Listeners } from "@/lib/listeners";
 import {
+  currentPosition,
   entryIdOf,
   player,
   type PlaybackProgress,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/player/player-state";
 import type { SavedQueue } from "@/lib/player/saved-queue";
 import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import type { ConnectDeviceKind } from "@/lib/types/player-connect";
 
 /**
  * What the player facade reports, for the hooks and listeners that follow it.
@@ -129,6 +131,11 @@ const queueChangedListeners = createListeners();
 const modesChangedListeners = createListeners();
 const progressTickListeners = createListeners();
 const castListeners = createListeners();
+const controlledListeners = createListeners();
+const displayedTrackHereListeners = createListeners();
+const playbackStateHereListeners = createListeners();
+/** Any change to the phone's own player, for the account's other players. */
+const hereListeners = createListeners();
 
 let queueSnapshot: QueueSnapshot = {
   items: [],
@@ -137,32 +144,67 @@ let queueSnapshot: QueueSnapshot = {
 };
 let modesSnapshot: PlayerModes = { shuffle: false, repeat: "off" };
 let castDeviceName: string | null = null;
+/**
+ * Goes up each time the queue or its current entry changes, so a command
+ * from another player made against an older queue can be turned down.
+ */
+let queueRevision = 0;
 
 export function setProgress(position: number, duration: number): void {
   player.progressSnapshot = { position, duration };
-  progressTickListeners.emit();
+  if (!remotePlayer) progressTickListeners.emit();
 }
 
 export function publishDisplayedTrack(): void {
-  displayedTrackListeners.emit();
+  if (!remotePlayer) displayedTrackListeners.emit();
+  displayedTrackHereListeners.emit();
+  hereListeners.emit();
 }
 
 export function publishPlaybackState(): void {
-  playbackStateListeners.emit();
+  if (!remotePlayer) playbackStateListeners.emit();
+  playbackStateHereListeners.emit();
+  hereListeners.emit();
 }
 
 export function publishQueue(): void {
+  const currentId = entryIdOf(player.displayedTrack);
+  if (
+    queueSnapshot.items !== player.queueOrder ||
+    queueSnapshot.currentId !== currentId
+  ) {
+    queueRevision++;
+  }
   queueSnapshot = {
     items: player.queueOrder,
-    currentId: entryIdOf(player.displayedTrack),
+    currentId,
     album: player.queueAlbumContext,
   };
-  queueChangedListeners.emit();
+  if (!remotePlayer) queueChangedListeners.emit();
+  hereListeners.emit();
 }
 
 export function publishModes(): void {
   modesSnapshot = { shuffle: player.shuffleOn, repeat: player.repeatMode };
-  modesChangedListeners.emit();
+  if (!remotePlayer) modesChangedListeners.emit();
+  hereListeners.emit();
+}
+
+export function publishSeekHere(): void {
+  hereListeners.emit();
+}
+
+/**
+ * Hear any change to the phone's own player, even while it controls another.
+ * Returns unsubscribe.
+ */
+export function onPlayerHereChange(listener: () => void): () => void {
+  wireEngineEvents();
+  return hereListeners.add(listener);
+}
+
+export function currentQueueRevision(): number {
+  return queueRevision;
 }
 
 export function publishCastDevice(name: string | null): void {
@@ -177,6 +219,122 @@ export function castDevice(): string | null {
 
 export function hasQueue(): boolean {
   return queueSnapshot.items.length > 0;
+}
+
+export type ControlledDevice = {
+  /** The device's id on the socket. Null while it or this phone is away. */
+  clientId: string | null;
+  /** Lasts across the device's reconnects. */
+  writerId: string;
+  name: string;
+  kind: ConnectDeviceKind;
+  canSetVolume: boolean;
+  /** From 0 to 1. */
+  volume: number;
+  reconnecting: boolean;
+};
+
+/** Where a controlled device last said it was. Seconds, and epoch ms. */
+export type RemoteAnchor = {
+  position: number;
+  duration: number;
+  at: number;
+  playing: boolean;
+};
+
+/**
+ * The controlled device's player, which the player's hooks show in place of
+ * the phone's own while it's set.
+ */
+export type RemotePlayer = {
+  device: ControlledDevice;
+  track: PlayerTrack | null;
+  playbackState: PlaybackState;
+  queue: QueueSnapshot;
+  modes: PlayerModes;
+  autoplay: boolean;
+  anchor: RemoteAnchor;
+};
+
+let remotePlayer: RemotePlayer | null = null;
+let remoteProgress: TrackProgress = { position: 0, duration: 0 };
+
+function remotePosition({ position, duration, at, playing }: RemoteAnchor) {
+  const ran = playing ? Math.max(0, Date.now() - at) / 1000 : 0;
+  const shown = Math.max(0, position) + ran;
+  return duration > 0 ? Math.min(shown, duration) : shown;
+}
+
+/**
+ * Show another device's player in place of the phone's, or with null the
+ * phone's own again. Hooks hear only what changed.
+ */
+export function publishRemotePlayer(next: RemotePlayer | null): void {
+  const last = remotePlayer;
+  if (next === last) return;
+  remotePlayer = next;
+  const toggled = !last !== !next;
+  const shown = <T>(read: (from: RemotePlayer) => T): boolean =>
+    toggled || (!!last && !!next && read(last) !== read(next));
+  if (shown((from) => from.track)) displayedTrackListeners.emit();
+  if (shown((from) => from.playbackState)) playbackStateListeners.emit();
+  if (shown((from) => from.queue)) queueChangedListeners.emit();
+  if (shown((from) => from.modes)) modesChangedListeners.emit();
+  if (shown((from) => from.device) || shown((from) => from.autoplay)) {
+    controlledListeners.emit();
+  }
+  if (next) {
+    if (toggled || shown((from) => from.anchor)) {
+      remoteProgress = {
+        position: remotePosition(next.anchor),
+        duration: next.anchor.duration,
+      };
+      progressTickListeners.emit();
+    }
+  } else if (toggled) {
+    progressTickListeners.emit();
+  }
+}
+
+/**
+ * Hear the shown progress move: each second, and on a seek even while paused.
+ * Returns unsubscribe.
+ */
+export function onShownProgress(listener: () => void): () => void {
+  wireEngineEvents();
+  return progressTickListeners.add(listener);
+}
+
+/** Move the controlled device's progress on, once a second while it plays. */
+export function tickRemoteProgress(): void {
+  if (!remotePlayer) return;
+  const position = remotePosition(remotePlayer.anchor);
+  const { duration } = remotePlayer.anchor;
+  if (
+    Math.floor(position) === Math.floor(remoteProgress.position) &&
+    duration === remoteProgress.duration
+  ) {
+    return;
+  }
+  remoteProgress = { position, duration };
+  progressTickListeners.emit();
+}
+
+export function remotePlayerShown(): RemotePlayer | null {
+  return remotePlayer;
+}
+
+/** The device this phone controls, or null while it plays itself. */
+export function controlledDevice(): ControlledDevice | null {
+  return remotePlayer?.device ?? null;
+}
+
+/**
+ * Seconds into the track the player shows: the phone's, or the controlled
+ * device's, run on from its last report.
+ */
+export function shownPosition(): number {
+  return remotePlayer ? remotePosition(remotePlayer.anchor) : currentPosition();
 }
 
 export type PlayerStatus = {
@@ -196,6 +354,27 @@ export type PlayerStatus = {
 
 export function usePlayerStatus(): PlayerStatus {
   const state = useNowPlaying();
+  const remote = useSyncExternalStore(
+    subscribeControlled,
+    remotePlayerShown,
+    remotePlayerShown,
+  );
+  const remoteTrack = useCurrentTrack();
+  const remoteState = usePlaybackState();
+  const remoteProgressNow = useProgress();
+  if (remote) {
+    return {
+      // The song's own id, which a clip is started by.
+      currentId: remoteTrack?.id ?? null,
+      isPlaying: remoteState === "playing",
+      isBuffering: remoteState === "buffering",
+      isPaused: remoteState === "paused",
+      progress:
+        remoteProgressNow.duration > 0
+          ? remoteProgressNow.position / remoteProgressNow.duration
+          : 0,
+    };
+  }
   return {
     currentId: state.currentTrack?.id ?? null,
     isPlaying: state.currentState === "playing",
@@ -226,13 +405,23 @@ const subscribeProgressTicks = makeSubscribe(progressTickListeners);
 const subscribeQueueChanged = makeSubscribe(queueChangedListeners);
 const subscribeModesChanged = makeSubscribe(modesChangedListeners);
 const subscribeCast = makeSubscribe(castListeners);
+const subscribeControlled = makeSubscribe(controlledListeners);
+const subscribeDisplayedTrackHere = makeSubscribe(displayedTrackHereListeners);
+const subscribePlaybackStateHere = makeSubscribe(playbackStateHereListeners);
 
-const getDisplayedTrack = () => player.displayedTrack;
-const getPlaybackState = () => player.playbackState;
-const getProgressSnapshot = () => player.progressSnapshot;
-const getQueueSnapshot = () => queueSnapshot;
-const getHasQueue = () => hasQueue();
-const getModesSnapshot = () => modesSnapshot;
+const getDisplayedTrack = () =>
+  remotePlayer ? remotePlayer.track : player.displayedTrack;
+const getTrackHere = () => player.displayedTrack;
+const getPlaybackState = () =>
+  remotePlayer ? remotePlayer.playbackState : player.playbackState;
+const getProgressSnapshot = () =>
+  remotePlayer ? remoteProgress : player.progressSnapshot;
+const getQueueSnapshot = () =>
+  remotePlayer ? remotePlayer.queue : queueSnapshot;
+// The bar stays up while the phone controls a device, even an idle one.
+const getHasQueue = () => (remotePlayer ? true : hasQueue());
+const getModesSnapshot = () =>
+  remotePlayer ? remotePlayer.modes : modesSnapshot;
 
 /** The track the player is on. It stays visible after the queue runs out. */
 export function useCurrentTrack(): PlayerTrack | null {
@@ -240,6 +429,50 @@ export function useCurrentTrack(): PlayerTrack | null {
     subscribeDisplayedTrack,
     getDisplayedTrack,
     getDisplayedTrack,
+  );
+}
+
+/**
+ * The phone's own track, even while it controls another device, for what only
+ * the phone shows, such as the lock screen.
+ */
+export function useTrackHere(): PlayerTrack | null {
+  return useSyncExternalStore(
+    subscribeDisplayedTrackHere,
+    getTrackHere,
+    getTrackHere,
+  );
+}
+
+/** True while the phone itself plays, or buffers on the way to it. */
+export function usePlaysHere(): boolean {
+  return useSyncExternalStore(
+    subscribePlaybackStateHere,
+    getPlaysHere,
+    getPlaysHere,
+  );
+}
+
+const getPlaysHere = () =>
+  player.playbackState === "playing" || player.playbackState === "buffering";
+
+/** The controlled device's Autoplay, or null while the phone plays itself. */
+export function useControlledAutoplay(): boolean | null {
+  return useSyncExternalStore(
+    subscribeControlled,
+    getControlledAutoplay,
+    getControlledAutoplay,
+  );
+}
+
+const getControlledAutoplay = () => remotePlayer?.autoplay ?? null;
+
+/** The device this phone controls, or null while it plays itself. */
+export function useControlledDevice(): ControlledDevice | null {
+  return useSyncExternalStore(
+    subscribeControlled,
+    controlledDevice,
+    controlledDevice,
   );
 }
 

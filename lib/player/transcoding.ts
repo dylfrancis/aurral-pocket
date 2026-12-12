@@ -85,10 +85,12 @@ export function transcodeKbps(
 
 /**
  * Android has no ALAC decoder, so an ALAC file plays from Aurral's FLAC copy,
- * which stays lossless and is served with byte ranges like the original.
+ * which stays lossless and is served with byte ranges like the original. So
+ * does an .m4a of unknown codec, as another Aurral player sends: it may be ALAC.
  */
 export function needsFlacCopy(audioFormat: string | null | undefined): boolean {
-  return IS_ANDROID && audioFormat?.toLowerCase() === "alac";
+  const format = audioFormat?.toLowerCase();
+  return IS_ANDROID && (format === "alac" || format === "m4a");
 }
 
 type AudioSource = {

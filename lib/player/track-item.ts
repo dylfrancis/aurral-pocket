@@ -130,7 +130,7 @@ export type PlayerAlbumContext = {
  * A length in seconds, 0 while unknown. A file's length is read from the file
  * as it plays, but a conversion Aurral streams as it makes it has none.
  */
-function secondsOf(durationMs: number | null | undefined): number {
+export function secondsOf(durationMs: number | null | undefined): number {
   return durationMs && durationMs > 0 ? durationMs / 1000 : 0;
 }
 

@@ -46,6 +46,7 @@ jest.mock("@/lib/player/player", () => ({
   isPlaybackActive: jest.fn(() => false),
   playAlbumFromTrack: jest.fn(async () => true),
   playQueueFrom: jest.fn(async () => true),
+  remotePlayerShown: jest.fn(() => null),
   restoreSavedQueue: jest.fn(async () => false),
   setShuffle: jest.fn(async () => {}),
   startRadio: jest.fn(async () => "started"),
@@ -69,6 +70,7 @@ import {
   hasQueue,
   playAlbumFromTrack,
   playQueueFrom,
+  remotePlayerShown,
   startRadio,
   togglePlayback,
 } from "@/lib/player/player";
@@ -332,6 +334,25 @@ describe("findForSiri", () => {
     await playForSiri({ itemId: itemIdOf(answer) });
 
     expect(togglePlayback).toHaveBeenCalled();
+  });
+
+  it("resumes the player the phone controls, and leaves one playing alone", async () => {
+    const answer = await findForSiri(heard({ mediaType: "music" }));
+    (remotePlayerShown as jest.Mock).mockReturnValue({
+      track: { id: "82" },
+      playbackState: "paused",
+    });
+    await playForSiri({ itemId: itemIdOf(answer) });
+    expect(togglePlayback).toHaveBeenCalledTimes(1);
+
+    (remotePlayerShown as jest.Mock).mockReturnValue({
+      track: { id: "82" },
+      playbackState: "playing",
+    });
+    await playForSiri({ itemId: itemIdOf(answer) });
+    expect(togglePlayback).toHaveBeenCalledTimes(1);
+    expect(readShuffleSongs).not.toHaveBeenCalled();
+    (remotePlayerShown as jest.Mock).mockReturnValue(null);
   });
 
   it.each<[string, () => void, Partial<SiriSearch>, SiriFindAnswer]>([

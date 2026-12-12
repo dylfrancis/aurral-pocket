@@ -1,17 +1,20 @@
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import type { TrackFavorite } from "@/lib/api/library";
+import { audioFormatLabel } from "@/lib/player/audio-format";
 import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
 export type LibraryTrackDetails = {
   favorite: TrackFavorite | null;
   bitrateKbps: number | null;
+  /** As the player names it, such as "FLAC". */
+  audioFormat: string | null;
 };
 
 /**
- * The playing track's favorite and bitrate. Radio and a queue picked up from
- * another device send Library tracks without either, so they're read from the
- * track's album, as the web player does.
+ * The playing track's favorite, bitrate and format, read from its album where
+ * the track lacks them, as the web player does. A track's own format, such as
+ * a conversion's, stays unless it names only an ambiguous container.
  */
 export function useLibraryTrackDetails(
   track: PlayerTrack | null,
@@ -19,15 +22,21 @@ export function useLibraryTrackDetails(
   const known: LibraryTrackDetails = {
     favorite: track?.favorite ?? null,
     bitrateKbps: track?.bitrateKbps ?? null,
+    audioFormat: track?.audioFormat ?? null,
   };
+  const needsFormat = !known.audioFormat || known.audioFormat === "M4A";
   const { found } = useAlbumEntry(
     track,
-    !known.favorite || known.bitrateKbps === null,
+    !known.favorite || known.bitrateKbps === null || needsFormat,
   );
   if (!found) return known;
   return {
     favorite: known.favorite ?? songFavorite(found),
     bitrateKbps: known.bitrateKbps ?? found.bitrateKbps ?? null,
+    audioFormat: needsFormat
+      ? (audioFormatLabel(found.quality, found.streamFormat) ??
+        known.audioFormat)
+      : known.audioFormat,
   };
 }
 

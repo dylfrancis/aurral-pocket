@@ -52,7 +52,12 @@ import {
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MiniPlayer } from "@/components/player/MiniPlayer";
-import { onTrackStarted, playItem } from "@/lib/player/player";
+import {
+  onTrackStarted,
+  playItem,
+  publishRemotePlayer,
+  type RemotePlayer,
+} from "@/lib/player/player";
 import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 
@@ -144,5 +149,76 @@ describe("MiniPlayer", () => {
     await act(() => playItem(clip));
 
     expect(queryByText("Idioteque")).toBeNull();
+  });
+});
+
+describe("MiniPlayer controlling another player", () => {
+  const device = {
+    clientId: "client-mac",
+    writerId: "Aurral desktop 0f0f",
+    name: "Aurral on Mac",
+    kind: "desktop" as const,
+    canSetVolume: true,
+    volume: 1,
+    reconnecting: false,
+  };
+
+  function control(overrides: Partial<RemotePlayer> = {}) {
+    const track = {
+      ...clip,
+      streamPath: null,
+      coverPath: null,
+      trackMbid: null,
+      artistMbid: null,
+      albumMbid: null,
+      favorite: null,
+      queueId: "q1",
+    };
+    return act(async () =>
+      publishRemotePlayer({
+        device,
+        track,
+        playbackState: "playing",
+        queue: { items: [track], currentId: "q1", album: null },
+        modes: { shuffle: false, repeat: "off" },
+        autoplay: true,
+        anchor: { position: 0, duration: 30, at: Date.now(), playing: true },
+        ...overrides,
+      }),
+    );
+  }
+
+  afterEach(() => act(async () => publishRemotePlayer(null)));
+
+  it("names the player in place of the artist", async () => {
+    const { getByText, queryByText, getByLabelText } = await render(
+      <MiniPlayer />,
+    );
+    await control();
+
+    expect(getByText("Idioteque")).toBeTruthy();
+    expect(getByText("Aurral on Mac")).toBeTruthy();
+    expect(queryByText("Radiohead")).toBeNull();
+    expect(
+      getByLabelText(
+        "Idioteque by Radiohead. Playing on Aurral on Mac. Open the player.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("stays up while the player has nothing to play", async () => {
+    const { getByText, getByLabelText } = await render(<MiniPlayer />);
+    await control({
+      track: null,
+      playbackState: "stopped",
+      queue: { items: [], currentId: null, album: null },
+    });
+
+    expect(getByText("Not Playing")).toBeTruthy();
+    expect(getByText("Aurral on Mac")).toBeTruthy();
+    await fireEvent.press(
+      getByLabelText("Nothing is playing on Aurral on Mac. Open the player."),
+    );
+    expect(mockPush).toHaveBeenCalledWith("/now-playing");
   });
 });

@@ -9,7 +9,7 @@ import { useLibraryTrackFavorite } from "@/hooks/player/use-library-track-detail
 import {
   onLockScreenFavoritePress,
   setLockScreenFavorite,
-  useCurrentTrack,
+  useTrackHere,
   type FavoriteStar,
 } from "@/lib/player/player";
 import { queueEntryId } from "@/lib/player/track-item";
@@ -17,10 +17,11 @@ import { libraryKeys } from "@/lib/query-keys";
 
 /**
  * Keeps the iOS Lock Screen favorite star in step with the player's heart. Its
- * own component, so a track change re-renders only this.
+ * own component, so a track change re-renders only this. The Lock Screen shows
+ * the phone's own track, even while it controls another player.
  */
 export function LockScreenFavorite() {
-  const track = useCurrentTrack();
+  const track = useTrackHere();
   const { favorite, isPending: isFindingFavorite } =
     useLibraryTrackFavorite(track);
   const { data: isFavoriteOnServer = false, isPending: isCheckingFavorite } =
