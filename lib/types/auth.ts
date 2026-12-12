@@ -54,9 +54,13 @@ export type ServerFeature =
   // lists every release, and Activity works out its own cancel, retry and review.
   | "artistReleaseArchive"
   | "activityActions"
+  // Reviewed, not adopted: History retries one download at a time from its
+  // actions sheet and has no Retry All.
+  | "historyRetryAll"
   // Reviewed, not adopted: only Aurral Desktop uses these.
   | "desktopApp"
-  | "desktopHubSignIn";
+  | "desktopHubSignIn"
+  | "desktopOidcSignIn";
 
 /** The app contract a server implements, from `GET /health/bootstrap`. */
 export type ApiContract = {
