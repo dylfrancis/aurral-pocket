@@ -11,6 +11,7 @@ import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { ClientCertificatePicker } from "@/components/auth/ClientCertificatePicker";
 import {
   CustomHeadersEditor,
   headerRowMessages,
@@ -29,6 +30,10 @@ import {
   newHeaderRow,
   rowsToHeaders,
 } from "@/lib/custom-headers";
+import {
+  areClientCertificatesAvailable,
+  type ClientCertificate,
+} from "@/lib/client-certificates";
 import { notifyError } from "@/lib/feedback";
 import { isTailscaleAvailable, useTailscaleStatus } from "@/lib/tailscale";
 
@@ -44,14 +49,22 @@ const connectSchema = z
     tailscale: z.boolean(),
     authKey: z.string(),
     controlURL: z.string().trim(),
+    certificate: z.custom<ClientCertificate | null>(),
   })
-  // The field only shows, and only counts, with Tailscale on.
-  .superRefine(({ tailscale, controlURL }, ctx) => {
+  .superRefine(({ url, tailscale, controlURL, certificate }, ctx) => {
+    // The field only shows, and only counts, with Tailscale on.
     if (tailscale && controlURL && !isHttpUrl(controlURL)) {
       ctx.addIssue({
         code: "custom",
         path: ["controlURL"],
         message: "Control server must start with http:// or https://",
+      });
+    }
+    if (certificate && !/^https:\/\//i.test(url.trim())) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["url"],
+        message: "A client certificate needs an https:// URL",
       });
     }
   });
@@ -64,6 +77,17 @@ function getErrorMessage(
 ): string | null {
   if (!error) return null;
   if (error instanceof ApiError) {
+    switch (error.certificateProblem) {
+      case "needed":
+        return areClientCertificatesAvailable
+          ? "This server asks for a client certificate. Add one under Advanced."
+          : "This server asks for a client certificate, which this copy of Aurral Pocket can’t send.";
+      case "refused":
+        return "The server refused this certificate. Check that it’s one the server accepts and still valid.";
+      case "unavailable":
+        return "Aurral Pocket couldn’t use this certificate. Remove it and choose it again.";
+    }
+    if (error.gatewayRefusal === "server-untrusted") return error.message;
     if (error.isNetworkError) {
       return throughTailscale
         ? "Tailscale is connected, but the server didn't answer. Check the URL, and that the server is on your tailnet."
@@ -108,9 +132,11 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
       tailscale: false,
       authKey: "",
       controlURL: "",
+      certificate: null,
     },
   });
   const throughTailscale = useWatch({ control, name: "tailscale" });
+  const url = useWatch({ control, name: "url" });
 
   const onSubmit = async (data: ConnectValues) => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -127,17 +153,18 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
               controlURL: data.controlURL.trim() || undefined,
             }
           : null,
+        certificate: data.certificate,
         signal: closing.signal,
       });
     } catch {
       return; // The form shows the mutation's error.
     }
-    const { url, health, headers, tailscale } = server;
+    const { url, health, headers, tailscale, certificate } = server;
     const session = currentSession();
     // Saving the server leaves this page, so the sheet goes first.
     sheet.close(() => {
       if (currentSession() !== session) return;
-      setServer(url, health, headers, tailscale).catch(() =>
+      setServer(url, health, headers, tailscale, certificate).catch(() =>
         notifyError("Couldn't save the server"),
       );
     });
@@ -330,6 +357,25 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
               <Text variant="caption" style={styles.fieldNote}>
                 Only for a Headscale server. Leave it empty for Tailscale.
               </Text>
+            </View>
+          ) : null}
+          {areClientCertificatesAvailable ? (
+            <View style={styles.advancedGroup}>
+              <Text variant="caption" style={styles.advancedHeading}>
+                Client Certificate
+              </Text>
+              <Controller
+                control={control}
+                name="certificate"
+                render={({ field: { onChange, value } }) => (
+                  <ClientCertificatePicker
+                    value={value}
+                    onChange={onChange}
+                    serverUrl={url.trim()}
+                    editable={!connecting}
+                  />
+                )}
+              />
             </View>
           ) : null}
           <Text variant="caption" style={styles.advancedHeading}>

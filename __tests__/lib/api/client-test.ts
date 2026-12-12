@@ -330,6 +330,50 @@ describe("through the Tailscale gateway", () => {
     });
   });
 
+  it.each([
+    ["certificate-refused", "The server refused your client certificate."],
+    ["certificate-unavailable", "can’t use your client certificate."],
+    ["server-untrusted", "The server’s certificate isn’t trusted"],
+    ["server-unreachable", "Unable to reach server. Check your connection."],
+  ])("names the gateway's %s refusal", async (reason, words) => {
+    mockFetch.mockResolvedValueOnce(
+      mockResponse({
+        ok: false,
+        status: 502,
+        statusText: "Bad Gateway",
+        body: "",
+        headers: { "X-Pocket-Gateway": reason },
+      }),
+    );
+    const error = await api.get("/health/live").catch((e: ApiError) => e);
+    expect(error).toMatchObject({
+      isNetworkError: true,
+      gatewayRefusal: reason,
+    });
+    expect((error as ApiError).message).toContain(words);
+  });
+
+  // nginx finishes the handshake either way and answers with a page.
+  it.each([
+    ["No required SSL certificate was sent", "needed"],
+    ["The SSL certificate error", "refused"],
+  ])(
+    "reads nginx's “%s” page as a certificate problem",
+    async (title, problem) => {
+      mockFetch.mockResolvedValueOnce(
+        mockResponse({
+          ok: false,
+          status: 400,
+          statusText: "Bad Request",
+          body: `<html>\n<head><title>400 ${title}</title></head>\n<body></body></html>`,
+        }),
+      );
+      const error = await api.get("/health/live").catch((e: ApiError) => e);
+      expect(error).toMatchObject({ status: 400, certificateProblem: problem });
+      expect((error as ApiError).message).toMatch(/client certificate/);
+    },
+  );
+
   it("says to sign in again when the node needs it", async () => {
     mockFetch.mockResolvedValueOnce(
       mockResponse({

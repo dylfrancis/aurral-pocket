@@ -14,7 +14,8 @@ import { useLogin } from "@/hooks/auth/use-login";
 import { useOidcSignIn } from "@/hooks/auth/use-oidc-sign-in";
 import { useServerHealth } from "@/hooks/auth/use-server-health";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, type CertificateProblem } from "@/lib/api/client";
+import { areClientCertificatesAvailable } from "@/lib/client-certificates";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
@@ -37,9 +38,29 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
+/**
+ * Signed out, Settings › Server can't be reached: a certificate is chosen by
+ * connecting again.
+ */
+const CERTIFICATE_PROBLEMS: Record<CertificateProblem, string> = {
+  needed:
+    "This server asks for a client certificate. Connect again and add one under Advanced.",
+  refused:
+    "The server refused your client certificate. Connect again and choose another under Advanced.",
+  unavailable:
+    "Aurral Pocket can’t use your client certificate. Connect again and choose it under Advanced.",
+};
+
 function getErrorMessage(error: Error | null): string | null {
   if (!error) return null;
   if (error instanceof ApiError) {
+    const problem = error.certificateProblem;
+    if (problem && areClientCertificatesAvailable) {
+      return CERTIFICATE_PROBLEMS[problem];
+    }
+    if (problem || error.gatewayRefusal === "server-untrusted") {
+      return error.message;
+    }
     if (error.status === 401) return "Invalid username or password.";
     if (error.status === 429)
       return "Too many attempts. Please wait and try again.";

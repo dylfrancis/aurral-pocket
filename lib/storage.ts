@@ -11,6 +11,7 @@ import type { ThemePreference } from "@/lib/types/theme";
 import { DATE_TIME_FORMATS } from "@/lib/types/date-time";
 import type { DateTimeFormat } from "@/lib/types/date-time";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
+import type { ClientCertificate } from "@/modules/tailscale/client-certificates";
 
 const THEME_PREFERENCES: readonly ThemePreference[] = [
   "system",
@@ -67,6 +68,7 @@ const KEYS = {
   DATE_TIME_FORMAT: "date_time_format",
   CUSTOM_HEADERS: "custom_headers",
   TAILSCALE: "tailscale",
+  CLIENT_CERTIFICATE: "client_certificate",
   DISCORD_LINK: "discord_link",
   ACCOUNTS: "accounts",
 } as const;
@@ -118,6 +120,7 @@ const APP_ACCOUNT_KEYS = [
   SHAZAM_HISTORY_KEY,
   KEYS.SERVER_URL,
   KEYS.TAILSCALE,
+  KEYS.CLIENT_CERTIFICATE,
   KEYS.DATE_TIME_FORMAT,
 ];
 
@@ -551,6 +554,46 @@ export const AppStorage = {
   async deleteTailscale(account = activeAccountId()): Promise<void> {
     try {
       await AsyncStorage.removeItem(accountKey(KEYS.TAILSCALE, account));
+    } catch {}
+  },
+
+  /**
+   * Null when the server asks for none. Only what names it: the keychain, or
+   * Android's key store, keeps the certificate itself.
+   */
+  async getClientCertificate(
+    account = activeAccountId(),
+  ): Promise<ClientCertificate | null> {
+    try {
+      const raw = await AsyncStorage.getItem(
+        accountKey(KEYS.CLIENT_CERTIFICATE, account),
+      );
+      if (!raw) return null;
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== "object" || parsed === null) return null;
+      const { id, name, expiresAt } = parsed as Record<string, unknown>;
+      if (typeof id !== "string" || !id) return null;
+      return {
+        id,
+        name: typeof name === "string" ? name : "",
+        expiresAt: typeof expiresAt === "number" ? expiresAt : 0,
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  async setClientCertificate(
+    certificate: ClientCertificate | null,
+    account = activeAccountId(),
+  ): Promise<void> {
+    try {
+      const key = accountKey(KEYS.CLIENT_CERTIFICATE, account);
+      if (certificate) {
+        await AsyncStorage.setItem(key, JSON.stringify(certificate));
+      } else {
+        await AsyncStorage.removeItem(key);
+      }
     } catch {}
   },
 

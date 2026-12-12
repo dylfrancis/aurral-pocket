@@ -22,7 +22,7 @@ func gatewayIn(t *testing.T, state string, upstream *httptest.Server, dial dialF
 	logs := &logBuffer{}
 	g := newGateway(nil, func() {}, "")
 	g.status.State = state
-	g.proxy = newProxy(target, dial, logs.logf)
+	g.proxy = newProxy(target, dial, nil, "unreachable", logs.logf)
 	loopback, err := openLoopbackServer(0, g.gate(g.proxy), logs.logf)
 	if err != nil {
 		t.Fatal(err)

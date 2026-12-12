@@ -290,7 +290,8 @@ describe("AuthProvider — a server reached through Tailscale", () => {
     });
 
     expect(startGateway).toHaveBeenCalledWith(TAILNET, {
-      controlURL: "https://hs.example",
+      tailscale: { controlURL: "https://hs.example" },
+      certificate: null,
     });
     expect(setBaseUrl).toHaveBeenCalledWith("http://127.0.0.1:47862");
     expect(setBaseUrl).not.toHaveBeenCalledWith(TAILNET);

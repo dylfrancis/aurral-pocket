@@ -49,6 +49,11 @@ import {
   forgetSavesOfServer,
 } from "@/lib/offline/saved-library";
 import { copyLayoutsToNewAccount } from "@/lib/settings-sync";
+import {
+  forgetUnusedCertificates,
+  type ClientCertificate,
+} from "@/lib/client-certificates";
+import { needsGateway } from "@/lib/gateway-route";
 import { AppStorage, INACTIVITY_RESET_MS, SecureStorage } from "@/lib/storage";
 import {
   forgetGateway,
@@ -79,6 +84,8 @@ type AuthContextValue = {
   serverUrl: string | null;
   /** Set when the app reaches the server through its own Tailscale node. */
   tailscale: TailscaleSettings | null;
+  /** Set when the server asks for a client certificate (mTLS). */
+  clientCertificate: ClientCertificate | null;
   customHeaders: Record<string, string>;
   token: string | null;
   user: User | null;
@@ -113,8 +120,13 @@ type AuthContextValue = {
     health: HealthResponse,
     customHeaders: Record<string, string>,
     tailscale: TailscaleSettings | null,
+    clientCertificate: ClientCertificate | null,
   ) => Promise<void>;
   saveCustomHeaders: (headers: Record<string, string>) => Promise<void>;
+  /** Keeps a certificate the server has just answered with, or none. */
+  saveClientCertificate: (
+    certificate: ClientCertificate | null,
+  ) => Promise<void>;
   setAuth: (token: string, user: User, expiresAt?: number) => Promise<void>;
   markOidcSession: (logoutUrl: string | null) => Promise<void>;
   requestOidcLogout: (logoutUrl: string) => void;
@@ -172,11 +184,12 @@ function activeNode(): string | undefined {
 async function moveSignInTo(account: SavedAccount): Promise<void> {
   const from = activeAccount();
   const fromId = activeAccountId();
-  const [headers, remember, bio, tailscale] = await Promise.all([
+  const [headers, remember, bio, tailscale, certificate] = await Promise.all([
     SecureStorage.getCustomHeaders(),
     SecureStorage.getRememberCredentials(),
     SecureStorage.getUseBiometrics(),
     AppStorage.getTailscale(),
+    AppStorage.getClientCertificate(),
   ]);
   await Promise.all([
     AppStorage.setServerUrl(account.serverUrl, account.id),
@@ -184,6 +197,7 @@ async function moveSignInTo(account: SavedAccount): Promise<void> {
     tailscale
       ? AppStorage.setTailscale(tailscale, account.id)
       : AppStorage.deleteTailscale(account.id),
+    AppStorage.setClientCertificate(certificate, account.id),
     AppStorage.deleteOidcSession(account.id),
     SecureStorage.deleteSession(account.id),
     SecureStorage.deleteSession(fromId),
@@ -202,6 +216,8 @@ async function moveSignInTo(account: SavedAccount): Promise<void> {
     ]);
   }
   await followActiveServer();
+  // The certificate the account had before, now that it has this one.
+  void forgetUnusedCertificates().catch(() => {});
 }
 
 /** The 30-day reset: every account, with its downloads and Tailscale node. */
@@ -242,20 +258,24 @@ async function forgetEveryAccount(): Promise<void> {
   accounts.forEach((account) => dropAccount(account.id));
   activateNewAccount();
   await followActiveServer();
+  await forgetUnusedCertificates();
 }
 
 /**
  * Signs an account that isn't open out, here and on its server. A server
- * reached over Tailscale isn't told: only the open account's node runs.
+ * reached through the gateway, over Tailscale or with a client certificate,
+ * isn't told: only the open account's gateway runs.
  */
 async function endOtherSession(account: SavedAccount): Promise<string | null> {
-  const [token, headers, tailscale, oidcLogoutUrl] = await Promise.all([
-    SecureStorage.getToken(account.id),
-    SecureStorage.getCustomHeaders(account.id),
-    AppStorage.getTailscale(account.id),
-    AppStorage.getOidcLogoutUrl(account.id),
-  ]);
-  if (token && !tailscale) {
+  const [token, headers, tailscale, certificate, oidcLogoutUrl] =
+    await Promise.all([
+      SecureStorage.getToken(account.id),
+      SecureStorage.getCustomHeaders(account.id),
+      AppStorage.getTailscale(account.id),
+      AppStorage.getClientCertificate(account.id),
+      AppStorage.getOidcLogoutUrl(account.id),
+    ]);
+  if (token && !needsGateway({ tailscale, certificate })) {
     void endSessionAt(account.serverUrl, token, headers).catch(() => {});
   }
   await Promise.all([
@@ -287,6 +307,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [tailscale, setTailscaleState] = useState<TailscaleSettings | null>(
     null,
   );
+  const [clientCertificate, setClientCertificateState] =
+    useState<ClientCertificate | null>(null);
   const [customHeaders, setCustomHeadersState] = useState<
     Record<string, string>
   >({});
@@ -316,6 +338,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       oidcSession,
       storedHeaders,
       storedTailscale,
+      storedCertificate,
     ] = await Promise.all([
       AppStorage.getServerUrl(),
       SecureStorage.getToken(),
@@ -327,6 +350,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       AppStorage.getOidcSession(),
       SecureStorage.getCustomHeaders(),
       AppStorage.getTailscale(),
+      AppStorage.getClientCertificate(),
     ]);
 
     // Render the first frame with the server's format instead of the
@@ -335,17 +359,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (storedUrl) {
       let baseUrl = storedUrl;
-      if (storedTailscale && isTailscaleAvailable) {
+      const route = {
+        tailscale: storedTailscale,
+        certificate: storedCertificate,
+      };
+      if (needsGateway(route) && isTailscaleAvailable) {
         try {
-          baseUrl = await startGateway(storedUrl, storedTailscale);
+          baseUrl = await startGateway(storedUrl, route);
           // A node removed from the tailnet has to sign in again.
-          signInWhenAsked();
+          if (storedTailscale) signInWhenAsked();
         } catch {
-          // Straight to the server, which works only on the tailnet.
+          // Straight to the server, which works only on the tailnet, or
+          // without a client certificate.
         }
       }
       setServerUrl(storedUrl);
       setTailscaleState(storedTailscale);
+      setClientCertificateState(storedCertificate);
       setBaseUrl(baseUrl);
       setCustomHeaders(storedHeaders);
       setCustomHeadersState(storedHeaders);
@@ -419,6 +449,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         await Promise.all([openAccountSettings(), restoreAccount()]);
+        // Ones imported for a connect the app was closed during.
+        void forgetUnusedCertificates().catch(() => {});
       } finally {
         setIsRestoring(false);
       }
@@ -527,11 +559,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       health: HealthResponse,
       headers: Record<string, string>,
       tailscaleSettings: TailscaleSettings | null,
+      certificate: ClientCertificate | null,
     ) => {
       setServerUrl(url);
       setTailscaleState(tailscaleSettings);
+      setClientCertificateState(certificate);
       // Connecting opened the gateway already.
-      setBaseUrl(tailscaleSettings ? (gatewayUrlFor(url) ?? url) : url);
+      setBaseUrl(
+        needsGateway({ tailscale: tailscaleSettings, certificate })
+          ? (gatewayUrlFor(url) ?? url)
+          : url,
+      );
       setCustomHeaders(headers);
       setCustomHeadersState(headers);
       setServerHealth({
@@ -547,10 +585,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         tailscaleSettings
           ? AppStorage.setTailscale(tailscaleSettings)
           : AppStorage.deleteTailscale(),
+        AppStorage.setClientCertificate(certificate),
         followActiveServer(),
       ]);
       // A node an earlier, unfinished Tailscale connect left on the phone.
       if (!tailscaleSettings) void forgetGateway(null, activeNode());
+      // Ones imported for tries that didn't connect.
+      void forgetUnusedCertificates().catch(() => {});
+    },
+    [],
+  );
+
+  const saveClientCertificate = useCallback(
+    async (certificate: ClientCertificate | null) => {
+      setClientCertificateState(certificate);
+      await AppStorage.setClientCertificate(certificate);
+      void forgetUnusedCertificates().catch(() => {});
     },
     [],
   );
@@ -642,6 +692,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const leaveServer = useCallback(() => {
     setServerUrl(null);
     setTailscaleState(null);
+    setClientCertificateState(null);
     setServerHealth(null);
     setBaseUrl("");
     setCustomHeaders({});
@@ -659,7 +710,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activate();
       await followActiveServer();
       queryClient.clear();
-      if (!activeAccount() || !(await AppStorage.getTailscale())) {
+      const [nextTailscale, nextCertificate] = await Promise.all([
+        AppStorage.getTailscale(),
+        AppStorage.getClientCertificate(),
+      ]);
+      if (
+        !activeAccount() ||
+        !needsGateway({
+          tailscale: nextTailscale,
+          certificate: nextCertificate,
+        })
+      ) {
         void stopGateway().catch(() => {});
       }
       if (!activeAccount()) {
@@ -788,6 +849,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           others.length === 0 ? SecureStorage.deleteLastActiveAt() : undefined,
         ]);
         dropAccount(id);
+        void forgetUnusedCertificates().catch(() => {});
         await openAccount(() =>
           next ? activateAccount(next.id) : activateNewAccount(),
         );
@@ -866,6 +928,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       serverUrl,
       tailscale,
+      clientCertificate,
       customHeaders,
       token,
       user,
@@ -882,6 +945,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accountSuspended,
       setServer,
       saveCustomHeaders,
+      saveClientCertificate,
       setAuth,
       markOidcSession,
       requestOidcLogout,
@@ -903,6 +967,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       serverUrl,
       tailscale,
+      clientCertificate,
       customHeaders,
       token,
       user,
@@ -918,6 +983,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accountSuspended,
       setServer,
       saveCustomHeaders,
+      saveClientCertificate,
       setAuth,
       markOidcSession,
       requestOidcLogout,

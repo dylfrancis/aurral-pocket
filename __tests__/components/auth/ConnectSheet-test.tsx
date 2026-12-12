@@ -17,6 +17,15 @@ jest.mock("@/hooks/auth/use-server-connect", () => ({
   useServerConnect: jest.fn(),
 }));
 
+let mockCertificatesAvailable = false;
+const mockPickCertificate = jest.fn();
+jest.mock("@/lib/client-certificates", () => ({
+  get areClientCertificatesAvailable() {
+    return mockCertificatesAvailable;
+  },
+  pickClientCertificate: (serverUrl: string) => mockPickCertificate(serverUrl),
+}));
+
 let mockTailscaleAvailable = false;
 jest.mock("@/lib/tailscale", () => ({
   get isTailscaleAvailable() {
@@ -63,6 +72,7 @@ const unansweredCheck = () => jest.fn(() => new Promise<never>(() => {}));
 beforeEach(() => {
   jest.clearAllMocks();
   mockTailscaleAvailable = false;
+  mockCertificatesAvailable = false;
   mockUseServerConnect.mockReturnValue({
     mutateAsync: unansweredCheck(),
     isPending: false,
@@ -121,6 +131,7 @@ describe("ConnectSheet", () => {
         url: "https://my-server.com",
         headers: {},
         tailscale: null,
+        certificate: null,
         signal: expect.any(AbortSignal),
       });
     });
@@ -155,8 +166,91 @@ describe("ConnectSheet", () => {
         url: "https://my-server.com",
         headers: { "CF-Access-Client-Id": "id.access" },
         tailscale: null,
+        certificate: null,
         signal: expect.any(AbortSignal),
       });
+    });
+  });
+
+  describe("with a client certificate", () => {
+    const certificate = {
+      id: "ab12",
+      name: "Ada's iPhone",
+      expiresAt: Date.UTC(2099, 5, 1),
+    };
+
+    beforeEach(() => {
+      mockCertificatesAvailable = true;
+      mockPickCertificate.mockResolvedValue(certificate);
+    });
+
+    async function pickUnder(url: string) {
+      const screen = await render(<OpenConnectSheet />);
+      await fireEvent.changeText(
+        screen.getByPlaceholderText("https://your-server.example.com"),
+        url,
+      );
+      await fireEvent.press(screen.getByText("Advanced"));
+      await fireEvent.press(screen.getByText(/^(Import|Choose) Certificate$/));
+      await waitFor(() => screen.getByText("Ada's iPhone"));
+      return screen;
+    }
+
+    it("connects with the one chosen under Advanced", async () => {
+      const mutateAsync = unansweredCheck();
+      mockUseServerConnect.mockReturnValue({
+        mutateAsync,
+        isPending: false,
+        error: null,
+      });
+
+      const screen = await pickUnder("https://my-server.com");
+      await fireEvent.press(screen.getByText("Connect"));
+
+      // Android's dialog names the server asking.
+      expect(mockPickCertificate).toHaveBeenCalledWith("https://my-server.com");
+      await waitFor(() => {
+        expect(mutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ certificate }),
+        );
+      });
+    });
+
+    it("needs an https URL", async () => {
+      const mutateAsync = unansweredCheck();
+      mockUseServerConnect.mockReturnValue({
+        mutateAsync,
+        isPending: false,
+        error: null,
+      });
+
+      const screen = await pickUnder("http://my-server.lan");
+      await fireEvent.press(screen.getByText("Connect"));
+
+      expect(
+        await screen.findByText("A client certificate needs an https:// URL"),
+      ).toBeTruthy();
+      expect(mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("says when the server refused it", async () => {
+      const { ApiError } = jest.requireMock("@/lib/api/client");
+      const refused = new ApiError(0, "The server refused it.");
+      refused.certificateProblem = "refused";
+      mockUseServerConnect.mockReturnValue({
+        mutateAsync: unansweredCheck(),
+        isPending: false,
+        error: refused,
+        variables: { certificate },
+      });
+
+      const screen = await render(<OpenConnectSheet />);
+
+      expect(
+        screen.getByText(
+          "The server refused this certificate. Check that it’s one the server accepts and still valid.",
+        ),
+      ).toBeTruthy();
     });
   });
 
@@ -370,6 +464,7 @@ describe("ConnectSheet", () => {
       health: { authRequired: true },
       headers: { "CF-Access-Client-Id": "id.access" },
       tailscale: null,
+      certificate: null,
     };
     let answer: (value: typeof server) => void;
 
@@ -404,6 +499,7 @@ describe("ConnectSheet", () => {
         server.health,
         server.headers,
         null,
+        null,
       );
     });
 
@@ -418,6 +514,7 @@ describe("ConnectSheet", () => {
         server.url,
         server.health,
         server.headers,
+        null,
         null,
       );
     });

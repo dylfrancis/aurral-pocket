@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
@@ -12,7 +13,10 @@ import (
 )
 
 // GatewayHeader marks a response the gateway made itself, so the app can tell
-// "Tailscale can't reach the server" apart from an answer from Aurral.
+// "the gateway can't reach the server" apart from an answer from Aurral. Its
+// value is the reason: needs-login, unreachable (over the tailnet),
+// server-unreachable (straight over the network), certificate-needed,
+// certificate-unavailable, certificate-refused or server-untrusted.
 const GatewayHeader = "X-Pocket-Gateway"
 
 // errNeedsLogin ends a request while the node needs signing in again.
@@ -35,14 +39,20 @@ type proxy struct {
 }
 
 // newProxy forwards every request to upstream, and only to upstream, so the
-// gateway never becomes a way into the rest of the tailnet.
-func newProxy(upstream *url.URL, dial dialFunc, logf logFunc) *proxy {
+// gateway never becomes a way into the rest of the tailnet. tlsConfig, when
+// set, is how it trusts an https server and the client certificate it shows.
+// unreachable is the reason it gives when the server doesn't answer.
+func newProxy(upstream *url.URL, dial dialFunc, tlsConfig *tls.Config, unreachable string, logf logFunc) *proxy {
+	withCertificate := tlsConfig != nil && tlsConfig.GetClientCertificate != nil
+	refusals := &refusalProbe{upstream: upstream, dial: dial, config: tlsConfig, withCertificate: withCertificate}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 			defer cancel()
 			return dial(ctx, network, address)
 		},
+		TLSClientConfig: tlsConfig,
+		// Also with a TLSClientConfig, which would otherwise turn HTTP/2 off.
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          32,
 		MaxIdleConnsPerHost:   16,
@@ -73,7 +83,15 @@ func newProxy(upstream *url.URL, dial dialFunc, logf logFunc) *proxy {
 				return
 			}
 			logf("%s %s: %v", r.Method, r.URL.Path, err)
-			refuse(w, "unreachable")
+			reason := certificateRefusal(err, withCertificate)
+			if reason == "" {
+				reason = refusals.why(err)
+			}
+			if reason != "" {
+				refuse(w, reason)
+				return
+			}
+			refuse(w, unreachable)
 		},
 	}
 	return &proxy{Handler: logRequests(reverse, logf), transport: transport}

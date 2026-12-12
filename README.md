@@ -56,6 +56,7 @@ Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral
 - **Shazam:** identify a song playing nearby, then play it or open its album or artists
 - **Sign-in:** password or OIDC, biometric re-auth, and custom headers for reverse proxies such as Cloudflare Access
 - **Tailscale:** reach a server on your tailnet through the app's own Tailscale connection, without the Tailscale app or a VPN
+- **Client certificates:** reach a server that asks for one (mTLS), with a .p12 file on iPhone or a certificate installed on Android
 
 ## Development
 
@@ -92,14 +93,14 @@ Run `pod install` in `ios/` afterwards. Release builds fetch a zip holding only 
 
 ### Tailscale gateway
 
-The in-app Tailscale connection is a Go library in [`gateway/`](./gateway), built with gomobile into `modules/tailscale`. Building it needs the Go version in `gateway/go.mod`, plus Xcode for iOS, and the Android SDK, NDK and JDK 17 for Android:
+The in-app Tailscale connection is a Go library in [`gateway/`](./gateway), built with gomobile into `modules/tailscale`. The same loopback proxy shows a server its client certificate (mTLS), with or without Tailscale. Building it needs the Go version in `gateway/go.mod`, plus Xcode for iOS, and the Android SDK, NDK and JDK 17 for Android:
 
 ```bash
 npm run gateway:build          # both platforms
 npm run gateway:build -- ios   # or android
 ```
 
-Run it again after changing anything in `gateway/`, then rebuild the app. Without it a local build still works, with the Tailscale switch hidden. EAS builds it in `eas-build-pre-install`, and a failure there fails the EAS build, so no release ships without Tailscale.
+Run it again after changing anything in `gateway/`, then rebuild the app. Without it a local build still works, with the Tailscale switch and client certificates hidden. EAS builds it in `eas-build-pre-install`, and a failure there fails the EAS build, so no release ships without Tailscale.
 
 ### Scripts
 
@@ -152,8 +153,8 @@ contexts/         Auth and theme providers
 hooks/            Hooks, grouped by feature
 lib/              API client, player, offline saves, and domain logic
 modules/shazam/   Local Expo module wrapping ShazamKit on iOS and Android
-modules/tailscale/ Local Expo module wrapping the Tailscale gateway
-gateway/          Go: the in-app Tailscale node and its loopback proxy
+modules/tailscale/ Local Expo module wrapping the gateway and client certificates
+gateway/          Go: the in-app Tailscale node, client certificates, and the loopback proxy
 plugins/          Expo config plugins (background audio)
 patches/          patch-package fixes for dependencies
 scripts/          API contract check, Shazam setup and the gateway build
