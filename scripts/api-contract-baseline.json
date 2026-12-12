@@ -1,5 +1,5 @@
 {
-  "aurralVersion": "3.3.0",
+  "aurralVersion": "3.4.0",
   "shapes": {
     "GET /auth/me": {
       "expiresAt": "number",
@@ -321,11 +321,13 @@
     },
     "GET /scrobbling/status": {
       "koito": {
+        "baseUrl": "string",
         "connected": "boolean",
         "connectedAt": "null",
         "displayName": "null"
       },
       "listenbrainz": {
+        "baseUrl": "string",
         "connected": "boolean",
         "connectedAt": "null",
         "displayName": "null"
