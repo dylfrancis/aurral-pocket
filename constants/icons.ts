@@ -89,12 +89,16 @@ export const ICONS = {
 
   // Outputs
   car: { ios: "car", android: "directions_car" },
+  /** Aurral's desktop app, as a device playback can move to. */
+  computer: { ios: "laptopcomputer", android: "computer" },
   otherDevice: { ios: "laptopcomputer.and.iphone", android: "devices" },
   otherOutputs: { ios: "airplayaudio", android: "bluetooth" },
   phone: { ios: "iphone", android: "mobile" },
   speaker: { ios: "hifispeaker", android: "speaker" },
   speakerGroup: { ios: "hifispeaker.2", android: "speaker_group" },
   tv: { ios: "tv", android: "tv" },
+  /** Aurral open in a browser. */
+  webPlayer: { ios: "globe", android: "public" },
 
   // Controls
   check: { ios: "checkmark", android: "check" },

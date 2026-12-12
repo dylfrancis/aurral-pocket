@@ -99,6 +99,7 @@ import {
   setShuffle,
   togglePlayback,
   useCastDeviceName,
+  useControlledDevice,
   useCurrentTrack,
   usePlaybackState,
   usePlayerModes,
@@ -171,17 +172,19 @@ export function NowPlayingScreen() {
   // The player takes a saved copy over a cached one, so a saved song shows
   // only ↓ and the cache is named only when it's what plays. A saved copy
   // passed over for the stream isn't named, nor any file on the phone while a
-  // Cast device plays.
+  // Cast device or another Aurral player plays.
   const isSaved = useIsTrackSaved(track?.id ?? "");
   const isCached = useIsTrackCached(track?.id ?? "");
   const casting = useCastDeviceName() !== null;
-  const fileSource = casting
-    ? null
-    : isSaved && !track?.savedCopyUnused
-      ? "saved"
-      : isCached
-        ? "cached"
-        : null;
+  const controlled = useControlledDevice();
+  const fileSource =
+    casting || controlled
+      ? null
+      : isSaved && !track?.savedCopyUnused
+        ? "saved"
+        : isCached
+          ? "cached"
+          : null;
   // Left on, the lyrics panel gives way to the art for a track without lyrics
   // and comes back for the next one that has them.
   const showLyrics = lyricsOpen && lyrics.available;
@@ -414,7 +417,7 @@ export function NowPlayingScreen() {
   };
 
   const fileQuality = track
-    ? describeFileQuality(track.audioFormat, details.bitrateKbps, fileSource)
+    ? describeFileQuality(details.audioFormat, details.bitrateKbps, fileSource)
     : null;
 
   const favorite =
@@ -455,8 +458,17 @@ export function NowPlayingScreen() {
               {!track ? (
                 <View style={styles.empty}>
                   <Text variant="subtitle" style={{ color: colors.text }}>
-                    Nothing is playing.
+                    {controlled
+                      ? `Nothing is playing on ${controlled.name}.`
+                      : "Nothing is playing."}
                   </Text>
+                  {/* Its Connect sheet is the way back to the phone. */}
+                  {controlled && (
+                    <OutputButton
+                      color={colors.text}
+                      activeColor={colors.brand}
+                    />
+                  )}
                 </View>
               ) : compact ? (
                 <Animated.View

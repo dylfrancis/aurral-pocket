@@ -6,7 +6,8 @@ import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useAudioOutput } from "@/hooks/player/use-audio-output";
 import { useCastDevices } from "@/hooks/player/use-cast-devices";
-import { useOtherDevice } from "@/lib/player/queue-sync";
+import { useLivePickUp } from "@/hooks/player/use-live-pick-up";
+import { useControlledDevice } from "@/lib/player/player";
 
 type OutputButtonProps = {
   color: string;
@@ -24,7 +25,10 @@ type OutputButtonProps = {
 export function OutputButton({ color, activeColor }: OutputButtonProps) {
   const output = useAudioOutput();
   const network = useCastDevices();
-  const otherDevice = useOtherDevice();
+  const pickUp = useLivePickUp();
+  // Picking up plays on the phone, which the sheet offers only while it plays
+  // itself.
+  const otherDevice = useControlledDevice() ? null : pickUp;
   const sheet = useSheet();
   if (!output) return null;
 

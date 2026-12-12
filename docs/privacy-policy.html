@@ -183,7 +183,7 @@
           />
         </svg>
         <h1>Aurral Pocket Privacy Policy</h1>
-        <p class="muted">Last updated: December 8, 2026</p>
+        <p class="muted">Last updated: December 12, 2026</p>
       </header>
 
       <p>
@@ -303,8 +303,8 @@
             <li>Your biometric (Face ID / Touch ID) preference</li>
             <li>Custom headers you added for your server</li>
             <li>
-              The name this phone uses for queue sync (see 2.3), which is
-              never restored onto another phone
+              The name this phone uses for queue sync and remote playback (see
+              2.3), which is never restored onto another phone
             </li>
           </ul>
         </li>
@@ -377,6 +377,17 @@
           It's saved under a name made from your phone's name and a short
           random tag, for example "Aurral Pocket on Pixel 9 1a2b". On Android,
           the phone's name can be one you chose yourself.
+        </li>
+        <li>
+          <strong>Remote playback.</strong> While the app is open, or playing
+          in the background, it tells your Aurral server that it's one of your
+          players: under the same name as queue sync, with the song it's
+          playing, where it's up to, its queue, and the name of the headphones
+          or speaker it plays through, if not the phone's own. Your server
+          passes this only to Aurral players signed in to the same account, so
+          you can control this phone from them, or them from this phone, and
+          move music between them. Players signed in to other accounts on the
+          same server can't see or control it.
         </li>
       </ul>
 
@@ -505,8 +516,9 @@
         </li>
         <li>
           Plays and your queue are sent to your Aurral server for your
-          listening history, scrobbling if you linked a service, and picking
-          up your queue on another device.
+          listening history, scrobbling if you linked a service, picking up
+          your queue on another device, and controlling playback between your
+          own players.
         </li>
         <li>
           Microphone audio is used only to identify the song playing around
@@ -535,7 +547,8 @@
         <li>
           <strong>Your Aurral server</strong>, at the URL you provide, for
           authentication, discovery, library, search, requests, streaming,
-          artwork, play history, queue sync, and live updates.
+          artwork, play history, queue sync, remote playback, and live
+          updates.
         </li>
         <li>
           Any hosts that your Aurral server points images and audio to (for

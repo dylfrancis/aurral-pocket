@@ -36,6 +36,7 @@ import {
 import {
   hasQueue,
   isPlaybackActive,
+  remotePlayerShown,
   playAlbumFromTrack,
   playQueueFrom,
   restoreSavedQueue,
@@ -615,8 +616,13 @@ function siriShuffle(shuffle: boolean): StartQueueOptions {
  * shuffled, or offline, the saved music shuffled, as Offline's Shuffle does.
  */
 async function playAnything(): Promise<boolean> {
-  if (isPlaybackActive()) return true;
-  if (hasQueue()) {
+  // While the phone controls another player, that's the one to play.
+  const remote = remotePlayerShown();
+  const playing = remote
+    ? remote.playbackState === "playing" || remote.playbackState === "buffering"
+    : isPlaybackActive();
+  if (playing) return true;
+  if (remote ? remote.track !== null : hasQueue()) {
     await togglePlayback();
     return true;
   }

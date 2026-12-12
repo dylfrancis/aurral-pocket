@@ -6,20 +6,26 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import {
+  AurralDeviceSection,
+  ControllingSheet,
+} from "@/components/player/AurralDevices";
+import {
+  ConnectCard,
+  ConnectDeviceList,
+  ConnectSheetLayout,
+  VolumeSlider,
+} from "@/components/player/ConnectSheetLayout";
 import { PickUpSection } from "@/components/player/PickUpSection";
 import { AppIcon } from "@/components/ui/AppIcon";
-import {
-  AppSheet,
-  AppSheetScrollView,
-  type Sheet,
-} from "@/components/ui/AppSheet";
-import { NativeSlider } from "@/components/ui/NativeSlider";
+import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import type { IconKey } from "@/constants/icons";
 import { IS_IOS } from "@/constants/platform";
-import { Fonts, Radius } from "@/constants/theme";
+import { Radius } from "@/constants/theme";
 import type { CastSearch } from "@/hooks/player/use-cast-devices";
 import { useColors } from "@/hooks/use-colors";
 import { notifyError } from "@/lib/feedback";
@@ -28,13 +34,12 @@ import {
   playOnCastDevice,
   setGoogleCast,
   useCastDeviceName,
+  useControlledDevice,
   useCurrentTrack,
 } from "@/lib/player/player";
-import {
-  pickUpQueue,
-  useOtherDevice,
-  type OtherDevice,
-} from "@/lib/player/queue-sync";
+import { useConnectDevices } from "@/lib/player/player-connect";
+import { useLivePickUp } from "@/hooks/player/use-live-pick-up";
+import { pickUpQueue, type OtherDevice } from "@/lib/player/queue-sync";
 import {
   OutputPickerView,
   outputPicker,
@@ -78,12 +83,26 @@ export function OutputSheet({ sheet, output, network }: OutputSheetProps) {
   );
 }
 
-function OutputSheetContent({ sheet, output, network }: OutputSheetProps) {
-  const colors = useColors();
+function OutputSheetContent(props: OutputSheetProps) {
+  const controlled = useControlledDevice();
+  const thisPhone = useThisPhone();
+  // Only the phone's own audio goes to Cast, Bluetooth and AirPlay.
+  if (controlled) {
+    return <ControllingSheet device={controlled} thisPhone={thisPhone} />;
+  }
+  return <PhoneOutputs {...props} thisPhone={thisPhone} />;
+}
+
+function PhoneOutputs({
+  sheet,
+  output,
+  network,
+  thisPhone,
+}: OutputSheetProps & { thisPhone: string }) {
   const track = useCurrentTrack();
   const casting = useCastDeviceName() !== null;
-  const thisPhone = useThisPhone();
-  const otherDevice = useOtherDevice();
+  const otherDevice = useLivePickUp();
+  const aurralDevices = useConnectDevices().devices.length > 0;
   const [connectingId, setConnectingId] = useState<string | null>(null);
 
   const connected = network.devices.find((device) => device.connected);
@@ -110,44 +129,27 @@ function OutputSheetContent({ sheet, output, network }: OutputSheetProps) {
   };
 
   return (
-    <View style={styles.content}>
-      <Text style={styles.title} accessibilityRole="header">
-        Connect
-      </Text>
-
-      <View style={[styles.card, { backgroundColor: colors.tagFill }]}>
-        <View style={styles.current}>
-          <View style={styles.currentText}>
-            <Text style={styles.name} numberOfLines={1}>
-              {onPhone ? thisPhone : output.name}
-            </Text>
-            {!onPhone && !casting && <Text variant="caption">{thisPhone}</Text>}
-            {track && (
-              <Text
-                variant="caption"
-                numberOfLines={1}
-                style={{ color: colors.brand }}
-              >
-                {track.title} – {track.artist}
-              </Text>
-            )}
-          </View>
-          <AppIcon
-            name={
-              casting && connected
-                ? CAST_ICONS[connected.kind]
-                : OUTPUT_ICONS[output.kind]
-            }
-            size={40}
-            color={colors.brand}
-          />
-        </View>
+    <ConnectSheetLayout>
+      <ConnectCard
+        name={onPhone ? thisPhone : output.name}
+        caption={!onPhone && !casting ? thisPhone : null}
+        track={track}
+        icon={
+          casting && connected
+            ? CAST_ICONS[connected.kind]
+            : OUTPUT_ICONS[output.kind]
+        }
+      >
         {casting && network.volume !== null && (
-          <CastVolume volume={network.volume} />
+          <VolumeSlider volume={network.volume} onCommit={setCastVolume} />
         )}
-      </View>
+      </ConnectCard>
 
-      <AppSheetScrollView style={styles.devices}>
+      <ConnectDeviceList>
+        <AurralDeviceSection hasMusic={track !== null} />
+        {aurralDevices && network.status !== "unavailable" && (
+          <SectionLabel>Cast</SectionLabel>
+        )}
         {casting && (
           <SheetAction
             icon="phone"
@@ -190,7 +192,7 @@ function OutputSheetContent({ sheet, output, network }: OutputSheetProps) {
               No Cast devices found
             </Text>
           )}
-      </AppSheetScrollView>
+      </ConnectDeviceList>
 
       {otherDevice && (
         <PickUpSection
@@ -201,7 +203,7 @@ function OutputSheetContent({ sheet, output, network }: OutputSheetProps) {
 
       {/* These move only the phone's own audio. */}
       {!casting && outputPicker !== "none" && <OtherOutputsButton />}
-    </View>
+    </ConnectSheetLayout>
   );
 }
 
@@ -221,32 +223,6 @@ function DevicesSkeleton() {
         </View>
       ))}
     </View>
-  );
-}
-
-/** Stays where the finger left it until the device reports a new volume. */
-function CastVolume({ volume }: { volume: number }) {
-  const colors = useColors();
-  const [dragged, setDragged] = useState<number | null>(null);
-  const [reported, setReported] = useState(volume);
-  if (volume !== reported) {
-    setReported(volume);
-    setDragged(null);
-  }
-  return (
-    <NativeSlider
-      min={0}
-      max={1}
-      value={dragged ?? volume}
-      onValueChange={setDragged}
-      onSlidingComplete={(value) => {
-        setCastVolume(value).catch(() => setDragged(null));
-      }}
-      filledTrackColor={colors.brand}
-      unfilledTrackColor={colors.tagFillPressed}
-      thumbColor={colors.text}
-      accessibilityLabel="Volume"
-    />
   );
 }
 
@@ -307,40 +283,6 @@ function useThisPhone(): string {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 16,
-    gap: 16,
-  },
-  title: {
-    ...Fonts.bold,
-    fontSize: 20,
-    lineHeight: 26,
-  },
-  card: {
-    borderRadius: Radius.surface,
-    padding: 16,
-    gap: 12,
-  },
-  current: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-  },
-  currentText: {
-    flex: 1,
-    gap: 4,
-  },
-  name: {
-    ...Fonts.bold,
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  // The card and the button around the list take the rest of the sheet.
-  devices: {
-    maxHeight: 320,
-  },
   // Matches SheetAction's row: its 12 of padding around a 21 line.
   skeletonRow: {
     flexDirection: "row",

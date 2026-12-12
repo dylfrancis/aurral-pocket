@@ -1,6 +1,4 @@
-import Constants from "expo-constants";
 import { useSyncExternalStore } from "react";
-import { IS_IOS } from "@/constants/platform";
 import { onForeground } from "@/lib/foreground";
 import {
   isLiveSocketConnected,
@@ -23,13 +21,14 @@ import {
   type QueueElsewhere,
   type QueueSaved,
 } from "@/lib/player/player";
+import { deviceLabel, playerDeviceName } from "@/lib/player/player-device";
 import type { SavedQueue } from "@/lib/player/saved-queue";
 import {
   queueEntryId,
   queueTrackToPlayerTrack,
   type PlayerTrack,
 } from "@/lib/player/track-item";
-import { AppStorage, SecureStorage } from "@/lib/storage";
+import { AppStorage } from "@/lib/storage";
 
 /*
  * Keeps the account's play queue on Aurral in step with this phone's, so the
@@ -45,8 +44,6 @@ const POSITION_MOVE_MS = 1_000;
 const MAX_TRACKS = 200;
 /** Of those, how many come before the current track. */
 const HISTORY_KEPT = 20;
-
-const DEVICE_PREFIX = "Aurral Pocket";
 
 type RemoteSave = Omit<PlayQueueSave, "device">;
 
@@ -76,6 +73,8 @@ type Sync = {
 export type OtherDevice = {
   /** The device or client that saved it, as people know it. */
   name: string;
+  /** The name it saved under, which a live Aurral player also goes by. */
+  writerId: string;
   track: PlayerTrack;
   positionSeconds: number;
   /** When it was saved, in the server's epoch ms. */
@@ -115,7 +114,7 @@ export function startQueueSync({
     stops: [],
   };
   sync = s;
-  s.ready = Promise.all([readDevice(), readRecord()]).then(
+  s.ready = Promise.all([playerDeviceName(), readRecord()]).then(
     ([device, record]) => {
       s.device = device;
       s.seen = record.seen;
@@ -380,6 +379,7 @@ async function checkOnce(s: Sync): Promise<void> {
   if (!track) return;
   setListed({
     name,
+    writerId: remote.changedBy,
     track,
     positionSeconds: queue.positionSeconds,
     savedAt: remote.changed,
@@ -423,29 +423,6 @@ function queueElsewhere(
       artistMbid: null,
     },
   };
-}
-
-/**
- * Aurral's own players end their name with a random tag that only tells two
- * of them apart, as in "Aurral web 1a2b3c4d".
- */
-function deviceLabel(name: string): string {
-  return /^(Aurral .+) [0-9a-f]{4,8}$/.exec(name)?.[1] ?? name;
-}
-
-/** Named once per install, so the account's other clients can tell it apart. */
-async function readDevice(): Promise<string> {
-  const stored = await SecureStorage.getPlayerDevice();
-  if (stored) return stored;
-  const model =
-    Constants.deviceName?.trim().slice(0, 60) ||
-    (IS_IOS ? "iPhone" : "Android");
-  const tag = Math.floor(Math.random() * 0x10000)
-    .toString(16)
-    .padStart(4, "0");
-  const created = `${DEVICE_PREFIX} on ${model} ${tag}`;
-  await SecureStorage.setPlayerDevice(created);
-  return created;
 }
 
 async function readRecord(): Promise<{ seen: number; pending: boolean }> {

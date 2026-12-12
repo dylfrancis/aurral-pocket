@@ -58,12 +58,11 @@ import {
   moveInQueue,
   playQueueItem,
   removeFromQueue,
+  setAutoplay,
+  useControlledAutoplay,
   useQueue,
 } from "@/lib/player/player";
-import {
-  setPlaybackSettings,
-  usePlaybackSettings,
-} from "@/lib/player/playback-settings";
+import { usePlaybackSettings } from "@/lib/player/playback-settings";
 import type { QueueSection } from "@/lib/player/queue-edits";
 import { queueEntryId, type PlayerTrack } from "@/lib/player/track-item";
 
@@ -459,10 +458,14 @@ function SongsHeading({
   );
 }
 
-/** The same setting as in Settings › Playback and Storage. */
+/**
+ * The same setting as in Settings › Playback and Storage, or the controlled
+ * player's own.
+ */
 function AutoplayHeading() {
   const colors = usePlayerColors();
-  const { autoplay } = usePlaybackSettings();
+  const { autoplay: here } = usePlaybackSettings();
+  const autoplay = useControlledAutoplay() ?? here;
   return (
     <View style={styles.headingRow}>
       <Text
@@ -475,7 +478,7 @@ function AutoplayHeading() {
         <SettingsSwitch
           value={autoplay}
           accessibilityLabel="Autoplay"
-          onChange={(next) => setPlaybackSettings({ autoplay: next })}
+          onChange={(next) => void setAutoplay(next)}
         />
       </Host>
     </View>

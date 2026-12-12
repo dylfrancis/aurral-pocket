@@ -5,6 +5,9 @@ import {
   type PlayerTrack,
 } from "@/lib/player/track-item";
 
+/** How a station start went, for the caller to report. */
+export type RadioStart = "started" | "empty" | "offline";
+
 /** A queue started as radio keeps growing from its seed as it runs low. */
 export type RadioStation = {
   seed: RadioSeed;

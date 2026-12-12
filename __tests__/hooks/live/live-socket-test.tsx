@@ -19,6 +19,8 @@ import { useLiveChannel } from "@/hooks/live/use-live-channel";
 import { useLiveSocketFollowsSession } from "@/hooks/live/use-live-socket-follows-session";
 import { getMe } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
+import { onTrackStarted } from "@/lib/player/player";
+import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 
 const mockUseAuth = useAuth as jest.Mock;
 const mockGetMe = getMe as jest.Mock;
@@ -121,8 +123,14 @@ async function renderLive() {
 
 const originalWebSocket = global.WebSocket;
 
+/** What the phone's own player reports, as the engine would. */
+let engineState: Parameters<typeof callbackManager.subscribeToPlaybackState>[0];
+
 beforeAll(() => {
   global.WebSocket = FakeSocket as unknown as typeof WebSocket;
+  onTrackStarted(() => {})();
+  engineState = jest.mocked(callbackManager.subscribeToPlaybackState).mock
+    .calls[0][0];
 });
 
 afterAll(() => {
@@ -253,6 +261,29 @@ describe("live socket", () => {
     expect(latest().subscriptions()).toEqual([
       { type: "subscribe", channels: ["play-queue", "plugins"] },
     ]);
+  });
+
+  it("stays open in the background while the phone plays, for its other players", async () => {
+    const { result } = await renderLive();
+    const socket = latest();
+    await socket.accept();
+    await act(async () => engineState("playing", undefined));
+
+    await moveApp("background");
+    expect(socket.closeCalls).toBe(0);
+    // The screens stop listening meanwhile, and catch up once back.
+    expect(socket.sent).toEqual(
+      expect.arrayContaining([
+        { type: "unsubscribe", channels: ["play-queue"] },
+        { type: "unsubscribe", channels: ["plugins"] },
+      ]),
+    );
+    expect(result.current.isConnected).toBe(false);
+
+    // Paused in the background, the phone leaves the list.
+    await act(async () => engineState("paused", undefined));
+    expect(socket.closeCalls).toBe(1);
+    await act(async () => engineState("stopped", undefined));
   });
 
   it("closes a socket the app gave up on while it was still connecting", async () => {

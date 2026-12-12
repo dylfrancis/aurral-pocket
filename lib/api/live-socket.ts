@@ -4,6 +4,7 @@ import type {
   LiveMessage,
   LiveMessageType,
 } from "@/lib/types/live";
+import type { PlayerConnectClientMessage } from "@/lib/types/player-connect";
 
 /** What the socket needs from the signed-in session. */
 export type LiveSession = {
@@ -101,6 +102,16 @@ export function subscribeToLiveChannel<
     channelListeners.delete(channel);
     send({ type: "unsubscribe", channels: [channel] });
   };
+}
+
+/**
+ * Send a remote playback message as the signed-in session. False, and nothing
+ * sent, while the socket is down.
+ */
+export function sendLiveMessage(message: PlayerConnectClientMessage): boolean {
+  if (!connected || !socket) return false;
+  socket.send(JSON.stringify(message));
+  return true;
 }
 
 /** True while the socket is signed in and subscribed. */

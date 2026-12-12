@@ -172,6 +172,24 @@ jest.mock("@/lib/player/queue-sync", () => ({
   forgetQueueSync: () => Promise.resolve(),
 }));
 
+// The account's other open Aurral players, and what a tap on one asks for.
+let mockConnect: { devices: unknown[]; busyId: string | null } = {
+  devices: [],
+  busyId: null,
+};
+const mockControlDevice = jest.fn((_id: string) => Promise.resolve());
+const mockMoveToDevice = jest.fn((_id: string) => Promise.resolve(true));
+const mockPlayHere = jest.fn(() => Promise.resolve(true));
+const mockStopControlling = jest.fn();
+jest.mock("@/lib/player/player-connect", () => ({
+  useConnectDevices: () => mockConnect,
+  controlDevice: (id: string) => mockControlDevice(id),
+  moveToDevice: (id: string) => mockMoveToDevice(id),
+  playHere: () => mockPlayHere(),
+  stopControlling: () => mockStopControlling(),
+  setDeviceVolume: jest.fn(),
+}));
+
 // iOS lays AirPlay's own button over the label; Android opens the system's
 // switcher.
 let mockOutput: unknown = null;
@@ -270,8 +288,10 @@ import {
   onTrackStarted,
   playAlbumFromTrack,
   playQueueFrom,
+  publishRemotePlayer,
   setRepeatMode,
   setShuffle,
+  type RemotePlayer,
 } from "@/lib/player/player";
 import {
   DEFAULT_PLAYBACK_SETTINGS,
@@ -372,6 +392,7 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockOtherDevice = null;
+  mockConnect = { devices: [], busyId: null };
   mockOutput = null;
   setBaseUrl("https://test.example");
   setAuthToken("test-token-123");
@@ -1753,6 +1774,7 @@ describe("NowPlayingScreen lyrics", () => {
 describe("NowPlayingScreen devices", () => {
   const web = () => ({
     name: "Aurral web",
+    writerId: "Aurral web 1a2b3c4d",
     track: { ...albumTracks[1], title: "Roads" },
     positionSeconds: 134,
     savedAt: Date.now() - 60_000,
@@ -1794,11 +1816,236 @@ describe("NowPlayingScreen devices", () => {
     );
   });
 
+  it("leaves out a queue whose device is open now, as the web does", async () => {
+    mockOtherDevice = web();
+    mockConnect = { devices: [webPlayer()], busyId: null };
+    const { queryByText, queryByTestId, getByText } = await openSheet();
+
+    expect(queryByText("Pick Up From")).toBeNull();
+    expect(queryByTestId("pick-up-dot")).toBeNull();
+    // It's listed among the account's players instead.
+    expect(getByText("Aurral Devices")).toBeTruthy();
+  });
+
   it("leaves the section and the dot out when there's nothing to pick up", async () => {
     const { queryByText, queryByTestId } = await openSheet();
 
     expect(queryByText("Pick Up From")).toBeNull();
     expect(queryByTestId("pick-up-dot")).toBeNull();
+  });
+});
+
+/** One of the account's other open players, as the roster lists it. */
+function webPlayer(overrides: Record<string, unknown> = {}) {
+  return {
+    clientId: "client-web",
+    writerId: "Aurral web 1a2b3c4d",
+    name: "Chrome on Windows",
+    kind: "web",
+    canSetVolume: true,
+    outputLabel: null,
+    hasQueue: true,
+    isPlaying: true,
+    trackTitle: "Glory Box",
+    trackArtist: "Portishead",
+    ...overrides,
+  };
+}
+
+const mac = () =>
+  webPlayer({
+    clientId: "client-mac",
+    writerId: "Aurral desktop 0f0f",
+    name: "Aurral on Mac",
+    kind: "desktop",
+    hasQueue: false,
+    isPlaying: false,
+    trackTitle: null,
+    trackArtist: null,
+  });
+
+describe("NowPlayingScreen Aurral devices", () => {
+  async function openSheet() {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const screen = await renderPlaying();
+    await fireEvent.press(await screen.findByLabelText("Audio output"));
+    return screen;
+  }
+
+  it("lists the account's other players with what each is doing", async () => {
+    mockConnect = { devices: [mac(), webPlayer()], busyId: null };
+    const { getByText } = await openSheet();
+
+    expect(getByText("Aurral Devices")).toBeTruthy();
+    expect(getByText("Aurral on Mac")).toBeTruthy();
+    expect(getByText("Move playback here")).toBeTruthy();
+    expect(getByText("Chrome on Windows")).toBeTruthy();
+    expect(getByText("Playing · Glory Box")).toBeTruthy();
+  });
+
+  it("moves the phone's music to an idle player", async () => {
+    mockConnect = { devices: [mac()], busyId: null };
+    const { getByText } = await openSheet();
+
+    await fireEvent.press(getByText("Aurral on Mac"));
+    expect(mockMoveToDevice).toHaveBeenCalledWith("client-mac");
+    expect(mockControlDevice).not.toHaveBeenCalled();
+  });
+
+  it("asks whether to control a busy player or move the phone's music there", async () => {
+    mockConnect = { devices: [webPlayer()], busyId: null };
+    const alert = jest.spyOn(Alert, "alert");
+    const { getByText } = await openSheet();
+
+    await fireEvent.press(getByText("Chrome on Windows"));
+    expect(alert).toHaveBeenCalledWith(
+      "Control “Chrome on Windows”?",
+      expect.any(String),
+      expect.any(Array),
+    );
+    const buttons = alert.mock.calls[0][2]!;
+    expect(buttons.map((button) => button.text)).toEqual([
+      "Cancel",
+      "Move Playback There",
+      "Control Chrome on Windows",
+    ]);
+    buttons[2].onPress!();
+    expect(mockControlDevice).toHaveBeenCalledWith("client-web");
+    buttons[1].onPress!();
+    expect(mockMoveToDevice).toHaveBeenCalledWith("client-web");
+    alert.mockRestore();
+  });
+
+  it("shows a move under way", async () => {
+    mockConnect = { devices: [mac()], busyId: "client-mac" };
+    const { getByRole } = await openSheet();
+
+    expect(
+      getByRole("button", { name: /Aurral on Mac/ }).props.accessibilityState,
+    ).toMatchObject({ busy: true });
+  });
+});
+
+describe("NowPlayingScreen controlling another player", () => {
+  const roads = {
+    ...albumTracks[1],
+    id: "82",
+    title: "Roads",
+    artist: "Portishead",
+  };
+
+  async function control(overrides: Partial<RemotePlayer> = {}) {
+    const track = queueTrackToPlayerTrack(
+      {
+        ...roads,
+        streamPath: "/library/stream/30/82",
+      } as unknown as LibraryQueueTrack,
+      null,
+    );
+    await act(async () =>
+      publishRemotePlayer({
+        device: {
+          clientId: "client-web",
+          writerId: "Aurral web 1a2b3c4d",
+          name: "Chrome on Windows",
+          kind: "web",
+          canSetVolume: true,
+          volume: 0.5,
+          reconnecting: false,
+        },
+        track: track && { ...track, queueId: "q82" },
+        playbackState: "playing",
+        queue: {
+          items: track ? [{ ...track, queueId: "q82" }] : [],
+          currentId: "q82",
+          album: null,
+        },
+        modes: { shuffle: false, repeat: "off" },
+        autoplay: true,
+        anchor: { position: 30, duration: 300, at: Date.now(), playing: true },
+        ...overrides,
+      }),
+    );
+  }
+
+  afterEach(() => act(async () => publishRemotePlayer(null)));
+
+  it("shows the player's song and names it as the output", async () => {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const screen = await renderScreen();
+    await control();
+
+    expect(await screen.findByText("Roads")).toBeTruthy();
+    const button = await screen.findByLabelText("Audio output");
+    expect(button.props.accessibilityValue).toEqual({
+      text: "Chrome on Windows",
+    });
+  });
+
+  it("offers to bring the music here or to stop controlling, but no Cast", async () => {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    mockConnect = { devices: [webPlayer(), mac()], busyId: null };
+    const screen = await renderScreen();
+    await control();
+    await fireEvent.press(await screen.findByLabelText("Audio output"));
+
+    // Jest's window is tablet-sized on Android.
+    expect(
+      screen.getByText(/^Controlling from this (iPhone|phone|tablet)$/),
+    ).toBeTruthy();
+    expect(screen.getByText("Roads – Portishead")).toBeTruthy();
+    expect(screen.getByLabelText("Volume")).toBeTruthy();
+    // The output button and the card name it; it has no row of its own.
+    expect(screen.getAllByText("Chrome on Windows")).toHaveLength(2);
+    expect(screen.getByText("Aurral on Mac")).toBeTruthy();
+    expect(screen.queryByText("Find Cast Devices")).toBeNull();
+    expect(screen.queryByLabelText(/^Bluetooth & /)).toBeNull();
+
+    await fireEvent.press(screen.getByText(/^This (iPhone|phone|tablet)$/));
+    expect(mockPlayHere).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText("Stop Controlling"));
+    expect(mockStopControlling).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the format from the Library where the player's file type can't", async () => {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    mockGetCanonicalAlbumTracks.mockResolvedValue([
+      {
+        ...track("82", "Roads"),
+        quality: "ALAC",
+        streamFormat: "m4a",
+        bitrateKbps: 1050,
+      },
+    ]);
+    const screen = await renderScreen();
+    const shown = queueTrackToPlayerTrack(
+      {
+        ...roads,
+        streamPath: "/library/stream/30/82",
+      } as unknown as LibraryQueueTrack,
+      null,
+    )!;
+    // As the player shows a device's .m4a.
+    await control({ track: { ...shown, audioFormat: null, queueId: "q82" } });
+
+    expect(await screen.findByText("ALAC · 1050 kbps")).toBeTruthy();
+    expect(mockGetCanonicalAlbumTracks).toHaveBeenCalledWith("30");
+  });
+
+  it("keeps the way back when the player has nothing to play", async () => {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    const screen = await renderScreen();
+    await control({
+      track: null,
+      playbackState: "stopped",
+      queue: { items: [], currentId: null, album: null },
+    });
+
+    expect(
+      await screen.findByText("Nothing is playing on Chrome on Windows."),
+    ).toBeTruthy();
+    await fireEvent.press(await screen.findByLabelText("Audio output"));
+    expect(screen.getByText("Stop Controlling")).toBeTruthy();
   });
 });
 

@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { useIsForeground } from "@/hooks/use-is-foreground";
 import {
   isLiveSocketConnected,
   subscribeToLiveChannel,
@@ -11,8 +12,9 @@ import type {
 } from "@/lib/types/live";
 
 /**
- * Hears a channel's messages of the given types while mounted. Messages sent
- * while the socket is down are lost, so refetch when `isConnected` turns true.
+ * Hears a channel's messages of the given types while mounted and the app is
+ * in the foreground. Messages sent while not listening are lost, so refetch
+ * when `isConnected` turns true.
  */
 export function useLiveChannel<
   C extends LiveChannel,
@@ -28,18 +30,21 @@ export function useLiveChannel<
     isLiveSocketConnected,
     isLiveSocketConnected,
   );
+  // The socket stays up behind a phone playing in the background.
+  const foreground = useIsForeground();
+  const listening = enabled && foreground;
   const hear = useEffectEvent(onMessage);
   // Callers pass the types inline, so a new array each render.
   const typesKey = types.join("\n");
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!listening) return;
     return subscribeToLiveChannel(
       channel,
       typesKey.split("\n") as T[],
       (message) => hear(message),
     );
-  }, [channel, typesKey, enabled]);
+  }, [channel, typesKey, listening]);
 
-  return { isConnected: enabled && isConnected };
+  return { isConnected: listening && isConnected };
 }
