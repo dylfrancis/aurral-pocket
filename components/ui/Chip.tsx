@@ -41,7 +41,7 @@ export function Chip({
     brand: { bg: colors.brandMuted, fg: colors.brandStrong },
     subtle: { bg: colors.separator, fg: colors.subtle },
     error: { bg: `${colors.error}20`, fg: colors.error },
-    neutral: { bg: colors.card, fg: colors.text },
+    neutral: { bg: colors.tagFill, fg: colors.text },
   };
   const { bg, fg } = variantStyles[variant];
   const sizing = size === "md" ? sizeMd : sizeSm;

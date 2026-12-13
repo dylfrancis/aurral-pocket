@@ -236,6 +236,9 @@ export const flowKeys = {
   coverPick: (playlistId: string) =>
     ["flow", "cover-pick", playlistId] as const,
   people: (playlistId: string) => ["flow", "people", playlistId] as const,
+  /** `batch` counts the Refreshes that asked the server for a new set. */
+  recommendations: (playlistId: string, batch: number) =>
+    ["flow", "recommendations", playlistId, batch] as const,
   publicPlaylists: () => ["flow", "public-playlists"] as const,
 };
 

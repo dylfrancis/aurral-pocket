@@ -26,6 +26,10 @@ jest.mock("@/contexts/auth-context", () => ({
 
 jest.mock("@/lib/api/flow", () => ({
   ...jest.requireActual("@/lib/api/flow"),
+  addSharedPlaylistTracks: jest.fn(() =>
+    Promise.resolve({ playlistId: "pl-1", operationId: "op-2" }),
+  ),
+  getPlaylistRecommendations: jest.fn(),
   deleteSharedPlaylist: jest.fn(() => Promise.resolve()),
   deleteSharedPlaylistTrack: jest.fn(() => Promise.resolve()),
   cancelTrackJob: jest.fn(),
@@ -78,6 +82,12 @@ jest.mock("@/lib/player/player", () => ({
     mockCurrentTrackId ? { id: mockCurrentTrackId } : null,
   usePlaybackState: () => "playing",
   usePlayerStatus: () => ({}),
+}));
+
+// Its own suite covers the clip's deadline, failures and the queue's return.
+jest.mock("@/lib/player/preview-watch", () => ({
+  playPreview: jest.fn(() => Promise.resolve()),
+  stopPreview: jest.fn(),
 }));
 
 jest.mock("@/components/library/PlayingBars", () => ({
@@ -166,13 +176,46 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+jest.mock("@/lib/api/search", () => ({
+  ...jest.requireActual("@/lib/api/search"),
+  getEditorialLinks: jest.fn(() =>
+    Promise.resolve({ artistMbid: "artist-mbid", albumMbid: "album-mbid" }),
+  ),
+}));
+
+// A layout runs its check at once, and finds the view on the screen.
+jest.mock("react-native-worklets", () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) =>
+    fn(...args),
+  scheduleOnUI: (fn: () => void) => fn(),
+}));
+
 jest.mock("react-native-reanimated", () => {
-  const { FlatList } = require("react-native");
+  const { FlatList, View } = require("react-native");
   return {
     __esModule: true,
-    default: { FlatList },
-    useSharedValue: (value: number) => ({ value }),
+    default: { FlatList, View },
+    useSharedValue: (value: unknown) => {
+      const shared = {
+        value,
+        get: () => shared.value,
+        set: (next: unknown) => {
+          shared.value = next;
+        },
+      };
+      return shared;
+    },
     useAnimatedScrollHandler: () => () => {},
+    useAnimatedRef: () => ({ current: null }),
+    useAnimatedReaction: jest.fn(),
+    measure: () => ({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 600,
+      pageX: 0,
+      pageY: 300,
+    }),
   };
 });
 
@@ -210,12 +253,14 @@ import * as Burnt from "burnt";
 import { PlaylistDetailScreen } from "@/components/flow/PlaylistDetailScreen";
 import {
   addPlaylistMember,
+  addSharedPlaylistTracks,
   cancelTrackJob,
   deleteSharedPlaylist,
   deleteSharedPlaylistTrack,
   getFlowStatus,
   getPlaylistJobs,
   getPlaylistPeople,
+  getPlaylistRecommendations,
   getPublicPlaylists,
   makePlaylistPublic,
   removePlaylistMember,
@@ -232,11 +277,18 @@ import {
   requestTrackDownload,
 } from "@/lib/api/library";
 import {
+  playItem,
   playItemsNext,
   playQueueFrom,
   setQueuedAlbumCovers,
 } from "@/lib/player/player";
-import type { FlowJob, FlowStatusSnapshot } from "@/lib/types/flow";
+import { getEditorialLinks } from "@/lib/api/search";
+import { playPreview, stopPreview } from "@/lib/player/preview-watch";
+import type {
+  FlowJob,
+  FlowStatusSnapshot,
+  PlaylistRecommendation,
+} from "@/lib/types/flow";
 import {
   forgetSavedLibrary,
   setSavedLibraryUser,
@@ -322,6 +374,81 @@ async function pressTrackMenu(trackName: string, action: string) {
   return fireEvent.press(screen.getByRole("button", { name: action }));
 }
 
+function suggestion(
+  id: string,
+  overrides: Partial<PlaylistRecommendation> = {},
+): PlaylistRecommendation {
+  return {
+    artistName: `Suggested Artist ${id}`,
+    trackName: `Suggested ${id}`,
+    albumName: `Suggested Album ${id}`,
+    durationMs: 180000,
+    preview_url: `/api/preview/${id}`,
+    artworkUrl: null,
+    deezerAlbumId: null,
+    artistMbid: `artist-${id}`,
+    albumMbid: `album-${id}`,
+    trackMbid: `track-${id}`,
+    owned: null,
+    ...overrides,
+  };
+}
+
+/** A suggestion the Library has, which plays as the Library's song. */
+function ownedSuggestion(id: string) {
+  return suggestion(id, {
+    owned: {
+      id: `lib-${id}`,
+      title: `Suggested ${id}`,
+      artist: `Suggested Artist ${id}`,
+      album: `Suggested Album ${id}`,
+      streamPath: `/library/stream/lib-${id}`,
+      streamFormat: null,
+      quality: null,
+      durationMs: 180000,
+      artistMbid: `artist-${id}`,
+      albumMbid: `album-${id}`,
+      trackMbid: `track-${id}`,
+      libraryTrackId: 7,
+      libraryAlbumId: 3,
+      libraryArtistId: null,
+      artworkUrl: null,
+      artworkSource: "album",
+    },
+  });
+}
+
+function suggest(
+  tracks: PlaylistRecommendation[],
+  source: "playlist" | "discover" = "playlist",
+) {
+  (getPlaylistRecommendations as jest.Mock).mockResolvedValue({
+    source,
+    tracks,
+  });
+}
+
+function numbered(prefix: string, count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    suggestion(`${prefix}${index + 1}`),
+  );
+}
+
+/** Lays the section out, which finds it on the screen. */
+function layOutRecommended() {
+  // Layout doesn't bubble, so it goes to the view that listens for it.
+  let target = screen.getByText("Recommended");
+  while (!target.props.onLayout && target.parent) target = target.parent;
+  return fireEvent(target, "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } },
+  });
+}
+
+async function openRecommended() {
+  await open();
+  await layOutRecommended();
+}
+
 function confirmAlert(buttonText: string) {
   const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)?.[2] ?? [];
   const button = buttons.find(
@@ -336,8 +463,10 @@ beforeEach(() => {
   setAuthToken("token");
   mockUser = { role: "user", permissions: { accessPlaylists: true } };
   mockCurrentTrackId = null;
+  mockOffline = false;
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
   serve();
+  suggest([]);
 });
 
 afterEach(() => {
@@ -1123,12 +1252,10 @@ describe("saving a playlist offline", () => {
 
   /** Picks a choice from the toolbar's ↓ menu, then lets each file finish. */
   async function saveFromToolbar(choice = "Save Offline") {
-    await act(async () => {
-      fireEvent.press(
-        within(screen.getByLabelText("Save offline")).getByText(choice),
-      );
-      await settle();
-    });
+    await fireEvent.press(
+      within(screen.getByLabelText("Save offline")).getByText(choice),
+    );
+    await act(settle);
     const asked: string[] = [];
     await act(async () => {
       while (downloads.length > 0) {
@@ -1222,10 +1349,8 @@ describe("saving a playlist offline", () => {
         .keepUpdated;
     expect(await keepsUpdated()).toBe(true);
 
-    await act(async () => {
-      fireEvent.press(keepUpdated());
-      await settle();
-    });
+    await fireEvent.press(keepUpdated());
+    await act(settle);
     expect(keepUpdated().props.accessibilityState.checked).toBe(false);
     expect(await keepsUpdated()).toBeUndefined();
   });
@@ -1247,7 +1372,7 @@ describe("saving a playlist offline", () => {
   it("opens from the phone with no connection, without asking the server", async () => {
     await open();
     await saveFromToolbar();
-    cleanup();
+    await cleanup();
     jest.clearAllMocks();
 
     // A track added since the save, ahead of the saved ones.
@@ -1260,14 +1385,276 @@ describe("saving a playlist offline", () => {
     expect(getFlowStatus).not.toHaveBeenCalled();
 
     // Play starts at the first track the phone has.
-    await act(async () => {
-      fireEvent.press(screen.getByText("Play"));
-    });
+    await fireEvent.press(screen.getByText("Play"));
     expect(mockPlayQueueFrom).toHaveBeenCalledWith(
       expect.any(Array),
       "a",
       expect.anything(),
       { shuffle: false },
     );
+  });
+});
+
+describe("PlaylistDetailScreen's Recommended section", () => {
+  it("asks for suggestions only once the section comes near the screen", async () => {
+    suggest([suggestion("1")]);
+    await open();
+
+    expect(screen.getByText("Recommended")).toBeTruthy();
+    expect(getPlaylistRecommendations).not.toHaveBeenCalled();
+
+    await layOutRecommended();
+
+    expect(await screen.findByText("Suggested 1")).toBeTruthy();
+    expect(getPlaylistRecommendations).toHaveBeenCalledWith("pl-1", {
+      refresh: false,
+    });
+  });
+
+  it("leaves out the playlist's own songs, and marks the ones that play a clip", async () => {
+    suggest([
+      suggestion("1"),
+      // Track a, already in the playlist under another case.
+      suggestion("dup", { artistName: "artist A", trackName: "TRACK A" }),
+      ownedSuggestion("2"),
+    ]);
+    await openRecommended();
+
+    expect(await screen.findByLabelText("Suggested 1, preview")).toBeTruthy();
+    expect(screen.getByLabelText("Suggested 2")).toBeTruthy();
+    expect(screen.getAllByText("Preview")).toHaveLength(1);
+    expect(screen.queryByText("TRACK A")).toBeNull();
+    expect(screen.getByText("Based on what's in this playlist")).toBeTruthy();
+  });
+
+  it("says an empty playlist's suggestions come from Discover", async () => {
+    serve({ jobs: [] });
+    suggest([suggestion("1")], "discover");
+    await renderPage();
+    await screen.findByText("No tracks yet");
+    await layOutRecommended();
+
+    expect(await screen.findByText("Suggested 1")).toBeTruthy();
+    expect(
+      screen.getByText("Based on your Discover recommendations"),
+    ).toBeTruthy();
+  });
+
+  it("shows ten at a time, and asks for a new set only after the last ten", async () => {
+    suggest(numbered("", 25));
+    await openRecommended();
+    const refresh = () =>
+      fireEvent.press(screen.getByLabelText("Refresh recommendations"));
+
+    expect(await screen.findByText("Suggested 10")).toBeTruthy();
+    expect(screen.queryByText("Suggested 11")).toBeNull();
+
+    await refresh();
+    expect(screen.getByText("Suggested 11")).toBeTruthy();
+    expect(screen.getByText("Suggested 20")).toBeTruthy();
+    expect(screen.queryByText("Suggested 10")).toBeNull();
+
+    // The last five, then the first five again to fill the ten.
+    await refresh();
+    expect(screen.getByText("Suggested 25")).toBeTruthy();
+    expect(screen.getByText("Suggested 5")).toBeTruthy();
+    expect(screen.queryByText("Suggested 6")).toBeNull();
+    expect(getPlaylistRecommendations).toHaveBeenCalledTimes(1);
+
+    suggest(numbered("New ", 10));
+    await refresh();
+    expect(await screen.findByText("Suggested New 1")).toBeTruthy();
+    expect(getPlaylistRecommendations).toHaveBeenLastCalledWith("pl-1", {
+      refresh: true,
+    });
+  });
+
+  it("lists an added song in the playlist at once, until the server lists it", async () => {
+    suggest(numbered("", 11));
+    let finishAdd!: () => void;
+    (addSharedPlaylistTracks as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishAdd = () => resolve({ playlistId: "pl-1", operationId: "op-3" });
+      }),
+    );
+    await openRecommended();
+
+    await fireEvent.press(
+      await screen.findByLabelText("Add Suggested 1 to Road Trip"),
+    );
+
+    // Before the server has answered: at the end, queued, and not yet a job
+    // to act on. The next suggestion takes its place.
+    expect(screen.getByText("Suggested 1")).toBeTruthy();
+    expect(screen.getByText("Queued")).toBeTruthy();
+    expect(screen.queryByLabelText("Add Suggested 1 to Road Trip")).toBeNull();
+    expect(screen.queryByLabelText("More actions for Suggested 1")).toBeNull();
+    expect(screen.getByText("4 tracks · 2 ready")).toBeTruthy();
+    expect(screen.getByText("Suggested 11")).toBeTruthy();
+    expect(addSharedPlaylistTracks).toHaveBeenCalledWith("pl-1", [
+      {
+        artistName: "Suggested Artist 1",
+        trackName: "Suggested 1",
+        albumName: "Suggested Album 1",
+        artistMbid: "artist-1",
+        albumMbid: "album-1",
+        trackMbid: "track-1",
+        durationMs: 180000,
+      },
+    ]);
+
+    // The server runs the add, and the playlist lists the song once.
+    serve({
+      jobs: [
+        job("a"),
+        job("b", { status: "downloading" }),
+        job("c"),
+        job("d", {
+          artistName: "Suggested Artist 1",
+          trackName: "Suggested 1",
+          status: "pending",
+        }),
+      ],
+      playlist: { trackCount: 4 },
+    });
+    await act(async () => finishAdd());
+
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("More actions for Suggested 1"),
+      ).toBeTruthy(),
+    );
+    expect(screen.getAllByText("Suggested 1")).toHaveLength(1);
+    expect(screen.getByText("4 tracks · 2 ready")).toBeTruthy();
+    expect(Burnt.toast).toHaveBeenCalledWith({
+      title: 'Added "Suggested 1" to "Road Trip"',
+      message: undefined,
+      preset: "done",
+    });
+  });
+
+  it("offers more once every suggestion in the set is added", async () => {
+    suggest([suggestion("1")]);
+    await openRecommended();
+
+    await fireEvent.press(
+      await screen.findByLabelText("Add Suggested 1 to Road Trip"),
+    );
+
+    expect(
+      await screen.findByText("You added all of these. Refresh for more."),
+    ).toBeTruthy();
+    suggest([suggestion("2")]);
+    await fireEvent.press(screen.getByLabelText("Refresh recommendations"));
+    expect(await screen.findByText("Suggested 2")).toBeTruthy();
+    expect(getPlaylistRecommendations).toHaveBeenLastCalledWith("pl-1", {
+      refresh: true,
+    });
+  });
+
+  it("takes the song back off the playlist and says so when the add fails", async () => {
+    suggest([suggestion("1")]);
+    (addSharedPlaylistTracks as jest.Mock).mockRejectedValueOnce(
+      new Error("server said no"),
+    );
+    await openRecommended();
+
+    await fireEvent.press(
+      await screen.findByLabelText("Add Suggested 1 to Road Trip"),
+    );
+
+    await waitFor(() =>
+      expect(Burnt.toast).toHaveBeenCalledWith({
+        title: "Couldn't add track",
+        message: "server said no",
+        preset: "error",
+      }),
+    );
+    expect(screen.queryByText("Queued")).toBeNull();
+    expect(screen.getByLabelText("Add Suggested 1 to Road Trip")).toBeTruthy();
+  });
+
+  it("plays only the tapped song: a clip in the queue's place, or the Library's song in full", async () => {
+    suggest([suggestion("1"), ownedSuggestion("2")]);
+    await openRecommended();
+
+    await fireEvent.press(await screen.findByLabelText("Suggested 1, preview"));
+    expect(playPreview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Suggested 1",
+        url: expect.stringContaining("/api/preview/1"),
+      }),
+    );
+    expect(playItem).not.toHaveBeenCalled();
+    expect(mockPlayQueueFrom).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByLabelText("Suggested 2"));
+    await waitFor(() => expect(mockPlayQueueFrom).toHaveBeenCalledTimes(1));
+    expect(
+      mockPlayQueueFrom.mock.calls[0][0].map((item: { id: string }) => item.id),
+    ).toEqual(["lib-2"]);
+  });
+
+  it("ends its clip when the page goes", async () => {
+    suggest([suggestion("1")]);
+    await openRecommended();
+    await screen.findByText("Suggested 1");
+    expect(stopPreview).not.toHaveBeenCalled();
+
+    await cleanup();
+
+    expect(stopPreview).toHaveBeenCalledWith("recommended-pl-1-");
+  });
+
+  it("looks up a clip's album by name when it has no MusicBrainz id", async () => {
+    suggest([suggestion("1", { albumMbid: null, deezerAlbumId: "99" })]);
+    await openRecommended();
+    await screen.findByText("Suggested 1");
+
+    await pressTrackMenu("Suggested 1", "Go to Album");
+
+    await waitFor(() =>
+      expect(getEditorialLinks).toHaveBeenCalledWith({
+        artist: "Suggested Artist 1",
+        album: "Suggested Album 1",
+        albumId: "99",
+      }),
+    );
+  });
+
+  it("offers Try Again when the suggestions don't load", async () => {
+    (getPlaylistRecommendations as jest.Mock).mockRejectedValueOnce(
+      new Error("down"),
+    );
+    suggest([suggestion("1")]);
+    await openRecommended();
+
+    await fireEvent.press(await screen.findByText("Try Again"));
+
+    expect(await screen.findByText("Suggested 1")).toBeTruthy();
+  });
+
+  it("hides the section when there's nothing to suggest", async () => {
+    await openRecommended();
+
+    await waitFor(() => expect(screen.queryByText("Recommended")).toBeNull());
+    expect(getPlaylistRecommendations).toHaveBeenCalled();
+  });
+
+  it("leaves the section off a synced playlist", async () => {
+    serve({
+      playlist: {
+        importSource: {
+          provider: "spotify",
+          externalId: "abc",
+          syncEnabled: true,
+          syncIntervalHours: 24,
+          keepRemovedTracks: false,
+        },
+      },
+    });
+    await open();
+
+    expect(screen.queryByText("Recommended")).toBeNull();
   });
 });

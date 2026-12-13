@@ -4,7 +4,7 @@ import type {
   TrackDownloadRequest,
 } from "@/lib/api/library";
 import { releaseYear } from "@/lib/date-time";
-import type { FlowJob } from "@/lib/types/flow";
+import type { FlowJob, PlaylistRecommendation } from "@/lib/types/flow";
 import type { PreviewTrack, Track } from "@/lib/types/library";
 import type { CatalogSong, EditorialTrack } from "@/lib/types/search";
 
@@ -207,6 +207,21 @@ export function previewTrackRequest(
     albumMbid: preview.albumMbid ?? null,
     trackMbid: preview.trackMbid ?? null,
     durationMs: preview.duration_ms,
+  };
+}
+
+/** A song suggested for a playlist, with the MusicBrainz ids it carries. */
+export function recommendationRequest(
+  track: PlaylistRecommendation,
+): TrackDownloadRequest {
+  return {
+    artistName: track.artistName,
+    trackName: track.trackName,
+    albumName: track.albumName,
+    artistMbid: track.artistMbid,
+    albumMbid: track.albumMbid,
+    trackMbid: track.trackMbid,
+    durationMs: track.durationMs,
   };
 }
 

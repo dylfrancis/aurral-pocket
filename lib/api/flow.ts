@@ -10,6 +10,7 @@ import type {
   PlaylistCoverStyle,
   PlaylistImportSource,
   PlaylistMember,
+  PlaylistRecommendations,
   SharedPlaylist,
   SharedPlaylistTrack,
   WorkerSettings,
@@ -184,6 +185,20 @@ export async function addSharedPlaylistTracks(
     operationId: string;
   }>(`${FLOW}/static-playlists/${playlistId}/tracks`, { tracks });
   return { playlistId: queued.playlistId, operationId: queued.operationId };
+}
+
+/**
+ * Up to 30 songs that fit the playlist, none of them already in it. The server
+ * keeps a set for 10 minutes; `refresh` asks for a new one.
+ */
+export async function getPlaylistRecommendations(
+  playlistId: string,
+  { refresh }: { refresh: boolean },
+): Promise<PlaylistRecommendations> {
+  return api.get<PlaylistRecommendations>(
+    `${FLOW}/static-playlists/${playlistId}/recommendations`,
+    { params: { limit: 30, ...(refresh && { refresh: 1 }) } },
+  );
 }
 
 /**

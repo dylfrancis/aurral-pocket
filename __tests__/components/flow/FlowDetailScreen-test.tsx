@@ -122,6 +122,12 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+// CollectionPage's footer, which a flow doesn't use, imports it.
+jest.mock("react-native-worklets", () => ({
+  scheduleOnRN: jest.fn(),
+  scheduleOnUI: jest.fn(),
+}));
+
 jest.mock("react-native-reanimated", () => {
   const { FlatList } = require("react-native");
   return {
