@@ -1,9 +1,12 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter } from "expo-router";
 import { EmptyState } from "@/components/library/EmptyState";
-import { PLAYLIST_SORT_OPTIONS } from "@/components/library/AlbumSortPicker";
+import {
+  PLAYLIST_SORT_OPTIONS,
+  type PlaylistSortMode,
+} from "@/components/library/AlbumSortPicker";
 import { sortMenu } from "@/components/library/LibraryListMenus";
 import { NO_SCROLL_ANCHOR } from "@/components/library/ReleaseGrid";
 import { FlowAccessGate } from "@/components/flow/FlowAccessGate";
@@ -19,8 +22,8 @@ import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
 import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
-import { useSavedIds } from "@/lib/offline/saved-library";
-import type { SharedPlaylist } from "@/lib/types/flow";
+import { useSavedIds, useSavedItems } from "@/lib/offline/saved-library";
+import type { PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useColors } from "@/hooks/use-colors";
 
@@ -34,25 +37,17 @@ export function LibraryPlaylistsScreen() {
 
 type Show = "all" | "saved";
 
+/**
+ * The playlists from the server, or with no connection, the ones saved on the
+ * phone, as Library › Albums shows its saved albums by itself offline.
+ */
 function LibraryPlaylistsContent() {
-  const colors = useColors();
   const router = useRouter();
-  // Before the suspending read, so the play times load alongside it.
-  const plays = usePlaylistPlays();
-  const { data, refetch } = useFlowStatusSuspense();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = usePlaylistSort();
   const [isNaming, setIsNaming] = useState(false);
   const isOffline = useIsOffline();
-  const savedIds = useSavedIds("playlist");
-  const showSaved = show === "saved";
-  const sorted = useMemo(
-    () => sortPlaylists(data.staticPlaylists, sort, plays),
-    [data.staticPlaylists, sort, plays],
-  );
-  const playlists = showSaved
-    ? sorted.filter((playlist) => savedIds.has(playlist.id))
-    : sorted;
+  const showSaved = isOffline || show === "saved";
 
   const toolbar = useMemo(
     () => (
@@ -74,79 +69,28 @@ function LibraryPlaylistsContent() {
           {menuOptionSection<Show>(
             "Show",
             [
-              { key: "all", label: "All Playlists" },
+              // Offline, the server's list can't load.
+              { key: "all", label: "All Playlists", disabled: isOffline },
               { key: "saved", label: "Saved Offline" },
             ],
-            show,
+            showSaved ? "saved" : show,
             setShow,
           )}
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
     ),
-    [show, sort, setSort, isOffline],
-  );
-
-  const { refreshing, onRefresh } = usePullToRefresh(
-    refetch,
-    "Couldn't refresh playlists",
-  );
-
-  const { staticPlaylistStats } = data;
-  const renderItem = useCallback(
-    ({ item: playlist }: { item: SharedPlaylist }) => (
-      <View style={styles.cardWrap}>
-        <PlaylistCard
-          playlist={playlist}
-          stats={staticPlaylistStats?.[playlist.id]}
-          onPress={() =>
-            router.push({
-              pathname: "/playlist/[id]",
-              params: { id: playlist.id },
-            })
-          }
-        />
-      </View>
-    ),
-    [staticPlaylistStats, router],
+    [show, showSaved, sort, setSort, isOffline],
   );
 
   return (
     <>
       {toolbar}
-      <FlashList
-        data={playlists}
-        renderItem={renderItem}
-        keyExtractor={(playlist) => playlist.id}
-        // A new sort opens at the top; see NO_SCROLL_ANCHOR.
-        maintainVisibleContentPosition={NO_SCROLL_ANCHOR}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          ...styles.listContent,
-          backgroundColor: colors.background,
-        }}
-        ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            {showSaved ? (
-              <EmptyState
-                icon="saveOffline"
-                message="No playlists saved offline"
-              />
-            ) : (
-              <EmptyState
-                icon="playlist"
-                message="No playlists yet. Tap + to make one, or add a track from an album or flow."
-              />
-            )}
-          </View>
-        }
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.brand}
-          />
-        }
-      />
+      {/* The server's read suspends, and can't answer offline. */}
+      {isOffline ? (
+        <SavedPlaylists sort={sort} />
+      ) : (
+        <ServerPlaylists sort={sort} showSaved={showSaved} />
+      )}
       {isNaming ? (
         <NewPlaylistSheet
           opensPlaylist
@@ -161,6 +105,136 @@ function LibraryPlaylistsContent() {
         />
       ) : null}
     </>
+  );
+}
+
+function ServerPlaylists({
+  sort,
+  showSaved,
+}: {
+  sort: PlaylistSortMode;
+  showSaved: boolean;
+}) {
+  const colors = useColors();
+  // Before the suspending read, so the play times load alongside it.
+  const plays = usePlaylistPlays();
+  const { data, refetch } = useFlowStatusSuspense();
+  const savedIds = useSavedIds("playlist");
+  const sorted = useMemo(
+    () => sortPlaylists(data.staticPlaylists, sort, plays),
+    [data.staticPlaylists, sort, plays],
+  );
+  const playlists = showSaved
+    ? sorted.filter((playlist) => savedIds.has(playlist.id))
+    : sorted;
+  const { refreshing, onRefresh } = usePullToRefresh(
+    refetch,
+    "Couldn't refresh playlists",
+  );
+
+  return (
+    <PlaylistList
+      playlists={playlists}
+      stats={data.staticPlaylistStats}
+      showProgress
+      showSaved={showSaved}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.brand}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * Each playlist as it was saved. Each card opens the playlist's page, which
+ * plays from the saved files offline. No server stats: how far the server
+ * got with a playlist's downloads isn't known offline.
+ */
+function SavedPlaylists({ sort }: { sort: PlaylistSortMode }) {
+  const plays = usePlaylistPlays();
+  const saves = useSavedItems();
+  const playlists = useMemo(
+    () =>
+      sortPlaylists(
+        saves.flatMap(({ item }) =>
+          item.kind === "playlist" ? [item.playlist] : [],
+        ),
+        sort,
+        plays,
+      ),
+    [saves, sort, plays],
+  );
+
+  return <PlaylistList playlists={playlists} showProgress={false} showSaved />;
+}
+
+function PlaylistList({
+  playlists,
+  stats,
+  showProgress,
+  showSaved,
+  refreshControl,
+}: {
+  playlists: SharedPlaylist[];
+  stats?: Record<string, PlaylistStats>;
+  showProgress: boolean;
+  showSaved: boolean;
+  refreshControl?: ReactElement<typeof RefreshControl>;
+}) {
+  const colors = useColors();
+  const router = useRouter();
+  const renderItem = useCallback(
+    ({ item: playlist }: { item: SharedPlaylist }) => (
+      <View style={styles.cardWrap}>
+        <PlaylistCard
+          playlist={playlist}
+          stats={stats?.[playlist.id]}
+          showProgress={showProgress}
+          onPress={() =>
+            router.push({
+              pathname: "/playlist/[id]",
+              params: { id: playlist.id },
+            })
+          }
+        />
+      </View>
+    ),
+    [stats, showProgress, router],
+  );
+
+  return (
+    <FlashList
+      data={playlists}
+      renderItem={renderItem}
+      keyExtractor={(playlist) => playlist.id}
+      // A new sort opens at the top; see NO_SCROLL_ANCHOR.
+      maintainVisibleContentPosition={NO_SCROLL_ANCHOR}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{
+        ...styles.listContent,
+        backgroundColor: colors.background,
+      }}
+      ListEmptyComponent={
+        <View style={styles.emptyWrap}>
+          {showSaved ? (
+            <EmptyState
+              icon="saveOffline"
+              message="No playlists saved offline"
+            />
+          ) : (
+            <EmptyState
+              icon="playlist"
+              message="No playlists yet. Tap + to make one, or add a track from an album or flow."
+            />
+          )}
+        </View>
+      }
+      refreshControl={refreshControl}
+    />
   );
 }
 

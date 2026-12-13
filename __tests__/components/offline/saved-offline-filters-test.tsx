@@ -95,13 +95,17 @@ jest.mock("@/hooks/library/use-download-statuses", () => ({
 
 let mockPlaylists: unknown[] = [];
 jest.mock("@/hooks/flow", () => ({
-  useFlowStatusSuspense: () => ({
-    data: {
-      staticPlaylists: mockPlaylists,
-      staticPlaylistStats: {},
-    },
-    refetch: jest.fn(),
-  }),
+  useFlowStatusSuspense: () => {
+    // As the real read ends with no connection.
+    if (mockOffline) throw new Error("Network Error");
+    return {
+      data: {
+        staticPlaylists: mockPlaylists,
+        staticPlaylistStats: {},
+      },
+      refetch: jest.fn(),
+    };
+  },
 }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
@@ -304,5 +308,29 @@ describe("Library › Playlists", () => {
 
     expect(screen.getByText("Road Trip")).toBeTruthy();
     expect(screen.queryByText("Gym")).toBeNull();
+  });
+
+  it("with no connection, lists the saved playlists from the phone and holds All Playlists back", async () => {
+    mockOffline = true;
+    await render(<LibraryPlaylistsScreen />);
+
+    expect(screen.getByText("Road Trip")).toBeTruthy();
+    expect(screen.queryByText("Gym")).toBeNull();
+    // How far the server got with its downloads isn't known offline.
+    expect(screen.queryByText(/ ready$/)).toBeNull();
+    expect(
+      screen.getByLabelText("Saved Offline").props.accessibilityState,
+    ).toEqual({ checked: true, disabled: false });
+    expect(
+      screen.getByLabelText("All Playlists").props.accessibilityState,
+    ).toEqual({ checked: false, disabled: true });
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Road Trip"));
+    });
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/playlist/[id]",
+      params: { id: "pl-1" },
+    });
   });
 });
