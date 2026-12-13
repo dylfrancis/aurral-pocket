@@ -1,3 +1,6 @@
+import type { LibraryQueueTrack } from "@/lib/types/library";
+import type { EditorialTrack } from "@/lib/types/search";
+
 /** In the order of Aurral's `FLOW_SOURCES` (upstream `lib/flows.ts`). */
 export const MIX_SOURCES = [
   "discover",
@@ -73,7 +76,26 @@ export type SharedPlaylistTrack = {
   albumMbid?: string | null;
   trackMbid?: string | null;
   releaseYear?: string | number | null;
+  durationMs?: number | null;
   reason?: string | null;
+};
+
+/** A song Aurral suggests adding to a static playlist. */
+export type PlaylistRecommendation = EditorialTrack & {
+  durationMs: number | null;
+  artistMbid: string | null;
+  albumMbid: string | null;
+  trackMbid: string | null;
+  owned: LibraryQueueTrack | null;
+};
+
+export type PlaylistRecommendations = {
+  /**
+   * `playlist` when the songs come from the playlist's artists and artists
+   * like them, `discover` for an empty playlist.
+   */
+  source: "playlist" | "discover";
+  tracks: PlaylistRecommendation[];
 };
 
 export type PlaylistCoverStyle = "artist" | "simple";

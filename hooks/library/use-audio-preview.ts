@@ -1,12 +1,7 @@
 import { useCallback } from "react";
 import { authenticatedClipUrl } from "@/lib/api/client";
-import {
-  pause,
-  pauseClip,
-  playItem,
-  resume,
-  usePlayerStatus,
-} from "@/lib/player/player";
+import { pause, pauseClip, resume, usePlayerStatus } from "@/lib/player/player";
+import { playPreview, stopPreview } from "@/lib/player/preview-watch";
 
 /** What the notification shows while a clip plays. */
 export type PreviewMetadata = {
@@ -20,8 +15,9 @@ export type PreviewMetadata = {
  * Play a thirty-second clip, or through `toggleItem` any sound a row starts.
  *
  * Clips run through the same engine as owned tracks, so a clip and a library
- * track can never sound at once: starting either one replaces the other. See
- * lib/player/player.ts. `stop` pauses only a clip.
+ * track can never sound at once. A clip plays in the queue's place, which
+ * comes back paused once it ends or can't load. See lib/player/preview-watch.
+ * `stop` ends only a clip.
  */
 export function useAudioPreview() {
   const status = usePlayerStatus();
@@ -58,7 +54,7 @@ export function useAudioPreview() {
       toggleItem(trackId, async () => {
         const url = authenticatedClipUrl(previewUrl);
         if (!url) return;
-        await playItem({
+        await playPreview({
           id: trackId,
           title: meta.title || "Preview",
           artist: meta.artist || "Unknown Artist",
@@ -81,6 +77,8 @@ export function useAudioPreview() {
   };
 }
 
+/** Gives the queue back from a clip a page played, or pauses any other clip. */
 export function stopPreviewClip() {
+  stopPreview();
   void pauseClip();
 }

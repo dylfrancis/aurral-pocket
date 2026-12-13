@@ -16,6 +16,7 @@ import { useSavedLibraryFollowsSession } from "@/hooks/offline/use-saved-library
 import { usePluginActionResults } from "@/hooks/plugins/use-plugin-actions";
 import { useCastFailureToast } from "@/hooks/player/use-cast-failure-toast";
 import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure-toast";
+import { usePreviewWatch } from "@/hooks/player/use-preview-watch";
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
 import { usePlayerConnect } from "@/hooks/player/use-player-connect";
 import { useQueueSync } from "@/hooks/player/use-queue-sync";
@@ -50,6 +51,7 @@ export default function AppLayout() {
 
   useQueueFollowsSession();
   useConversionFailureToast();
+  usePreviewWatch();
   useCastFailureToast();
   useQueueSync();
   usePlayerConnect();

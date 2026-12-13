@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View, type NativeSyntheticEvent } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { useSharedValue } from "react-native-reanimated";
 import type { SearchBarTextEventData } from "react-native-screens";
 import { Stack } from "expo-router";
 
 import { ListStatus } from "@/components/detail/ListStatus";
+import { NearScreen } from "@/components/detail/NearScreen";
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { EmptyState } from "@/components/library/EmptyState";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
@@ -60,6 +61,11 @@ type Props = {
    * rail, as the album page's tint does, and Android's opaque header takes it.
    */
   tint?: string;
+  /**
+   * Below the songs, hidden with the header during a search. `near` turns true
+   * once it nears the screen, so it can wait until then to load.
+   */
+  footer?: (near: boolean) => ReactNode;
 };
 
 export function CollectionPage({
@@ -77,6 +83,7 @@ export function CollectionPage({
   markSavedTracks = false,
   offerLibraryAdd = false,
   tint,
+  footer,
 }: Props) {
   const colors = useColors();
   useBackSwipeStrip();
@@ -138,6 +145,11 @@ export function CollectionPage({
   );
 
   const { scrollY, scrollProps } = useDetailScroll();
+  const contentHeight = useSharedValue(0);
+  const onContentSizeChange = useCallback(
+    (_width: number, height: number) => contentHeight.set(height),
+    [contentHeight],
+  );
 
   // The opaque header carries the tint, so it meets the hero's without a
   // seam. iOS draws the hero's own tint under its header. Held, so typing a
@@ -166,6 +178,7 @@ export function CollectionPage({
         keyExtractor={(row: TrackRowItem) => row.job.id}
         keyboardShouldPersistTaps="handled"
         {...scrollProps}
+        onContentSizeChange={footer ? onContentSizeChange : undefined}
         // Out to the screen's edges, past the route's padding for the side
         // rail, so the tint runs under it. The rows keep to the same place.
         style={
@@ -188,6 +201,15 @@ export function CollectionPage({
               {header}
             </View>
           </View>
+        }
+        ListFooterComponent={
+          footer ? (
+            <View style={trimmedQuery ? styles.hidden : undefined}>
+              <NearScreen scrollY={scrollY} contentHeight={contentHeight}>
+                {footer}
+              </NearScreen>
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
           trimmedQuery && !jobsLoading ? (

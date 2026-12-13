@@ -1,3 +1,9 @@
+// Its own suite covers how a clip plays and what happens when it can't load.
+jest.mock("@/lib/player/preview-watch", () => ({
+  playPreview: jest.fn(() => Promise.resolve()),
+  stopPreview: jest.fn(),
+}));
+
 jest.mock("burnt", () => ({ toast: jest.fn() }));
 
 let mockUser: { role: string; permissions: { accessPlaylists: boolean } };
@@ -63,7 +69,8 @@ import {
   getEditorialLinks,
   getTrendingCharts,
 } from "@/lib/api/search";
-import { pauseClip, playItem, playQueueFrom } from "@/lib/player/player";
+import { pauseClip, playQueueFrom } from "@/lib/player/player";
+import { playPreview } from "@/lib/player/preview-watch";
 import type { LibraryQueueTrack } from "@/lib/types/library";
 import type {
   TrendingChartSong,
@@ -395,7 +402,7 @@ describe("taps", () => {
     await fireEvent.press(await screen.findByLabelText("Preview Song 2"));
 
     await waitFor(() =>
-      expect(playItem).toHaveBeenCalledWith(
+      expect(playPreview).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "Song 2",
           artist: "Artist 2",
@@ -427,7 +434,7 @@ describe("taps", () => {
         expect.anything(),
       ),
     );
-    expect(playItem).not.toHaveBeenCalled();
+    expect(playPreview).not.toHaveBeenCalled();
   });
 
   // The player knows a Library song by its own id, not the chart row's.

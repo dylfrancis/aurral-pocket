@@ -39,6 +39,8 @@ export const trackStartedListeners = createListeners<[PlayerTrack]>();
 export const progressListeners = createListeners<[PlaybackProgress]>();
 export const playbackStateChangeListeners = createListeners<[PlaybackState]>();
 export const playbackFailedListeners = createListeners();
+/** The listener paused the phone's player from the app's own controls. */
+export const listenerPauseListeners = createListeners();
 /** A track moved past, or paused on, because its conversion never came. */
 export type ConversionFailure = { track: PlayerTrack; paused: boolean };
 export const conversionFailedListeners = createListeners<[ConversionFailure]>();
@@ -90,6 +92,15 @@ export function onPlaybackStateChange(
 export function onPlaybackFailed(listener: () => void): () => void {
   wireEngineEvents();
   return playbackFailedListeners.add(listener);
+}
+
+/**
+ * Hear the listener pause the phone's player from the app's own controls,
+ * which the engine reports the same as a stream that stops. Returns
+ * unsubscribe.
+ */
+export function onListenerPause(listener: () => void): () => void {
+  return listenerPauseListeners.add(listener);
 }
 
 /**

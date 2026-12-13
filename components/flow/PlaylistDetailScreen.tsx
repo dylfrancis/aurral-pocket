@@ -18,6 +18,7 @@ import { CollectionArtwork } from "./CollectionArtwork";
 import { DetailHero } from "@/components/detail/DetailHero";
 import { CollectionPage, summaryLine } from "./CollectionPage";
 import { FlowAccessGate } from "./FlowAccessGate";
+import { PlaylistRecommendedSection } from "./PlaylistRecommendedSection";
 import { usePlaylistSettingsMenu } from "./PlaylistSettingsMenu";
 import {
   useDeleteSharedPlaylist,
@@ -28,6 +29,7 @@ import {
 } from "@/hooks/flow";
 import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
 import { useCoverTint } from "@/hooks/player/use-cover-color";
+import { usePendingPlaylistAdds } from "@/hooks/flow/use-pending-playlist-adds";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { useSaveOffline } from "@/hooks/offline/use-save-offline";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
@@ -135,7 +137,9 @@ function PlaylistPage({
     saveOffline.status?.state === "saved" &&
     !liveJobs?.some((job) => job.status === "done" && !savedJobIds.has(job.id));
   // A saved playlist still lists and plays its tracks with no connection.
-  const jobs = liveJobs ?? savedJobs ?? NO_JOBS;
+  // Songs added from Recommended show at once, before the server lists them.
+  const adding = usePendingPlaylistAdds(liveJobs ?? savedJobs ?? NO_JOBS);
+  const { jobs, add: showAdding, drop: dropAdding, isWaiting } = adding;
   const jobsLoading = liveJobsLoading && !savedJobs;
   const saveLine = saveStatusLine(saveOffline.status);
   const collection = useMemo(
@@ -221,6 +225,31 @@ function PlaylistPage({
     collection,
     pageActionsFor,
     handleTrackAction,
+  );
+
+  // A synced playlist follows its source, so songs can't be added to it. The
+  // songs load first, so opening the page asks for nothing more.
+  const offerRecommendations =
+    !playlist.importSource?.syncEnabled && !isOffline && !jobsLoading;
+  const { openItem: openTrackSheet } = trackActions;
+  const recommendations = useCallback(
+    (near: boolean) => (
+      <PlaylistRecommendedSection
+        playlist={playlist}
+        jobs={jobs}
+        near={near}
+        openSheet={openTrackSheet}
+        showAdding={showAdding}
+        dropAdding={dropAdding}
+      />
+    ),
+    [playlist, jobs, openTrackSheet, showAdding, dropAdding],
+  );
+  // A song the server hasn't listed yet has no job to act on.
+  const { hasTrackMenu: jobHasTrackMenu } = trackActions;
+  const hasTrackMenu = useCallback(
+    (job: FlowJob) => !isWaiting(job) && jobHasTrackMenu(job),
+    [isWaiting, jobHasTrackMenu],
   );
 
   const saveState = saveOffline.status?.state ?? null;
@@ -343,7 +372,12 @@ function PlaylistPage({
     ],
   );
 
-  const summary = summaryLine(playlist.trackCount, stats);
+  // The status and the songs refresh apart, and a song added here is among
+  // the songs first.
+  const summary = summaryLine(
+    Math.max(playlist.trackCount, jobs.length),
+    stats,
+  );
 
   return (
     <>
@@ -357,11 +391,12 @@ function PlaylistPage({
         onPlayTrack={playFrom}
         onTrackMenuPress={trackActions.openJob}
         onQueueTrack={trackActions.queueJob}
-        hasTrackMenu={trackActions.hasTrackMenu}
+        hasTrackMenu={hasTrackMenu}
         // A saved playlist's toolbar already says its tracks are on the phone.
         markSavedTracks={!holdsEveryTrack}
         offerLibraryAdd
         tint={tint}
+        footer={offerRecommendations ? recommendations : undefined}
         header={
           <>
             <DetailHero
