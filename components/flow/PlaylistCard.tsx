@@ -12,6 +12,8 @@ import { useColors } from "@/hooks/use-colors";
 type Props = {
   playlist: SharedPlaylist;
   stats?: PlaylistStats;
+  /** Shows how many tracks the server has ready. False where that isn't known, offline. */
+  showProgress?: boolean;
   onPress: () => void;
 };
 
@@ -24,9 +26,16 @@ function progressLabel(
   return `${done}/${target} ready`;
 }
 
-export function PlaylistCard({ playlist, stats, onPress }: Props) {
+export function PlaylistCard({
+  playlist,
+  stats,
+  showProgress = true,
+  onPress,
+}: Props) {
   const colors = useColors();
-  const progress = progressLabel(stats, playlist.trackCount);
+  const progress = showProgress
+    ? progressLabel(stats, playlist.trackCount)
+    : null;
 
   return (
     <Card onPress={onPress} bordered pressedOpacity={0.85} style={styles.card}>
