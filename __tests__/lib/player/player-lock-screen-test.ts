@@ -30,25 +30,41 @@ const engineTrack: TrackItem = {
   url: "http://server/api/library/stream/12/77?token=token",
 };
 
-function starConfigs() {
+/** The configures that change only the buttons, after the engine's first. */
+function buttonConfigs() {
   return player.configure.mock.calls
     .map(([config]) => config)
-    .filter((config) => config.notificationButtons?.ios?.lockScreen);
+    .filter((config) => Object.keys(config).join() === "notificationButtons");
 }
 
 const carPlay = [
   { id: "car-shuffle", type: "shuffle" },
   { id: "car-repeat", type: "repeat" },
 ];
+const androidModes = [
+  {
+    id: "car-shuffle",
+    title: "Shuffle",
+    icon: "shuffle_off",
+    activeIcon: "shuffle_on",
+  },
+  {
+    id: "car-repeat",
+    title: "Repeat",
+    icon: "repeat_off",
+    activeIcon: "repeat_all",
+  },
+];
 
-it("shows the star once, sets each track's state on it, and hides it", async () => {
+it("shows the favorite once, sets each track's state on it, and hides it", async () => {
   setLockScreenFavorite({ trackId: "77", isFavorite: true });
   setLockScreenFavorite({ trackId: "78", isFavorite: false });
   setLockScreenFavorite(null);
   await new Promise((resolve) => setImmediate(resolve));
 
-  // Android's notification has no star, so nothing reaches its engine.
-  expect(starConfigs()).toEqual(
+  // Android 13 shows the first two buttons, so the heart goes before Shuffle
+  // and Repeat moves to Android Auto's overflow menu.
+  expect(buttonConfigs()).toEqual(
     IS_IOS
       ? [
           {
@@ -63,25 +79,36 @@ it("shows the star once, sets each track's state on it, and hides it", async () 
           },
           { notificationButtons: { ios: { lockScreen: [], carPlay } } },
         ]
-      : [],
+      : [
+          {
+            notificationButtons: {
+              android: [
+                {
+                  id: "favorite",
+                  title: "Favorite",
+                  icon: "heart",
+                  activeIcon: "heart_filled",
+                },
+                ...androidModes,
+              ],
+            },
+          },
+          { notificationButtons: { android: androidModes } },
+        ],
   );
   const starStates = player.setNotificationButtonState.mock.calls.filter(
     ([state]) => state.buttonId === "favorite",
   );
-  expect(starStates).toEqual(
-    IS_IOS
-      ? [
-          [{ buttonId: "favorite", trackIds: ["77"], isActive: true }],
-          [{ buttonId: "favorite", trackIds: ["78"], isActive: false }],
-        ]
-      : [],
-  );
+  expect(starStates).toEqual([
+    [{ buttonId: "favorite", trackIds: ["77"], isActive: true }],
+    [{ buttonId: "favorite", trackIds: ["78"], isActive: false }],
+  ]);
 });
 
-it("passes on taps of the star alone, with the state they gave it", () => {
+it("passes on taps of the favorite alone, with the state they gave it", () => {
   const heard = jest.fn();
   const stop = onLockScreenFavoritePress(heard);
-  // CarPlay's buttons listen too, so take the star's own subscription.
+  // The car's buttons listen too, so take the favorite's own subscription.
   const [press] = manager.subscribeToNotificationButtonPress.mock.lastCall!;
 
   press("favorite", engineTrack, { isActive: true });

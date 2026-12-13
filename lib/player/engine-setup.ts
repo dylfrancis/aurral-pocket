@@ -1,4 +1,8 @@
-import { TrackPlayer, type CarPlayButton } from "react-native-nitro-player";
+import {
+  TrackPlayer,
+  type AndroidNotificationButton,
+  type CarPlayButton,
+} from "react-native-nitro-player";
 
 /** Shuffle and repeat in CarPlay, Android Auto and Android's notification. */
 export const SHUFFLE_BUTTON = "car-shuffle";
@@ -7,6 +11,21 @@ export const REPEAT_BUTTON = "car-repeat";
 export const CARPLAY_BUTTONS: CarPlayButton[] = [
   { id: SHUFFLE_BUTTON, type: "shuffle" },
   { id: REPEAT_BUTTON, type: "repeat" },
+];
+/** Android Auto and the media notification share these. */
+export const ANDROID_MODE_BUTTONS: AndroidNotificationButton[] = [
+  {
+    id: SHUFFLE_BUTTON,
+    title: "Shuffle",
+    icon: "shuffle_off",
+    activeIcon: "shuffle_on",
+  },
+  {
+    id: REPEAT_BUTTON,
+    title: "Repeat",
+    icon: "repeat_off",
+    activeIcon: "repeat_all",
+  },
 ];
 
 let configureOnce: Promise<void> | null = null;
@@ -32,21 +51,7 @@ export function configureEngine(): Promise<void> {
     lookaheadCount: 0,
     notificationButtons: {
       ios: { carPlay: CARPLAY_BUTTONS },
-      // Android Auto and the media notification share these.
-      android: [
-        {
-          id: SHUFFLE_BUTTON,
-          title: "Shuffle",
-          icon: "shuffle_off",
-          activeIcon: "shuffle_on",
-        },
-        {
-          id: REPEAT_BUTTON,
-          title: "Repeat",
-          icon: "repeat_off",
-          activeIcon: "repeat_all",
-        },
-      ],
+      android: ANDROID_MODE_BUTTONS,
     },
   }).then(() => whenConfigured());
   return configureOnce;

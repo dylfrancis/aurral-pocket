@@ -30,8 +30,9 @@ type FavoriteReading = {
 };
 
 /**
- * Keeps the iOS Lock Screen favorite in step with the player's heart. Not a
- * component: a car or Siri can wake the app with no screen. Returns stop.
+ * Keeps the iOS Lock Screen and Android media-control favorite in step with
+ * the player's heart. Not a component: a car or Siri can wake the app with no
+ * screen, and Android plays on after the app is swiped away. Returns stop.
  */
 export function followLockScreenFavorite(): () => void {
   const favoritesQuery = new QueryObserver(queryClient, {
