@@ -176,10 +176,12 @@ export {
   onCastFailed,
   onPlayerHereChange,
   onShownProgress,
+  onTrackHere,
   publishRemotePlayer,
   remotePlayerShown,
   shownPosition,
   tickRemoteProgress,
+  trackHere,
   useControlledAutoplay,
   useControlledDevice,
   usePlaysHere,
@@ -217,7 +219,7 @@ export {
 export {
   onLockScreenFavoritePress,
   setLockScreenFavorite,
-  type FavoriteStar,
+  type LockScreenFavorite,
 } from "@/lib/player/lock-screen-favorite";
 export { shelveForCar } from "@/lib/player/car-shelves";
 export {

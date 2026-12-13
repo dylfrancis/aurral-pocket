@@ -1,10 +1,12 @@
 import {
+  mutationOptions,
   queryOptions,
   useMutation,
   useMutationState,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
+  type QueryClient,
 } from "@tanstack/react-query";
 import {
   FAVORITE_SORT_OPTIONS,
@@ -138,17 +140,24 @@ export function useArtistFavoriteCounts(libraryArtistId: string | undefined) {
   return { albums: data?.albums.length ?? 0, songs: data?.tracks.length ?? 0 };
 }
 
+/** The unpaged read every heart shares, instead of rereading it on each mount. */
+export function favoritesQueryOptions() {
+  return queryOptions({
+    queryKey: libraryKeys.favorites(),
+    queryFn: getLibraryFavorites,
+  });
+}
+
 /**
- * Every heart shares one cached unpaged read instead of rereading it on each
- * mount. `trackMbid` finds a library favorite playing from a flow or playlist.
+ * Whether the playing song is a favorite. `trackMbid` finds a library
+ * favorite playing from a flow or playlist.
  */
 export function useIsFavoriteTrack(
   favorite: TrackFavorite | null,
   trackMbid: string | null,
 ) {
   return useQuery({
-    queryKey: libraryKeys.favorites(),
-    queryFn: getLibraryFavorites,
+    ...favoritesQueryOptions(),
     enabled: favorite !== null,
     select: (favorites) =>
       favorite !== null && isFavoriteSong(favorites, { favorite, trackMbid }),
@@ -186,8 +195,7 @@ export function useIsFavoriteSong(
       toggle.kind === song?.favorite?.kind && toggle.key === song.favorite.key,
   );
   const { data } = useQuery({
-    queryKey: libraryKeys.favorites(),
-    queryFn: getLibraryFavorites,
+    ...favoritesQueryOptions(),
     enabled: !offline && (!!song?.favorite || !!song?.libraryTrackId),
     select: (favorites) => !!song && isFavoriteSong(favorites, song),
   });
@@ -230,7 +238,7 @@ function favoriteIndex(favorites: LibraryFavorites): FavoriteIndex {
   return index;
 }
 
-function isFavoriteSong(
+export function isFavoriteSong(
   favorites: LibraryFavorites,
   { favorite, libraryTrackId, trackMbid }: FavoriteSongRef,
 ) {
@@ -295,16 +303,19 @@ export type ToggleFavorite = {
   starred: boolean;
 };
 
+export function useToggleFavorite() {
+  return useMutation(toggleFavoriteOptions(useQueryClient()));
+}
+
 /**
  * A removal leaves every cached favorites read at once, and a star joins the
  * unpaged read: the reread is slow, and waits on any other toggle in flight.
  * Favorites-only lists reread too; the rest keep a stale `userFavorite`.
  */
-export function useToggleFavorite() {
-  const queryClient = useQueryClient();
+export function toggleFavoriteOptions(queryClient: QueryClient) {
   const favoritesKey = libraryKeys.favorites();
 
-  return useMutation({
+  return mutationOptions({
     mutationKey: favoritesKey,
     mutationFn: ({ kind, key, starred }: ToggleFavorite) =>
       updateLibraryFavorites([favoriteEntityId(kind, key)], starred),

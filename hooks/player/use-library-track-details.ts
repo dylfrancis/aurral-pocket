@@ -25,7 +25,7 @@ export function useLibraryTrackDetails(
     audioFormat: track?.audioFormat ?? null,
   };
   const needsFormat = !known.audioFormat || known.audioFormat === "M4A";
-  const { found } = useAlbumEntry(
+  const found = useAlbumEntry(
     track,
     !known.favorite || known.bitrateKbps === null || needsFormat,
   );
@@ -40,30 +40,15 @@ export function useLibraryTrackDetails(
   };
 }
 
-/**
- * The playing track's favorite alone, so its album is read only when the
- * track has none. `isPending` while that read runs.
- */
-export function useLibraryTrackFavorite(track: PlayerTrack | null): {
-  favorite: TrackFavorite | null;
-  isPending: boolean;
-} {
-  const known = track?.favorite ?? null;
-  const { found, isPending } = useAlbumEntry(track, !known);
-  return { favorite: known ?? songFavorite(found), isPending };
-}
-
 function useAlbumEntry(track: PlayerTrack | null, shouldReadAlbum: boolean) {
   const ids = track && shouldReadAlbum ? libraryIdsOf(track.streamPath) : null;
-  const { data: albumTracks, isPending } = useLibraryTracks(
-    ids?.libraryAlbumId,
-  );
+  const { data: albumTracks } = useLibraryTracks(ids?.libraryAlbumId);
   const found = ids
     ? albumTracks?.find((entry) => String(entry.id) === ids.libraryTrackId)
     : undefined;
-  return { found, isPending: !!ids && isPending };
+  return found;
 }
 
-function songFavorite(entry: Track | undefined): TrackFavorite | null {
+export function songFavorite(entry: Track | undefined): TrackFavorite | null {
   return entry?.identityKey ? { kind: "song", key: entry.identityKey } : null;
 }

@@ -444,6 +444,16 @@ export function useTrackHere(): PlayerTrack | null {
   );
 }
 
+/** The phone's own track, as useTrackHere gives it, for code with no screen. */
+export function trackHere(): PlayerTrack | null {
+  return getTrackHere();
+}
+
+/** Hear each change of the phone's own track. Returns unsubscribe. */
+export function onTrackHere(listener: () => void): () => void {
+  return subscribeDisplayedTrackHere(listener);
+}
+
 /** True while the phone itself plays, or buffers on the way to it. */
 export function usePlaysHere(): boolean {
   return useSyncExternalStore(
