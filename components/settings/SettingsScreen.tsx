@@ -7,6 +7,10 @@ import { useAuth } from "@/contexts/auth-context";
 import { useThemePreference } from "@/contexts/theme-context";
 import { useLogout } from "@/hooks/auth/use-logout";
 import { useSession } from "@/hooks/auth/use-session";
+import {
+  useHasUserAccount,
+  useSharedLinks,
+} from "@/hooks/share/use-share-links";
 import { useDiscoverLayout } from "@/hooks/discover/use-discover-layout";
 import { useArtistPageLayout } from "@/hooks/library/use-artist-page-layout";
 import { useSearchLayout } from "@/hooks/search/use-search-layout";
@@ -29,6 +33,7 @@ const ICONS = {
   search: nativeIcon("search"),
   artistPage: nativeIcon("artist"),
   flows: nativeIcon("flow"),
+  sharedLinks: nativeIcon("sharedLinks"),
   shazamHistory: nativeIcon("shazamHistory"),
   server: nativeIcon("server"),
   about: nativeIcon("info"),
@@ -55,6 +60,9 @@ export function SettingsScreen() {
     (s) => s.enabled,
   ).length;
   const shazamHistory = useShazamHistory();
+  // Aurral keeps links only for a user account.
+  const hasAccount = useHasUserAccount();
+  const sharedLinks = useSharedLinks({ enabled: hasAccount }).data?.links;
   // Reads /auth/me, which renews the stored session expiry.
   useSession();
 
@@ -156,18 +164,31 @@ export function SettingsScreen() {
                 })
               : null}
           </FieldGroup.Section>
-          {isShazamAvailable ? (
+          {hasAccount || isShazamAvailable ? (
             <FieldGroup.Section>
-              {row({
-                icon: ICONS.shazamHistory,
-                label: "Shazam History",
-                value:
-                  shazamHistory.entries.length > 0
-                    ? String(shazamHistory.entries.length)
-                    : null,
-                opensPage: true,
-                onPress: () => router.push("/settings/shazam-history"),
-              })}
+              {hasAccount
+                ? row({
+                    icon: ICONS.sharedLinks,
+                    label: "Shared Links",
+                    value: sharedLinks?.length
+                      ? String(sharedLinks.length)
+                      : null,
+                    opensPage: true,
+                    onPress: () => router.push("/settings/shared-links"),
+                  })
+                : null}
+              {isShazamAvailable
+                ? row({
+                    icon: ICONS.shazamHistory,
+                    label: "Shazam History",
+                    value:
+                      shazamHistory.entries.length > 0
+                        ? String(shazamHistory.entries.length)
+                        : null,
+                    opensPage: true,
+                    onPress: () => router.push("/settings/shazam-history"),
+                  })
+                : null}
             </FieldGroup.Section>
           ) : null}
           <FieldGroup.Section>
