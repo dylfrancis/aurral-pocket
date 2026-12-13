@@ -195,6 +195,12 @@ export type FlowJob = {
   streamFormat?: string | null;
   /** The Library has this song, from this job's file or another. */
   libraryOwned: boolean;
+  /**
+   * The id the favorites API stars this song by: the Library song once the
+   * Library has it, else the playlist's own song. Absent on a row the phone
+   * shows before the server lists it.
+   */
+  favoriteId?: string;
   // The release the track was picked from. Sent back with Add to Library, so
   // a download searches for the same one.
   releaseMbid?: string | null;

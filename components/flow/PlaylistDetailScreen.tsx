@@ -383,7 +383,6 @@ function PlaylistPage({
     <>
       <CollectionPage
         title={playlist.name}
-        collection={collection}
         jobs={jobs}
         jobsLoading={jobsLoading}
         toolbar={toolbar}
