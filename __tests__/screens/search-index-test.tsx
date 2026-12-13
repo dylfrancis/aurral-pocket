@@ -1,4 +1,10 @@
 let mockSearchLayout: { id: string; enabled: boolean }[] | null = null;
+// Its own suite covers how a clip plays and what happens when it can't load.
+jest.mock("@/lib/player/preview-watch", () => ({
+  playPreview: jest.fn(() => Promise.resolve()),
+  stopPreview: jest.fn(),
+}));
+
 jest.mock("@react-native-async-storage/async-storage", () => ({
   __esModule: true,
   default: {
@@ -231,7 +237,8 @@ import SearchScreen from "@/app/(app)/(tabs)/(search)/index";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { getFlowStatus } from "@/lib/api/flow";
 import { getEditorialShelf, getMadeForYou } from "@/lib/api/search";
-import { playItem, playQueueFrom } from "@/lib/player/player";
+import { playQueueFrom } from "@/lib/player/player";
+import { playPreview } from "@/lib/player/preview-watch";
 import { flowKeys, searchKeys } from "@/lib/query-keys";
 import type { FlowStatusSnapshot, SharedPlaylist } from "@/lib/types/flow";
 import type {
@@ -254,7 +261,7 @@ const mockUseTagSuggestions = useTagSuggestions as jest.Mock;
 const mockUseLibraryLookup = useLibraryLookup as jest.Mock;
 const mockUseLibrarySearch = useLibrarySearch as jest.Mock;
 const mockPlayQueueFrom = playQueueFrom as jest.Mock;
-const mockPlayItem = playItem as jest.Mock;
+const mockPlayPreview = playPreview as jest.Mock;
 const mockGetMadeForYou = getMadeForYou as jest.Mock;
 const mockGetEditorialShelf = getEditorialShelf as jest.Mock;
 const mockGetFlowStatus = getFlowStatus as jest.Mock;
@@ -496,7 +503,7 @@ describe("SearchScreen", () => {
     expect(screen.queryByText("Creep (Acoustic)")).toBeNull();
 
     await fireEvent.press(screen.getByText("TLC · CrazySexyCool"));
-    expect(mockPlayItem).toHaveBeenCalledWith(
+    expect(mockPlayPreview).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "preview:rec-tlc",
         url: "http://server/api/deezer/preview?artist=TLC&track=Creep&token=token",

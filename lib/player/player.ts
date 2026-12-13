@@ -44,6 +44,7 @@ import {
 import {
   conversionFailedListeners,
   currentQueueRevision,
+  listenerPauseListeners,
   playbackFailedListeners,
   publishSeekHere,
   playbackStateChangeListeners,
@@ -190,6 +191,7 @@ export {
   type RemoteAnchor,
   type RemotePlayer,
   onConversionFailed,
+  onListenerPause,
   onPlaybackFailed,
   onPlaybackStateChange,
   onProgress,
@@ -454,6 +456,9 @@ function putQueueBack(
       if (player.queueOrder !== items) player.standIn = from;
       throw error;
     }
+    // A clip the engine was still trying to load, or a tap on play meanwhile,
+    // can leave it set to play, which the queue would take up.
+    if (!play && !player.casting) await TrackPlayer.pause();
     player.removedFromQueue = aside.removed;
     if (!player.currentPlaylistId || player.shuffleOn === aside.shuffle) return;
     if (player.shuffleOn) {
@@ -1217,6 +1222,7 @@ function mapQueuedTracks(update: (item: PlayerTrack) => PlayerTrack): void {
 export function pause(): Promise<void> {
   const remote = remoteRoute();
   if (remote) return remote.pause();
+  listenerPauseListeners.emit();
   return pauseHere();
 }
 
@@ -1229,8 +1235,8 @@ export async function pauseHere(): Promise<void> {
 /**
  * Pause the engine only while a preview clip holds it — clips are the only
  * queues without an album context. Preview surfaces fire this on blur and
- * on navigation, and album playback must survive those moments. So must a
- * clip in the queue's place, which no preview surface started.
+ * on navigation, and album playback must survive those moments. A clip in
+ * the queue's place is left to stopPreview, which gives the queue back.
  */
 export async function pauseClip(): Promise<void> {
   const remote = remoteRoute();
@@ -1300,6 +1306,7 @@ export function togglePlayback(): Promise<void> {
     player.playbackState === "playing" ||
     player.playbackState === "buffering"
   ) {
+    listenerPauseListeners.emit();
     return pauseHere();
   }
   if (player.endedAtQueueEnd && player.displayedTrack) {

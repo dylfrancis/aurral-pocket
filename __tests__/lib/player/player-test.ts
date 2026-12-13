@@ -1334,6 +1334,10 @@ describe("playback events", () => {
 
         expectQueueBack();
         expect(player.play).not.toHaveBeenCalled();
+        // Paused for sure, even if the engine was still set to play the clip.
+        expect(player.pause.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+          queue.loadPlaylist.mock.invocationCallOrder.at(-1)!,
+        );
         expect(result.current?.id).toBe("72");
         await unmount();
       },

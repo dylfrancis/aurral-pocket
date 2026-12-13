@@ -1,3 +1,9 @@
+// Its own suite covers how a clip plays and what happens when it can't load.
+jest.mock("@/lib/player/preview-watch", () => ({
+  playPreview: jest.fn(() => Promise.resolve()),
+  stopPreview: jest.fn(),
+}));
+
 jest.mock("burnt", () => ({ toast: jest.fn() }));
 
 let mockUser: {
@@ -112,12 +118,8 @@ import {
   getEditorialLinks,
   getEditorialPlaylist,
 } from "@/lib/api/search";
-import {
-  pauseClip,
-  playItem,
-  playQueueFrom,
-  togglePlayback,
-} from "@/lib/player/player";
+import { pauseClip, playQueueFrom, togglePlayback } from "@/lib/player/player";
+import { playPreview } from "@/lib/player/preview-watch";
 import { activityKeys, flowKeys, libraryKeys } from "@/lib/query-keys";
 import type { LibraryQueueTrack } from "@/lib/types/library";
 import type { EditorialPlaylist, EditorialTrack } from "@/lib/types/search";
@@ -309,7 +311,7 @@ describe("songs the Library doesn't have", () => {
     );
 
     expect(screen.getByLabelText("Lithium, not in your Library")).toBeTruthy();
-    expect(playItem).not.toHaveBeenCalled();
+    expect(playPreview).not.toHaveBeenCalled();
   });
 
   it("plays a tapped song's clip alone, with its details", async () => {
@@ -320,7 +322,7 @@ describe("songs the Library doesn't have", () => {
     );
 
     await waitFor(() =>
-      expect(playItem).toHaveBeenCalledWith(
+      expect(playPreview).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "Lithium",
           artist: "Nirvana",
@@ -350,10 +352,10 @@ describe("songs the Library doesn't have", () => {
 
     await fireEvent.press(second);
     expect(togglePlayback).toHaveBeenCalledTimes(1);
-    expect(playItem).not.toHaveBeenCalled();
+    expect(playPreview).not.toHaveBeenCalled();
 
     await fireEvent.press(first);
-    expect(playItem).toHaveBeenCalledWith(
+    expect(playPreview).toHaveBeenCalledWith(
       expect.objectContaining({ id: "deezer-878-0" }),
     );
   });
@@ -523,7 +525,7 @@ describe("tracks in the Library", () => {
       albumRef: "7",
     });
     expect(context).toMatchObject({ albumTitle: "90s Hits" });
-    expect(playItem).not.toHaveBeenCalled();
+    expect(playPreview).not.toHaveBeenCalled();
   });
 
   it("plays and shuffles only the Library's songs from the top", async () => {

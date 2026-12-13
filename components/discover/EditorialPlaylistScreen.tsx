@@ -42,7 +42,8 @@ import {
   editorialQueue,
 } from "@/lib/discover/editorial-queue";
 import { formatTrackCount } from "@/lib/discover/format";
-import { playItem, togglePlayback, useCurrentTrack } from "@/lib/player/player";
+import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
+import { playPreview } from "@/lib/player/preview-watch";
 import type { BrowseProvider } from "@/lib/types/search";
 import { BrowseTrackRow } from "./BrowseTrackRow";
 import { EditorialArtwork } from "./EditorialArtwork";
@@ -128,7 +129,7 @@ export function EditorialPlaylistScreen() {
         return;
       }
       const clip = editorialClipItem(item.id, item.track);
-      if (clip) void playItem(clip);
+      if (clip) void playPreview(clip);
     },
     [currentId, playLibrarySongs],
   );
