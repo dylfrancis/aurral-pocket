@@ -46,14 +46,7 @@ const job: FlowJob = {
 describe("PlaylistTrackRow", () => {
   // The lighter brand green falls below 4.5:1 on the light background.
   it("tints the playing song's title in the green that reads as text", async () => {
-    await render(
-      <PlaylistTrackRow
-        job={job}
-        collection={{ kind: "shared", id: "p-1" }}
-        position={1}
-        highestNumber={1}
-      />,
-    );
+    await render(<PlaylistTrackRow job={job} position={1} highestNumber={1} />);
 
     expect(StyleSheet.flatten(screen.getByText("Airbag").props.style)).toEqual(
       expect.objectContaining({ color: Colors.light.brandStrong }),

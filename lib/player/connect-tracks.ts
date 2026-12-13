@@ -1,5 +1,9 @@
 import { buildAuthenticatedUrl, getServerUrl } from "@/lib/api/client";
-import { favoriteEntityId, type TrackFavorite } from "@/lib/api/library";
+import {
+  favoriteEntityId,
+  trackFavoriteOf,
+  type TrackFavorite,
+} from "@/lib/api/library";
 import { isRecord } from "@/lib/is-record";
 import type { RadioSeed } from "@/lib/api/radio";
 import { audioFormatLabel } from "@/lib/player/audio-format";
@@ -66,12 +70,6 @@ const PLAIN_FORMATS: Record<string, string> = {
   wav: "WAV",
 };
 
-const FAVORITE_KINDS = new Set<TrackFavorite["kind"]>([
-  "song",
-  "flow-song",
-  "shared-song",
-]);
-
 function withoutToken(raw: string): string {
   const [base, query] = raw.split("?", 2);
   if (query === undefined) return raw;
@@ -114,18 +112,6 @@ function favoriteIdOf(favorite: TrackFavorite | null): string | null {
   return favorite
     ? shortOrNull(favoriteEntityId(favorite.kind, favorite.key), MAX_ID)
     : null;
-}
-
-function favoriteOf(id: string | null | undefined): TrackFavorite | null {
-  const match = id ? /^([a-z-]+):(.+)$/.exec(id) : null;
-  if (!match) return null;
-  const kind = match[1] as TrackFavorite["kind"];
-  if (!FAVORITE_KINDS.has(kind)) return null;
-  try {
-    return { kind, key: decodeURIComponent(match[2]) };
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -187,7 +173,7 @@ function sharedFields(track: ConnectTrack) {
     trackMbid: track.trackMbid ?? null,
     artistMbid: track.artistMbid ?? null,
     albumMbid: track.albumMbid ?? null,
-    favorite: favoriteOf(track.favoriteId),
+    favorite: trackFavoriteOf(track.favoriteId),
     albumRef:
       track.libraryAlbumId == null ? null : String(track.libraryAlbumId),
     audioFormat: audioFormatLabel(null, track.streamFormat ?? null),

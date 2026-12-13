@@ -15,10 +15,7 @@ import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useDetailScroll } from "@/hooks/use-detail-scroll";
 import { useSidePadding } from "@/hooks/use-side-insets";
-import {
-  isPlayableJob,
-  type PlaybackCollection,
-} from "@/lib/player/track-item";
+import { isPlayableJob } from "@/lib/player/track-item";
 import type { FlowJob, PlaylistStats } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
@@ -34,8 +31,6 @@ export function summaryLine(total: number, stats?: PlaylistStats) {
 
 type Props = {
   title: string;
-  /** Its favorites are starred under its kind and id. */
-  collection: Pick<PlaybackCollection, "kind" | "id">;
   jobs: FlowJob[];
   jobsLoading: boolean;
   /**
@@ -70,7 +65,6 @@ type Props = {
 
 export function CollectionPage({
   title,
-  collection,
   jobs,
   jobsLoading,
   toolbar,
@@ -111,17 +105,10 @@ export function CollectionPage({
   );
   const handleSearchCancel = useCallback(() => setSearchQuery(""), []);
 
-  // Only the two fields, so a refetched flow or playlist keeps rows as they are.
-  const { kind: collectionKind, id: collectionId } = collection;
-  const collectionRef = useMemo(
-    () => ({ kind: collectionKind, id: collectionId }),
-    [collectionKind, collectionId],
-  );
   const renderItem = useCallback(
     ({ item: { job, position } }: { item: TrackRowItem }) => (
       <PlaylistTrackRow
         job={job}
-        collection={collectionRef}
         position={position}
         // The whole list's, so the slot keeps its width through a search.
         highestNumber={jobs.length}
@@ -133,7 +120,6 @@ export function CollectionPage({
       />
     ),
     [
-      collectionRef,
       jobs.length,
       onPlayTrack,
       onTrackMenuPress,

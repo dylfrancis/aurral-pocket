@@ -319,7 +319,6 @@ function FlowPage({
     <>
       <CollectionPage
         title={flow.name}
-        collection={collection}
         jobs={jobs}
         jobsLoading={jobsLoading}
         toolbar={toolbar}

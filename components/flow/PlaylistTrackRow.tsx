@@ -11,8 +11,8 @@ import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { IS_IOS } from "@/constants/platform";
+import { trackFavoriteOf } from "@/lib/api/library";
 import { jobLibraryRequest } from "@/lib/library-downloads";
-import { jobFavorite, type PlaybackCollection } from "@/lib/player/track-item";
 import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import type { FlowJob } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -21,8 +21,6 @@ const COVER_SIZE = 44;
 
 type Props = {
   job: FlowJob;
-  /** The flow or playlist the job is in, which its favorite is starred under. */
-  collection: Pick<PlaybackCollection, "kind" | "id">;
   position: number;
   /** The list's highest number, which sets how wide the number's slot is. */
   highestNumber: number;
@@ -39,7 +37,6 @@ type Props = {
 
 export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   job,
-  collection,
   position,
   highestNumber,
   onPress,
@@ -60,10 +57,10 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   );
   const song = useMemo(
     () => ({
-      favorite: jobFavorite(job.id, collection),
+      favorite: trackFavoriteOf(job.favoriteId),
       trackMbid: job.trackMbid,
     }),
-    [job.id, job.trackMbid, collection],
+    [job.favoriteId, job.trackMbid],
   );
   const marks = useSongMarks(song, markSaved ? job.id : null);
 

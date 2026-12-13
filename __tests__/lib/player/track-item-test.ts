@@ -11,6 +11,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { favoriteEntityId } from "@/lib/api/library";
 import {
   jobToPlayerTrack,
   queueTrackToPlayerTrack,
@@ -197,6 +198,7 @@ describe("jobToPlayerTrack", () => {
     streamFormat: "m4a",
     libraryOwned: false,
     durationMs: 241_000,
+    favoriteId: "shared-song:pl-1:job-1",
   };
   const playlist: PlaybackCollection = {
     kind: "shared",
@@ -228,10 +230,23 @@ describe("jobToPlayerTrack", () => {
     });
   });
 
-  it("addresses a flow's own track as a flow song", () => {
-    expect(
-      jobToPlayerTrack(job, { ...playlist, kind: "flow" })?.favorite,
-    ).toEqual({ kind: "flow-song", key: "pl-1:job-1" });
+  // A song the playlist found in the Library has no job behind its own id,
+  // so one built from the job id is refused as an invalid target.
+  it.each([
+    ["the Library song once the Library has it", "song:recording:track-mb"],
+    [
+      "the flow's song, as the server encodes it",
+      "flow-song:flow-9:title:slowdive%7Calison",
+    ],
+  ])("stars %s by the id the server gave it", (_, favoriteId) => {
+    const favorite = jobToPlayerTrack(
+      { ...job, favoriteId },
+      playlist,
+    )?.favorite;
+
+    expect(favorite && favoriteEntityId(favorite.kind, favorite.key)).toBe(
+      favoriteId,
+    );
   });
 
   it("carries its album's cover once it's known", () => {

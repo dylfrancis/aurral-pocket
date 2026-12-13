@@ -1,6 +1,6 @@
 import { authenticatedClipUrl, buildAuthenticatedUrl } from "@/lib/api/client";
 import { getFlowArtworkPath, getFlowStreamPath } from "@/lib/api/flow";
-import type { TrackFavorite } from "@/lib/api/library";
+import { trackFavoriteOf, type TrackFavorite } from "@/lib/api/library";
 import type { PlayQueueTrack } from "@/lib/api/play-queue";
 import { audioFormatLabel } from "@/lib/player/audio-format";
 import type { FlowJob } from "@/lib/types/flow";
@@ -348,17 +348,6 @@ export type PlaybackCollection = {
   recordHistory?: boolean;
 };
 
-/** A flow or playlist song is starred under its collection and job ids. */
-export function jobFavorite(
-  jobId: string,
-  collection: Pick<PlaybackCollection, "kind" | "id">,
-): TrackFavorite {
-  return {
-    kind: collection.kind === "flow" ? "flow-song" : "shared-song",
-    key: `${collection.id}:${jobId}`,
-  };
-}
-
 /**
  * A saved job has no file yet: its stream path redirects to a 30-second Deezer
  * preview.
@@ -397,7 +386,9 @@ export function jobToPlayerTrack(
     trackMbid: job.trackMbid,
     artistMbid: job.artistMbid,
     albumMbid: job.albumMbid,
-    favorite: jobFavorite(job.id, collection),
+    // Not built from the job id: a song the playlist found in the Library
+    // has no job behind its id, and the server refuses it.
+    favorite: trackFavoriteOf(job.favoriteId),
     audioFormat: audioFormatLabel(job.qualityFormat, job.streamFormat),
     bitrateKbps: job.qualityBitrateKbps ?? null,
     ...(job.status === "saved" ? { isPreview: true } : {}),

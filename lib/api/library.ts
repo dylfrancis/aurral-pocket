@@ -454,6 +454,28 @@ export function favoriteEntityId(kind: FavoriteKind, key: string) {
   return `${kind}:${encodeURIComponent(key).replaceAll("%3A", ":")}`;
 }
 
+const TRACK_FAVORITE_KINDS = new Set<string>([
+  "song",
+  "flow-song",
+  "shared-song",
+]);
+
+/** A song's favorite from an id the server built. Null for any other kind. */
+export function trackFavoriteOf(
+  id: string | null | undefined,
+): TrackFavorite | null {
+  const match = id ? /^([a-z-]+):(.+)$/.exec(id) : null;
+  if (!match || !TRACK_FAVORITE_KINDS.has(match[1])) return null;
+  try {
+    return {
+      kind: match[1] as TrackFavorite["kind"],
+      key: decodeURIComponent(match[2]),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Read the signed-in user's starred artists, albums and tracks. */
 export async function getLibraryFavorites(): Promise<LibraryFavorites> {
   const favorites = await api.get<LibraryFavoritesWire>("/library/favorites");
