@@ -53,6 +53,9 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => {
   };
 });
 
+// Loaded with the song sheet; its artwork pulls in Reanimated.
+jest.mock("@/components/share/ShareSheet", () => ({ ShareSheet: () => null }));
+
 jest.mock("@/components/library/TrackActionsSheet", () => {
   const { Text } = require("react-native");
   return {

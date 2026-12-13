@@ -8,6 +8,7 @@ export function SettingsSwitch({
   value,
   onChange,
   accessibilityLabel,
+  disabled,
 }: SettingsSwitchProps) {
   const colors = useColors();
   return (
@@ -15,6 +16,7 @@ export function SettingsSwitch({
       value={value}
       onValueChange={onChange}
       label={accessibilityLabel}
+      disabled={disabled}
       modifiers={[
         // The row draws the label. A SwiftUI toggle with an empty one still
         // stretches.

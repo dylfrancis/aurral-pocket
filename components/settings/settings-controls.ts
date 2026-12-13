@@ -13,6 +13,7 @@ export type SettingsSwitchProps = {
   onChange: (value: boolean) => void;
   /** For a switch outside a settings row, which names it there. */
   accessibilityLabel?: string;
+  disabled?: boolean;
 };
 
 export type SettingsAction = {

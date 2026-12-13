@@ -22,6 +22,8 @@ import {
   useAddToPlaylist,
 } from "@/components/flow/AddToPlaylistSheet";
 import { AddArtistSheet } from "@/components/search/AddArtistSheet";
+import { ShareSheet } from "@/components/share/ShareSheet";
+import { useShareSheet } from "@/components/share/use-share-sheet";
 import {
   ItemActionsContext,
   type ItemActions,
@@ -42,6 +44,7 @@ export function ItemActionsProvider({ children }: { children: ReactNode }) {
   const [artist, setArtist] = useState<ArtistActionsTarget | null>(null);
   const [playlist, setPlaylist] = useState<PlaylistActionsTarget | null>(null);
   const addToPlaylist = useAddToPlaylist();
+  const share = useShareSheet();
   const [matching, setMatching] = useState<Matching | null>(null);
   const [adding, setAdding] = useState<Adding | null>(null);
   const addArtistSheet = useSheet();
@@ -94,6 +97,7 @@ export function ItemActionsProvider({ children }: { children: ReactNode }) {
           target={album}
           canAddToPlaylist={addToPlaylist.canAddToPlaylist}
           onAddToPlaylist={addToPlaylist.openMany}
+          onShare={share.open}
           onClose={() => setAlbum(null)}
         />
       ) : null}
@@ -101,12 +105,14 @@ export function ItemActionsProvider({ children }: { children: ReactNode }) {
         <ArtistActionsSheet
           target={artist}
           handoffs={handoffs}
+          onShare={share.open}
           onClose={() => setArtist(null)}
         />
       ) : null}
       {playlist ? (
         <PlaylistActionsSheet
           target={playlist}
+          onShare={share.open}
           onClose={() => setPlaylist(null)}
         />
       ) : null}
@@ -114,6 +120,7 @@ export function ItemActionsProvider({ children }: { children: ReactNode }) {
         selection={addToPlaylist.selection}
         onClose={addToPlaylist.close}
       />
+      <ShareSheet target={share.target} onClose={share.close} />
       {matching ? (
         <MatchArtistSheet
           libraryArtistId={matching.libraryArtistId}

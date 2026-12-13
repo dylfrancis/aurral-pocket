@@ -153,6 +153,9 @@ export function toPlayerTrack(
  * toPlayerTrack without the URL, for saving a track to the phone with no
  * session in hand. Null when the track has no streamPath.
  */
+export const UNKNOWN_ARTIST = "Unknown Artist";
+export const UNKNOWN_ALBUM = "Unknown Album";
+
 export function libraryTrackFields(
   track: Track,
   album: PlayerAlbumContext,
@@ -162,8 +165,8 @@ export function libraryTrackFields(
     id: String(track.id),
     title: track.trackName,
     // A compilation's track names its own artist, not "Various Artists".
-    artist: track.artistName || album.artistName || "Unknown Artist",
-    album: album.albumTitle || "Unknown Album",
+    artist: track.artistName || album.artistName || UNKNOWN_ARTIST,
+    album: album.albumTitle || UNKNOWN_ALBUM,
     duration: secondsOf(track.durationMs),
     artwork: album.artworkUrl || null,
     streamPath: track.streamPath,
@@ -285,8 +288,8 @@ export function searchTrackToPlayerTrack(
   return {
     id: track.id,
     title: track.title,
-    artist: album.artistName || "Unknown Artist",
-    album: album.albumTitle || "Unknown Album",
+    artist: album.artistName || UNKNOWN_ARTIST,
+    album: album.albumTitle || UNKNOWN_ALBUM,
     duration: secondsOf(track.durationMs),
     url,
     artwork: album.artworkUrl,

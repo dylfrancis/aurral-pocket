@@ -28,6 +28,7 @@ import { getArtistQueue } from "@/lib/api/library";
 import { isValidMbid } from "@/lib/blocklist";
 import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
+import { artistShareTarget, type ShareTarget } from "@/lib/share-links";
 import {
   artistPlayerContext,
   queueTracksToPlayerTracks,
@@ -58,10 +59,12 @@ export type ArtistSheetHandoffs = {
 export function ArtistActionsSheet({
   target,
   handoffs,
+  onShare,
   onClose,
 }: {
   target: ArtistActionsTarget;
   handoffs: ArtistSheetHandoffs;
+  onShare: (target: ShareTarget) => void;
   onClose: () => void;
 }) {
   const { sheet, closeThen } = useTargetSheet(target, onClose);
@@ -102,6 +105,7 @@ export function ArtistActionsSheet({
           target={target}
           mbid={mbid}
           handoffs={handoffs}
+          onShare={onShare}
           closeThen={closeThen}
         />
       ) : mbid ? (
@@ -120,11 +124,13 @@ function LibraryArtistActions({
   target,
   mbid,
   handoffs,
+  onShare,
   closeThen,
 }: {
   target: ArtistActionsTarget;
   mbid: string | undefined;
   handoffs: ArtistSheetHandoffs;
+  onShare: (target: ShareTarget) => void;
   closeThen: CloseThen;
 }) {
   const queryClient = useQueryClient();
@@ -179,6 +185,13 @@ function LibraryArtistActions({
     (source) => source === "aurral" || source === "readonly",
   );
   const isFavorite = artist?.userFavorite === true;
+  const shareTarget = artistShareTarget({
+    name,
+    artistMbid: mbid,
+    // Without an MBID, the page's ref is the Library id.
+    libraryArtistId: artist?.id ?? (mbid ? null : target.ref),
+    coverUrl: target.coverUrl,
+  });
 
   return (
     <>
@@ -245,6 +258,13 @@ function LibraryArtistActions({
           label={`Re-search Missing (${missingCount})`}
           disabled={isResearching}
           onPress={closeThen(() => researchMissing())}
+        />
+      ) : null}
+      {shareTarget ? (
+        <SheetAction
+          icon="share"
+          label="Share…"
+          onPress={closeThen(() => onShare(shareTarget))}
         />
       ) : null}
       <PluginSheetActions items={pluginActions} closeThen={closeThen} />

@@ -33,6 +33,7 @@ import { useStartRadio } from "@/hooks/player/use-start-radio";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup";
 import { useOpenArtist } from "@/hooks/use-open-artist";
+import { albumShareTarget, type ShareTarget } from "@/lib/share-links";
 import { sortByDisc } from "@/lib/album-discs";
 import { getEditorialLinks } from "@/lib/api/search";
 import { releaseYear } from "@/lib/date-time";
@@ -74,11 +75,13 @@ export function AlbumActionsSheet({
   target,
   canAddToPlaylist,
   onAddToPlaylist,
+  onShare,
   onClose,
 }: {
   target: AlbumActionsTarget;
   canAddToPlaylist: boolean;
   onAddToPlaylist: (selection: PlaylistSelection) => void;
+  onShare: (target: ShareTarget) => void;
   onClose: () => void;
 }) {
   const { sheet, closeThen } = useTargetSheet(target, onClose);
@@ -133,6 +136,7 @@ export function AlbumActionsSheet({
           target={{ ...target, mbid, artistMbid }}
           canAddToPlaylist={canAddToPlaylist}
           onAddToPlaylist={onAddToPlaylist}
+          onShare={onShare}
           closeThen={closeThen}
         />
       ) : resolving ? (
@@ -158,12 +162,14 @@ function LibraryAlbumActions({
   target,
   canAddToPlaylist,
   onAddToPlaylist,
+  onShare,
   closeThen,
 }: {
   albumRef: string;
   target: AlbumActionsTarget;
   canAddToPlaylist: boolean;
   onAddToPlaylist: (selection: PlaylistSelection) => void;
+  onShare: (target: ShareTarget) => void;
   closeThen: CloseThen;
 }) {
   const queryClient = useQueryClient();
@@ -271,6 +277,15 @@ function LibraryAlbumActions({
 
   const showArtist = target.showArtist !== false && !!(artistMbid || artistId);
   const saveState = saveOffline.status?.state ?? null;
+  const shareTarget = albumShareTarget({
+    title,
+    artistName,
+    albumMbid,
+    artistMbid,
+    // Aurral finds the album by the page's ref until its record is read.
+    libraryAlbumId: album?.canonicalId || albumRef,
+    coverUrl,
+  });
 
   if (offline && !savedTracks)
     return <SheetNote>Not saved on this phone.</SheetNote>;
@@ -346,6 +361,13 @@ function LibraryAlbumActions({
           onPress={closeThen(() =>
             openArtist({ mbid: artistMbid || artistId, name: artistName }),
           )}
+        />
+      ) : null}
+      {!offline && shareTarget ? (
+        <SheetAction
+          icon="share"
+          label="Share…"
+          onPress={closeThen(() => onShare(shareTarget))}
         />
       ) : null}
       {!offline && research.visible ? (

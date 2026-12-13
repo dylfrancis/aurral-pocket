@@ -8,6 +8,7 @@ import type {
   LibrarySort,
 } from "@/lib/types/library";
 import type { LyricsLookup } from "@/lib/types/lyrics";
+import type { ShareRefs } from "@/lib/api/share-links";
 import type {
   BrowseProvider,
   EditorialShelfScope,
@@ -241,6 +242,11 @@ export const flowKeys = {
 export const meKeys = {
   listeningHistory: () => ["me", "listeningHistory"] as const,
   scrobbleStatus: () => ["me", "scrobbleStatus"] as const,
+};
+
+export const shareKeys = {
+  links: () => ["shareLinks"] as const,
+  availability: (refs: ShareRefs) => ["shareAvailability", refs] as const,
 };
 
 export const pluginKeys = {

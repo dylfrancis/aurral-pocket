@@ -12,6 +12,8 @@ import {
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
 import { PluginSheetActions } from "@/components/plugins/PluginMenuActions";
+import { ShareSheet } from "@/components/share/ShareSheet";
+import { useShareSheet } from "@/components/share/use-share-sheet";
 import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
@@ -35,6 +37,11 @@ import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useIsOffline } from "@/lib/offline/network";
 import { hasRadioSeed, radioSeedFor } from "@/lib/player/radio";
+import {
+  playerTrackShareTarget,
+  songShareTarget,
+  type ShareTarget,
+} from "@/lib/share-links";
 import { songPageLinks, type SongPageLinks } from "@/lib/song-links";
 import { Fonts } from "@/constants/theme";
 import {
@@ -147,8 +154,8 @@ export function libraryPlaylistTrack(
 }
 
 /**
- * The playlist sheet stays outside the content, because it opens once this
- * has closed. So does the delete, which is confirmed then.
+ * The playlist and share sheets stay outside the content, because they open
+ * once this has closed. So does the delete, which is confirmed then.
  */
 export function TrackActionsSheet({
   target,
@@ -162,6 +169,7 @@ export function TrackActionsSheet({
 }) {
   const addToPlaylist = useAddToPlaylist();
   const deleteTrack = useDeleteLibraryTrack(onDeleted);
+  const share = useShareSheet();
 
   return (
     <>
@@ -170,6 +178,7 @@ export function TrackActionsSheet({
           target={target}
           canAddToPlaylist={addToPlaylist.canAddToPlaylist}
           onAddToPlaylist={addToPlaylist.open}
+          onShare={share.open}
           deleteTrack={deleteTrack}
           onClose={onClose}
         />
@@ -178,6 +187,7 @@ export function TrackActionsSheet({
         selection={addToPlaylist.selection}
         onClose={addToPlaylist.close}
       />
+      <ShareSheet target={share.target} onClose={share.close} />
     </>
   );
 }
@@ -186,12 +196,14 @@ function TrackActionsContent({
   target,
   canAddToPlaylist,
   onAddToPlaylist,
+  onShare,
   deleteTrack,
   onClose,
 }: {
   target: TrackActionsTarget;
   canAddToPlaylist: boolean;
   onAddToPlaylist: (track: SharedPlaylistTrack) => void;
+  onShare: (target: ShareTarget) => void;
   deleteTrack: ReturnType<typeof useDeleteLibraryTrack>;
   onClose: () => void;
 }) {
@@ -284,6 +296,34 @@ function TrackActionsContent({
     target.showArtist === false ? NO_LINKS : links,
   );
   const albumHref = useSongAlbumHref(albumLink);
+  // The link comes from the server.
+  const shareTarget = offline
+    ? null
+    : track
+      ? songShareTarget({
+          title: track.trackName,
+          artistName: track.artistName || album.artistName,
+          albumTitle: album.albumTitle,
+          trackMbid: track.mbid,
+          albumMbid: album.albumMbid,
+          artistMbid: album.artistMbid,
+          libraryTrackId: String(track.id),
+          ...libraryIdsOf(track.streamPath ?? null),
+          durationMs: track.durationMs,
+          coverUrl: album.coverPath,
+        })
+      : item
+        ? playerTrackShareTarget(item)
+        : playlistTrack
+          ? songShareTarget({
+              title: playlistTrack.trackName,
+              artistName: playlistTrack.artistName,
+              albumTitle: playlistTrack.albumName,
+              trackMbid: playlistTrack.trackMbid,
+              albumMbid: playlistTrack.albumMbid,
+              artistMbid: playlistTrack.artistMbid,
+            })
+          : null;
 
   return (
     <ActionsSheet sheet={sheet}>
@@ -373,6 +413,13 @@ function TrackActionsContent({
           icon="artist"
           label="Go to Artist"
           onPress={closeThen(() => openArtist(artistLink))}
+        />
+      ) : null}
+      {shareTarget ? (
+        <SheetAction
+          icon="share"
+          label="Share…"
+          onPress={closeThen(() => onShare(shareTarget))}
         />
       ) : null}
       <PluginSheetActions items={pluginActions} closeThen={closeThen} />

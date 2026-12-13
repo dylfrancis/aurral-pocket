@@ -1,10 +1,15 @@
 jest.mock("@/lib/api/client", () => ({
-  api: { post: jest.fn() },
+  api: { get: jest.fn(), post: jest.fn() },
 }));
 
 import { api } from "@/lib/api/client";
-import { createTrackShareLink } from "@/lib/api/share-links";
+import {
+  createShareLink,
+  createTrackShareLink,
+  getSharedLinks,
+} from "@/lib/api/share-links";
 
+const mockGet = api.get as jest.Mock;
 const mockPost = api.post as jest.Mock;
 const URL = "https://aurral.org/s/sAbCdEfGhIjKlMnO";
 
@@ -39,5 +44,57 @@ describe("createTrackShareLink", () => {
         artistName: "Radiohead",
       }),
     ).toBeNull();
+  });
+});
+
+describe("createShareLink", () => {
+  // The server reads the refs at the top of the body, beside the manifest.
+  it("sends the item's refs beside its manifest and the options", async () => {
+    mockPost.mockResolvedValue({
+      link: { id: 4, url: URL, shareFiles: true, expiresAt: 1_800_000_000_000 },
+    });
+    const manifest = {
+      kind: "album" as const,
+      title: "OK Computer",
+      artistName: "Radiohead",
+      tracks: [],
+    };
+
+    const link = await createShareLink({
+      refs: { kind: "album", libraryAlbumId: "12", title: "OK Computer" },
+      manifest,
+      shareFiles: true,
+      allowDownload: false,
+      expiresIn: "7d",
+    });
+
+    expect(mockPost).toHaveBeenCalledWith("/share-links", {
+      kind: "album",
+      libraryAlbumId: "12",
+      title: "OK Computer",
+      manifest,
+      shareFiles: true,
+      allowDownload: false,
+      expiresIn: "7d",
+    });
+    expect(link).toEqual({
+      url: URL,
+      shareFiles: true,
+      expiresAt: 1_800_000_000_000,
+    });
+  });
+});
+
+describe("getSharedLinks", () => {
+  // Aurral numbers its links; the list finds a stopped one by its id.
+  it("reads each link's id as text", async () => {
+    mockGet.mockResolvedValue({
+      links: [{ id: 7, kind: "track", title: "Airbag" }],
+      tunnel: "online",
+    });
+
+    const { links } = await getSharedLinks();
+
+    expect(links[0].id).toBe("7");
   });
 });

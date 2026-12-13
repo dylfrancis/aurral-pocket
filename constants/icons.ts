@@ -64,11 +64,13 @@ export const ICONS = {
   },
   savingOffline: { ios: "arrow.down.circle.dotted", android: "downloading" },
   search: { ios: "magnifyingglass", android: "search" },
+  copyLink: { ios: "doc.on.doc", android: "content_copy" },
   share: { ios: "square.and.arrow.up", android: "share" },
   shuffle: { ios: "shuffle", android: "shuffle" },
   start: { ios: "play.circle", android: "play_circle" },
   startRadio: { ios: "radio", android: "radio" },
   stopDownload: { ios: "stop.circle", android: "stop_circle" },
+  stopSharing: { ios: "stop.circle", android: "stop_circle" },
   unblock: { ios: "checkmark.circle", android: "check_circle" },
 
   // Player
@@ -150,6 +152,7 @@ export const ICONS = {
   recommended: { ios: "hand.thumbsup", android: "thumb_up" },
   server: { ios: "server.rack", android: "dns" },
   shazamHistory: { ios: "clock.arrow.circlepath", android: "history" },
+  sharedLinks: { ios: "link", android: "link" },
   song: { ios: "music.note", android: "music_note" },
   sourceCode: {
     ios: "chevron.left.forwardslash.chevron.right",
