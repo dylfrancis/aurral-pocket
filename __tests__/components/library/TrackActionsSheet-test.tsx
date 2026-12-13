@@ -51,6 +51,23 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
   AddToPlaylistSheet: () => null,
 }));
 
+// Stands in for the share sheet, which has its own tests: this says what it
+// was opened for.
+jest.mock("@/components/share/ShareSheet", () => {
+  const React = require("react");
+  const { Text } = require("react-native");
+  return {
+    ShareSheet: ({ target }: any) =>
+      target
+        ? React.createElement(
+            Text,
+            { testID: "share-sheet" },
+            JSON.stringify(target.refs),
+          )
+        : null,
+  };
+});
+
 import { Alert, type AlertButton } from "react-native";
 import {
   act,
@@ -258,6 +275,48 @@ describe("TrackActionsSheet", () => {
 
     expect(await screen.findByText("Play Next")).toBeTruthy();
     expect(screen.queryByText("Note these tracks")).toBeNull();
+  });
+});
+
+describe("Share", () => {
+  it("opens the share sheet once this one closes, with the song's Library ids", async () => {
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet
+          target={{ item: SEARCH_SONG, album: ALBUM }}
+          onClose={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await fireEvent.press(await screen.findByText("Share…"));
+
+    const refs = JSON.parse(
+      (await screen.findByTestId("share-sheet")).props.children,
+    );
+    expect(refs).toEqual({
+      kind: "track",
+      libraryTrackId: "77",
+      libraryAlbumId: "12",
+      title: "Karma Police",
+      artistName: "Radiohead",
+      albumTitle: "OK Computer",
+    });
+  });
+
+  it("offers none offline, since the server makes the link", async () => {
+    mockOffline = true;
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet
+          target={{ item: SEARCH_SONG, album: ALBUM }}
+          onClose={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Play Next")).toBeTruthy();
+    expect(screen.queryByText("Share…")).toBeNull();
   });
 });
 

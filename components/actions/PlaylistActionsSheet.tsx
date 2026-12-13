@@ -12,6 +12,7 @@ import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow
 import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
+import { useHasUserAccount } from "@/hooks/share/use-share-links";
 import {
   useAddEditorialPlaylist,
   useEditorialPlaylist,
@@ -27,6 +28,7 @@ import {
 import { formatTrackCount } from "@/lib/discover/format";
 import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
+import { playlistShareTarget, type ShareTarget } from "@/lib/share-links";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import type {
   EditorialPlaylist,
@@ -39,9 +41,11 @@ export type PlaylistActionsTarget = EditorialPlaylistSummary;
 /** Mounted while a card's long press has a target. */
 export function PlaylistActionsSheet({
   target,
+  onShare,
   onClose,
 }: {
   target: PlaylistActionsTarget;
+  onShare: (target: ShareTarget) => void;
   onClose: () => void;
 }) {
   const { sheet, closeThen } = useTargetSheet(target, onClose);
@@ -78,6 +82,7 @@ export function PlaylistActionsSheet({
           target={target}
           songs={editorialQueue(playlist)}
           playlist={playlist}
+          onShare={onShare}
           closeThen={closeThen}
         />
       ) : isPending ? (
@@ -93,15 +98,18 @@ function PlaylistActions({
   target,
   songs,
   playlist,
+  onShare,
   closeThen,
 }: {
   target: PlaylistActionsTarget;
   /** The playlist's songs the Library has, which are all that play. */
   songs: PlayerTrack[];
   playlist: EditorialPlaylist;
+  onShare: (target: ShareTarget) => void;
   closeThen: CloseThen;
 }) {
   const hasPermission = useHasPermission();
+  const hasAccount = useHasUserAccount();
   const startQueue = useStartQueue();
   const queue = useQueueActions();
   const addPlaylist = useAddEditorialPlaylist(target.provider, target.id);
@@ -118,6 +126,15 @@ function PlaylistActions({
   // A song asked for on the page is asked for again here; the server reuses
   // the request it has.
   const downloads = usePlaylistDownloads(items);
+  // Aurral shares only playlists in the Library, so this shares that copy.
+  const shareTarget =
+    hasAccount && hasPermission("accessPlaylists") && playlist.libraryPlaylistId
+      ? // Its Library copy's count isn't known here, so none is shown.
+        playlistShareTarget(
+          { id: playlist.libraryPlaylistId, name: playlist.name },
+          { coverUrl: target.artworkUrl },
+        )
+      : null;
 
   // Nothing else plays, so with none of its songs the sheet says why.
   const withSongs = (run: (songs: PlayerTrack[]) => unknown) =>
@@ -174,6 +191,13 @@ function PlaylistActions({
           label={`Download Missing Songs (${downloads.missingCount})`}
           disabled={downloads.isDownloadingMissing}
           onPress={closeThen(downloads.downloadMissing)}
+        />
+      ) : null}
+      {shareTarget ? (
+        <SheetAction
+          icon="share"
+          label="Share…"
+          onPress={closeThen(() => onShare(shareTarget))}
         />
       ) : null}
     </>

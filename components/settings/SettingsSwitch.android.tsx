@@ -11,12 +11,14 @@ export function SettingsSwitch({
   value,
   onChange,
   accessibilityLabel,
+  disabled,
 }: SettingsSwitchProps) {
   const colors = useColors();
   return (
     <Switch
       value={value}
       onCheckedChange={onChange}
+      enabled={!disabled}
       colors={{
         checkedTrackColor: colors.brand,
         checkedBorderColor: colors.brand,

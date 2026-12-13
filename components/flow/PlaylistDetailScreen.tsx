@@ -41,6 +41,10 @@ import {
   useSavedStatus,
 } from "@/lib/offline/saved-library";
 import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
+import { ShareSheet } from "@/components/share/ShareSheet";
+import { useShareSheet } from "@/components/share/use-share-sheet";
+import { useHasUserAccount } from "@/hooks/share/use-share-links";
+import { playlistShareTarget } from "@/lib/share-links";
 import type {
   TrackMenuAction,
   TrackMenuActionId,
@@ -149,6 +153,30 @@ function PlaylistPage({
   const deletePlaylist = useDeleteSharedPlaylist();
   const deleteTrack = useDeleteSharedPlaylistTrack();
   const settings = usePlaylistSettingsMenu(playlist);
+  const share = useShareSheet();
+  const openShare = share.open;
+  // The link comes from the server.
+  const isOffline = useIsOffline();
+  const hasAccount = useHasUserAccount();
+  const shareTarget = useMemo(
+    () =>
+      !isOffline && hasAccount
+        ? playlistShareTarget({
+            id: playlist.id,
+            name: playlist.name,
+            trackCount: playlist.trackCount,
+            artworkRevision: playlist.artworkRevision,
+          })
+        : null,
+    [
+      isOffline,
+      hasAccount,
+      playlist.id,
+      playlist.name,
+      playlist.trackCount,
+      playlist.artworkRevision,
+    ],
+  );
 
   const deleteMutate = deletePlaylist.mutate;
   const handleDelete = useCallback(() => {
@@ -282,6 +310,14 @@ function PlaylistPage({
           icon={nativeIcon("more")}
           accessibilityLabel="More actions"
         >
+          {shareTarget ? (
+            <Stack.Toolbar.MenuAction
+              icon={nativeIcon("share")}
+              onPress={() => openShare(shareTarget)}
+            >
+              Share…
+            </Stack.Toolbar.MenuAction>
+          ) : null}
           {settings.items}
           {pluginMenuSection(pluginActions)}
           {settings.leave ?? (
@@ -296,7 +332,15 @@ function PlaylistPage({
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
     ),
-    [settings.items, settings.leave, pluginActions, handleDelete, saveMenu],
+    [
+      shareTarget,
+      openShare,
+      settings.items,
+      settings.leave,
+      pluginActions,
+      handleDelete,
+      saveMenu,
+    ],
   );
 
   const summary = summaryLine(playlist.trackCount, stats);
@@ -376,6 +420,7 @@ function PlaylistPage({
         target={trackActions.target}
         onClose={trackActions.close}
       />
+      <ShareSheet target={share.target} onClose={share.close} />
       {settings.sheets}
     </>
   );

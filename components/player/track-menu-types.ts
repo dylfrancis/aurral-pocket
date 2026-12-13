@@ -13,6 +13,7 @@ export type TrackMenuActionId =
   | "save-offline"
   | "remove-offline"
   | "saved-with"
+  | "share"
   | "delete";
 
 export const TRACK_MENU_ICONS: Record<TrackMenuActionId, IconKey> = {
@@ -27,6 +28,7 @@ export const TRACK_MENU_ICONS: Record<TrackMenuActionId, IconKey> = {
   "save-offline": "saveOffline",
   "remove-offline": "removeOffline",
   "saved-with": "savedOffline",
+  share: "share",
   delete: "delete",
 };
 

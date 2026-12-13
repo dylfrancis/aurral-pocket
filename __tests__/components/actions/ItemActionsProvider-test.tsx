@@ -6,7 +6,11 @@ jest.mock("@/hooks/auth/use-has-permission", () => ({
 }));
 
 jest.mock("@/contexts/auth-context", () => ({
-  useAuth: () => ({ serverUrl: "http://server", token: "token" }),
+  useAuth: () => ({
+    serverUrl: "http://server",
+    token: "token",
+    user: { id: 1 },
+  }),
 }));
 
 jest.mock("@/lib/api/library", () => ({
@@ -60,6 +64,23 @@ jest.mock("@/lib/offline/saved-library", () => ({
   canPlayNow: () => true,
   useSavedStatus: jest.fn(() => null),
 }));
+
+// Stands in for the share sheet, which has its own tests: this says what it
+// was opened for.
+jest.mock("@/components/share/ShareSheet", () => {
+  const React = require("react");
+  const { Text } = require("react-native");
+  return {
+    ShareSheet: ({ target }: any) =>
+      target
+        ? React.createElement(
+            Text,
+            { testID: "share-sheet" },
+            JSON.stringify(target.refs),
+          )
+        : null,
+  };
+});
 
 // Artwork isn't what these sheets decide.
 jest.mock("@/components/library/CoverArtImage", () => ({
@@ -291,6 +312,25 @@ describe("album sheet", () => {
     expect(lookupLibraryAlbums).toHaveBeenCalledWith([ALBUM_MBID]);
   });
 
+  // Aurral finds an album by the page's ref as well as by its own id.
+  it("shares a Library album by its page ref while its record is still loading", async () => {
+    (getCanonicalAlbum as jest.Mock).mockReturnValue(new Promise(() => {}));
+    await longPress({ album: { ...LIBRARY_ALBUM, mbid: null } });
+
+    await fireEvent.press(await screen.findByText("Share…"));
+
+    const refs = JSON.parse(
+      (await screen.findByTestId("share-sheet")).props.children,
+    );
+    expect(refs).toEqual({
+      kind: "album",
+      libraryAlbumId: "12",
+      artistMbid: ARTIST_MBID,
+      title: "OK Computer",
+      artistName: "Radiohead",
+    });
+  });
+
   it("offers no Add Album when the Library lookup fails", async () => {
     mockPermissions.add("addAlbum");
     (lookupLibraryAlbums as jest.Mock).mockRejectedValue(new Error("500"));
@@ -475,6 +515,32 @@ describe("artist sheet", () => {
   );
 });
 
+it.each([
+  {
+    item: "an album",
+    target: {
+      album: {
+        mbid: ALBUM_MBID,
+        title: "OK Computer",
+        artistName: "Radiohead",
+      },
+    },
+    shows: "Add Album",
+  },
+  {
+    item: "an artist",
+    target: { artist: { ref: ARTIST_MBID, name: "Radiohead" } },
+    shows: "Add to Library",
+  },
+])("offers no Share for $item the Library lacks", async ({ target, shows }) => {
+  mockPermissions.add("addAlbum");
+  mockPermissions.add("addArtist");
+  await longPress(target);
+
+  expect(await screen.findByText(shows)).toBeTruthy();
+  expect(screen.queryByText("Share…")).toBeNull();
+});
+
 describe("playlist sheet", () => {
   const CARD: PlaylistActionsTarget = {
     provider: "deezer",
@@ -519,6 +585,33 @@ describe("playlist sheet", () => {
       expect(screen.getByText("Download Missing Songs (2)")).toBeTruthy();
     },
   );
+
+  // Aurral shares only playlists in the Library.
+  it("shares a saved playlist's Library copy, and offers no Share for one not saved", async () => {
+    mockPermissions.add("accessPlaylists");
+    (getEditorialPlaylist as jest.Mock).mockResolvedValue(PLAYLIST);
+    await longPress({ playlist: CARD });
+    expect(await screen.findByText("Add to Library")).toBeTruthy();
+    expect(screen.queryByText("Share…")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Dismiss sheet"));
+
+    (getEditorialPlaylist as jest.Mock).mockResolvedValue({
+      ...PLAYLIST,
+      libraryPlaylistId: "pl-1",
+    });
+    client.clear();
+    await fireEvent.press(screen.getByText("Tile"));
+    await fireEvent.press(await screen.findByText("Share…"));
+
+    const refs = JSON.parse(
+      (await screen.findByTestId("share-sheet")).props.children,
+    );
+    expect(refs).toEqual({
+      kind: "playlist",
+      playlistId: "pl-1",
+      title: "90s Hits",
+    });
+  });
 
   it("downloads the missing songs after the sheet has closed", async () => {
     mockPermissions.add("addAlbum");

@@ -85,6 +85,10 @@ export default function SettingsLayout() {
         options={{ title: "Artist Page", ...opaqueHeaderOptions(colors) }}
       />
       <Stack.Screen
+        name="settings/shared-links"
+        options={{ title: "Shared Links" }}
+      />
+      <Stack.Screen
         name="settings/shazam-history"
         options={{ title: "Shazam History" }}
       />

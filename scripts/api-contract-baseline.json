@@ -333,6 +333,10 @@
         "displayName": "null"
       }
     },
+    "GET /share-links": {
+      "links": [],
+      "tunnel": "string"
+    },
     "GET /users/me/discover-layout": {
       "layout": "null"
     },

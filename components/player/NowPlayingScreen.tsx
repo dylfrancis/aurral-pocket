@@ -66,6 +66,10 @@ import type {
 import { MarqueeText } from "@/components/ui/MarqueeText";
 import { SongMarks } from "@/components/library/SongMarks";
 import { useIsTrackCached } from "@/lib/offline/audio-cache";
+import { useIsOffline } from "@/lib/offline/network";
+import { playerTrackShareTarget } from "@/lib/share-links";
+import { ShareSheet } from "@/components/share/ShareSheet";
+import { useShareSheet } from "@/components/share/use-share-sheet";
 import { useIsTrackSaved } from "@/lib/offline/saved-library";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
@@ -361,6 +365,13 @@ export function NowPlayingScreen() {
   if (artistMbid) {
     menuActions.push({ id: "artist", title: "Go to Artist" });
   }
+  const share = useShareSheet();
+  // The link comes from the server.
+  const offline = useIsOffline();
+  const shareTarget = track && !offline ? playerTrackShareTarget(track) : null;
+  if (shareTarget) {
+    menuActions.push({ id: "share", title: "Share…" });
+  }
   const songSave = useSongSave();
   const saveAction = songSave.actionFor(track);
   if (saveAction) menuActions.push(saveAction);
@@ -413,6 +424,8 @@ export function NowPlayingScreen() {
       openAlbum();
     } else if (id === "artist") {
       openArtist();
+    } else if (id === "share") {
+      if (shareTarget) share.open(shareTarget);
     }
   };
 
@@ -755,6 +768,7 @@ export function NowPlayingScreen() {
         selection={addToPlaylist.selection}
         onClose={addToPlaylist.close}
       />
+      <ShareSheet target={share.target} onClose={share.close} />
     </GestureHandlerRootView>
   );
 }

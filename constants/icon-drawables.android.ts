@@ -90,6 +90,7 @@ import RepeatOne from "@expo/material-symbols/repeat_one.xml";
 import Schedule from "@expo/material-symbols/schedule.xml";
 import Search from "@expo/material-symbols/search.xml";
 import Sell from "@expo/material-symbols/sell.xml";
+import ContentCopy from "@expo/material-symbols/content_copy.xml";
 import Share from "@expo/material-symbols/share.xml";
 import Shuffle from "@expo/material-symbols/shuffle.xml";
 import SkipNext from "@expo/material-symbols/skip_next.xml";
@@ -156,11 +157,13 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   savedOffline: DownloadForOffline,
   savingOffline: Downloading,
   search: Search,
+  copyLink: ContentCopy,
   share: Share,
   shuffle: Shuffle,
   start: PlayCircle,
   startRadio: Radio,
   stopDownload: StopCircle,
+  stopSharing: StopCircle,
   unblock: CheckCircle,
   next: SkipNext,
   pause: Pause,
@@ -225,6 +228,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   recommended: ThumbUp,
   server: Dns,
   shazamHistory: History,
+  sharedLinks: Link,
   song: MusicNote,
   sourceCode: Code,
   star: Star,
