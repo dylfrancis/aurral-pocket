@@ -219,7 +219,7 @@ export {
 export {
   onLockScreenFavoritePress,
   setLockScreenFavorite,
-  type FavoriteStar,
+  type LockScreenFavorite,
 } from "@/lib/player/lock-screen-favorite";
 export { shelveForCar } from "@/lib/player/car-shelves";
 export {

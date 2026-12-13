@@ -14,7 +14,7 @@ import {
   onTrackHere,
   setLockScreenFavorite,
   trackHere,
-  type FavoriteStar,
+  type LockScreenFavorite,
 } from "@/lib/player/player";
 import { libraryIdsOf, queueEntryId } from "@/lib/player/track-item";
 import { queryClient } from "@/lib/query-client";
@@ -120,7 +120,7 @@ export function followLockScreenFavorite(): () => void {
     });
   }
 
-  function onPress(press: FavoriteStar): void {
+  function onPress(press: LockScreenFavorite): void {
     update();
     const { favorite, trackId, isFavorite } = reading;
     const isThisTrack = favorite !== null && press.trackId === trackId;

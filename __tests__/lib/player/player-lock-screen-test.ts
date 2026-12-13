@@ -96,10 +96,10 @@ it("shows the favorite once, sets each track's state on it, and hides it", async
           { notificationButtons: { android: androidModes } },
         ],
   );
-  const starStates = player.setNotificationButtonState.mock.calls.filter(
+  const favoriteStates = player.setNotificationButtonState.mock.calls.filter(
     ([state]) => state.buttonId === "favorite",
   );
-  expect(starStates).toEqual([
+  expect(favoriteStates).toEqual([
     [{ buttonId: "favorite", trackIds: ["77"], isActive: true }],
     [{ buttonId: "favorite", trackIds: ["78"], isActive: false }],
   ]);

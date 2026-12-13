@@ -15,27 +15,27 @@ import {
 } from "@/lib/player/engine-setup";
 import type { Listener } from "@/lib/player/player-store";
 
-const FAVORITE_STAR_ID = "favorite";
+const FAVORITE_BUTTON_ID = "favorite";
 /** iOS draws it as a star on the Lock Screen and in Control Center. */
 const LOCK_SCREEN_STAR: LockScreenButton = {
-  id: FAVORITE_STAR_ID,
+  id: FAVORITE_BUTTON_ID,
   command: "like",
   title: "Favorite",
 };
 const ANDROID_HEART: AndroidNotificationButton = {
-  id: FAVORITE_STAR_ID,
+  id: FAVORITE_BUTTON_ID,
   title: "Favorite",
   icon: "heart",
   activeIcon: "heart_filled",
 };
 
 /** `trackId` is the queue entry's queueEntryId, as the engine knows it. */
-export type FavoriteStar = { trackId: string; isFavorite: boolean };
+export type LockScreenFavorite = { trackId: string; isFavorite: boolean };
 
-let favoriteStarShown = false;
-let favoriteStarChange: Promise<void> = Promise.resolve();
-let favoriteStarPressWired = false;
-const favoriteStarPressListeners = createListeners<[FavoriteStar]>();
+let favoriteButtonShown = false;
+let favoriteButtonChange: Promise<void> = Promise.resolve();
+let favoritePressWired = false;
+const favoritePressListeners = createListeners<[LockScreenFavorite]>();
 
 /**
  * The engine replaces a platform's buttons whole, so the others are sent again
@@ -59,26 +59,28 @@ function favoriteButtons(shown: boolean): NotificationButtons {
 }
 
 /**
- * Fill or empty the favorite for `star.trackId` on the iOS Lock Screen or
+ * Fill or empty the favorite for `favorite.trackId` on the iOS Lock Screen or
  * Android's media controls, or hide it with null. Call it per current track:
  * the engine shows each track's last state.
  */
-export function setLockScreenFavorite(star: FavoriteStar | null): void {
-  if (star) {
+export function setLockScreenFavorite(
+  favorite: LockScreenFavorite | null,
+): void {
+  if (favorite) {
     try {
       TrackPlayer.setNotificationButtonState({
-        buttonId: FAVORITE_STAR_ID,
-        trackIds: [star.trackId],
-        isActive: star.isFavorite,
+        buttonId: FAVORITE_BUTTON_ID,
+        trackIds: [favorite.trackId],
+        isActive: favorite.isFavorite,
       });
     } catch {}
   }
-  const shown = star !== null;
-  if (shown === favoriteStarShown) return;
-  favoriteStarShown = shown;
+  const shown = favorite !== null;
+  if (shown === favoriteButtonShown) return;
+  favoriteButtonShown = shown;
   // After the engine's first configure, and one at a time, so the last call
   // decides. The other settings stay as they were.
-  favoriteStarChange = favoriteStarChange
+  favoriteButtonChange = favoriteButtonChange
     .then(configureEngine)
     .then(() =>
       TrackPlayer.configure({ notificationButtons: favoriteButtons(shown) }),
@@ -91,17 +93,17 @@ export function setLockScreenFavorite(star: FavoriteStar | null): void {
  * refused tap back with setLockScreenFavorite. Returns unsubscribe.
  */
 export function onLockScreenFavoritePress(
-  listener: Listener<FavoriteStar>,
+  listener: Listener<LockScreenFavorite>,
 ): () => void {
-  if (!favoriteStarPressWired) {
-    favoriteStarPressWired = true;
+  if (!favoritePressWired) {
+    favoritePressWired = true;
     callbackManager.subscribeToNotificationButtonPress(
       (buttonId, track, event) => {
-        if (buttonId !== FAVORITE_STAR_ID) return;
+        if (buttonId !== FAVORITE_BUTTON_ID) return;
         const press = { trackId: track.id, isFavorite: !!event.isActive };
-        favoriteStarPressListeners.emit(press);
+        favoritePressListeners.emit(press);
       },
     );
   }
-  return favoriteStarPressListeners.add(listener);
+  return favoritePressListeners.add(listener);
 }

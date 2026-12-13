@@ -33,19 +33,22 @@ jest.mock("@/lib/headless-session", () => ({
 // listeners.
 let mockTrack: PlayerTrack | null = null;
 const mockTrackListeners = new Set<() => void>();
-const mockSetStar = jest.fn();
-let mockTapStar: ((press: FavoriteStar) => void) | null = null;
+const mockSetFavorite = jest.fn();
+let mockTapFavorite: ((press: LockScreenFavorite) => void) | null = null;
 jest.mock("@/lib/player/player", () => ({
   trackHere: () => mockTrack,
   onTrackHere: (listener: () => void) => {
     mockTrackListeners.add(listener);
     return () => mockTrackListeners.delete(listener);
   },
-  setLockScreenFavorite: (star: FavoriteStar | null) => mockSetStar(star),
-  onLockScreenFavoritePress: (listener: (press: FavoriteStar) => void) => {
-    mockTapStar = listener;
+  setLockScreenFavorite: (favorite: LockScreenFavorite | null) =>
+    mockSetFavorite(favorite),
+  onLockScreenFavoritePress: (
+    listener: (press: LockScreenFavorite) => void,
+  ) => {
+    mockTapFavorite = listener;
     return () => {
-      mockTapStar = null;
+      mockTapFavorite = null;
     };
   },
 }));
@@ -60,7 +63,7 @@ import {
   getLibraryFavorites,
   updateLibraryFavorites,
 } from "@/lib/api/library";
-import type { FavoriteStar } from "@/lib/player/player";
+import type { LockScreenFavorite } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import { queryClient } from "@/lib/query-client";
 import type { LibraryFavorites } from "@/lib/types/library";
@@ -117,7 +120,7 @@ let stopFollowing: (() => void) | null = null;
 
 beforeEach(() => {
   mockTrack = SONG;
-  mockSetStar.mockClear();
+  mockSetFavorite.mockClear();
   mockFavorites.mockReset().mockResolvedValue(favorites([]));
   mockUpdateFavorites.mockReset().mockResolvedValue({ changedIds: [] });
 });
@@ -148,21 +151,21 @@ async function moveTo(track: PlayerTrack | null) {
   await settle();
 }
 
-async function tapStar(press: FavoriteStar) {
-  mockTapStar!(press);
+async function tapFavorite(press: LockScreenFavorite) {
+  mockTapFavorite!(press);
   await settle();
 }
 
 it("fills the favorite for a favorite song and hides it for a clip", async () => {
   mockFavorites.mockResolvedValue(favorites(["karma-police"]));
   await follow();
-  expect(mockSetStar).toHaveBeenLastCalledWith({
+  expect(mockSetFavorite).toHaveBeenLastCalledWith({
     trackId: "77",
     isFavorite: true,
   });
 
   await moveTo(CLIP);
-  expect(mockSetStar).toHaveBeenLastCalledWith(null);
+  expect(mockSetFavorite).toHaveBeenLastCalledWith(null);
 });
 
 it("sets the favorite again when the player moves onto a copy of the song", async () => {
@@ -172,7 +175,7 @@ it("sets the favorite again when the player moves onto a copy of the song", asyn
   // The engine draws it per queue entry, and the copy is a new one.
   await moveTo({ ...SONG, queueId: "77#2" });
 
-  expect(mockSetStar).toHaveBeenLastCalledWith({
+  expect(mockSetFavorite).toHaveBeenLastCalledWith({
     trackId: "77#2",
     isFavorite: true,
   });
@@ -187,40 +190,40 @@ it("keeps the favorite up while a radio track's favorite is read from its album"
   );
   mockFavorites.mockResolvedValue(favorites(["exit-music"]));
   await follow();
-  mockSetStar.mockClear();
+  mockSetFavorite.mockClear();
 
   await moveTo(RADIO_TRACK);
-  expect(mockSetStar).not.toHaveBeenCalled();
+  expect(mockSetFavorite).not.toHaveBeenCalled();
 
   answerAlbum([{ id: "78", identityKey: "exit-music" }]);
   await settle();
-  expect(mockSetStar.mock.calls).toEqual([
+  expect(mockSetFavorite.mock.calls).toEqual([
     [{ trackId: "78", isFavorite: true }],
   ]);
 });
 
 it("adds the song to favorites when the favorite is filled", async () => {
   await follow();
-  mockSetStar.mockClear();
+  mockSetFavorite.mockClear();
   mockFavorites.mockResolvedValue(favorites(["karma-police"]));
 
-  await tapStar({ trackId: "77", isFavorite: true });
+  await tapFavorite({ trackId: "77", isFavorite: true });
 
   expect(mockUpdateFavorites).toHaveBeenCalledWith(["song:karma-police"], true);
   // Filled from the tap through the reread, with no flicker back.
-  expect(mockSetStar.mock.calls).toEqual([
+  expect(mockSetFavorite.mock.calls).toEqual([
     [{ trackId: "77", isFavorite: true }],
   ]);
 });
 
 it("puts the favorite back when Aurral refuses the change", async () => {
   await follow();
-  mockSetStar.mockClear();
+  mockSetFavorite.mockClear();
   mockUpdateFavorites.mockRejectedValue(new Error("refused"));
 
-  await tapStar({ trackId: "77", isFavorite: true });
+  await tapFavorite({ trackId: "77", isFavorite: true });
 
-  expect(mockSetStar).toHaveBeenLastCalledWith({
+  expect(mockSetFavorite).toHaveBeenLastCalledWith({
     trackId: "77",
     isFavorite: false,
   });
@@ -229,12 +232,12 @@ it("puts the favorite back when Aurral refuses the change", async () => {
 it("puts the favorite back for a tap before the favorites have loaded", async () => {
   mockFavorites.mockReturnValue(new Promise(() => {}));
   await follow();
-  mockSetStar.mockClear();
+  mockSetFavorite.mockClear();
 
-  await tapStar({ trackId: "77", isFavorite: true });
+  await tapFavorite({ trackId: "77", isFavorite: true });
 
   expect(mockUpdateFavorites).not.toHaveBeenCalled();
-  expect(mockSetStar.mock.calls).toEqual([
+  expect(mockSetFavorite.mock.calls).toEqual([
     [{ trackId: "77", isFavorite: false }],
   ]);
 });
@@ -242,12 +245,12 @@ it("puts the favorite back for a tap before the favorites have loaded", async ()
 it("puts the favorite back for a tap on a track the player has left", async () => {
   mockFavorites.mockResolvedValue(favorites(["karma-police"]));
   await follow();
-  mockSetStar.mockClear();
+  mockSetFavorite.mockClear();
 
-  await tapStar({ trackId: "76", isFavorite: true });
+  await tapFavorite({ trackId: "76", isFavorite: true });
 
   expect(mockUpdateFavorites).not.toHaveBeenCalled();
-  expect(mockSetStar.mock.calls).toEqual([
+  expect(mockSetFavorite.mock.calls).toEqual([
     [{ trackId: "76", isFavorite: false }],
   ]);
 });
@@ -265,7 +268,7 @@ it("shows a toggle made on a screen while it's still in flight", async () => {
   );
   await settle();
 
-  expect(mockSetStar).toHaveBeenLastCalledWith({
+  expect(mockSetFavorite).toHaveBeenLastCalledWith({
     trackId: "77",
     isFavorite: true,
   });
@@ -273,7 +276,7 @@ it("shows a toggle made on a screen while it's still in flight", async () => {
 
 it("reads the favorites again once a sign-in has cleared them", async () => {
   await follow();
-  expect(mockSetStar).toHaveBeenLastCalledWith({
+  expect(mockSetFavorite).toHaveBeenLastCalledWith({
     trackId: "77",
     isFavorite: false,
   });
@@ -284,7 +287,7 @@ it("reads the favorites again once a sign-in has cleared them", async () => {
   mockSessionChanged!();
   await settle();
 
-  expect(mockSetStar).toHaveBeenLastCalledWith({
+  expect(mockSetFavorite).toHaveBeenLastCalledWith({
     trackId: "77",
     isFavorite: true,
   });
@@ -295,6 +298,6 @@ it("hides the favorite once the player has no track", async () => {
 
   await moveTo(null);
 
-  expect(mockSetStar).toHaveBeenLastCalledWith(null);
+  expect(mockSetFavorite).toHaveBeenLastCalledWith(null);
   expect(mockFavorites).toHaveBeenCalledTimes(1);
 });
