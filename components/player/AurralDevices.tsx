@@ -1,4 +1,4 @@
-import { Alert, View } from "react-native";
+import { Alert, View, type AlertButton } from "react-native";
 import {
   ConnectCard,
   ConnectDeviceList,
@@ -8,9 +8,11 @@ import {
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SheetAction } from "@/components/ui/SheetAction";
 import type { IconKey } from "@/constants/icons";
+import { IS_ANDROID } from "@/constants/platform";
 import { useCurrentTrack, type ControlledDevice } from "@/lib/player/player";
 import {
   controlDevice,
+  moveHere,
   moveToDevice,
   playHere,
   setDeviceVolume,
@@ -50,35 +52,52 @@ function deviceDetail(device: ConnectDeviceSummary, hasMusic: boolean) {
 }
 
 /**
- * An idle device takes the music; one that plays is controlled as it is,
- * unless the listener would rather move theirs there.
+ * An idle device takes the music. One with music of its own asks: bring its
+ * music here, send the phone's there, or control it as it is.
  */
-function pickDevice(device: ConnectDeviceSummary, hasMusic: boolean): void {
+function pickDevice(
+  device: ConnectDeviceSummary,
+  hasMusic: boolean,
+  thisPhone: string,
+): void {
   if (!device.hasQueue) {
     void (hasMusic ? moveToDevice : controlDevice)(device.clientId);
     return;
   }
-  if (!hasMusic) {
-    void controlDevice(device.clientId);
-    return;
-  }
-  const playing = device.trackTitle
-    ? `It's playing “${device.trackTitle}”. `
+  const song = device.trackTitle ? `“${device.trackTitle}”` : null;
+  const doing = song
+    ? device.isPlaying
+      ? `It's playing ${song}. `
+      : `It has ${song} paused. `
     : "";
+  const here = thisPhone.replace(/^This/, "this");
+  const actions: AlertButton[] = [
+    {
+      text: "Move Playback Here",
+      onPress: () => void moveHere(device.clientId),
+    },
+    ...(hasMusic
+      ? [
+          {
+            text: "Move Playback There",
+            onPress: () => void moveToDevice(device.clientId),
+          },
+        ]
+      : []),
+    {
+      text: `Control ${device.name}`,
+      onPress: () => void controlDevice(device.clientId),
+    },
+  ];
+  const cancel: AlertButton = { text: "Cancel", style: "cancel" };
   Alert.alert(
     `Control “${device.name}”?`,
-    `${playing}Move Playback There plays this music there instead.`,
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Move Playback There",
-        onPress: () => void moveToDevice(device.clientId),
-      },
-      {
-        text: `Control ${device.name}`,
-        onPress: () => void controlDevice(device.clientId),
-      },
-    ],
+    `${doing}Move Playback Here pauses it and plays its music on ${here}.${
+      hasMusic ? " Move Playback There plays this music there instead." : ""
+    }`,
+    // Android shows three buttons at most; a tap outside cancels there.
+    IS_ANDROID && actions.length > 2 ? actions : [cancel, ...actions],
+    { cancelable: true },
   );
 }
 
@@ -87,9 +106,11 @@ type DeviceRowsProps = {
   busyId: string | null;
   /** Music the device would take in place of its own. */
   hasMusic: boolean;
+  /** As in "This iPhone". */
+  thisPhone: string;
 };
 
-function DeviceRows({ devices, busyId, hasMusic }: DeviceRowsProps) {
+function DeviceRows({ devices, busyId, hasMusic, thisPhone }: DeviceRowsProps) {
   return devices.map((device) => (
     <SheetAction
       key={device.clientId}
@@ -98,19 +119,31 @@ function DeviceRows({ devices, busyId, hasMusic }: DeviceRowsProps) {
       detail={deviceDetail(device, hasMusic)}
       pending={device.clientId === busyId}
       disabled={busyId !== null}
-      onPress={() => pickDevice(device, hasMusic)}
+      onPress={() => pickDevice(device, hasMusic, thisPhone)}
     />
   ));
 }
 
 /** The account's other players, listed while the phone plays itself. */
-export function AurralDeviceSection({ hasMusic }: { hasMusic: boolean }) {
+export function AurralDeviceSection({
+  hasMusic,
+  thisPhone,
+}: {
+  hasMusic: boolean;
+  /** As in "This iPhone". */
+  thisPhone: string;
+}) {
   const { devices, busyId } = useConnectDevices();
   if (devices.length === 0) return null;
   return (
     <View>
       <SectionLabel>Aurral Devices</SectionLabel>
-      <DeviceRows devices={devices} busyId={busyId} hasMusic={hasMusic} />
+      <DeviceRows
+        devices={devices}
+        busyId={busyId}
+        hasMusic={hasMusic}
+        thisPhone={thisPhone}
+      />
     </View>
   );
 }
@@ -158,7 +191,12 @@ export function ControllingSheet({
           disabled={busyId !== null || (hasMusic && device.reconnecting)}
           onPress={() => (hasMusic ? void playHere() : stopControlling())}
         />
-        <DeviceRows devices={others} busyId={busyId} hasMusic={hasMusic} />
+        <DeviceRows
+          devices={others}
+          busyId={busyId}
+          hasMusic={hasMusic}
+          thisPhone={thisPhone}
+        />
         <SheetAction
           icon="close"
           label="Stop Controlling"

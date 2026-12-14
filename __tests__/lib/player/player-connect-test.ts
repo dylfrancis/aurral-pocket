@@ -108,6 +108,7 @@ import {
 import {
   controlDevice,
   mergeReorderedUpcoming,
+  moveHere,
   moveToDevice,
   playHere,
   startPlayerConnect,
@@ -685,6 +686,29 @@ describe("the phone as one of the account's players", () => {
     expect(result.current).toEqual({ shuffle: true, repeat: "all" });
   });
 
+  it("repeats the song for a moved queue on a newer player's Smart Repeat", async () => {
+    await connected();
+    const snapshot = {
+      queue: [webTrack("81"), webTrack("82")],
+      playbackOrder: [0, 1],
+      currentIndex: 0,
+      position: 0,
+      isShuffleEnabled: false,
+      // Not in 3.4.0's protocol: nightly's web sends it.
+      repeatMode: "smart",
+      source: null,
+      autoplay: true,
+    } as unknown as ConnectTransferPayload;
+    await act(async () => {
+      fromWeb({ type: "transfer_in", snapshot });
+      await settle();
+    });
+    expect(lastResult()).toMatchObject({ ok: true });
+    expect(engineControls.setRepeatMode).toHaveBeenCalledWith("track");
+    const { result } = await renderHook(() => usePlayerModes());
+    expect(result.current.repeat).toBe("one");
+  });
+
   it("hands its queue over, paused, without its session token", async () => {
     await connected();
     await act(async () => {
@@ -1087,6 +1111,39 @@ describe("controlling another player", () => {
     });
   });
 
+  it("plays the phone itself again once another player moves its music here", async () => {
+    await controlling();
+    await act(async () => {
+      fromWeb({
+        type: "transfer_in",
+        snapshot: {
+          queue: [webTrack("81"), webTrack("82")],
+          playbackOrder: [0, 1],
+          currentIndex: 1,
+          position: 75,
+          isShuffleEnabled: false,
+          repeatMode: "off",
+          source: { type: "album", id: "30", label: "Dummy" },
+          // Paused there, so no play here ends the control by itself.
+          autoplay: false,
+        },
+      });
+      await settle();
+    });
+    expect(lastResult()).toMatchObject({ ok: true });
+    const { result } = await renderHook(() => ({
+      device: useControlledDevice(),
+      track: useCurrentTrack(),
+    }));
+    expect(result.current.device).toBeNull();
+    expect(result.current.track?.id).toBe("82");
+    expect(engineControls.play).not.toHaveBeenCalled();
+    expect(sent("player_attach").pop()).toEqual({
+      type: "player_attach",
+      targetClientId: null,
+    });
+  });
+
   it("leaves the device playing as it is", async () => {
     await controlling();
     await act(async () => {
@@ -1329,6 +1386,144 @@ describe("controlling another player", () => {
     expect(engineControls.play).toHaveBeenCalled();
     const { result } = await renderHook(() => useControlledDevice());
     expect(result.current).toBeNull();
+  });
+});
+
+describe("moving another player's music here", () => {
+  const snapshot = (
+    overrides: Partial<ConnectTransferPayload> = {},
+  ): ConnectTransferPayload => ({
+    queue: [webTrack("81"), webTrack("82"), webTrack("83")],
+    playbackOrder: [0, 1, 2],
+    currentIndex: 1,
+    position: 75,
+    isShuffleEnabled: false,
+    repeatMode: "off",
+    source: { type: "album", id: "30", label: "Dummy" },
+    autoplay: true,
+    ...overrides,
+  });
+
+  it("pauses the device and plays its queue here from where it was", async () => {
+    await connected();
+    let moved: Promise<boolean> = Promise.resolve(false);
+    await act(async () => {
+      moved = moveHere(WEB);
+      await settle();
+    });
+    expect(lastCommand()).toMatchObject({
+      targetClientId: WEB,
+      command: { type: "export_snapshot" },
+    });
+    await act(async () => {
+      answer({ ok: true, snapshot: snapshot() });
+      await settle();
+    });
+    await expect(moved).resolves.toBe(true);
+    expect(enginePlaylist).toEqual(["81", "82", "83"]);
+    expect(queue.loadPlaylist).toHaveBeenCalledWith("playlist-1", 1);
+    expect(engineControls.seek).toHaveBeenCalledWith(75);
+    expect(engineControls.play).toHaveBeenCalled();
+    // The device keeps its queue, paused, and nothing controls it.
+    expect(sent<SentCommand>("player_command")).toHaveLength(1);
+    expect(sent("player_attach")).toEqual([]);
+    const { result } = await renderHook(() => ({
+      device: useControlledDevice(),
+      track: useCurrentTrack(),
+    }));
+    expect(result.current.device).toBeNull();
+    expect(result.current.track?.id).toBe("82");
+  });
+
+  it("shows the move under way on the device's row", async () => {
+    await connected();
+    const { result } = await renderHook(() => useConnectDevices());
+    await act(async () => {
+      void moveHere(WEB);
+      await settle();
+    });
+    expect(result.current.busyId).toBe(WEB);
+    await act(async () => {
+      answer({ ok: true, snapshot: snapshot() });
+      await settle();
+    });
+    expect(result.current.busyId).toBeNull();
+  });
+
+  it("lets the device play on when its queue never arrives", async () => {
+    await act(async () => {
+      await playAlbumFromTrack(okComputer, okComputer[0], album);
+    });
+    await connected();
+    let moved: Promise<boolean> = Promise.resolve(true);
+    await act(async () => {
+      moved = moveHere(WEB);
+      await settle();
+      answer({ ok: false, error: "Device did not respond" });
+      await settle();
+    });
+    await expect(moved).resolves.toBe(false);
+    expect(mockNotifyError).toHaveBeenCalledWith(
+      "Couldn't reach Chrome on Mac",
+    );
+    expect(lastCommand()).toMatchObject({
+      targetClientId: WEB,
+      command: { type: "play" },
+    });
+    // The phone's own queue stays.
+    expect(enginePlaylist).toEqual(["71", "72", "73"]);
+  });
+
+  it("says so when the device has nothing queued", async () => {
+    await connected();
+    let moved: Promise<boolean> = Promise.resolve(true);
+    await act(async () => {
+      moved = moveHere(WEB);
+      await settle();
+      answer({ ok: true });
+      await settle();
+    });
+    await expect(moved).resolves.toBe(false);
+    expect(mockNotifyError).toHaveBeenCalledWith(
+      "Nothing is queued on Chrome on Mac",
+    );
+  });
+
+  it("stops controlling another device once the music is here", async () => {
+    const mac = webDevice({
+      clientId: "client-mac",
+      writerId: "Aurral desktop 0f0f",
+      name: "Aurral on Mac",
+      kind: "desktop",
+    });
+    await connected([phoneDevice(), webDevice(), mac]);
+    await act(async () => {
+      await controlDevice(WEB);
+      webSends(webState());
+      await settle();
+    });
+    await act(async () => {
+      void moveHere("client-mac");
+      await settle();
+    });
+    expect(lastCommand()).toMatchObject({
+      targetClientId: "client-mac",
+      command: { type: "export_snapshot" },
+    });
+    await act(async () => {
+      answer({ ok: true, snapshot: snapshot({ autoplay: false }) });
+      await settle();
+    });
+    const { result } = await renderHook(() => ({
+      device: useControlledDevice(),
+      track: useCurrentTrack(),
+    }));
+    expect(result.current.device).toBeNull();
+    expect(result.current.track?.id).toBe("82");
+    expect(sent("player_attach").pop()).toEqual({
+      type: "player_attach",
+      targetClientId: null,
+    });
   });
 });
 
