@@ -84,7 +84,10 @@ beforeEach(() => {
       mutations: { retry: false, gcTime: 0 },
     },
   });
-  mockGetPluginActions.mockResolvedValue([NOTE_ALBUM, NOTE_TRACKS, NOTE_QUEUE]);
+  mockGetPluginActions.mockResolvedValue({
+    actions: [NOTE_ALBUM, NOTE_TRACKS, NOTE_QUEUE],
+    albumGroups: false,
+  });
 });
 
 afterEach(() => client.clear());

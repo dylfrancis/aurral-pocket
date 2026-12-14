@@ -16,6 +16,11 @@ type TrackRowProps = {
   track: Track;
   /** The list's highest track number, which sets how wide the number's slot is. */
   highestNumber: number;
+  /**
+   * Shown in place of the track's own title and number, such as a plugin's
+   * album groups give. The player keeps the track's own.
+   */
+  display?: { title?: string; number?: string; numberWidth?: number };
   /** Under the title. */
   artist?: string;
   onPress?: () => void;
@@ -36,6 +41,7 @@ type TrackRowProps = {
 export const TrackRow = React.memo(function TrackRow({
   track,
   highestNumber,
+  display,
   artist,
   onPress,
   onLongPress,
@@ -71,13 +77,14 @@ export const TrackRow = React.memo(function TrackRow({
       <AlbumTrackRow
         leading={
           <TrackIndexSlot
-            number={track.trackNumber}
+            number={display?.number ?? track.trackNumber}
             highestNumber={highestNumber}
+            numberWidth={display?.numberWidth}
             isCurrent={isCurrent}
             isPlaying={isPlaying}
           />
         }
-        title={track.trackName}
+        title={display?.title ?? track.trackName}
         // Owned is the usual case, so only a missing file is marked.
         titleStyle={track.hasFile ? undefined : { color: colors.subtle }}
         subtitle={artist}
