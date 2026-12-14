@@ -11,7 +11,7 @@ import { sortMenu } from "@/components/library/LibraryListMenus";
 import { NO_SCROLL_ANCHOR } from "@/components/library/ReleaseGrid";
 import { FlowAccessGate } from "@/components/flow/FlowAccessGate";
 import { NewPlaylistSheet } from "@/components/flow/NewPlaylistSheet";
-import { PlaylistCard } from "@/components/flow/PlaylistCard";
+import { FlowPlaylistCard, PlaylistCard } from "@/components/flow/PlaylistCard";
 import {
   FILTER_MENU_ICON,
   menuOptionSection,
@@ -23,7 +23,7 @@ import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { useSavedIds, useSavedItems } from "@/lib/offline/saved-library";
-import type { PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
+import type { Flow, PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useColors } from "@/hooks/use-colors";
 
@@ -36,6 +36,41 @@ export function LibraryPlaylistsScreen() {
 }
 
 type Show = "all" | "saved";
+
+/**
+ * A row of the list: a static playlist, or a flow with Show in Library on.
+ * The fields beside it are what the sort reads.
+ */
+type Entry = {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+} & (
+  { kind: "playlist"; playlist: SharedPlaylist } | { kind: "flow"; flow: Flow }
+);
+
+const playlistEntry = (playlist: SharedPlaylist): Entry => ({
+  kind: "playlist",
+  playlist,
+  id: playlist.id,
+  name: playlist.name,
+  createdAt: playlist.createdAt,
+  updatedAt: playlist.updatedAt,
+});
+
+/** A flow sorts as new and as edited by its last refresh. */
+const flowEntry = (flow: Flow): Entry => {
+  const refreshedAt = flow.lastRunAt ?? flow.createdAt;
+  return {
+    kind: "flow",
+    flow,
+    id: flow.id,
+    name: flow.name,
+    createdAt: refreshedAt,
+    updatedAt: refreshedAt,
+  };
+};
 
 /**
  * The playlists from the server, or with no connection, the ones saved on the
@@ -121,11 +156,22 @@ function ServerPlaylists({
   const { data, refetch } = useFlowStatusSuspense();
   const savedIds = useSavedIds("playlist");
   const sorted = useMemo(
-    () => sortPlaylists(data.staticPlaylists, sort, plays),
-    [data.staticPlaylists, sort, plays],
+    () =>
+      sortPlaylists(
+        [
+          ...data.staticPlaylists.map(playlistEntry),
+          ...data.flows.filter((flow) => flow.showInLibrary).map(flowEntry),
+        ],
+        sort,
+        plays,
+      ),
+    [data.staticPlaylists, data.flows, sort, plays],
   );
-  const playlists = showSaved
-    ? sorted.filter((playlist) => savedIds.has(playlist.id))
+  // Flows can't be saved offline.
+  const entries = showSaved
+    ? sorted.filter(
+        (entry) => entry.kind === "playlist" && savedIds.has(entry.id),
+      )
     : sorted;
   const { refreshing, onRefresh } = usePullToRefresh(
     refetch,
@@ -134,8 +180,9 @@ function ServerPlaylists({
 
   return (
     <PlaylistList
-      playlists={playlists}
+      entries={entries}
       stats={data.staticPlaylistStats}
+      flowStats={data.flowStats}
       showProgress
       showSaved={showSaved}
       refreshControl={
@@ -157,11 +204,11 @@ function ServerPlaylists({
 function SavedPlaylists({ sort }: { sort: PlaylistSortMode }) {
   const plays = usePlaylistPlays();
   const saves = useSavedItems();
-  const playlists = useMemo(
+  const entries = useMemo(
     () =>
       sortPlaylists(
         saves.flatMap(({ item }) =>
-          item.kind === "playlist" ? [item.playlist] : [],
+          item.kind === "playlist" ? [playlistEntry(item.playlist)] : [],
         ),
         sort,
         plays,
@@ -169,18 +216,20 @@ function SavedPlaylists({ sort }: { sort: PlaylistSortMode }) {
     [saves, sort, plays],
   );
 
-  return <PlaylistList playlists={playlists} showProgress={false} showSaved />;
+  return <PlaylistList entries={entries} showProgress={false} showSaved />;
 }
 
 function PlaylistList({
-  playlists,
+  entries,
   stats,
+  flowStats,
   showProgress,
   showSaved,
   refreshControl,
 }: {
-  playlists: SharedPlaylist[];
+  entries: Entry[];
   stats?: Record<string, PlaylistStats>;
+  flowStats?: Record<string, PlaylistStats>;
   showProgress: boolean;
   showSaved: boolean;
   refreshControl?: ReactElement<typeof RefreshControl>;
@@ -188,29 +237,40 @@ function PlaylistList({
   const colors = useColors();
   const router = useRouter();
   const renderItem = useCallback(
-    ({ item: playlist }: { item: SharedPlaylist }) => (
+    ({ item: entry }: { item: Entry }) => (
       <View style={styles.cardWrap}>
-        <PlaylistCard
-          playlist={playlist}
-          stats={stats?.[playlist.id]}
-          showProgress={showProgress}
-          onPress={() =>
-            router.push({
-              pathname: "/playlist/[id]",
-              params: { id: playlist.id },
-            })
-          }
-        />
+        {entry.kind === "flow" ? (
+          <FlowPlaylistCard
+            flow={entry.flow}
+            stats={flowStats?.[entry.id]}
+            onPress={() =>
+              router.push({ pathname: "/flow/[id]", params: { id: entry.id } })
+            }
+          />
+        ) : (
+          <PlaylistCard
+            playlist={entry.playlist}
+            stats={stats?.[entry.id]}
+            showProgress={showProgress}
+            onPress={() =>
+              router.push({
+                pathname: "/playlist/[id]",
+                params: { id: entry.id },
+              })
+            }
+          />
+        )}
       </View>
     ),
-    [stats, showProgress, router],
+    [stats, flowStats, showProgress, router],
   );
 
   return (
     <FlashList
-      data={playlists}
+      data={entries}
       renderItem={renderItem}
-      keyExtractor={(playlist) => playlist.id}
+      keyExtractor={(entry) => entry.id}
+      getItemType={(entry) => entry.kind}
       // A new sort opens at the top; see NO_SCROLL_ANCHOR.
       maintainVisibleContentPosition={NO_SCROLL_ANCHOR}
       contentInsetAdjustmentBehavior="automatic"

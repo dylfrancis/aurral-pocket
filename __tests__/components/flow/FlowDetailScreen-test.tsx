@@ -29,6 +29,11 @@ jest.mock("@/lib/api/flow", () => ({
   startFlow: jest.fn(() => Promise.resolve()),
 }));
 
+jest.mock("@/lib/playlist-plays", () => ({
+  ...jest.requireActual("@/lib/playlist-plays"),
+  recordPlaylistPlay: jest.fn(() => Promise.resolve()),
+}));
+
 jest.mock("expo-localization", () => ({
   getCalendars: () => [{ uses24hourClock: false }],
 }));
@@ -177,6 +182,7 @@ import {
 } from "@/lib/api/flow";
 import { requestTrackDownload } from "@/lib/api/library";
 import { playQueueFrom } from "@/lib/player/player";
+import { recordPlaylistPlay } from "@/lib/playlist-plays";
 import type {
   Flow,
   FlowStatusSnapshot,
@@ -554,6 +560,23 @@ describe("FlowDetailScreen", () => {
       expect(items.map((item: { id: string }) => item.id)).toEqual(["a"]);
       expect(startId).toBe("a");
       expect(context).toMatchObject({ albumTitle: "Chill" });
+    });
+
+    // For Recently Played, when the flow is listed in Playlists.
+    it("records the flow as played once it starts, and not when it can't", async () => {
+      await open();
+      mockPlayQueueFrom.mockResolvedValueOnce(false);
+      await fireEvent.press(screen.getByText("Play"));
+      expect(recordPlaylistPlay).not.toHaveBeenCalled();
+
+      await fireEvent.press(screen.getByText("Play"));
+
+      await waitFor(() =>
+        expect(recordPlaylistPlay).toHaveBeenCalledWith(
+          "flow-1",
+          expect.any(String),
+        ),
+      );
     });
 
     it("keeps a flow's plays out of history when it opted out", async () => {

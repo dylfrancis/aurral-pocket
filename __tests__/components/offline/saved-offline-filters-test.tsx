@@ -100,6 +100,8 @@ jest.mock("@/hooks/flow", () => ({
     if (mockOffline) throw new Error("Network Error");
     return {
       data: {
+        flows: [],
+        flowStats: {},
         staticPlaylists: mockPlaylists,
         staticPlaylistStats: {},
       },
