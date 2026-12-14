@@ -2,6 +2,7 @@ import {
   comparePopularReleases,
   groupReleasesBySection,
   librarySection,
+  singleOrEpLabel,
   type ReleaseSection,
 } from "@/lib/release-groups";
 import type {
@@ -144,5 +145,22 @@ describe("librarySection", () => {
     ],
   ])("places %s", (_, types, expected) => {
     expect(librarySection(types as Album)).toBe(expected);
+  });
+});
+
+describe("singleOrEpLabel", () => {
+  it.each<
+    [string, Pick<Album, "albumType" | "secondaryTypes">, string | undefined]
+  >([
+    ["an EP", { albumType: "EP", secondaryTypes: [] }, "EP"],
+    ["a single", { albumType: "Single", secondaryTypes: [] }, "Single"],
+    ["an album", { albumType: "Album", secondaryTypes: [] }, undefined],
+    [
+      "an EP filed under Compilations",
+      { albumType: "EP", secondaryTypes: ["Compilation"] },
+      undefined,
+    ],
+  ])("names %s", (_, types, expected) => {
+    expect(singleOrEpLabel(types as Album)).toBe(expected);
   });
 });

@@ -71,6 +71,11 @@ export function librarySection(album: Album): ReleaseSection | undefined {
   return releaseSection(album.albumType ?? "Album", album.secondaryTypes ?? []);
 }
 
+/** "EP" or "Single" for a Library album in the row that holds both. */
+export function singleOrEpLabel(album: Album) {
+  return librarySection(album) === "singles-eps" ? album.albumType : undefined;
+}
+
 export function groupReleasesBySection(releaseGroups: ReleaseGroup[]) {
   const grouped = new Map<ReleaseSection, ReleaseGroup[]>();
   for (const { section } of RELEASE_SECTIONS) {

@@ -855,6 +855,24 @@ describe("ArtistDetailScreen", () => {
       });
     });
 
+    it("says which of the Singles & EPs row's owned albums are EPs and which singles", async () => {
+      mockUseLibraryAlbums.mockReturnValue({
+        ...defaultAlbumHook,
+        data: [
+          makeAlbum({ id: "1", albumType: "EP" }),
+          makeAlbum({ id: "2", albumType: "Single" }),
+          makeAlbum({ id: "3", albumType: "Album" }),
+        ],
+      });
+
+      await renderScreen();
+
+      expect(screen.getByText(/10 tracks · EP$/)).toBeTruthy();
+      expect(screen.getByText(/10 tracks · Single$/)).toBeTruthy();
+      // The Albums row has one kind, so its cards don't name it.
+      expect(screen.queryByText(/10 tracks · Album$/)).toBeNull();
+    });
+
     it("sorts albums by release date descending", async () => {
       const albums = [
         makeAlbum({ id: "1", albumName: "Older", releaseDate: "2020-01-01" }),

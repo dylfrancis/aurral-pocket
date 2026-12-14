@@ -72,6 +72,7 @@ import {
 import {
   groupReleasesBySection,
   librarySection,
+  singleOrEpLabel,
   type ReleaseSection,
 } from "@/lib/release-groups";
 import type {
@@ -556,6 +557,7 @@ export function ArtistDetailLayout({
                       downloadStatuses,
                       album,
                     )}
+                    kindLabel={singleOrEpLabel(album)}
                   />
                 ),
               }
