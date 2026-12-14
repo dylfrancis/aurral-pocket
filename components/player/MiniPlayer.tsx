@@ -35,6 +35,13 @@ type MiniPlayerProps = {
 const ROW_PADDING = 12;
 
 /**
+ * The react-native-screens patch sends a tap in the gap between the iOS tab
+ * bar accessory and the tab bar to the view with this nativeID, so it opens
+ * the player instead of whatever row scrolls beneath the gap.
+ */
+const ACCESSORY_GAP_TARGET = "rns-tabs-bottom-accessory-gap-target";
+
+/**
  * The mini player's content: artwork, title, play/pause. Tapping the row
  * opens the now-playing screen, and swiping it sideways skips. It reads the
  * player hooks itself — the iOS accessory renders two copies of it, so state
@@ -70,6 +77,7 @@ export function MiniPlayer({ compact = false }: MiniPlayerProps) {
     <GestureDetector gesture={skipPan}>
       <Pressable
         ref={barRef}
+        nativeID={ACCESSORY_GAP_TARGET}
         onPress={() => {
           openFromMiniPlayer({ cover: coverRef, bar: barRef });
           router.push("/now-playing");
@@ -177,6 +185,7 @@ function IdleDevice({
   const router = useRouter();
   return (
     <Pressable
+      nativeID={ACCESSORY_GAP_TARGET}
       onPress={() => router.push("/now-playing")}
       accessibilityRole="button"
       accessibilityLabel={`Nothing is playing on ${device.name}. Open the player.`}
