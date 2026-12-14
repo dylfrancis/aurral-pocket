@@ -216,8 +216,15 @@ export {
   leaveCastDevice,
   lookForCastDevices,
   playOnCastDevice,
+  setCastRelay,
   setGoogleCast,
 } from "@/lib/player/cast-playback";
+export {
+  canRelayToCast,
+  castAvailable,
+  castNeedsRelay,
+  relaysToCastDevice,
+} from "@/lib/player/cast-relay";
 export {
   onLockScreenFavoritePress,
   setLockScreenFavorite,

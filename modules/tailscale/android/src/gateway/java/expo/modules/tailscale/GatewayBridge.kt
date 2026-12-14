@@ -6,6 +6,8 @@ import android.util.Base64
 import com.aurral.gateway.Config
 import com.aurral.gateway.Gateway
 import com.aurral.gateway.Identity
+import com.aurral.gateway.RelayConfig
+import com.aurral.gateway.RelayListener
 import com.aurral.gateway.StatusListener
 import java.io.File
 import java.security.KeyStore
@@ -73,6 +75,32 @@ internal object GatewayBridge {
   }
 
   fun status(): String = if (isAvailable) Gateway.status() else OFF_STATUS
+
+  /** onBusy runs on Go's threads, with whether a Cast device is fetching through the relay. */
+  fun startRelay(context: Context, options: RelayOptions, onBusy: (Boolean) -> Unit): String {
+    if (!isAvailable) throw GatewayUnavailableException()
+    go.Seq.setContext(context)
+    Gateway.setRelayListener(RelayListener { busy -> onBusy(busy) })
+    val config =
+      RelayConfig().apply {
+        peer = options.peer
+        origin = options.origin
+        headersJSON = JSONObject(options.headers.toMap()).toString()
+        port = options.port.toLong()
+        // As for the gateway: Go reads only the system's roots on Android.
+        if (options.origin.startsWith("https:")) rootsPEM = trustedRootsPem()
+      }
+    return Gateway.startRelay(config)
+  }
+
+  fun relayUrls(urls: List<String>): List<String> {
+    if (!isAvailable) throw GatewayUnavailableException()
+    return urls.map { Gateway.relayURL(it) }
+  }
+
+  fun stopRelay() {
+    if (isAvailable) Gateway.stopRelay()
+  }
 
   /** A chosen certificate as JSON for the app: its alias as the id, its name, when it expires. */
   fun describe(context: Context, alias: String): String {

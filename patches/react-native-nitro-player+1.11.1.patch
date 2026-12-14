@@ -186,15 +186,48 @@ index b2a8b8f..f4b75fe 100644
          when (state) {
              GmsCastState.NO_DEVICES_AVAILABLE -> CastState.NO_DEVICES_AVAILABLE
 diff --git a/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt b/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt
-index a3e16c9..122769e 100644
+index a3e16c9..dd11a11 100644
 --- a/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt
 +++ b/node_modules/react-native-nitro-player/android/src/cast/java/com/margelo/nitro/nitroplayer/media/NitroMediaItemConverter.kt
-@@ -37,6 +37,9 @@ class NitroMediaItemConverter : MediaItemConverter {
+@@ -1,5 +1,6 @@
+ package com.margelo.nitro.nitroplayer.media
  
++import android.net.Uri
+ import androidx.media3.cast.DefaultMediaItemConverter
+ import androidx.media3.cast.MediaItemConverter
+ import androidx.media3.common.MediaItem
+@@ -29,14 +30,31 @@ class NitroMediaItemConverter : MediaItemConverter {
+     private fun ensureMimeType(mediaItem: MediaItem): MediaItem {
+         val config = mediaItem.localConfiguration ?: return mediaItem
+         if (config.mimeType != null) return mediaItem
+-        return mediaItem
+-            .buildUpon()
+-            .setMimeType(inferMimeType(config.uri.toString()))
+-            .build()
++        val url = config.uri.toString()
++        val builder = mediaItem.buildUpon().setMimeType(inferMimeType(url))
++        // Pocket names a cover the receiver can reach after the URL, when the track's own is only
++        // reachable from the phone
++        val art = fragmentParam(url, "art")
++        if (art.isNotEmpty()) {
++            builder.setMediaMetadata(mediaItem.mediaMetadata.buildUpon().setArtworkUri(Uri.parse(art)).build())
++        }
++        return builder.build()
+     }
+ 
++    /** A value Pocket adds after the URL, as `#type=…&art=…`. */
++    private fun fragmentParam(url: String, name: String): String =
++        url.substringAfter('#', "")
++            .split('&')
++            .firstOrNull { it.startsWith("$name=") }
++            ?.substringAfter('=')
++            ?.let { Uri.decode(it) }
++            .orEmpty()
++
      /** Best-effort content type the Cast receiver can load; defaults to MP3 audio. */
      private fun inferMimeType(url: String): String {
 +        // Pocket names the type after the URL, since Aurral's stream paths have no extension
-+        val named = url.substringAfter("#type=", "")
++        val named = fragmentParam(url, "type")
 +        if (named.isNotEmpty()) return named
          val path = url.substringBefore('?').substringBefore('#').lowercase()
          return when {

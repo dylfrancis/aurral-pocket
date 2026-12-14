@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.mediarouter.media.MediaRouter
 import androidx.mediarouter.media.MediaRouter.RouteInfo
+import com.google.android.gms.cast.CastDevice
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -98,6 +99,16 @@ class CastDevicesModule : Module() {
 
       AsyncFunction("connect") { id: String, promise: Promise ->
         connect(id, promise)
+      }.runOnQueue(Queues.MAIN)
+
+      // The id is the device's in the list, so the app can remember choices made for it there.
+      AsyncFunction("connectedDevice") {
+        val device = castContext?.sessionManager?.currentCastSession?.castDevice
+        val route =
+          castRoutes().firstOrNull { it.isSelected }
+            ?: device?.let { session -> castRoutes().firstOrNull { castDeviceOf(it)?.isSameDevice(session) == true } }
+        val address = (device ?: route?.let(::castDeviceOf))?.inetAddress?.hostAddress
+        if (route == null || address == null) null else mapOf("id" to route.id, "address" to address)
       }.runOnQueue(Queues.MAIN)
 
       AsyncFunction("setVolume") { volume: Double ->
@@ -199,6 +210,8 @@ class CastDevicesModule : Module() {
       ),
     )
   }
+
+  private fun castDeviceOf(route: RouteInfo): CastDevice? = route.extras?.let { CastDevice.getFromBundle(it) }
 
   private fun kindOf(route: RouteInfo): String =
     when {

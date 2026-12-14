@@ -43,6 +43,8 @@ export type PlaybackSettings = {
   saveVolume: string | null;
   /** Google's Cast SDK runs only with this on. Change it with setGoogleCast. */
   googleCast: boolean;
+  /** Android only: Cast devices the phone relays to, by their list id. */
+  castRelayDevices: string[];
   /**
    * The Discord status gets a View on Aurral button, through a public
    * aurral.org link made for each song.
@@ -77,6 +79,7 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   saveLyrics: true,
   saveVolume: null,
   googleCast: false,
+  castRelayDevices: [],
   discordTrackLinks: false,
   transcoding: DEFAULT_TRANSCODING,
 };
@@ -278,6 +281,11 @@ function parse(raw: string | null): PlaybackSettings {
           ? value.saveVolume
           : DEFAULT_PLAYBACK_SETTINGS.saveVolume,
       googleCast: value.googleCast === true,
+      castRelayDevices: Array.isArray(value.castRelayDevices)
+        ? value.castRelayDevices.filter(
+            (id): id is string => typeof id === "string",
+          )
+        : DEFAULT_PLAYBACK_SETTINGS.castRelayDevices,
       discordTrackLinks: value.discordTrackLinks === true,
       transcoding: parseTranscoding(value.transcoding),
     };

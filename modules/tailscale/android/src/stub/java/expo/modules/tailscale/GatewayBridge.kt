@@ -20,5 +20,12 @@ internal object GatewayBridge {
 
   fun status(): String = OFF_STATUS
 
+  fun startRelay(context: Context, options: RelayOptions, onBusy: (Boolean) -> Unit): String =
+    throw GatewayUnavailableException()
+
+  fun relayUrls(urls: List<String>): List<String> = throw GatewayUnavailableException()
+
+  fun stopRelay() {}
+
   fun describe(context: Context, alias: String): String = throw GatewayUnavailableException()
 }

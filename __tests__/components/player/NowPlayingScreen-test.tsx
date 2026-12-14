@@ -265,6 +265,16 @@ jest.mock("@/hooks/auth/use-has-permission", () => ({
   useHasPermission: () => () => true,
 }));
 
+// Whether this phone can relay to Cast devices, which Android's can. A test
+// flips it on the module everything shares.
+jest.mock("@/modules/tailscale", () => ({
+  ...jest.requireActual("@/modules/tailscale"),
+  canRelayToCast: false,
+}));
+const relayModule = jest.requireMock<{ canRelayToCast: boolean }>(
+  "@/modules/tailscale",
+);
+
 import { Alert, AppState, type AppStateStatus } from "react-native";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -295,6 +305,7 @@ import {
 } from "@/lib/player/player";
 import {
   DEFAULT_PLAYBACK_SETTINGS,
+  getPlaybackSettings,
   setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import {
@@ -2232,6 +2243,80 @@ describe("NowPlayingScreen Google Cast", () => {
 
     await fireEvent.press(getByText(/^This /));
     expect(cast.endCastSession).toHaveBeenCalledTimes(1);
+  });
+
+  describe("through the in-app Tailscale or a client certificate", () => {
+    const relays = () => getPlaybackSettings().castRelayDevices;
+
+    beforeEach(() => setBaseUrl("http://127.0.0.1:47862"));
+    afterEach(async () => {
+      relayModule.canRelayToCast = false;
+      await act(async () => setPlaybackSettings({ castRelayDevices: [] }));
+    });
+
+    it("says why there's no Cast on a phone that can't relay", async () => {
+      mockOutput = { kind: "phone", name: "iPhone" };
+      const { findByLabelText, getByText, queryByText } = await renderPlaying();
+
+      await fireEvent.press(await findByLabelText("Audio output"));
+
+      expect(
+        getByText(
+          "Cast devices can’t reach Aurral through Tailscale or a client certificate, so Cast isn’t available on this connection.",
+        ),
+      ).toBeTruthy();
+      expect(queryByText("Find Cast Devices")).toBeNull();
+      expect(startCastWatch).not.toHaveBeenCalled();
+    });
+
+    it("asks once before relaying to a device, and remembers the answer", async () => {
+      relayModule.canRelayToCast = true;
+      const alert = jest.spyOn(Alert, "alert");
+      const answer = (text: string) =>
+        alert.mockImplementationOnce((_title, _message, buttons) => {
+          buttons?.find((button) => button.text === text)?.onPress?.();
+        });
+      const { getByText } = await openSheet();
+
+      answer("Cancel");
+      await act(async () => fireEvent.press(getByText("Kitchen")));
+      expect(alert).toHaveBeenLastCalledWith(
+        "Relay to “Kitchen”?",
+        expect.stringContaining("uses more battery"),
+        expect.anything(),
+      );
+      expect(connectCastDevice).not.toHaveBeenCalled();
+      expect(relays()).toEqual([]);
+
+      answer("Relay");
+      await act(async () => fireEvent.press(getByText("Kitchen")));
+      expect(connectCastDevice).toHaveBeenCalledWith("k");
+      expect(relays()).toEqual(["k"]);
+
+      await act(async () => fireEvent.press(getByText("Kitchen")));
+      expect(alert).toHaveBeenCalledTimes(2);
+      expect(connectCastDevice).toHaveBeenCalledTimes(2);
+    });
+
+    it("turns the relay on and off from a device's menu, and the playing one's", async () => {
+      relayModule.canRelayToCast = true;
+      const { getByLabelText } = await openSheet();
+      const relaySwitch = (device: string) =>
+        getByLabelText(`Relay Through This Phone (More for ${device})`);
+
+      await fireEvent.press(relaySwitch("Office"));
+      expect(relays()).toEqual(["o"]);
+      await fireEvent.press(relaySwitch("Office"));
+      expect(relays()).toEqual([]);
+
+      await castOn("Kitchen");
+      await report({
+        devices: [{ ...kitchen, connected: true }, office],
+        volume: null,
+      });
+      await fireEvent.press(relaySwitch("Kitchen"));
+      expect(relays()).toEqual(["k"]);
+    });
   });
 });
 
