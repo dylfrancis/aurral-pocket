@@ -17,6 +17,14 @@ export const RELEASE_SECTIONS: { section: ReleaseSection; label: string }[] = [
   { section: "other", label: "Other" },
 ];
 
+export type SingleOrEpType = "both" | "Single" | "EP";
+
+export const SINGLE_OR_EP_TYPES: { key: SingleOrEpType; label: string }[] = [
+  { key: "both", label: "Singles & EPs" },
+  { key: "Single", label: "Singles" },
+  { key: "EP", label: "EPs" },
+];
+
 // A compilation of any primary type goes to Compilations first.
 const SECTION_OF_TYPE: Partial<Record<PrimaryReleaseType, ReleaseSection>> = {
   Album: "albums",

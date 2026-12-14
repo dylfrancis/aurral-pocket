@@ -87,6 +87,8 @@ export function AlbumsGridScreen() {
       sortOptions={grid.sortOptions}
       searchQuery={grid.searchQuery}
       onSearchChange={grid.setSearchQuery}
+      releaseType={grid.releaseType}
+      onReleaseTypeChange={grid.setReleaseType}
       // With none saved here, the empty state says so rather than "no
       // results"; a search that finds none still says that.
       hasUnderlyingItems={
