@@ -11,7 +11,7 @@ import {
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
 import { isValidMbid } from "@/lib/blocklist";
 import { isLibraryArtistId } from "@/lib/library-read";
-import type { PrimaryReleaseType } from "@/lib/types/library";
+import type { ReleaseSection } from "@/lib/release-groups";
 import type { SimilarArtist } from "@/lib/types/search";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
@@ -70,14 +70,14 @@ function ArtistPage({ artistRef }: { artistRef: string }) {
   const artistName = artist?.artistName || name || "";
 
   const navigateToReleases = useCallback(
-    (type: PrimaryReleaseType, label: string) => {
+    (section: ReleaseSection, label: string) => {
       router.push({
         pathname: "/artist/releases",
         params: {
           // Spares the release page a lookup of the artist's id.
           artistId: libraryArtist?.id ?? "",
           artistMbid: mbid ?? "",
-          albumType: type,
+          section,
           title: label,
           artistName,
         },
@@ -87,14 +87,14 @@ function ArtistPage({ artistRef }: { artistRef: string }) {
   );
 
   const navigateToAlbums = useCallback(
-    (type: PrimaryReleaseType, label: string) => {
+    (section: ReleaseSection, label: string) => {
       if (!artist) return;
       router.push({
         pathname: "/artist/albums",
         params: {
           artistId: artist.id,
           artistMbid: artist.mbid,
-          albumType: type,
+          section,
           title: label,
           artistName: artist.artistName,
         },

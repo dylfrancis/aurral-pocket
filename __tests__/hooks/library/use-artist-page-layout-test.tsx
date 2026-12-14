@@ -55,11 +55,52 @@ describe("useArtistPageLayout", () => {
       "favorites",
       "about",
       "-songs",
-      "library",
-      "releases",
+      "discography",
       "similar",
     ]);
   });
+
+  it.each([
+    [
+      "takes the first old section's place, shown if either was",
+      [
+        { id: "tags", enabled: true },
+        { id: "library", enabled: false },
+        { id: "favorites", enabled: true },
+        { id: "songs", enabled: true },
+        { id: "releases", enabled: true },
+        { id: "similar", enabled: true },
+        { id: "about", enabled: true },
+      ],
+      ["tags", "discography", "favorites", "songs", "similar", "about"],
+    ],
+    [
+      "stays hidden when both old sections were",
+      [
+        { id: "tags", enabled: true },
+        { id: "favorites", enabled: true },
+        { id: "songs", enabled: true },
+        { id: "library", enabled: false },
+        { id: "releases", enabled: false },
+        { id: "similar", enabled: true },
+        { id: "about", enabled: true },
+      ],
+      ["tags", "favorites", "songs", "-discography", "similar", "about"],
+    ],
+  ])(
+    "carries In Your Library and Albums & Releases into Discography: %s",
+    async (_, stored, expected) => {
+      const { AsyncStorage, rntl, layout } = launch();
+      await AsyncStorage.setItem("artistPageLayout:7", JSON.stringify(stored));
+
+      const { result } = await rntl.renderHook(() =>
+        layout.useArtistPageLayout(),
+      );
+      await rntl.waitFor(() => expect(result.current.hydrated).toBe(true));
+
+      expect(ids(result.current.sections)).toEqual(expected);
+    },
+  );
 
   it("saves for the account and reaches every page holding the layout", async () => {
     const { AsyncStorage, rntl, layout } = launch();
@@ -75,8 +116,7 @@ describe("useArtistPageLayout", () => {
     expect(ids(page.result.current.sections)).toEqual([
       "about",
       "similar",
-      "releases",
-      "library",
+      "discography",
       "songs",
       "favorites",
       "-tags",

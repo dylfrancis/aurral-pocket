@@ -69,7 +69,7 @@ beforeEach(() => {
   mockUseLocalSearchParams.mockReturnValue({
     artistId: "artist-1",
     artistMbid: "mbid-1",
-    albumType: "Album",
+    section: "albums",
     artistName: "Artist",
   });
 });
@@ -153,7 +153,7 @@ describe("useReleaseGrid search filter", () => {
     expect(result.current.hasUnderlyingItems).toBe(false);
   });
 
-  it("only filters items matching the current albumType", async () => {
+  it("only filters items in the current row", async () => {
     setAlbums([
       makeAlbum("Kid A"),
       { ...makeAlbum("Pyramid Song", "ep1"), albumType: "EP" } as Album,
@@ -179,12 +179,12 @@ describe("useReleaseGrid owned compilations", () => {
   } as Album;
 
   it.each([
-    ["Album", ["Studio Album"]],
-    ["Compilation", ["Greatest Hits"]],
-  ])("lists only the %s row's albums", async (albumType, expected) => {
+    ["albums", ["Studio Album"]],
+    ["compilations", ["Greatest Hits"]],
+  ])("lists only the %s row's albums", async (section, expected) => {
     mockUseLocalSearchParams.mockReturnValue({
       artistMbid: "mbid-1",
-      albumType,
+      section,
     });
     setAlbums([studio, hits]);
 
@@ -230,11 +230,25 @@ describe("useReleaseGrid releases", () => {
     "first-release-date": "1997-01-01",
     listenerCount: 50,
   };
+  const ep: ReleaseGroup = {
+    ...studio,
+    id: "ep",
+    title: "Early EP",
+    "first-release-date": "2005-01-01",
+    "primary-type": "EP",
+  };
+  const single: ReleaseGroup = {
+    ...studio,
+    id: "single",
+    title: "Lead Single",
+    "first-release-date": "2021-01-01",
+    "primary-type": "Single",
+  };
 
-  function openRow(albumType: string) {
+  function openRow(section: string) {
     mockUseLocalSearchParams.mockReturnValue({
       artistMbid: "mbid-1",
-      albumType,
+      section,
     });
     mockUseLibraryAlbums.mockReturnValue({
       data: [],
@@ -243,7 +257,7 @@ describe("useReleaseGrid releases", () => {
     });
     mockUseAlbumsWithTypes.mockReturnValue({
       albums: [],
-      otherReleases: [classic, studio, hits],
+      otherReleases: [classic, studio, hits, ep, single],
       isLoadingTypes: false,
     });
     return renderHook(() => useReleaseGrid<ReleaseGroup>(releaseConfig));
@@ -252,22 +266,20 @@ describe("useReleaseGrid releases", () => {
   const titles = (items: ReleaseGroup[]) => items.map((rg) => rg.title);
 
   it.each([
-    ["Album", ["Studio", "Classic"]],
-    ["Compilation", ["Hits"]],
-  ])(
-    "lists the %s row's releases, newest first",
-    async (albumType, expected) => {
-      const { result } = await openRow(albumType);
+    ["albums", ["Studio", "Classic"]],
+    ["singles-eps", ["Lead Single", "Early EP"]],
+    ["compilations", ["Hits"]],
+  ])("lists the %s row's releases, newest first", async (section, expected) => {
+    const { result } = await openRow(section);
 
-      expect(titles(result.current.items)).toEqual(expected);
-    },
-  );
+    expect(titles(result.current.items)).toEqual(expected);
+  });
 
   it.each([
     ["popularity-desc", ["Classic", "Studio"]],
     ["popularity-asc", ["Studio", "Classic"]],
   ] as const)("orders the row by %s", async (mode, expected) => {
-    const { result } = await openRow("Album");
+    const { result } = await openRow("albums");
 
     await act(() => result.current.setSortMode(mode));
 
@@ -275,7 +287,7 @@ describe("useReleaseGrid releases", () => {
   });
 
   it("offers the popularity sorts in place of Missing", async () => {
-    const { result } = await openRow("Album");
+    const { result } = await openRow("albums");
 
     const keys = result.current.sortOptions.map((option) => option.key);
     expect(keys).toEqual(

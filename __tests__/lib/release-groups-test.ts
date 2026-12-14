@@ -2,6 +2,7 @@ import {
   comparePopularReleases,
   groupReleasesBySection,
   librarySection,
+  type ReleaseSection,
 } from "@/lib/release-groups";
 import type {
   Album,
@@ -52,13 +53,12 @@ const RELEASES = [
 ];
 
 describe("groupReleasesBySection", () => {
-  it.each<[PrimaryReleaseType, string[]]>([
-    ["Album", ["Studio", "Concert", "Classic"]],
-    ["EP", ["Early EP"]],
-    ["Single", ["Lead Single"]],
-    ["Compilation", ["Box Set", "B-Sides", "Hits"]],
-    ["Broadcast", ["Radio Show"]],
-    ["Other", ["Oddity"]],
+  it.each<[ReleaseSection, string[]]>([
+    ["albums", ["Studio", "Concert", "Classic"]],
+    ["singles-eps", ["Lead Single", "Early EP"]],
+    ["compilations", ["Box Set", "B-Sides", "Hits"]],
+    ["broadcasts", ["Radio Show"]],
+    ["other", ["Oddity"]],
   ])("lists the %s row's releases in order", (section, expected) => {
     expect(titles(groupReleasesBySection(RELEASES).get(section))).toEqual(
       expected,
@@ -68,7 +68,7 @@ describe("groupReleasesBySection", () => {
   it("leaves out a section with no releases", () => {
     const grouped = groupReleasesBySection([RELEASES[0]]);
 
-    expect([...grouped.keys()]).toEqual(["Album"]);
+    expect([...grouped.keys()]).toEqual(["albums"]);
   });
 });
 
@@ -112,27 +112,36 @@ describe("comparePopularReleases", () => {
 
 describe("librarySection", () => {
   it.each<
-    [string, Pick<Album, "albumType" | "secondaryTypes">, PrimaryReleaseType]
+    [string, Pick<Album, "albumType" | "secondaryTypes">, ReleaseSection]
   >([
-    ["a plain album", { albumType: "Album", secondaryTypes: [] }, "Album"],
-    ["a plain EP", { albumType: "EP", secondaryTypes: [] }, "EP"],
-    ["an album with no types yet", {}, "Album"],
+    ["a plain album", { albumType: "Album", secondaryTypes: [] }, "albums"],
+    ["a plain EP", { albumType: "EP", secondaryTypes: [] }, "singles-eps"],
+    [
+      "a plain single",
+      { albumType: "Single", secondaryTypes: [] },
+      "singles-eps",
+    ],
+    ["an album with no types yet", {}, "albums"],
     [
       "an album that is also a compilation",
       { albumType: "Album", secondaryTypes: ["Compilation"] },
-      "Compilation",
+      "compilations",
     ],
     [
       "an EP that is also a compilation",
       { albumType: "EP", secondaryTypes: ["Compilation"] },
-      "Compilation",
+      "compilations",
     ],
     [
       "a compilation by primary type",
       { albumType: "Compilation", secondaryTypes: [] },
-      "Compilation",
+      "compilations",
     ],
-    ["a live album", { albumType: "Album", secondaryTypes: ["Live"] }, "Album"],
+    [
+      "a live album",
+      { albumType: "Album", secondaryTypes: ["Live"] },
+      "albums",
+    ],
   ])("places %s", (_, types, expected) => {
     expect(librarySection(types as Album)).toBe(expected);
   });

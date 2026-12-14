@@ -3,22 +3,22 @@ import { Card } from "@/components/ui/Card";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
-import type { PrimaryReleaseType } from "@/lib/types/library";
+import type { ReleaseSection } from "@/lib/release-groups";
 import { useColors } from "@/hooks/use-colors";
 
 const MAX_VISIBLE = 10;
 
 type AlbumCategoryListProps<T> = {
-  type: PrimaryReleaseType;
+  section: ReleaseSection;
   label: string;
   items: T[];
   keyExtractor: (item: T) => string;
   renderItem: (item: T) => React.ReactElement;
-  onNavigate?: (type: PrimaryReleaseType, label: string) => void;
+  onNavigate?: (section: ReleaseSection, label: string) => void;
 };
 
 export function AlbumCategoryList<T>({
-  type,
+  section,
   label,
   items,
   keyExtractor,
@@ -32,7 +32,9 @@ export function AlbumCategoryList<T>({
   const visible = items.slice(0, MAX_VISIBLE);
   const hasMore = items.length > MAX_VISIBLE;
 
-  const handleNavigate = onNavigate ? () => onNavigate(type, label) : undefined;
+  const handleNavigate = onNavigate
+    ? () => onNavigate(section, label)
+    : undefined;
 
   return (
     <View style={styles.container}>
@@ -50,7 +52,7 @@ export function AlbumCategoryList<T>({
           hasMore && onNavigate
             ? () => (
                 <Card
-                  onPress={() => onNavigate(type, label)}
+                  onPress={() => onNavigate(section, label)}
                   radius={10}
                   pressedOpacity={0.7}
                   style={styles.viewAllCard}

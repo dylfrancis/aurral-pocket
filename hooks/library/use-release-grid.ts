@@ -8,9 +8,12 @@ import {
   RELEASE_SORT_OPTIONS,
   type AlbumSortMode,
 } from "@/components/library/AlbumSortPicker";
-import { librarySection, matchesReleaseSection } from "@/lib/release-groups";
+import {
+  librarySection,
+  matchesReleaseSection,
+  type ReleaseSection,
+} from "@/lib/release-groups";
 import { stripArticle } from "@/lib/strings";
-import type { PrimaryReleaseType } from "@/lib/types/library";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 
 type ReleaseGridConfig<T> = {
@@ -81,10 +84,10 @@ function sortItems<T>(
 }
 
 export function useReleaseGrid<T>(config: ReleaseGridConfig<T>) {
-  const { artistId, artistMbid, albumType, artistName } = useLocalSearchParams<{
+  const { artistId, artistMbid, section, artistName } = useLocalSearchParams<{
     artistId: string;
     artistMbid: string;
-    albumType: string;
+    section: ReleaseSection;
     title: string;
     artistName: string;
   }>();
@@ -111,13 +114,12 @@ export function useReleaseGrid<T>(config: ReleaseGridConfig<T>) {
 
   const sourceItems = useMemo(() => {
     if (config.variant === "albums") {
-      return (typedAlbums?.filter((a) => librarySection(a) === albumType) ??
+      return (typedAlbums?.filter((a) => librarySection(a) === section) ??
         []) as T[];
     }
-    return (otherReleases?.filter((rg) =>
-      matchesReleaseSection(rg, albumType as PrimaryReleaseType),
-    ) ?? []) as T[];
-  }, [config.variant, typedAlbums, otherReleases, albumType]);
+    return (otherReleases?.filter((rg) => matchesReleaseSection(rg, section)) ??
+      []) as T[];
+  }, [config.variant, typedAlbums, otherReleases, section]);
 
   const filteredItems = useMemo(() => {
     const trimmed = searchQuery.trim().toLowerCase();
