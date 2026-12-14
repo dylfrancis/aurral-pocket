@@ -54,6 +54,91 @@ index 5da1196..6e4ea89 100644
    [_controller removeFromParentViewController];
    [_controller setViewControllers:@[ [UIViewController new] ]];
  }
+diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
+index 84181aa..d0dc2ba 100644
+--- a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
++++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
+@@ -142,6 +142,20 @@ namespace react = facebook::react;
+   }
+ }
+ 
++- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
++{
++  UIView *hitView = [super hitTest:point withEvent:event];
++#if RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
++  if (@available(iOS 26.0, *)) {
++    UIView *gapTarget = [self bottomAccessoryGapTargetAtPoint:point hitView:hitView];
++    if (gapTarget != nil) {
++      return gapTarget;
++    }
++  }
++#endif // RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
++  return hitView;
++}
++
+ #pragma mark - RNSScreenContainerDelegate
+ 
+ - (void)updateContainer
+@@ -456,6 +470,59 @@ namespace react = facebook::react;
+     [_controller setBottomAccessory:nil animated:YES];
+   }
+ }
++
++// UIKit floats the bottom accessory a few points above the tab bar and lets a tap in
++// that gap fall through to the content scrolling beneath. The accessory's view with
++// this nativeID takes those taps instead.
++static NSString *const RNSTabsBottomAccessoryGapTargetNativeId = @"rns-tabs-bottom-accessory-gap-target";
++
++static UIView *RNSFindShownViewWithNativeId(UIView *view, NSString *nativeId)
++{
++  // The accessory keeps both its regular and inline content, hiding the one not in use.
++  if (view.hidden) {
++    return nil;
++  }
++  if ([view isKindOfClass:[RCTViewComponentView class]] &&
++      [static_cast<RCTViewComponentView *>(view).nativeId isEqualToString:nativeId]) {
++    return view;
++  }
++  for (UIView *subview in view.subviews) {
++    UIView *found = RNSFindShownViewWithNativeId(subview, nativeId);
++    if (found != nil) {
++      return found;
++    }
++  }
++  return nil;
++}
++
++- (nullable UIView *)bottomAccessoryGapTargetAtPoint:(CGPoint)point
++                                             hitView:(nullable UIView *)hitView API_AVAILABLE(ios(26.0))
++{
++  UIView *accessoryView = _bottomAccessoryWrapperView.superview;
++  UITabBar *tabBar = _controller.tabBar;
++  if (_bottomAccessoryHidden || accessoryView.window == nil || tabBar.window == nil || tabBar.hidden) {
++    return nil;
++  }
++  if ([hitView isDescendantOfView:tabBar] || [hitView isDescendantOfView:accessoryView]) {
++    return nil;
++  }
++
++  // The gap runs from the accessory's bottom edge down to the tab bar. A tab bar beside
++  // the accessory (minimized) or away from it (iPad's top bar) leaves no gap.
++  CGRect accessoryFrame = [accessoryView convertRect:accessoryView.bounds toView:self];
++  CGRect tabBarFrame = [tabBar convertRect:tabBar.bounds toView:self];
++  CGFloat gapHeight = CGRectGetMinY(tabBarFrame) - CGRectGetMaxY(accessoryFrame);
++  if (gapHeight <= 0) {
++    return nil;
++  }
++  CGRect gap = CGRectMake(
++      CGRectGetMinX(accessoryFrame), CGRectGetMaxY(accessoryFrame), CGRectGetWidth(accessoryFrame), gapHeight);
++  if (!CGRectContainsPoint(gap, point)) {
++    return nil;
++  }
++
++  return RNSFindShownViewWithNativeId(_bottomAccessoryWrapperView, RNSTabsBottomAccessoryGapTargetNativeId);
++}
+ #endif // RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
+ 
+ - (void)setLayoutDirection:(UITraitEnvironmentLayoutDirection)layoutDirection
 diff --git a/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx b/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
 index 509d6cd..1b868ae 100644
 --- a/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
