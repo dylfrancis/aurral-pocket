@@ -260,6 +260,16 @@ export function stationOf(
   };
 }
 
+/**
+ * A repeat mode another player sent, as this phone repeats. Newer Aurral
+ * players also send "smart" (Smart Repeat), which loops the song at matching
+ * beats: here it repeats the song.
+ */
+export function repeatModeOf(mode: string | undefined): ConnectRepeatMode {
+  if (mode === "all" || mode === "one") return mode;
+  return mode === "smart" ? "one" : "off";
+}
+
 /** A queue in play order, with the order it had before any shuffle. */
 export type QueueInOrder = {
   items: PlayerTrack[];
@@ -407,7 +417,7 @@ export function arrivingQueue(
     currentIndex: items.indexOf(current),
     position: payload.position,
     shuffle: payload.isShuffleEnabled,
-    repeat: payload.repeatMode,
+    repeat: repeatModeOf(payload.repeatMode),
     album: albumContextOf(payload.source),
     station: stationOf(payload.source),
     play: payload.autoplay,

@@ -25,6 +25,7 @@ import {
   largestThatFits,
   playableConnectTrack,
   queueWindow,
+  repeatModeOf,
   shownConnectTrack,
   toConnectTrack,
   transferPayloadOf,
@@ -1301,7 +1302,7 @@ function showControlled(s: Session): void {
         };
   const freshModes: PlayerModes = {
     shuffle: state?.isShuffleEnabled ?? false,
-    repeat: state?.repeatMode ?? "off",
+    repeat: repeatModeOf(state?.repeatMode),
   };
   const modes =
     last &&

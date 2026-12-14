@@ -686,6 +686,29 @@ describe("the phone as one of the account's players", () => {
     expect(result.current).toEqual({ shuffle: true, repeat: "all" });
   });
 
+  it("repeats the song for a moved queue on a newer player's Smart Repeat", async () => {
+    await connected();
+    const snapshot = {
+      queue: [webTrack("81"), webTrack("82")],
+      playbackOrder: [0, 1],
+      currentIndex: 0,
+      position: 0,
+      isShuffleEnabled: false,
+      // Not in 3.4.0's protocol: nightly's web sends it.
+      repeatMode: "smart",
+      source: null,
+      autoplay: true,
+    } as unknown as ConnectTransferPayload;
+    await act(async () => {
+      fromWeb({ type: "transfer_in", snapshot });
+      await settle();
+    });
+    expect(lastResult()).toMatchObject({ ok: true });
+    expect(engineControls.setRepeatMode).toHaveBeenCalledWith("track");
+    const { result } = await renderHook(() => usePlayerModes());
+    expect(result.current.repeat).toBe("one");
+  });
+
   it("hands its queue over, paused, without its session token", async () => {
     await connected();
     await act(async () => {
