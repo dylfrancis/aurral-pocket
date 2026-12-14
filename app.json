@@ -90,7 +90,13 @@
       "./plugins/with-background-audio.js",
       "./plugins/with-optional-hardware-features.js",
       "./plugins/with-user-ca-trust.js",
-      "./plugins/with-car-audio.js"
+      "./plugins/with-car-audio.js",
+      [
+        "./plugins/with-streaming-links.js",
+        {
+          "appGroupId": "group.com.aurral.aurralpocket"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

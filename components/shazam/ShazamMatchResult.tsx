@@ -42,6 +42,11 @@ export type ReleaseRoute = ReturnType<typeof releaseRouteParams>;
 
 type Props = {
   match: ShazamMatch;
+  /**
+   * Set for a song from a shared link, such as "Spotify Link": the sheet says
+   * the link named it, where Shazam's says it identified it.
+   */
+  linkCaption?: string;
   onViewArtist: (mbid: string, name: string) => void;
   onViewRelease: (params: ReleaseRoute) => void;
   onSearchManually: (query: string) => void;
@@ -50,6 +55,7 @@ type Props = {
 
 export function ShazamMatchResult({
   match,
+  linkCaption,
   onViewArtist,
   onViewRelease,
   onSearchManually,
@@ -67,15 +73,25 @@ export function ShazamMatchResult({
   const details = useMatchDetails(match);
   const artists = details?.artists ?? [];
   const { isInLibrary } = useLibraryLookup(artists.map((artist) => artist.id));
+  // A shared link carries no artwork, so its album's cover stands in.
+  const { url: albumCoverUrl } = useCoverArtUrl({
+    type: "album",
+    mbid: match.artworkUrl ? undefined : details?.album?.mbid,
+  });
+  const artworkUrl = match.artworkUrl ?? albumCoverUrl;
+  // Only for the Library's copy on that same album: it may hold the song on
+  // another one.
+  const songArtworkUrl =
+    match.artworkUrl ?? (details?.album?.inLibrary ? albumCoverUrl : null);
 
   // The library's copy plays alone, from its own file.
   const song = useMemo(() => {
     const found = details?.librarySong;
     if (!found) return null;
     const track = librarySongTrack(found);
-    const album = librarySongAlbum(found, match.artworkUrl);
+    const album = librarySongAlbum(found, songArtworkUrl);
     return { track, album, playlistTrack: libraryPlaylistTrack(track, album) };
-  }, [details?.librarySong, match.artworkUrl]);
+  }, [details?.librarySong, songArtworkUrl]);
   const playlistTrack = song ? song.playlistTrack : details?.playlistTrack;
 
   const settled = details !== null;
@@ -139,9 +155,9 @@ export function ShazamMatchResult({
         onLongPress={openSongActions}
         accessible={false}
       >
-        {match.artworkUrl ? (
+        {artworkUrl ? (
           <Image
-            source={{ uri: match.artworkUrl }}
+            source={{ uri: artworkUrl }}
             style={[styles.artwork, { backgroundColor: colors.card }]}
             contentFit="cover"
             transition={150}
@@ -159,7 +175,7 @@ export function ShazamMatchResult({
         )}
         <View style={styles.headerMeta}>
           <Text variant="caption" style={{ color: colors.brand }}>
-            Identified
+            {linkCaption ?? "Identified"}
           </Text>
           <Text variant="title" numberOfLines={2} style={styles.songTitle}>
             {match.title}
@@ -225,7 +241,9 @@ export function ShazamMatchResult({
               >
                 {details.artistsFromSearch
                   ? `Top matches for “${details.artistQuery}”. Tap a row to view, or Add to your library.`
-                  : "Identified from the song. Tap to view, or Add to your library."}
+                  : linkCaption
+                    ? "Named by the link. Tap to view, or Add to your library."
+                    : "Identified from the song. Tap to view, or Add to your library."}
               </Text>
               {artists.map((artist) => (
                 <ArtistCandidateRow

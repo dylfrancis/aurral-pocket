@@ -173,11 +173,14 @@ export const searchKeys = {
   libraryTracks: (query: string) => ["search", "libraryTracks", query] as const,
   librarySearchAll: () => ["search", "librarySearch"] as const,
   librarySearch: (query: string) => ["search", "librarySearch", query] as const,
+  /** What Aurral reads from a streaming link. */
+  link: (url: string) => ["search", "link", url] as const,
+  /** What a link handed to Pocket opens, once per arrival. */
+  openLink: (arrival: number) => ["search", "openLink", arrival] as const,
 };
 
 export const shazamKeys = {
   recordings: (isrc: string) => ["shazam", "recordings", isrc] as const,
-  link: (url: string) => ["shazam", "link", url] as const,
 };
 
 export const activityKeys = {

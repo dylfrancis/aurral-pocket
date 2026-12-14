@@ -92,6 +92,10 @@ export default function SettingsLayout() {
         name="settings/shazam-history"
         options={{ title: "Shazam History" }}
       />
+      <Stack.Screen
+        name="settings/open-links"
+        options={{ title: "Open Links" }}
+      />
       <Stack.Screen name="settings/flows" options={{ title: "Flows" }} />
       <Stack.Screen name="settings/server" options={{ title: "Server" }} />
       <Stack.Screen name="settings/about" options={{ title: "About" }} />

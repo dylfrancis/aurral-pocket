@@ -23,6 +23,7 @@ import { Text } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { DiaText } from "@/components/ui/DiaText";
 import { ConnectSheet } from "@/components/auth/ConnectSheet";
+import { WaitingLinkNote } from "@/components/links/WaitingLinkNote";
 import { useSheet } from "@/components/ui/AppSheet";
 import { useAuth } from "@/contexts/auth-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -219,6 +220,7 @@ export function GetStartedScreen() {
         <Text variant="subtitle" style={styles.subtext}>
           Your own server, in your pocket.
         </Text>
+        <WaitingLinkNote style={styles.linkNote} />
         <Button
           title="Get Started"
           onPress={handleGetStarted}
@@ -282,6 +284,10 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 8,
     marginBottom: 32,
+  },
+  linkNote: {
+    marginTop: -16,
+    marginBottom: 20,
   },
   button: {
     height: 54,

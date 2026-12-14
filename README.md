@@ -54,6 +54,7 @@ Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral
 - **Activity:** requests and downloads grouped by what started them, with Pause and Cancel All
 - **Listening:** plays go to Aurral, ListenBrainz or Koito
 - **Shazam:** identify a song playing nearby, then play it or open its album or artists
+- **Streaming links:** share a Spotify, Apple Music, YouTube Music, TIDAL, Deezer or song.link link to Aurral to open its album, artist or song. On Android, tapping one can open Aurral too (Settings → Open Links)
 - **Sign-in:** password or OIDC, biometric re-auth, and custom headers for reverse proxies such as Cloudflare Access
 - **Tailscale:** reach a server on your tailnet through the app's own Tailscale connection, without the Tailscale app or a VPN
 - **Client certificates:** reach a server that asks for one (mTLS), with a .p12 file on iPhone or a certificate installed on Android
@@ -153,6 +154,7 @@ contexts/         Auth and theme providers
 hooks/            Hooks, grouped by feature
 lib/              API client, player, offline saves, and domain logic
 modules/shazam/   Local Expo module wrapping ShazamKit on iOS and Android
+modules/link-settings/ Local Expo module reading Android's Open by default state
 modules/tailscale/ Local Expo module wrapping the gateway and client certificates
 gateway/          Go: the in-app Tailscale node, client certificates, and the loopback proxy
 plugins/          Expo config plugins (background audio)

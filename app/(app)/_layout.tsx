@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { useReducedMotion } from "react-native-reanimated";
 import { ItemActionsProvider } from "@/components/actions/ItemActionsProvider";
+import { StreamingLinkSheet } from "@/components/links/StreamingLinkSheet";
 import { SavesStayUpdated } from "@/components/offline/SavesStayUpdated";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { IS_IOS } from "@/constants/platform";
@@ -88,6 +89,7 @@ export default function AppLayout() {
             }}
           />
         </Stack>
+        <StreamingLinkSheet />
       </ItemActionsProvider>
     </NowPlayingProvider>
   );
