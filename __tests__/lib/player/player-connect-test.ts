@@ -1088,6 +1088,39 @@ describe("controlling another player", () => {
     });
   });
 
+  it("plays the phone itself again once another player moves its music here", async () => {
+    await controlling();
+    await act(async () => {
+      fromWeb({
+        type: "transfer_in",
+        snapshot: {
+          queue: [webTrack("81"), webTrack("82")],
+          playbackOrder: [0, 1],
+          currentIndex: 1,
+          position: 75,
+          isShuffleEnabled: false,
+          repeatMode: "off",
+          source: { type: "album", id: "30", label: "Dummy" },
+          // Paused there, so no play here ends the control by itself.
+          autoplay: false,
+        },
+      });
+      await settle();
+    });
+    expect(lastResult()).toMatchObject({ ok: true });
+    const { result } = await renderHook(() => ({
+      device: useControlledDevice(),
+      track: useCurrentTrack(),
+    }));
+    expect(result.current.device).toBeNull();
+    expect(result.current.track?.id).toBe("82");
+    expect(engineControls.play).not.toHaveBeenCalled();
+    expect(sent("player_attach").pop()).toEqual({
+      type: "player_attach",
+      targetClientId: null,
+    });
+  });
+
   it("leaves the device playing as it is", async () => {
     await controlling();
     await act(async () => {

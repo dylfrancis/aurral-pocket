@@ -805,7 +805,11 @@ async function carryOut(
       const moved = arrivingQueue(command.snapshot);
       if (!moved) return NOTHING_TO_PLAY;
       const ok = await loadMovedQueue(moved);
-      return ok ? { ok, revision: playerHere().revision } : NOTHING_TO_PLAY;
+      if (!ok) return NOTHING_TO_PLAY;
+      // The music is here now, paused or not, so the player shows the phone
+      // again, as the web's does.
+      if (session === s) stopControllingNow(s);
+      return { ok, revision: playerHere().revision };
     }
     case "export_snapshot": {
       // Sized for the answer, which names the asker.
