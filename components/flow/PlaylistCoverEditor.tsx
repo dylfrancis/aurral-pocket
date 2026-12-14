@@ -27,7 +27,9 @@ const COVER_SIZE = 128;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 type Props = {
-  playlist: SharedPlaylist;
+  playlist: Pick<SharedPlaylist, "id" | "name" | "artworkRevision">;
+  /** A flow's cover draws the flow's placeholder until it has art. */
+  kind?: "flow" | "playlist";
   /** The name as typed, so a generated cover previews with it. */
   title: string;
   draft: CoverDraft | null;
@@ -43,6 +45,7 @@ type Props = {
  */
 export function PlaylistCoverEditor({
   playlist,
+  kind = "playlist",
   title,
   draft,
   savedPick,
@@ -145,7 +148,7 @@ export function PlaylistCoverEditor({
     return (
       <CollectionArtwork
         collection={playlist}
-        kind="playlist"
+        kind={kind}
         size={COVER_SIZE}
         radius={12}
       />

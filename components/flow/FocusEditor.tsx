@@ -9,13 +9,21 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Colors, Fonts } from "@/constants/theme";
 
 type Props = {
+  /** Read aloud, and shown above the field unless `hideLabel`. */
   label: string;
+  hideLabel?: boolean;
   placeholder: string;
   value: string[];
   onChange: (next: string[]) => void;
 };
 
-export function FocusEditor({ label, placeholder, value, onChange }: Props) {
+export function FocusEditor({
+  label,
+  hideLabel = false,
+  placeholder,
+  value,
+  onChange,
+}: Props) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
   const [draft, setDraft] = useState("");
@@ -39,9 +47,11 @@ export function FocusEditor({ label, placeholder, value, onChange }: Props) {
 
   return (
     <View style={styles.wrap}>
-      <Text variant="body" style={{ ...Fonts.medium }}>
-        {label}
-      </Text>
+      {hideLabel ? null : (
+        <Text variant="body" style={{ ...Fonts.medium }}>
+          {label}
+        </Text>
+      )}
       <View style={styles.inputRow}>
         <TextInput
           style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
@@ -50,6 +60,7 @@ export function FocusEditor({ label, placeholder, value, onChange }: Props) {
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={submit}
+          accessibilityLabel={label}
           returnKeyType="done"
           autoCapitalize="none"
           autoCorrect={false}
@@ -69,9 +80,7 @@ export function FocusEditor({ label, placeholder, value, onChange }: Props) {
           <AppIcon name="add" size={20} color={colors.buttonPrimaryText} />
         </Pressable>
       </View>
-      {value.length === 0 ? (
-        <Text variant="caption">No filters added.</Text>
-      ) : (
+      {value.length === 0 ? null : (
         <View style={styles.entries}>
           {value.map((entry) => (
             <Chip

@@ -3,7 +3,7 @@ import { FilledTonalIconButton, Icon, Row } from "@expo/ui/jetpack-compose";
 import { semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import type { NumberStepperProps } from "./number-stepper";
+import { steppedValues, type NumberStepperProps } from "./number-stepper";
 import { drawable } from "@/constants/icons";
 
 /** Compose has no stepper, so two tonal icon buttons stand in for one. */
@@ -13,7 +13,9 @@ export function NumberStepper({
   max,
   onChange,
   accessibilityLabel,
+  step: stepSize,
 }: NumberStepperProps) {
+  const { fewer, more } = steppedValues({ value, min, max, step: stepSize });
   const scheme = useColorScheme();
   const colors = useColors();
   const buttonColors = {
@@ -27,7 +29,7 @@ export function NumberStepper({
       <Row horizontalArrangement={{ spacedBy: 8 }}>
         <FilledTonalIconButton
           enabled={value > min}
-          onClick={() => onChange(Math.max(min, value - 1))}
+          onClick={() => onChange(fewer)}
           colors={buttonColors}
           modifiers={[
             semantics({ contentDescription: `${accessibilityLabel}, fewer` }),
@@ -41,7 +43,7 @@ export function NumberStepper({
         </FilledTonalIconButton>
         <FilledTonalIconButton
           enabled={value < max}
-          onClick={() => onChange(Math.min(max, value + 1))}
+          onClick={() => onChange(more)}
           colors={buttonColors}
           modifiers={[
             semantics({ contentDescription: `${accessibilityLabel}, more` }),

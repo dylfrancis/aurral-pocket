@@ -25,8 +25,12 @@ jest.mock("@/lib/api/flow", () => ({
   retryTrackJob: jest.fn((jobId: string) =>
     Promise.resolve({ jobId, status: "pending" }),
   ),
+  setFlowEnabled: jest.fn(() => Promise.resolve()),
   startFlow: jest.fn(() => Promise.resolve()),
-  updateFlow: jest.fn(() => Promise.resolve({})),
+}));
+
+jest.mock("expo-localization", () => ({
+  getCalendars: () => [{ uses24hourClock: false }],
 }));
 
 jest.mock("@/lib/api/library", () => ({
@@ -103,7 +107,11 @@ jest.mock("expo-router", () => {
     );
   const Passthrough = ({ children }: any) =>
     React.createElement(React.Fragment, null, children);
-  const Toolbar = Object.assign(Passthrough, { Menu: Passthrough, MenuAction });
+  const Toolbar = Object.assign(Passthrough, {
+    Button: MenuAction,
+    Menu: Passthrough,
+    MenuAction,
+  });
   return {
     useFocusEffect: jest.fn(),
     useLocalSearchParams: () => ({ id: "flow-1" }),
@@ -164,12 +172,22 @@ import {
   getPlaylistJobs,
   researchFlowTrack,
   retryTrackJob,
+  setFlowEnabled,
   startFlow,
-  updateFlow,
 } from "@/lib/api/flow";
 import { requestTrackDownload } from "@/lib/api/library";
 import { playQueueFrom } from "@/lib/player/player";
-import type { FlowJob } from "@/lib/types/flow";
+import type {
+  Flow,
+  FlowStatusSnapshot,
+  FlowJob,
+  PlaylistStats,
+} from "@/lib/types/flow";
+import {
+  flowFixture,
+  flowStatusFixture,
+  statsFixture,
+} from "@/test-support/flow-status";
 
 const mockPlayQueueFrom = playQueueFrom as jest.Mock;
 const mockRequestTrackDownload = requestTrackDownload as jest.Mock;
@@ -190,36 +208,29 @@ function job(id: string, overrides: Partial<FlowJob> = {}): FlowJob {
   };
 }
 
-const FLOW = {
-  id: "flow-1",
-  name: "Chill",
-  enabled: true,
-  size: 3,
-  mix: { discover: 100, mix: 0, trending: 0, focus: 0, newReleases: 0 },
-  deepDive: false,
-  recentListening: false,
-  tags: [],
-  excludeTags: [],
-  relatedArtists: [],
-  scheduleDays: [1],
-  scheduleTime: "06:00",
-  autoDownload: true,
-  nextRunAt: null,
-};
+const FLOW = flowFixture({ size: 3 });
 
 function serve({
-  flow = FLOW as Record<string, unknown>,
+  flow = FLOW,
   jobs = [job("a"), job("b", { status: "downloading" })],
-  stats = { done: 1, total: 3 } as object | undefined,
+  stats = statsFixture({ done: 1, total: 3 }),
   staticPlaylists = [] as { name: string }[],
-  hint = { phase: "idle", message: "Idle" },
+  status = {} as Partial<FlowStatusSnapshot>,
+}: {
+  flow?: Flow;
+  jobs?: FlowJob[];
+  stats?: PlaylistStats;
+  staticPlaylists?: { name: string }[];
+  status?: Partial<FlowStatusSnapshot>;
 } = {}) {
-  (getFlowStatus as jest.Mock).mockResolvedValue({
-    flows: [flow],
-    staticPlaylists,
-    flowStats: stats ? { "flow-1": stats } : {},
-    hint,
-  });
+  (getFlowStatus as jest.Mock).mockResolvedValue(
+    flowStatusFixture({
+      flows: [flow],
+      staticPlaylists: staticPlaylists as FlowStatusSnapshot["staticPlaylists"],
+      flowStats: { "flow-1": stats },
+      ...status,
+    }),
+  );
   (getPlaylistJobs as jest.Mock).mockResolvedValue(jobs);
 }
 
@@ -299,45 +310,126 @@ describe("FlowDetailScreen", () => {
   });
 
   it("says so when the flow no longer exists", async () => {
-    (getFlowStatus as jest.Mock).mockResolvedValue({
-      flows: [],
-      staticPlaylists: [],
-    });
+    (getFlowStatus as jest.Mock).mockResolvedValue(flowStatusFixture());
 
     await renderPage();
 
     expect(await screen.findByText("This flow no longer exists")).toBeTruthy();
   });
 
-  it("shows the flow's schedule and how much of it is ready", async () => {
+  it("says what the flow plays, how many tracks it has, and when it refreshes", async () => {
+    serve({
+      jobs: [
+        job("a", { durationMs: 40 * 60_000 }),
+        job("b", { durationMs: 30 * 60_000 }),
+        job("c", { status: "failed" }),
+      ],
+    });
+
     await open();
 
-    expect(screen.getByText("Mon · 06:00")).toBeTruthy();
-    expect(screen.getByText("3 tracks · 1 ready")).toBeTruthy();
+    expect(screen.getByText("Your recommendations")).toBeTruthy();
+    expect(
+      screen.getByText("2/3 tracks, 1 hr 10 min · Mondays at 6 AM"),
+    ).toBeTruthy();
   });
 
-  describe("the worker's status", () => {
-    it.each(["preparing", "downloading", "queued"])(
-      "shows while it's %s",
-      async (phase) => {
-        serve({ hint: { phase, message: "Working on it" } });
-
-        await open();
-
-        expect(screen.getByText("Working on it")).toBeTruthy();
-      },
-    );
-
+  describe("what it's doing", () => {
     it.each([
-      ["idle", "Idle"],
-      ["completed", "Next update in 3 days"],
-    ])("stays out of the way when %s", async (phase, message) => {
-      serve({ hint: { phase, message } });
+      [
+        "picking tracks while Aurral runs this flow",
+        {
+          operationQueue: {
+            processing: true,
+            currentLabel: "manual-start:flow-1",
+          },
+        },
+        undefined,
+        "Picking new tracks…",
+      ],
+      [
+        "how far its downloads are",
+        {},
+        statsFixture({ total: 3, done: 1, downloading: 1, pending: 1 }),
+        "Downloading 1 of 3",
+      ],
+    ])("says it's %s", async (_case, status, stats, message) => {
+      serve({ status, ...(stats && { stats }) });
 
       await open();
 
-      expect(screen.queryByText(message)).toBeNull();
+      expect(screen.getByText(message)).toBeTruthy();
     });
+
+    // The worker's hint is server-wide, and can be about another flow.
+    it("stays quiet while Aurral works on another flow", async () => {
+      serve({
+        status: {
+          operationQueue: {
+            processing: true,
+            currentLabel: "scheduled:flow-2",
+          },
+          hint: { phase: "preparing", message: "Building Workout" },
+        },
+      });
+
+      await open();
+
+      expect(screen.queryByText(/Workout/)).toBeNull();
+      expect(screen.queryByText("Picking new tracks…")).toBeNull();
+    });
+  });
+
+  // Aurral working on another flow doesn't make this one look busy.
+  it("says why a refresh left it empty, and opens the editor from there", async () => {
+    serve({
+      flow: { ...FLOW, lastRunAt: Date.now() },
+      jobs: [],
+      stats: statsFixture(),
+      status: {
+        operationQueue: { processing: true, currentLabel: "scheduled:flow-2" },
+      },
+    });
+    await renderPage();
+
+    await fireEvent.press(await screen.findByText("Edit Flow"));
+
+    expect(
+      screen.getByText(
+        "This refresh found no tracks. Try fewer tags, a wider year range, or another source.",
+      ),
+    ).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/flow-edit",
+      params: { id: "flow-1" },
+    });
+  });
+
+  it("says why when a track's reason differs from the others", async () => {
+    serve({
+      jobs: [
+        job("a", { reason: "Similar to Four Tet" }),
+        job("b", { reason: "Trending this week" }),
+      ],
+    });
+
+    await open();
+
+    expect(screen.getByText("Artist a · Similar to Four Tet")).toBeTruthy();
+    expect(screen.getByText("Artist b · Trending this week")).toBeTruthy();
+  });
+
+  it("names the album when every track has the same reason", async () => {
+    serve({
+      jobs: [
+        job("a", { reason: "Trending this week" }),
+        job("b", { reason: "Trending this week" }),
+      ],
+    });
+
+    await open();
+
+    expect(screen.getByText("Artist a · Album a")).toBeTruthy();
   });
 
   it("lists failed and cancelled tracks, and retries one from its menu", async () => {
@@ -393,15 +485,62 @@ describe("FlowDetailScreen", () => {
     });
   });
 
-  it("says how to get tracks when a turned-off flow has none", async () => {
-    serve({ flow: { ...FLOW, enabled: false }, jobs: [] });
-
+  it("turns on a flow that's off, in Play's place", async () => {
+    serve({
+      flow: { ...FLOW, enabled: false },
+      jobs: [],
+      stats: statsFixture(),
+    });
     await renderPage();
+    expect(
+      await screen.findByText("Off. Turn it on to build a new mix."),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Play Chill")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Turn on Chill"));
+
+    expect(setFlowEnabled).toHaveBeenCalledWith("flow-1", true);
+  });
+
+  // A run that fails leaves the last refresh where it was.
+  it("stops building once a Turn On's run has ended, even without a refresh", async () => {
+    const lastRunAt = Date.now() - 86_400_000;
+    serve({
+      flow: { ...FLOW, enabled: false, lastRunAt },
+      jobs: [],
+      stats: statsFixture(),
+    });
+    await renderPage();
+    const turnOn = await screen.findByLabelText("Turn on Chill");
+    // On now, with its run still waiting in Aurral's queue.
+    serve({
+      flow: { ...FLOW, lastRunAt },
+      jobs: [],
+      stats: statsFixture(),
+      status: { operationQueue: { processing: true, currentLabel: null } },
+    });
+    await fireEvent.press(turnOn);
+    expect(await screen.findByText("Building a new mix…")).toBeTruthy();
+
+    serve({
+      flow: { ...FLOW, lastRunAt },
+      jobs: [],
+      stats: statsFixture(),
+      status: {
+        operationQueue: { processing: true, currentLabel: "enable:flow-1" },
+      },
+    });
+    await act(() => clients[0].invalidateQueries());
+    // Running: Refresh Now waits for it.
+    await waitFor(() =>
+      expect(screen.getByLabelText("Refresh Now")).toBeDisabled(),
+    );
+
+    serve({ flow: { ...FLOW, lastRunAt }, jobs: [], stats: statsFixture() });
+    await act(() => clients[0].invalidateQueries());
 
     expect(
-      await screen.findByText(
-        "Turn the flow on in the Flows list, or choose Start Now from the menu, to get tracks.",
-      ),
+      await screen.findByText(/^This refresh found no tracks/),
     ).toBeTruthy();
   });
 
@@ -565,14 +704,63 @@ describe("FlowDetailScreen", () => {
   });
 
   describe("the toolbar menu", () => {
-    it("starts the flow", async () => {
+    // Aurral answers once the run is queued, and plans the mix before its
+    // status shows the run, so the page says so from the tap.
+    it("refreshes from the top bar, saying so until the run is over", async () => {
       await open();
+      // Queued behind another flow's run.
+      serve({
+        status: {
+          operationQueue: {
+            processing: true,
+            currentLabel: "scheduled:flow-2",
+          },
+        },
+      });
 
-      await fireEvent.press(screen.getByText("Start Now"));
+      await fireEvent.press(screen.getByLabelText("Refresh Now"));
+
+      await waitFor(() => expect(startFlow).toHaveBeenCalledWith("flow-1", 3));
+      await act(() => clients[0].invalidateQueries());
+      expect(screen.getByText("Picking new tracks…")).toBeTruthy();
+      expect(screen.getByLabelText("Refresh Now")).toBeDisabled();
+
+      serve({ flow: { ...FLOW, lastRunAt: Date.now() } });
+      await act(() => clients[0].invalidateQueries());
 
       await waitFor(() =>
-        expect(startFlow).toHaveBeenCalledWith("flow-1", undefined),
+        expect(screen.queryByText("Picking new tracks…")).toBeNull(),
       );
+      expect(screen.getByLabelText("Refresh Now")).toBeEnabled();
+    });
+
+    it("can't refresh while Aurral is already running it", async () => {
+      serve({
+        status: {
+          operationQueue: {
+            processing: true,
+            currentLabel: "scheduled:flow-1",
+          },
+        },
+      });
+      await open();
+
+      expect(screen.getByLabelText("Refresh Now")).toBeDisabled();
+    });
+
+    it("turns off only once confirmed", async () => {
+      await open();
+
+      await fireEvent.press(screen.getByText("Turn Off"));
+      expect(setFlowEnabled).not.toHaveBeenCalled();
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Turn Off “Chill”?",
+        "Removes its 2 tracks and stops refreshes. Turning it back on builds a new mix.",
+        expect.any(Array),
+      );
+      await confirmAlert("Turn Off");
+
+      expect(setFlowEnabled).toHaveBeenCalledWith("flow-1", false);
     });
 
     it.each([
@@ -587,7 +775,7 @@ describe("FlowDetailScreen", () => {
       serve({ staticPlaylists: taken.map((name) => ({ name })) });
       await open();
 
-      await fireEvent.press(screen.getByText("Convert to Static"));
+      await fireEvent.press(screen.getByText("Save as Playlist"));
       await confirmAlert("Save");
 
       await waitFor(() =>
@@ -646,48 +834,14 @@ describe("FlowDetailScreen", () => {
       });
     });
 
-    describe("Download Automatically", () => {
-      it("turns off, so new picks wait to be downloaded", async () => {
-        await open();
-        const toggle = screen.getByLabelText("Download Automatically");
-        expect(toggle.props.accessibilityState).toEqual({ checked: true });
-
-        await fireEvent.press(toggle);
-
-        expect(updateFlow).toHaveBeenCalledWith("flow-1", {
-          autoDownload: false,
-        });
-        await waitFor(() =>
-          expect(Burnt.toast).toHaveBeenCalledWith({
-            title: "New tracks will wait for you to download them",
-            preset: "done",
-          }),
-        );
-      });
-
-      it("turns on and offers the picks saved while it was off", async () => {
-        serve({
-          flow: { ...FLOW, autoDownload: false },
-          jobs: [job("a"), job("s", { status: "saved" })],
-        });
-        await open();
-
-        await fireEvent.press(screen.getByLabelText("Download Automatically"));
-        await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
-        await confirmAlert("Download");
-
-        expect(updateFlow).toHaveBeenCalledWith("flow-1", {
-          autoDownload: true,
-        });
-        expect(downloadSavedFlowTracks).toHaveBeenCalledWith("flow-1");
-      });
-    });
-
     it("can't convert a flow with nothing downloaded", async () => {
-      serve({ jobs: [job("a", { status: "pending" })], stats: { done: 0 } });
+      serve({
+        jobs: [job("a", { status: "pending" })],
+        stats: statsFixture({ total: 1, pending: 1 }),
+      });
       await open();
 
-      await fireEvent.press(screen.getByText("Convert to Static"));
+      await fireEvent.press(screen.getByText("Save as Playlist"));
 
       expect(Alert.alert).not.toHaveBeenCalled();
     });

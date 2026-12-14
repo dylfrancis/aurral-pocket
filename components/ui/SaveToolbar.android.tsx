@@ -10,7 +10,11 @@ import type { SaveToolbarProps } from "./save-toolbar";
  * Stack.Toolbar draws only icon buttons on Android, so this is the header's
  * own right side.
  */
-export function SaveToolbar({ disabled, onPress }: SaveToolbarProps) {
+export function SaveToolbar({
+  disabled,
+  onPress,
+  label = "Save",
+}: SaveToolbarProps) {
   const colors = useColors();
   const scheme = useColorScheme();
   return (
@@ -30,7 +34,7 @@ export function SaveToolbar({ disabled, onPress }: SaveToolbarProps) {
                 color={colors.buttonPrimaryText}
                 style={{ fontWeight: "600" }}
               >
-                Save
+                {label}
               </Text>
             </Button>
           </Host>

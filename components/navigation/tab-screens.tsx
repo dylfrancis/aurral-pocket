@@ -104,9 +104,12 @@ export function flowScreens(colors: ScreenColors) {
       key="flow-edit"
       name="flow-edit"
       options={{
-        title: "Flow",
+        title: "Edit Flow",
         headerBackButtonDisplayMode: "minimal",
+        // The screen draws Cancel there.
+        headerBackVisible: false,
         presentation: "card",
+        ...opaqueHeaderOptions(colors),
       }}
     />,
   ];

@@ -12,35 +12,41 @@ export const MIX_SOURCES = [
 
 export type MixSource = (typeof MIX_SOURCES)[number];
 
+/** Each source's share of a flow, as Aurral sends it: percents totalling 100. */
 export type MixPercent = Record<MixSource, number>;
+
+/** How many tracks each source adds to a flow. Their total is its size. */
+export type MixCounts = Record<MixSource, number>;
 
 export type Flow = {
   id: string;
   name: string;
+  ownerUserId: number | null;
+  /** Status snapshot only. */
+  ownerUsername?: string | null;
   enabled: boolean;
   size: number;
   mix: MixPercent;
   /** Shown as "Deeper Cuts": tracks ranked 10 to 25 instead of the top 10. */
   deepDive: boolean;
-  /** Seeds Focus with the artists the user played most recently. */
+  /** Seeds Artists and Tags with the artists the user played most recently. */
   recentListening: boolean;
+  /** Whether the flow's plays feed listening history and scrobbles. */
+  recordHistory: boolean;
   /**
-   * Whether the flow's plays feed listening history. Optional because Aurral
-   * versions before 2.5.0 do not send it. Absent means enabled: the server
-   * defaults it with `recordHistory !== false`
-   * (`backend/services/weeklyFlow/weeklyFlowPlaylistConfig.js`).
+   * Aurral's "Show in Library": the flow's current songs join Library views,
+   * and Pocket lists the flow with the playlists.
    */
-  recordHistory?: boolean;
+  showInLibrary: boolean;
   /**
    * Inclusive release-year bounds for the tracks this flow picks. Each bound
-   * is a 4-digit year, or null when that end of the range is open. Optional
-   * because older Aurral versions do not send them.
+   * is a 4-digit year, or null when that end of the range is open.
    */
-  yearFrom?: number | null;
-  yearTo?: number | null;
+  yearFrom: number | null;
+  yearTo: number | null;
   /**
    * Every source keeps only artists that carry one of `tags` and none of
-   * `excludeTags`. Focus also searches by `tags`.
+   * `excludeTags`. Artists and Tags also searches by `tags`.
    */
   tags: string[];
   excludeTags: string[];
@@ -53,6 +59,10 @@ export type Flow = {
   scheduleDays: number[];
   scheduleTime: string;
   nextRunAt: number | null;
+  /** Epoch milliseconds of the last refresh, null before the first. */
+  lastRunAt: number | null;
+  /** Epoch milliseconds. */
+  createdAt: number;
   /** Status snapshot only. See SharedPlaylist. */
   artworkRevision?: number;
 };
@@ -65,6 +75,8 @@ export type FlowTemplate = {
   id: string;
   name: string;
   description: string;
+  /** Server-relative, behind sign-in. */
+  artworkUrl: string;
   available: boolean;
 };
 
@@ -230,9 +242,17 @@ export type StatusHint = {
   message: string;
 };
 
+/** The download the worker has in hand, when the user may see it. */
+export type WorkerCurrentJob = {
+  playlistType: string;
+  artistName: string;
+  trackName: string;
+};
+
 export type WorkerStatus = {
   running: boolean;
   processing: boolean;
+  currentJob: WorkerCurrentJob | null;
   stats: PlaylistStats;
 };
 
@@ -269,12 +289,12 @@ export type WorkerSettings = {
 
 export type FlowFormValues = {
   name: string;
-  size: number;
-  mix: MixPercent;
+  counts: MixCounts;
   deepDive: boolean;
   recentListening: boolean;
   recordHistory: boolean;
   autoDownload: boolean;
+  showInLibrary: boolean;
   yearFrom: number | null;
   yearTo: number | null;
   tags: string[];
@@ -284,65 +304,18 @@ export type FlowFormValues = {
   scheduleTime: string;
 };
 
-export const DEFAULT_MIX: MixPercent = {
-  discover: 50,
-  mix: 30,
-  trending: 20,
-  focus: 0,
-  newReleases: 0,
+/** The body Aurral takes to create or change a flow, as the web sends it. */
+export type FlowPayload = Omit<FlowFormValues, "counts" | "showInLibrary"> & {
+  size: number;
+  mix: MixCounts;
+  /** Taken only by a change, not by a create. */
+  showInLibrary?: boolean;
 };
 
-export const DEFAULT_FLOW_SIZE = 30;
-
-export const createDefaultFlowForm = (): FlowFormValues => ({
-  name: "Discover",
-  size: DEFAULT_FLOW_SIZE,
-  mix: DEFAULT_MIX,
-  deepDive: false,
-  recentListening: false,
-  recordHistory: true,
-  // Safe without a download source: a run then saves its picks for later.
-  autoDownload: true,
-  yearFrom: null,
-  yearTo: null,
-  tags: [],
-  excludeTags: [],
-  relatedArtists: [],
-  scheduleDays: [new Date().getDay()],
-  scheduleTime: "00:00",
-});
-
-export const MIX_PRESETS: { id: string; label: string; mix: MixPercent }[] = [
-  {
-    id: "balanced",
-    label: "Balanced",
-    mix: { discover: 50, mix: 30, trending: 20, focus: 0, newReleases: 0 },
-  },
-  {
-    id: "discover",
-    label: "Discover",
-    mix: { discover: 70, mix: 20, trending: 10, focus: 0, newReleases: 0 },
-  },
-  {
-    id: "library",
-    label: "Library",
-    mix: { discover: 25, mix: 65, trending: 10, focus: 0, newReleases: 0 },
-  },
-  {
-    id: "trending",
-    label: "Trending",
-    mix: { discover: 35, mix: 20, trending: 45, focus: 0, newReleases: 0 },
-  },
-  {
-    id: "focused",
-    label: "Focused",
-    mix: { discover: 30, mix: 20, trending: 10, focus: 40, newReleases: 0 },
-  },
-];
-
-export const FLOW_SIZE_MIN = 10;
-export const FLOW_SIZE_MAX = 100;
-export const FLOW_SIZE_STEP = 5;
+/** One source can add up to this many tracks, as on the web. */
+export const FLOW_SOURCE_MAX = 100;
+/** The −/+ buttons move a source's count to the next multiple of this. */
+export const FLOW_SOURCE_STEP = 5;
 
 /**
  * Aurral rejects a year bound outside this range with a 400 error. Keep both

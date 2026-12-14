@@ -70,6 +70,7 @@ export const ICONS = {
   start: { ios: "play.circle", android: "play_circle" },
   startRadio: { ios: "radio", android: "radio" },
   stopDownload: { ios: "stop.circle", android: "stop_circle" },
+  turnOff: { ios: "power", android: "power_settings_new" },
   stopSharing: { ios: "stop.circle", android: "stop_circle" },
   unblock: { ios: "checkmark.circle", android: "check_circle" },
 

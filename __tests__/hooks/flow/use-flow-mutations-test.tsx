@@ -31,6 +31,7 @@ import {
   useUpdateFlow,
 } from "@/hooks/flow/use-flow-mutations";
 import { playlistJobsQueryOptions } from "@/hooks/flow/use-flow-status";
+import { newFlowFormValues } from "@/lib/flow-format";
 import type {
   FlowFormValues,
   FlowJob,
@@ -208,7 +209,7 @@ describe("useCreateSharedPlaylist until listed", () => {
 });
 
 describe("useCreateFlowFromTemplate", () => {
-  it("lists the new flow in the cached snapshot before the status refetch answers", async () => {
+  async function renderWithStatus(flows: { id: string; name: string }[]) {
     // A finite gcTime leaves a timer on the seeded query that keeps Jest alive.
     const client = new QueryClient({
       defaultOptions: {
@@ -217,27 +218,107 @@ describe("useCreateFlowFromTemplate", () => {
       },
     });
     client.setQueryData(flowKeys.status(), {
-      flows: [{ id: "flow-1", name: "Chill" }],
+      flows,
+      staticPlaylists: [{ id: "pl-1", name: "Release Radar 2" }],
     } as FlowStatusSnapshot);
-    const created = { id: "flow-2", name: "Release Radar" };
-    mockPost.mockResolvedValue({ success: true, flow: created });
     mockGet.mockReturnValue(new Promise(() => {}));
     const { result } = await renderHook(() => useCreateFlowFromTemplate(), {
       wrapper: ({ children }: { children: React.ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
     });
+    return { client, result };
+  }
 
-    await act(() => result.current.mutateAsync("release-radar"));
+  // Flows and playlists share names, as on the web.
+  it("names the flow past any flow or playlist that has the name, and turns it on", async () => {
+    const created = { id: "flow-2", name: "Release Radar 3", enabled: false };
+    mockPost.mockResolvedValue({ success: true, flow: created });
+    const { client, result } = await renderWithStatus([
+      { id: "flow-1", name: "release radar" },
+    ]);
 
+    await act(() =>
+      result.current.mutateAsync({
+        id: "release-radar",
+        name: "Release Radar",
+      }),
+    );
+
+    expect(mockPost).toHaveBeenCalledWith("/playlists/flows", {
+      templateId: "release-radar",
+      name: "Release Radar 3",
+    });
+    expect(mockPut).toHaveBeenCalledWith("/playlists/flows/flow-2/enabled", {
+      enabled: true,
+    });
+    // Listed before the status refetch answers, so its page can open.
     expect(
       client.getQueryData<FlowStatusSnapshot>(flowKeys.status())?.flows,
-    ).toEqual([{ id: "flow-1", name: "Chill" }, created]);
+    ).toEqual([
+      { id: "flow-1", name: "release radar" },
+      { ...created, enabled: true },
+    ]);
+  });
+
+  it("keeps the flow it made when it can't turn it on", async () => {
+    const created = { id: "flow-2", name: "Release Radar", enabled: false };
+    mockPost.mockResolvedValue({ success: true, flow: created });
+    mockPut.mockRejectedValue(new Error("Server unavailable"));
+    const { result } = await renderWithStatus([]);
+
+    let made: unknown;
+    await act(async () => {
+      made = await result.current.mutateAsync({
+        id: "release-radar",
+        name: "Release Radar",
+      });
+    });
+
+    expect(made).toEqual(created);
+    expect(Burnt.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Made Release Radar, but couldn't turn it on",
+        preset: "error",
+      }),
+    );
+  });
+});
+
+describe("useCreateFlow", () => {
+  // Made already, so it must open rather than be made again under a taken name.
+  it("keeps the flow it made when it can't show it in Playlists", async () => {
+    const created = { id: "flow-2", name: "Discover", enabled: false };
+    mockPost.mockResolvedValue({ success: true, flow: created });
+    mockPut.mockImplementation((path: string) =>
+      path.endsWith("/enabled")
+        ? Promise.resolve(OK)
+        : Promise.reject(new Error("Server unavailable")),
+    );
+    const { result } = await renderHook(() => useCreateFlow(), {
+      wrapper: makeWrapper(),
+    });
+
+    let made: unknown;
+    await act(async () => {
+      made = await result.current.mutateAsync({
+        values: { ...newFlowFormValues([]), showInLibrary: true },
+        enabled: true,
+      });
+    });
+
+    expect(made).toEqual({ ...created, enabled: true, showInLibrary: false });
+    expect(Burnt.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Made Discover, but couldn't show it in Playlists",
+        preset: "error",
+      }),
+    );
   });
 });
 
 describe("name conflicts", () => {
-  const payload = { name: "Chill" } as FlowFormValues;
+  const values: FlowFormValues = { ...newFlowFormValues([]), name: "Chill" };
 
   async function saveError(useSave: () => () => Promise<unknown>) {
     const { result } = await renderHook(() => useSave(), {
@@ -254,7 +335,7 @@ describe("name conflicts", () => {
 
   const useCreate = () => {
     const { mutateAsync } = useCreateFlow();
-    return () => mutateAsync(payload);
+    return () => mutateAsync({ values, enabled: false });
   };
 
   it.each([
@@ -270,7 +351,7 @@ describe("name conflicts", () => {
       serverMessage: 'Flow name "Chill" already exists',
       useSave: () => {
         const { mutateAsync } = useCreateFlowFromTemplate();
-        return () => mutateAsync("discover-weekly");
+        return () => mutateAsync({ id: "discover-weekly", name: "Chill" });
       },
     },
     {
@@ -279,7 +360,7 @@ describe("name conflicts", () => {
       serverMessage: 'Flow name "Chill" already exists',
       useSave: () => {
         const { mutateAsync } = useUpdateFlow();
-        return () => mutateAsync({ flowId: "flow-1", payload });
+        return () => mutateAsync({ flowId: "flow-1", values });
       },
     },
     {

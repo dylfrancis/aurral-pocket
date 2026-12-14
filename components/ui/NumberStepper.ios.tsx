@@ -11,7 +11,7 @@ import {
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import type { NumberStepperProps } from "./number-stepper";
+import { steppedValues, type NumberStepperProps } from "./number-stepper";
 
 /**
  * SwiftUI's Stepper drew about 15pt above its frame in a sheet row on iOS 27,
@@ -23,7 +23,9 @@ export function NumberStepper({
   max,
   onChange,
   accessibilityLabel,
+  step: stepSize,
 }: NumberStepperProps) {
+  const { fewer, more } = steppedValues({ value, min, max, step: stepSize });
   const scheme = useColorScheme();
   const colors = useColors();
 
@@ -57,8 +59,8 @@ export function NumberStepper({
   return (
     <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
       <HStack spacing={8}>
-        {step("minus", "fewer", Math.max(min, value - 1), value > min)}
-        {step("plus", "more", Math.min(max, value + 1), value < max)}
+        {step("minus", "fewer", fewer, value > min)}
+        {step("plus", "more", more, value < max)}
       </HStack>
     </Host>
   );

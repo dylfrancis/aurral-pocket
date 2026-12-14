@@ -316,21 +316,24 @@ jest.mock("@/components/ui/NumberStepper", () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
   const React = require("react");
   const { Pressable, View } = require("react-native");
+  const { steppedValues } = require("@/components/ui/number-stepper");
   /* eslint-enable @typescript-eslint/no-require-imports */
   return {
-    NumberStepper: ({ accessibilityLabel, value, min, max, onChange }: any) =>
-      React.createElement(
+    NumberStepper: ({ accessibilityLabel, onChange, ...range }: any) => {
+      const { fewer, more } = steppedValues(range);
+      return React.createElement(
         View,
         null,
         React.createElement(Pressable, {
           accessibilityLabel: `${accessibilityLabel}, fewer`,
-          onPress: () => onChange(Math.max(min, value - 1)),
+          onPress: () => onChange(fewer),
         }),
         React.createElement(Pressable, {
           accessibilityLabel: `${accessibilityLabel}, more`,
-          onPress: () => onChange(Math.min(max, value + 1)),
+          onPress: () => onChange(more),
         }),
-      ),
+      );
+    },
   };
 });
 

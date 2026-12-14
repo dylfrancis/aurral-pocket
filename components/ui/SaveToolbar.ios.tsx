@@ -3,7 +3,11 @@ import { useColors } from "@/hooks/use-colors";
 import type { SaveToolbarProps } from "./save-toolbar";
 
 /** Save on the right of the bar, on Liquid Glass in the brand's tint. */
-export function SaveToolbar({ disabled, onPress }: SaveToolbarProps) {
+export function SaveToolbar({
+  disabled,
+  onPress,
+  label = "Save",
+}: SaveToolbarProps) {
   const colors = useColors();
   return (
     <Stack.Toolbar placement="right">
@@ -14,7 +18,7 @@ export function SaveToolbar({ disabled, onPress }: SaveToolbarProps) {
         disabled={disabled}
         onPress={onPress}
       >
-        Save
+        {label}
       </Stack.Toolbar.Button>
     </Stack.Toolbar>
   );

@@ -83,6 +83,7 @@ import QueueMusic from "@expo/material-symbols/queue_music.xml";
 import Radio from "@expo/material-symbols/radio.xml";
 import RadioButtonChecked from "@expo/material-symbols/radio_button_checked.xml";
 import RadioButtonUnchecked from "@expo/material-symbols/radio_button_unchecked.xml";
+import PowerSettingsNew from "@expo/material-symbols/power_settings_new.xml";
 import Refresh from "@expo/material-symbols/refresh.xml";
 import Remove from "@expo/material-symbols/remove.xml";
 import Repeat from "@expo/material-symbols/repeat.xml";
@@ -163,6 +164,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   start: PlayCircle,
   startRadio: Radio,
   stopDownload: StopCircle,
+  turnOff: PowerSettingsNew,
   stopSharing: StopCircle,
   unblock: CheckCircle,
   next: SkipNext,

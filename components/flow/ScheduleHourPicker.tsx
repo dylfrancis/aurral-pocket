@@ -1,72 +1,28 @@
-import { StyleSheet, View } from "react-native";
-import { getCalendars } from "expo-localization";
 import { MenuPicker } from "@/components/ui/MenuPicker";
-import { Text } from "@/components/ui/Text";
-import { Fonts } from "@/constants/theme";
+import { formatHour, scheduleHour } from "@/lib/flow-format";
 
 type Props = {
   value: string;
   onChange: (value: string) => void;
 };
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const toHourString = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
-function uses24HourClock(): boolean {
-  return getCalendars()[0]?.uses24hourClock ?? false;
-}
-
-function formatHour(hour: number, h24: boolean): string {
-  if (h24) return `${String(hour).padStart(2, "0")}:00`;
-  if (hour === 0) return "12 AM";
-  if (hour === 12) return "12 PM";
-  if (hour < 12) return `${hour} AM`;
-  return `${hour - 12} PM`;
-}
-
-function parseHour(value: string): number {
-  const match = /^(\d{1,2}):/.exec(String(value || "").trim());
-  if (!match) return 0;
-  return Math.max(0, Math.min(23, Number(match[1])));
-}
-
-function toHourString(hour: number): string {
-  return `${String(hour).padStart(2, "0")}:00`;
-}
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 export function ScheduleHourPicker({ value, onChange }: Props) {
-  const h24 = uses24HourClock();
+  // Read each time, so a change to the phone's 24-hour setting shows.
   const options = HOURS.map((hour) => ({
     value: toHourString(hour),
-    label: formatHour(hour, h24),
+    label: formatHour(hour),
   }));
-
   return (
-    <View style={styles.row}>
-      <Text variant="body" style={styles.label}>
-        Refresh hour
-      </Text>
-      <MenuPicker
-        accessibilityLabel="Refresh hour"
-        // A saved time off the hour, such as "07:30", shows as its hour.
-        value={toHourString(parseHour(value))}
-        options={options}
-        onChange={onChange}
-      />
-    </View>
+    <MenuPicker
+      accessibilityLabel="Refresh time"
+      // A saved time off the hour, such as "07:30", shows as its hour.
+      value={toHourString(scheduleHour(value))}
+      options={options}
+      onChange={onChange}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    minHeight: 44,
-  },
-  label: {
-    ...Fonts.medium,
-    fontSize: 14,
-    flexShrink: 1,
-  },
-});

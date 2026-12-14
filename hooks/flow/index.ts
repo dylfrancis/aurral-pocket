@@ -9,7 +9,6 @@ export {
   useDeleteSharedPlaylist,
   useDeleteSharedPlaylistTrack,
   useDownloadSavedFlowTracks,
-  useSetFlowAutoDownload,
   useSetFlowEnabled,
   useSavePlaylistEdits,
   useStartFlow,

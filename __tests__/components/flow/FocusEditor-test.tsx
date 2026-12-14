@@ -27,18 +27,6 @@ describe("FocusEditor", () => {
     expect(queryByText("2")).toBeNull();
   });
 
-  it("shows empty state when there are no entries", async () => {
-    const { getByText } = await render(
-      <FocusEditor
-        label="Tags"
-        placeholder="Add a tag"
-        value={[]}
-        onChange={jest.fn()}
-      />,
-    );
-    expect(getByText("No filters added.")).toBeTruthy();
-  });
-
   it("appends a trimmed entry on submit", async () => {
     const onChange = jest.fn();
     const { getByPlaceholderText } = await render(
