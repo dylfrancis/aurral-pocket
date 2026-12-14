@@ -14,6 +14,8 @@ export type LinkSettingsModule = {
   /** Null before Android 12, which asks which app to use instead. */
   getLinkStates(): LinkStates | null;
   openByDefaultSettings(): void;
+  /** Takes an opened link off the intent that opened Pocket, if it's there. */
+  consumeLaunchLink(url: string): void;
 };
 
 /** Android only. Null on iOS, the web and Expo Go. */

@@ -27,7 +27,20 @@ class LinkSettingsModule : Module() {
       Function("getLinkStates") { linkStates() }
 
       Function("openByDefaultSettings") { openByDefaultSettings() }
+
+      Function("consumeLaunchLink") { url: String -> consumeLaunchLink(url) }
     }
+
+  /**
+   * React Native reads the link that opened Pocket from the activity's intent
+   * each time the app's screens start: after a reload, or when the activity is
+   * rebuilt for a font or display size change. Once the link is open, it's
+   * taken off, so it doesn't open again.
+   */
+  private fun consumeLaunchLink(url: String) {
+    val intent = appContext.currentActivity?.intent ?: return
+    if (intent.data?.toString() == url) clearLink(intent)
+  }
 
   /**
    * Whether links may open Pocket at all, and each site's state. Null before

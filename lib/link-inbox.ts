@@ -28,11 +28,16 @@ const listeners = createListeners();
 /**
  * Holds a link until the link sheet can show it. It lasts for this run of the
  * app only, and a newer link replaces it.
+ *
+ * The same link while it's still waiting or open is one arrival seen twice:
+ * on Android, a link that brings back a closed app comes both as the link
+ * that opened it and as a new link.
  */
 export function receiveLink(
   url: string | null,
   { unreadable = false } = {},
 ): void {
+  if (url && (url === waiting?.url || url === shown?.url)) return;
   lastId += 1;
   waiting = { id: lastId, url, ...(unreadable && { unreadable }) };
   listeners.emit();
