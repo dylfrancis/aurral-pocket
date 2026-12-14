@@ -22,3 +22,11 @@ jobs:
       - uses: googleapis/release-please-action@v5
         with:
           token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/checkout@v7
+
+      - name: Mention the authors in the release notes
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/mention-release-authors.sh
