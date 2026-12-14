@@ -375,6 +375,7 @@ jest.mock("@/modules/cast-devices", () => ({
   stopCastDiscovery: jest.fn(() => Promise.resolve()),
   addCastListener: jest.fn(() => null),
   connectCastDevice: jest.fn(() => Promise.resolve(false)),
+  connectedCastDevice: jest.fn(() => Promise.resolve(null)),
   setCastVolume: jest.fn(() => Promise.resolve()),
 }));
 // Saved-offline files live in memory. A test drives each download by hand

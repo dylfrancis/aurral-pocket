@@ -34,12 +34,14 @@ export function ConnectCard({
   caption,
   track,
   icon,
+  menu,
   children,
 }: {
   name: string;
   caption?: string | null;
   track: PlayerTrack | null;
   icon: IconKey;
+  menu?: ReactNode;
   children?: ReactNode;
 }) {
   const colors = useColors();
@@ -62,6 +64,7 @@ export function ConnectCard({
           )}
         </View>
         <AppIcon name={icon} size={40} color={colors.brand} />
+        {menu}
       </View>
       {children}
     </View>

@@ -179,11 +179,17 @@ export function heldEngineTrack(item: PlayerTrack): TrackItem {
     : toEngineTrack(item);
 }
 
+/**
+ * The engine fetches the lock screen's image with no session header, so the
+ * cover needs a token in its URL. It is added here, on the way out, so the
+ * queue and its saved copy never hold a token for artwork.
+ */
+export function engineArtwork(item: PlayerTrack): string | null {
+  return authenticatedImageUrl(item.coverPath) ?? item.artwork;
+}
+
 export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
-  // The engine fetches the lock screen's image with no session header, so the
-  // cover needs a token in its URL. It is added here, on the way out, so the
-  // queue and its saved copy never hold a token for artwork.
-  const artwork = authenticatedImageUrl(item.coverPath) ?? item.artwork;
+  const artwork = engineArtwork(item);
   // Worked out per URL, so a Deezer clip, a cover or a file gets no custom
   // headers.
   const headers = customHeadersFor(url);

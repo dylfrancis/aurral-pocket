@@ -143,6 +143,7 @@ describe("PlaybackStorageScreen", () => {
       saveLyrics: false,
       saveVolume: null,
       googleCast: true,
+      castRelayDevices: [],
       discordTrackLinks: false,
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });

@@ -1,6 +1,15 @@
 import { Cast, type TrackItem } from "react-native-nitro-player";
 import { IS_ANDROID } from "@/constants/platform";
-import { castCanReachServer, castUrl, castWindow } from "@/lib/player/cast";
+import { castUrl, castWindow } from "@/lib/player/cast";
+import {
+  castAvailable,
+  castRouteDevice,
+  closeCastRoute,
+  openCastRoute,
+  rerouteCast,
+  routeCastUrls,
+  setRelayToCastDevice,
+} from "@/lib/player/cast-relay";
 import {
   getPlaybackSettings,
   playbackSettingsReady,
@@ -18,6 +27,7 @@ import {
   publishCastDevice,
 } from "@/lib/player/player-store";
 import { queueEntryId } from "@/lib/player/track-item";
+import { engineArtwork } from "@/lib/player/track-sources";
 import { connectCastDevice, stopCastDiscovery } from "@/modules/cast-devices";
 
 /*
@@ -92,6 +102,8 @@ export function moveCast(
   if (picked) castMove = null;
   const playing = picked || (nowCasting && isPlaybackActive());
   player.casting = nowCasting;
+  if (nowCasting) openCastRoute();
+  else closeCastRoute();
   if (castReattachTimer) clearTimeout(castReattachTimer);
   castReattachTimer = null;
   if (IS_ANDROID && nowCasting && !playing) waitForCastDevice();
@@ -121,11 +133,19 @@ function supplyCastUrls(around: string | null): void {
     player.repeatMode === "all",
   );
   if (tracks.length === 0) return;
-  void Cast.setCastUrls(
-    Object.fromEntries(
-      tracks.map((item) => [queueEntryId(item), castUrl(item)]),
-    ),
-  ).catch(() => {});
+  const urls = routeCastUrls(
+    tracks.map((item) => ({
+      id: queueEntryId(item),
+      url: castUrl(item),
+      artwork: engineArtwork(item),
+    })),
+  );
+  if (urls instanceof Promise) void urls.then(giveCastUrls);
+  else giveCastUrls(urls);
+}
+
+function giveCastUrls(urls: Record<string, string> | null): void {
+  if (urls) void Cast.setCastUrls(urls).catch(() => {});
 }
 
 /**
@@ -150,8 +170,16 @@ export function answerCastUrls([track]: TrackItem[]): void {
  */
 export async function lookForCastDevices(): Promise<void> {
   await playbackSettingsReady();
-  if (!getPlaybackSettings().googleCast || !castCanReachServer()) return;
+  if (!getPlaybackSettings().googleCast || !castAvailable()) return;
   await Cast.configure();
+}
+
+/** On the device playing, only the songs after the current one follow it. */
+export function setCastRelay(id: string, on: boolean): void {
+  setRelayToCastDevice(id, on);
+  if (!player.casting || castRouteDevice() !== id) return;
+  rerouteCast();
+  sendCastUrls();
 }
 
 /**

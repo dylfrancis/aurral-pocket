@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Alert,
   Platform,
   Pressable,
   StyleSheet,
@@ -19,6 +20,7 @@ import {
 import { PickUpSection } from "@/components/player/PickUpSection";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
+import { RowMenu } from "@/components/ui/RowMenu";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -29,9 +31,13 @@ import { Radius } from "@/constants/theme";
 import type { CastSearch } from "@/hooks/player/use-cast-devices";
 import { useColors } from "@/hooks/use-colors";
 import { notifyError } from "@/lib/feedback";
+import { usePlaybackSettings } from "@/lib/player/playback-settings";
 import {
+  canRelayToCast,
+  castNeedsRelay,
   leaveCastDevice,
   playOnCastDevice,
+  setCastRelay,
   setGoogleCast,
   useCastDeviceName,
   useControlledDevice,
@@ -68,6 +74,9 @@ const OTHER_OUTPUTS = IS_IOS
   ? "Bluetooth & AirPlay"
   : "Bluetooth & Other Outputs";
 
+const CAST_UNAVAILABLE =
+  "Cast devices can’t reach Aurral through Tailscale or a client certificate, so Cast isn’t available on this connection.";
+
 type OutputSheetProps = {
   sheet: Sheet;
   output: AudioOutput;
@@ -103,6 +112,7 @@ function PhoneOutputs({
   const casting = useCastDeviceName() !== null;
   const otherDevice = useLivePickUp();
   const aurralDevices = useConnectDevices().devices.length > 0;
+  const { castRelayDevices } = usePlaybackSettings();
   const [connectingId, setConnectingId] = useState<string | null>(null);
 
   const connected = network.devices.find((device) => device.connected);
@@ -111,7 +121,7 @@ function PhoneOutputs({
   );
   const onPhone = !casting && output.kind === "phone";
 
-  const connect = async ({ id, name }: CastDevice) => {
+  const playOn = async ({ id, name }: CastDevice) => {
     setConnectingId(id);
     const didConnect = await playOnCastDevice(id);
     setConnectingId(null);
@@ -120,6 +130,44 @@ function PhoneOutputs({
       notifyError(`Couldn't connect to ${name}`);
     }
   };
+
+  const connect = (device: CastDevice) => {
+    if (!castNeedsRelay() || castRelayDevices.includes(device.id)) {
+      void playOn(device);
+      return;
+    }
+    // Asked once per device: the answer is its relay switch.
+    Alert.alert(
+      `Relay to “${device.name}”?`,
+      "Cast devices can’t reach Aurral through Tailscale or a client certificate, so this phone passes the music on. It uses more battery while it plays.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Relay",
+          onPress: () => {
+            setCastRelay(device.id, true);
+            void playOn(device);
+          },
+        },
+      ],
+    );
+  };
+
+  const relayMenu = ({ id, name }: CastDevice) =>
+    canRelayToCast ? (
+      <RowMenu
+        accessibilityLabel={`More for ${name}`}
+        actions={[
+          {
+            key: "relay",
+            label: "Relay Through This Phone",
+            // Android's menus mark an item that's on with a ✓ for its icon.
+            icon: castRelayDevices.includes(id) ? "check" : "phone",
+            onPress: () => setCastRelay(id, !castRelayDevices.includes(id)),
+          },
+        ]}
+      />
+    ) : null;
 
   const pickUp = ({ name }: OtherDevice) => {
     sheet.close();
@@ -139,6 +187,8 @@ function PhoneOutputs({
             ? CAST_ICONS[connected.kind]
             : OUTPUT_ICONS[output.kind]
         }
+        // The device playing is the card, not a row.
+        menu={casting && connected ? relayMenu(connected) : null}
       >
         {casting && network.volume !== null && (
           <VolumeSlider volume={network.volume} onCommit={setCastVolume} />
@@ -147,8 +197,11 @@ function PhoneOutputs({
 
       <ConnectDeviceList>
         <AurralDeviceSection hasMusic={track !== null} />
-        {aurralDevices && network.status !== "unavailable" && (
-          <SectionLabel>Cast</SectionLabel>
+        {aurralDevices && <SectionLabel>Cast</SectionLabel>}
+        {network.status === "unavailable" && (
+          <Text variant="caption" style={styles.noDevices}>
+            {CAST_UNAVAILABLE}
+          </Text>
         )}
         {casting && (
           <SheetAction
@@ -159,17 +212,21 @@ function PhoneOutputs({
           />
         )}
         {listedDevices.map((device) => (
-          <SheetAction
-            key={device.id}
-            icon={CAST_ICONS[device.kind]}
-            label={
-              device.id === connectingId
-                ? `Connecting to ${device.name}…`
-                : device.name
-            }
-            disabled={connectingId !== null}
-            onPress={() => void connect(device)}
-          />
+          <View key={device.id} style={styles.deviceRow}>
+            <View style={styles.deviceAction}>
+              <SheetAction
+                icon={CAST_ICONS[device.kind]}
+                label={
+                  device.id === connectingId
+                    ? `Connecting to ${device.name}…`
+                    : device.name
+                }
+                disabled={connectingId !== null}
+                onPress={() => connect(device)}
+              />
+            </View>
+            {relayMenu(device)}
+          </View>
         ))}
         {network.status === "off" && (
           <SheetAction
@@ -292,6 +349,13 @@ const styles = StyleSheet.create({
   },
   noDevices: {
     paddingVertical: 12,
+  },
+  deviceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  deviceAction: {
+    flex: 1,
   },
   otherOutputs: {
     borderRadius: Radius.compact,
