@@ -91,7 +91,7 @@ export default function TabsLayout() {
   const tabs = shownTabs(tabBar.entries, hasPermission("accessPlaylists"));
   const firstTab = tabs[0];
   const isReady = isUserResolved && tabBar.hydrated;
-  useOpenOnFirstTab(isReady ? firstTab : undefined);
+  const isMovingToFirstTab = useOpenOnFirstTab(isReady ? firstTab : undefined);
   useEffect(preloadPlaylistPlays, []);
 
   // The tab set must be final on first render. A trigger whose `hidden` flag
@@ -99,7 +99,7 @@ export default function TabsLayout() {
   // re-races the activity options menu that hosts the header search icon.
   // So a new set of tabs, from a permission or the Tab Bar setting, mounts a
   // new tab bar instead.
-  if (!isReady) {
+  if (!isReady || isMovingToFirstTab) {
     return <ScreenCenter loading />;
   }
 
