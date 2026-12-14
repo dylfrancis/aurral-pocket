@@ -8,9 +8,14 @@ import {
   RELEASE_SORT_OPTIONS,
   type AlbumSortMode,
 } from "@/components/library/AlbumSortPicker";
-import { librarySection, matchesReleaseSection } from "@/lib/release-groups";
+import {
+  librarySection,
+  matchesReleaseSection,
+  type ReleaseSection,
+  type SingleOrEpType,
+} from "@/lib/release-groups";
 import { stripArticle } from "@/lib/strings";
-import type { PrimaryReleaseType } from "@/lib/types/library";
+import type { Album, ReleaseGroup } from "@/lib/types/library";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 
 type ReleaseGridConfig<T> = {
@@ -80,11 +85,17 @@ function sortItems<T>(
   }
 }
 
+function primaryType<T>(item: T, variant: ReleaseGridConfig<T>["variant"]) {
+  return variant === "albums"
+    ? (item as Album).albumType
+    : (item as ReleaseGroup)["primary-type"];
+}
+
 export function useReleaseGrid<T>(config: ReleaseGridConfig<T>) {
-  const { artistId, artistMbid, albumType, artistName } = useLocalSearchParams<{
+  const { artistId, artistMbid, section, artistName } = useLocalSearchParams<{
     artistId: string;
     artistMbid: string;
-    albumType: string;
+    section: ReleaseSection;
     title: string;
     artistName: string;
   }>();
@@ -108,24 +119,38 @@ export function useReleaseGrid<T>(config: ReleaseGridConfig<T>) {
   }, []);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [releaseType, setReleaseType] = useState<SingleOrEpType>("both");
 
   const sourceItems = useMemo(() => {
     if (config.variant === "albums") {
-      return (typedAlbums?.filter((a) => librarySection(a) === albumType) ??
+      return (typedAlbums?.filter((a) => librarySection(a) === section) ??
         []) as T[];
     }
-    return (otherReleases?.filter((rg) =>
-      matchesReleaseSection(rg, albumType as PrimaryReleaseType),
-    ) ?? []) as T[];
-  }, [config.variant, typedAlbums, otherReleases, albumType]);
+    return (otherReleases?.filter((rg) => matchesReleaseSection(rg, section)) ??
+      []) as T[];
+  }, [config.variant, typedAlbums, otherReleases, section]);
+
+  const holdsBothKinds =
+    new Set(sourceItems.map((item) => primaryType(item, config.variant))).size >
+    1;
+  const offersReleaseType = section === "singles-eps" && holdsBothKinds;
+  const typeItems = useMemo(
+    () =>
+      offersReleaseType && releaseType !== "both"
+        ? sourceItems.filter(
+            (item) => primaryType(item, config.variant) === releaseType,
+          )
+        : sourceItems,
+    [offersReleaseType, releaseType, sourceItems, config.variant],
+  );
 
   const filteredItems = useMemo(() => {
     const trimmed = searchQuery.trim().toLowerCase();
-    if (!trimmed) return sourceItems;
-    return sourceItems.filter((item) =>
+    if (!trimmed) return typeItems;
+    return typeItems.filter((item) =>
       config.getName(item).toLowerCase().includes(trimmed),
     );
-  }, [sourceItems, searchQuery, config]);
+  }, [typeItems, searchQuery, config]);
 
   const items = useMemo(
     () => sortItems(filteredItems, sortMode, config),
@@ -150,6 +175,9 @@ export function useReleaseGrid<T>(config: ReleaseGridConfig<T>) {
       config.variant === "releases" ? RELEASE_SORT_OPTIONS : ALBUM_SORT_OPTIONS,
     searchQuery,
     setSearchQuery,
+    /** Undefined where the list holds one kind, so there's nothing to pick. */
+    releaseType: offersReleaseType ? releaseType : undefined,
+    setReleaseType,
     hasUnderlyingItems,
     artistId,
     artistMbid,

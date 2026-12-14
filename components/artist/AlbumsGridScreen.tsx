@@ -11,6 +11,7 @@ import { useReleaseGrid } from "@/hooks/library/use-release-grid";
 import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
 import { albumDownloadStatus, albumRouteParams } from "@/lib/library-read";
 import { useSavedIds } from "@/lib/offline/saved-library";
+import { singleOrEpLabel } from "@/lib/release-groups";
 import type { Album } from "@/lib/types/library";
 import { releaseYear } from "@/lib/date-time";
 
@@ -86,6 +87,8 @@ export function AlbumsGridScreen() {
       sortOptions={grid.sortOptions}
       searchQuery={grid.searchQuery}
       onSearchChange={grid.setSearchQuery}
+      releaseType={grid.releaseType}
+      onReleaseTypeChange={grid.setReleaseType}
       // With none saved here, the empty state says so rather than "no
       // results"; a search that finds none still says that.
       hasUnderlyingItems={
@@ -103,6 +106,7 @@ export function AlbumsGridScreen() {
           onLongPress={() => openAlbumActions(item)}
           fill
           downloadStatus={albumDownloadStatus(downloadStatuses, item)}
+          kindLabel={singleOrEpLabel(item)}
         />
       )}
       renderListItem={(item) => (
@@ -111,7 +115,11 @@ export function AlbumsGridScreen() {
           mbid={item.mbid}
           coverUrl={item.coverUrl}
           title={item.albumName}
-          subtitle={releaseYear(item.releaseDate)?.toString()}
+          subtitle={
+            [releaseYear(item.releaseDate), singleOrEpLabel(item)]
+              .filter(Boolean)
+              .join(" · ") || undefined
+          }
           trailing={<SavedMark kind="album" id={albumSavedId(item)} />}
           onPress={() => openAlbum(item)}
           onLongPress={() => openAlbumActions(item)}

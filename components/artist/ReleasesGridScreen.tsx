@@ -63,6 +63,8 @@ export function ReleasesGridScreen() {
       sortOptions={grid.sortOptions}
       searchQuery={grid.searchQuery}
       onSearchChange={grid.setSearchQuery}
+      releaseType={grid.releaseType}
+      onReleaseTypeChange={grid.setReleaseType}
       hasUnderlyingItems={grid.hasUnderlyingItems}
       emptyMessage="No releases to show"
       renderItem={(item) => (

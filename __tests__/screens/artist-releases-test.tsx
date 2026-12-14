@@ -66,7 +66,7 @@ const shownTitles = () =>
 
 const OtherRoute = () => null;
 
-async function openRow(albumType: string, { loading = false } = {}) {
+async function openRow(section: string, { loading = false } = {}) {
   mockUseArtistDetails.mockReturnValue({
     data: loading ? undefined : { "release-groups": RELEASES },
     isLoading: loading,
@@ -101,7 +101,7 @@ async function openRow(albumType: string, { loading = false } = {}) {
       "release/[mbid]": OtherRoute,
     },
     {
-      initialUrl: `/artist/releases?artistMbid=abc-123&artistName=Test&albumType=${albumType}`,
+      initialUrl: `/artist/releases?artistMbid=abc-123&artistName=Test&section=${section}`,
       wrapper: ({ children }: { children: React.ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
@@ -111,14 +111,14 @@ async function openRow(albumType: string, { loading = false } = {}) {
 
 describe("a release row's full list", () => {
   it("lists a row newest first, leaving out compilations and library albums", async () => {
-    await openRow("Album");
+    await openRow("albums");
 
     await screen.findByText("Studio");
     expect(shownTitles()).toEqual(["Studio", "Older"]);
   });
 
   it("lists that compilation under Compilations", async () => {
-    await openRow("Compilation");
+    await openRow("compilations");
 
     await screen.findByText("Hits");
     expect(shownTitles()).toEqual(["Hits"]);
@@ -130,7 +130,7 @@ describe("a release row's list while it loads", () => {
   // the list has loaded collapses the large title and can leave empty space
   // above the first row. Android keeps search in the toolbar, so nothing moves.
   it("already has the search bar in the header on iOS", async () => {
-    await openRow("Album", { loading: true });
+    await openRow("albums", { loading: true });
 
     const placeholders = screen.container
       .queryAll((node) => node.type === "RNSSearchBar")

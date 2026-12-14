@@ -35,6 +35,8 @@ type AlbumCardProps = {
   showArtist?: boolean;
   /** The save this card stands for, when a list draws saves. */
   savedId?: string;
+  /** The album's kind after its track count, in a row that mixes kinds. */
+  kindLabel?: string;
 };
 
 export const AlbumCard = React.memo(function AlbumCard({
@@ -45,6 +47,7 @@ export const AlbumCard = React.memo(function AlbumCard({
   downloadStatus,
   showArtist = false,
   savedId,
+  kindLabel,
 }: AlbumCardProps) {
   const colors = useColors();
   // This card is memoized, so subscribe here: a changed server format has to
@@ -104,6 +107,7 @@ export const AlbumCard = React.memo(function AlbumCard({
             >
               {formatAlbumTrackCount(trackCount, trackFileCount)}
             </Text>
+            {kindLabel ? ` · ${kindLabel}` : null}
             {statusLabel ? (
               <Text
                 variant="caption"

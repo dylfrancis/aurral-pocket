@@ -648,7 +648,7 @@ describe("ArtistDetailScreen", () => {
 
       await renderScreen();
       expect(screen.queryByText("Add to Library")).toBeNull();
-      expect(screen.queryByText("In Your Library")).toBeNull();
+      expect(screen.queryByLabelText(/^In Library/)).toBeNull();
     });
 
     it("reads the artist's cover again once its first album is indexed", async () => {
@@ -849,10 +849,28 @@ describe("ArtistDetailScreen", () => {
       expect(mockPush).toHaveBeenCalledWith({
         pathname: "/artist/albums",
         params: expect.objectContaining({
-          albumType: "Compilation",
+          section: "compilations",
           title: "Compilations",
         }),
       });
+    });
+
+    it("says which of the Singles & EPs row's owned albums are EPs and which singles", async () => {
+      mockUseLibraryAlbums.mockReturnValue({
+        ...defaultAlbumHook,
+        data: [
+          makeAlbum({ id: "1", albumType: "EP" }),
+          makeAlbum({ id: "2", albumType: "Single" }),
+          makeAlbum({ id: "3", albumType: "Album" }),
+        ],
+      });
+
+      await renderScreen();
+
+      expect(screen.getByText(/10 tracks · EP$/)).toBeTruthy();
+      expect(screen.getByText(/10 tracks · Single$/)).toBeTruthy();
+      // The Albums row has one kind, so its cards don't name it.
+      expect(screen.queryByText(/10 tracks · Album$/)).toBeNull();
     });
 
     it("sorts albums by release date descending", async () => {
@@ -1020,7 +1038,7 @@ describe("ArtistDetailScreen", () => {
       const byId = new Map(
         mockArtistPageSections.map((section) => [section.id, section]),
       );
-      mockArtistPageSections = ["about", "library", "songs", "tags"].map(
+      mockArtistPageSections = ["about", "discography", "songs", "tags"].map(
         (id) => ({ ...byId.get(id)!, enabled: id !== "tags" }),
       );
 
@@ -1028,9 +1046,9 @@ describe("ArtistDetailScreen", () => {
 
       expect(
         screen
-          .queryAllByText(/^(About|In Your Library|Similar Artists)$/)
+          .queryAllByText(/^(About|In Library|Similar Artists)$/)
           .map((label) => label.props.children),
-      ).toEqual(["About", "In Your Library"]);
+      ).toEqual(["About", "In Library"]);
       expect(screen.queryByTestId("artist-tags")).toBeNull();
     });
 
@@ -1072,43 +1090,6 @@ describe("ArtistDetailScreen", () => {
       expect(getByText("MusicBrainz")).toBeTruthy();
     });
 
-    it("shows In Your Library label when albums exist", async () => {
-      const albums = [makeAlbum({ id: "1" })];
-      mockUseLibraryAlbums.mockReturnValue({
-        ...defaultAlbumHook,
-        data: albums,
-      });
-      const { getByText } = await renderScreen();
-      expect(getByText("In Your Library")).toBeTruthy();
-    });
-
-    it("shows Albums & Releases section when release groups exist", async () => {
-      const {
-        useArtistDetails,
-      } = require("@/hooks/library/use-artist-details");
-      (useArtistDetails as jest.Mock).mockReturnValue({
-        data: {
-          tags: [],
-          bio: "A test biography.",
-          "release-groups": [
-            {
-              id: "rg-1",
-              title: "Unreleased EP",
-              "first-release-date": "2023-06-01",
-              "primary-type": "EP",
-              "secondary-types": [],
-            },
-          ],
-        },
-        isPending: false,
-        isLoading: false,
-        error: null,
-      });
-      const { findByText } = await renderScreen();
-      expect(await findByText("Albums & Releases")).toBeTruthy();
-      expect(await findByText("Unreleased EP")).toBeTruthy();
-    });
-
     it("opens a row's full list with that row's filter", async () => {
       const {
         useArtistDetails,
@@ -1140,7 +1121,7 @@ describe("ArtistDetailScreen", () => {
         params: {
           artistId: "1",
           artistMbid: "0b2a1c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
-          albumType: "Compilation",
+          section: "compilations",
           title: "Compilations",
           artistName: "Test Artist",
         },
@@ -1173,13 +1154,16 @@ describe("ArtistDetailScreen", () => {
         ...defaultAlbumHook,
         data: [makeAlbum({ id: "1", albumName: "Library Copy" })],
       });
-      const { findByText, queryByText } = await renderScreen();
+      await renderScreen();
+      await fireEvent.press(
+        await screen.findByRole("tab", { name: "Not in Library" }),
+      );
 
-      expect(await findByText("Not Owned")).toBeTruthy();
-      expect(queryByText("Owned Release")).toBeNull();
+      expect(screen.getByText("Not Owned")).toBeTruthy();
+      expect(screen.queryByText("Owned Release")).toBeNull();
     });
 
-    it("does not show Albums & Releases skeleton for in-library artist while details are still loading", async () => {
+    it("waits for the artist's other releases before drawing a Library artist's albums", async () => {
       const {
         useArtistDetails,
       } = require("@/hooks/library/use-artist-details");
@@ -1194,11 +1178,44 @@ describe("ArtistDetailScreen", () => {
         data: [makeAlbum({ id: "1" })],
       });
 
-      const { getByText, queryByText } = await renderScreen();
+      await renderScreen();
 
-      // Library albums render as usual.
-      expect(getByText("In Your Library")).toBeTruthy();
-      expect(queryByText("Albums & Releases")).toBeNull();
+      // A Not in Library pill arriving later would push the albums down.
+      expect(screen.getByText("Discography")).toBeTruthy();
+      expect(screen.queryByText("Album 1")).toBeNull();
+    });
+
+    it("waits for the Library lookup before listing releases as not owned", async () => {
+      const {
+        useArtistDetails,
+      } = require("@/hooks/library/use-artist-details");
+      (useArtistDetails as jest.Mock).mockReturnValue({
+        data: {
+          tags: [],
+          bio: null,
+          "release-groups": [
+            {
+              id: "mbid-1",
+              title: "Owned Release",
+              "first-release-date": "2023-06-01",
+              "primary-type": "Album",
+              "secondary-types": [],
+            },
+          ],
+        },
+        isPending: false,
+        isLoading: false,
+        error: null,
+      });
+      mockUseLibraryLookup.mockReturnValue({
+        isInLibrary: () => false,
+        isLoading: true,
+      });
+
+      await renderScreen();
+
+      expect(screen.getByText("Discography")).toBeTruthy();
+      expect(screen.queryByText("Owned Release")).toBeNull();
     });
   });
 });

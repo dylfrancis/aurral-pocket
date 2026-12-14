@@ -28,7 +28,9 @@ import {
 import {
   FILTER_MENU_ICON,
   menuOptionActions,
+  menuOptionSection,
 } from "@/components/ui/MenuOptions";
+import { SINGLE_OR_EP_TYPES, type SingleOrEpType } from "@/lib/release-groups";
 import { useGridListView } from "@/hooks/use-grid-list-view";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { useColors } from "@/hooks/use-colors";
@@ -74,6 +76,12 @@ type ReleaseGridProps<T, SortKey extends string> = {
    */
   showSection?: React.ReactElement;
   /**
+   * Singles & EPs' Type section, above Show in the one menu. Omit where the
+   * list holds one kind.
+   */
+  releaseType?: SingleOrEpType;
+  onReleaseTypeChange?: (type: SingleOrEpType) => void;
+  /**
    * Show and Status sections, from menuOptionSection, for separate Sort and
    * Filter buttons, with View in Filter. Memoize them as `showSection`.
    */
@@ -105,6 +113,8 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
   onEndReached,
   isFetchingNextPage = false,
   showSection,
+  releaseType,
+  onReleaseTypeChange,
   filterSections,
   filtered = false,
   header,
@@ -137,19 +147,30 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
       );
     }
     const sortActions = menuOptionActions(sortOptions, sortMode, onSortChange);
+    const typeSection =
+      releaseType && onReleaseTypeChange
+        ? menuOptionSection(
+            "Type",
+            SINGLE_OR_EP_TYPES,
+            releaseType,
+            onReleaseTypeChange,
+          )
+        : undefined;
+    const hasFilters = !!(typeSection || showSection);
     return (
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu
           icon={FILTER_MENU_ICON}
-          title={showSection ? "Filters" : "Sort By"}
+          title={hasFilters ? "Filters" : "Sort By"}
         >
-          {showSection ? (
+          {hasFilters ? (
             <Stack.Toolbar.Menu inline title="Sort By">
               {sortActions}
             </Stack.Toolbar.Menu>
           ) : (
             sortActions
           )}
+          {typeSection}
           {showSection}
           {viewSection}
         </Stack.Toolbar.Menu>
@@ -160,6 +181,8 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
     sortMode,
     onSortChange,
     showSection,
+    releaseType,
+    onReleaseTypeChange,
     filterSections,
     filtered,
     hasGrid,

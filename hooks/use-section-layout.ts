@@ -13,10 +13,13 @@ type PageSection = LayoutEntry & { label: string };
 /**
  * Reads a stored layout. Unknown and repeated ids are dropped, and a section
  * added since it was saved joins after its default neighbor, turned on.
+ * `merged` names the section old ids became: it takes the first one's place,
+ * and shows if any of them did.
  */
 function normalizeSections<Section extends PageSection>(
   storedLayout: unknown,
   defaults: readonly Section[],
+  merged: ReadonlyMap<string, string>,
 ): Section[] {
   if (!Array.isArray(storedLayout))
     return defaults.map((section) => ({ ...section }));
@@ -26,14 +29,24 @@ function normalizeSections<Section extends PageSection>(
   const sections: Section[] = [];
   for (const raw of storedLayout) {
     if (!raw || typeof raw !== "object") continue;
-    const { id, enabled } = raw as Record<string, unknown>;
+    const { id: storedId, enabled: storedEnabled } = raw as Record<
+      string,
+      unknown
+    >;
+    const enabled = typeof storedEnabled === "boolean" ? storedEnabled : true;
+    const mergedInto =
+      typeof storedId === "string" ? merged.get(storedId) : undefined;
+    const id = mergedInto ?? storedId;
     const section = remaining.get(id);
-    if (!section) continue;
+    if (!section) {
+      const placed = mergedInto
+        ? sections.find((other) => other.id === mergedInto)
+        : undefined;
+      if (placed && enabled) placed.enabled = true;
+      continue;
+    }
     remaining.delete(id);
-    sections.push({
-      ...section,
-      enabled: typeof enabled === "boolean" ? enabled : true,
-    });
+    sections.push({ ...section, enabled });
   }
   defaults.forEach((section, index) => {
     if (!remaining.has(section.id)) return;
@@ -92,9 +105,10 @@ export function createLayoutStore<Entry extends LayoutEntry>(
 export function createSectionLayoutStore<Section extends PageSection>(
   keyPrefix: string,
   defaults: readonly Section[],
+  merged: ReadonlyMap<string, string> = new Map(),
 ) {
   return createLayoutStore(keyPrefix, (stored) =>
-    normalizeSections(stored, defaults),
+    normalizeSections(stored, defaults, merged),
   );
 }
 

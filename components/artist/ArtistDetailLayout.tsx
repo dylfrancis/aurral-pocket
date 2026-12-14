@@ -1,17 +1,18 @@
 import { ArtistBioSection } from "@/components/artist/ArtistBioSection";
 import { ArtistFavoritesRow } from "@/components/artist/ArtistFavoritesRow";
 import { ArtistLibraryControl } from "@/components/artist/ArtistLibraryControl";
-import { LibraryAlbumsSection } from "@/components/artist/LibraryAlbumsSection";
+import { DiscographySection } from "@/components/artist/DiscographySection";
 import {
   MatchArtistSheet,
   matchSavedTitle,
 } from "@/components/artist/MatchArtistSheet";
-import { ReleaseGroupsSection } from "@/components/artist/ReleaseGroupsSection";
 import { SimilarArtistsSection } from "@/components/artist/SimilarArtistsSection";
 import { ArtistSongsFilter } from "@/components/artist/ArtistSongsFilter";
 import { ArtistSongsSection } from "@/components/artist/ArtistSongsSection";
+import { AlbumCard } from "@/components/library/AlbumCard";
 import { ArtistHero } from "@/components/library/ArtistHero";
 import { ArtistTags } from "@/components/library/ArtistTags";
+import { ReleaseGroupCard } from "@/components/library/ReleaseGroupCard";
 import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import { useItemActions } from "@/components/actions/item-actions-context";
@@ -68,11 +69,15 @@ import {
   artistPlayerContext,
   queueTracksToPlayerTracks,
 } from "@/lib/player/track-item";
-import { groupReleasesBySection, librarySection } from "@/lib/release-groups";
+import {
+  groupReleasesBySection,
+  librarySection,
+  singleOrEpLabel,
+  type ReleaseSection,
+} from "@/lib/release-groups";
 import type {
   Album,
   ArtistMatchResult,
-  PrimaryReleaseType,
   ReleaseGroup,
 } from "@/lib/types/library";
 import type { SimilarArtist } from "@/lib/types/search";
@@ -117,8 +122,8 @@ type ArtistDetailLayoutProps = {
   artistName: string;
   /** The cover the row that opened the page already has. */
   coverUrl?: string;
-  onNavigateToReleases: (type: PrimaryReleaseType, label: string) => void;
-  onNavigateToAlbums?: (type: PrimaryReleaseType, label: string) => void;
+  onNavigateToReleases: (section: ReleaseSection, label: string) => void;
+  onNavigateToAlbums?: (section: ReleaseSection, label: string) => void;
   onSimilarArtistPress: (artist: SimilarArtist) => void;
 };
 
@@ -309,12 +314,13 @@ export function ArtistDetailLayout({
 
   const groupedLibraryAlbums = useMemo(() => {
     if (!typedAlbums) return null;
-    const map = new Map<PrimaryReleaseType, Album[]>();
+    const map = new Map<ReleaseSection, Album[]>();
     for (const album of typedAlbums) {
-      const type = librarySection(album);
-      const list = map.get(type) ?? [];
+      const section = librarySection(album);
+      if (!section) continue;
+      const list = map.get(section) ?? [];
       list.push(album);
-      map.set(type, list);
+      map.set(section, list);
     }
     for (const [key, list] of map) {
       map.set(key, sortByDate(list));
@@ -523,39 +529,61 @@ export function ArtistDetailLayout({
         emptyMessage={songs.emptyMessage}
       />
     ),
-    library: inLibrary && (
-      <LibraryAlbumsSection
-        grouped={groupedLibraryAlbums}
-        isLoading={albumsLoading || isLoadingTypes}
-        error={albumsError}
-        downloadStatuses={downloadStatuses}
-        onAlbumPress={openAlbum}
-        onAlbumLongPress={(album) =>
-          openAlbumActions(
-            libraryAlbumTarget(album, { name: artistName, mbid }),
-          )
+    discography: (
+      <DiscographySection
+        // Until the lookup answers, the albums owned would list as not owned.
+        isLoading={
+          !!libraryStatusLoading ||
+          (inLibrary && (albumsLoading || isLoadingTypes)) ||
+          (!!mbid && detailsLoading)
         }
-        onNavigate={onNavigateToAlbums}
-        onRetry={() => refetchAlbums()}
-      />
-    ),
-    releases: (
-      <ReleaseGroupsSection
-        grouped={groupedReleases}
-        isLoading={!inLibrary && detailsLoading}
-        onPress={openReleaseGroup}
-        onLongPress={(rg) =>
-          openAlbumActions({
-            mbid: rg.id,
-            title: rg.title,
-            artistName,
-            artistMbid: mbid,
-            artistId: libraryArtist?.id,
-            releaseDate: rg["first-release-date"],
-            showArtist: false,
-          })
+        library={
+          inLibrary
+            ? {
+                grouped: groupedLibraryAlbums,
+                error: albumsError,
+                onRetry: () => void refetchAlbums(),
+                onNavigate: onNavigateToAlbums,
+                renderItem: (album) => (
+                  <AlbumCard
+                    album={album}
+                    onPress={() => openAlbum(album)}
+                    onLongPress={() =>
+                      openAlbumActions(
+                        libraryAlbumTarget(album, { name: artistName, mbid }),
+                      )
+                    }
+                    downloadStatus={albumDownloadStatus(
+                      downloadStatuses,
+                      album,
+                    )}
+                    kindLabel={singleOrEpLabel(album)}
+                  />
+                ),
+              }
+            : null
         }
-        onNavigate={onNavigateToReleases}
+        notInLibrary={{
+          grouped: groupedReleases,
+          onNavigate: onNavigateToReleases,
+          renderItem: (rg) => (
+            <ReleaseGroupCard
+              releaseGroup={rg}
+              onPress={() => openReleaseGroup(rg)}
+              onLongPress={() =>
+                openAlbumActions({
+                  mbid: rg.id,
+                  title: rg.title,
+                  artistName,
+                  artistMbid: mbid,
+                  artistId: libraryArtist?.id,
+                  releaseDate: rg["first-release-date"],
+                  showArtist: false,
+                })
+              }
+            />
+          ),
+        }}
       />
     ),
     similar: (
