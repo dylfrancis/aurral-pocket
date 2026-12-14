@@ -1784,6 +1784,35 @@ export async function playHere(): Promise<boolean> {
     stopControlling();
     return false;
   }
+  return bringHere(s, clientId, controlled.device.name);
+}
+
+/**
+ * Bring another device's music to the phone, where it was, pausing it there.
+ * False when it couldn't.
+ */
+export async function moveHere(clientId: string): Promise<boolean> {
+  const s = session;
+  const device = s && deviceNamed(s, clientId);
+  if (!s || !device || clientId === s.selfClientId) return false;
+  return bringHere(s, clientId, device.name);
+}
+
+/**
+ * The device pauses and hands its queue over, keeping its own copy, and the
+ * phone plays it on from there. A device the phone controlled stays on show
+ * until the queue is ready here, so the phone's old queue never shows.
+ */
+async function bringHere(
+  s: Session,
+  clientId: string,
+  name: string,
+): Promise<boolean> {
+  const controlled = s.controlled;
+  const fromControlled = controlled?.device.clientId === clientId;
+  const wasPlaying = fromControlled
+    ? (s.view?.anchor.playing ?? false)
+    : (deviceNamed(s, clientId)?.isPlaying ?? false);
   setBusy(s, clientId);
   try {
     const exported = await sendCommand(s, clientId, {
@@ -1791,23 +1820,30 @@ export async function playHere(): Promise<boolean> {
     });
     if (session !== s) return false;
     if (!exported.ok) {
-      notifyError(`Couldn't reach ${controlled.device.name}`);
+      notifyError(`Couldn't reach ${name}`);
+      // It may have paused before its answer went missing: it plays on.
+      if (wasPlaying) void sendCommand(s, clientId, { type: "play" });
       return false;
     }
     const { snapshot } = exported;
+    // Nothing to bring from the device the phone controls just ends the
+    // control.
+    if (!snapshot && !fromControlled) {
+      notifyError(`Nothing is queued on ${name}`);
+      return false;
+    }
     const moved = snapshot && arrivingQueue(snapshot);
     if (snapshot && !moved) {
-      notifyError(`Couldn't play ${controlled.device.name}'s queue here`);
+      notifyError(`Couldn't play ${name}'s queue here`);
       // It plays on where it was.
       if (snapshot.autoplay) void sendCommand(s, clientId, { type: "play" });
       return false;
     }
-    // Loaded while the device stays on show, so the phone's old queue never
-    // shows in between. A play here ends the control by itself.
+    // A play here ends the control by itself.
     const loaded = moved ? await loadMovedQueue(moved) : true;
-    if (s.controlled === controlled) stopControllingNow(s);
+    if (controlled && s.controlled === controlled) stopControllingNow(s);
     if (!loaded) {
-      notifyError(`Couldn't play ${controlled.device.name}'s queue here`);
+      notifyError(`Couldn't play ${name}'s queue here`);
       return false;
     }
     return true;

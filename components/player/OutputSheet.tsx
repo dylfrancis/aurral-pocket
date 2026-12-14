@@ -196,7 +196,7 @@ function PhoneOutputs({
       </ConnectCard>
 
       <ConnectDeviceList>
-        <AurralDeviceSection hasMusic={track !== null} />
+        <AurralDeviceSection hasMusic={track !== null} thisPhone={thisPhone} />
         {aurralDevices && <SectionLabel>Cast</SectionLabel>}
         {network.status === "unavailable" && (
           <Text variant="caption" style={styles.noDevices}>

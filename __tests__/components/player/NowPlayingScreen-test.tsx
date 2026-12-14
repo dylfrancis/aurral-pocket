@@ -179,12 +179,14 @@ let mockConnect: { devices: unknown[]; busyId: string | null } = {
 };
 const mockControlDevice = jest.fn((_id: string) => Promise.resolve());
 const mockMoveToDevice = jest.fn((_id: string) => Promise.resolve(true));
+const mockMoveHere = jest.fn((_id: string) => Promise.resolve(true));
 const mockPlayHere = jest.fn(() => Promise.resolve(true));
 const mockStopControlling = jest.fn();
 jest.mock("@/lib/player/player-connect", () => ({
   useConnectDevices: () => mockConnect,
   controlDevice: (id: string) => mockControlDevice(id),
   moveToDevice: (id: string) => mockMoveToDevice(id),
+  moveHere: (id: string) => mockMoveHere(id),
   playHere: () => mockPlayHere(),
   stopControlling: () => mockStopControlling(),
   setDeviceVolume: jest.fn(),
@@ -1903,27 +1905,36 @@ describe("NowPlayingScreen Aurral devices", () => {
     expect(mockControlDevice).not.toHaveBeenCalled();
   });
 
-  it("asks whether to control a busy player or move the phone's music there", async () => {
+  it("asks whether to bring a busy player's music here, send the phone's there or control it", async () => {
     mockConnect = { devices: [webPlayer()], busyId: null };
     const alert = jest.spyOn(Alert, "alert");
     const { getByText } = await openSheet();
 
     await fireEvent.press(getByText("Chrome on Windows"));
+    // Jest's window is tablet-wide on Android.
+    const phone = IS_ANDROID ? "this tablet" : "this iPhone";
     expect(alert).toHaveBeenCalledWith(
       "Control “Chrome on Windows”?",
-      expect.any(String),
+      `It's playing “Glory Box”. Move Playback Here pauses it and plays its music on ${phone}. Move Playback There plays this music there instead.`,
       expect.any(Array),
+      { cancelable: true },
     );
     const buttons = alert.mock.calls[0][2]!;
     expect(buttons.map((button) => button.text)).toEqual([
-      "Cancel",
+      // Android shows three buttons at most, and a tap outside cancels.
+      ...(IS_ANDROID ? [] : ["Cancel"]),
+      "Move Playback Here",
       "Move Playback There",
       "Control Chrome on Windows",
     ]);
-    buttons[2].onPress!();
-    expect(mockControlDevice).toHaveBeenCalledWith("client-web");
-    buttons[1].onPress!();
+    const press = (text: string) =>
+      buttons.find((button) => button.text === text)!.onPress!();
+    press("Move Playback Here");
+    expect(mockMoveHere).toHaveBeenCalledWith("client-web");
+    press("Move Playback There");
     expect(mockMoveToDevice).toHaveBeenCalledWith("client-web");
+    press("Control Chrome on Windows");
+    expect(mockControlDevice).toHaveBeenCalledWith("client-web");
     alert.mockRestore();
   });
 
@@ -2041,6 +2052,51 @@ describe("NowPlayingScreen controlling another player", () => {
 
     expect(await screen.findByText("ALAC · 1050 kbps")).toBeTruthy();
     expect(mockGetCanonicalAlbumTracks).toHaveBeenCalledWith("30");
+  });
+
+  it("offers to bring a third player's music here when there's nothing to send there", async () => {
+    mockOutput = { kind: "phone", name: "iPhone" };
+    mockConnect = {
+      devices: [
+        webPlayer(),
+        webPlayer({
+          clientId: "client-mac",
+          writerId: "Aurral desktop 0f0f",
+          name: "Aurral on Mac",
+          kind: "desktop",
+          isPlaying: false,
+          trackTitle: "Roads",
+        }),
+      ],
+      busyId: null,
+    };
+    const alert = jest.spyOn(Alert, "alert");
+    const screen = await renderScreen();
+    await control({
+      track: null,
+      playbackState: "stopped",
+      queue: { items: [], currentId: null, album: null },
+    });
+    await fireEvent.press(await screen.findByLabelText("Audio output"));
+    await fireEvent.press(screen.getByText("Aurral on Mac"));
+
+    // Jest's window is tablet-wide on Android.
+    const phone = IS_ANDROID ? "this tablet" : "this iPhone";
+    expect(alert).toHaveBeenCalledWith(
+      "Control “Aurral on Mac”?",
+      `It has “Roads” paused. Move Playback Here pauses it and plays its music on ${phone}.`,
+      expect.any(Array),
+      { cancelable: true },
+    );
+    const buttons = alert.mock.calls[0][2]!;
+    expect(buttons.map((button) => button.text)).toEqual([
+      "Cancel",
+      "Move Playback Here",
+      "Control Aurral on Mac",
+    ]);
+    buttons[1].onPress!();
+    expect(mockMoveHere).toHaveBeenCalledWith("client-mac");
+    alert.mockRestore();
   });
 
   it("keeps the way back when the player has nothing to play", async () => {
