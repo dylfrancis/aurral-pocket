@@ -71,6 +71,7 @@ jest.mock("react-native-reanimated", () => {
 jest.mock("react-native-worklets", () => ({ scheduleOnRN: jest.fn() }));
 
 jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual("expo-router/react-navigation"),
   useHeaderHeight: () => 0,
 }));
 
@@ -110,7 +111,10 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: jest.fn(() => ({
       mbid: "0b2a1c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
     })),
-    useNavigation: () => ({ setOptions: jest.fn(), addListener: jest.fn() }),
+    useNavigation: () => ({
+      setOptions: jest.fn(),
+      addListener: jest.fn(() => () => {}),
+    }),
     useRouter: jest.fn(() => ({
       back: jest.fn(),
       push: mockPush,
