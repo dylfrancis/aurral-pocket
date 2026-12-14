@@ -233,10 +233,18 @@ index a3e16c9..dd11a11 100644
          return when {
              path.endsWith(".m3u8") -> "application/x-mpegurl"
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
-index 94ba890..3daeb54 100644
+index 94ba890..d36822f 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
-@@ -26,6 +26,7 @@ import com.margelo.nitro.nitroplayer.core.reorderTemporaryTrackOnQueue
+@@ -8,6 +8,7 @@ import com.margelo.nitro.NitroModules
+ import com.margelo.nitro.core.Promise
+ import com.margelo.nitro.nitroplayer.core.TrackPlayerCore
+ import com.margelo.nitro.nitroplayer.core.addToUpNextInternal
++import com.margelo.nitro.nitroplayer.core.bufferedAheadSeconds
+ import com.margelo.nitro.nitroplayer.core.clearPlayNextOnQueue
+ import com.margelo.nitro.nitroplayer.core.clearUpNextOnQueue
+ import com.margelo.nitro.nitroplayer.core.configureOnQueue
+@@ -26,6 +27,7 @@ import com.margelo.nitro.nitroplayer.core.reorderTemporaryTrackOnQueue
  import com.margelo.nitro.nitroplayer.core.seekOnQueue
  import com.margelo.nitro.nitroplayer.core.setPlayBackSpeedOnQueue
  import com.margelo.nitro.nitroplayer.core.setRepeatModeOnQueue
@@ -244,7 +252,7 @@ index 94ba890..3daeb54 100644
  import com.margelo.nitro.nitroplayer.core.setVolumeOnQueue
  import com.margelo.nitro.nitroplayer.core.skipToIndexInternal
  import com.margelo.nitro.nitroplayer.core.skipToNextOnQueue
-@@ -92,6 +93,8 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
+@@ -92,6 +94,8 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
  
      override fun setVolume(volume: Double): Promise<Unit> = enqueue { core.setVolumeOnQueue(volume) }
  
@@ -253,6 +261,15 @@ index 94ba890..3daeb54 100644
      override fun configure(config: PlayerConfig): Promise<Unit> = enqueue { core.configureOnQueue(config) }
  
      // ── Queue / state reads ───────────────────────────────────────────────────
+@@ -100,6 +104,8 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
+ 
+     override fun getState(): Promise<PlayerState> = enqueue { core.getStateInternal() }
+ 
++    override fun getBufferedAhead(): Promise<Double> = enqueue { core.bufferedAheadSeconds() }
++
+     override fun getTracksById(trackIds: Array<String>): Promise<Array<TrackItem>> = enqueue { core.getPlaylistManager().getTracksById(trackIds.toList()).toTypedArray() }
+ 
+     override fun getTracksNeedingUrls(): Promise<Array<TrackItem>> = enqueue { core.getTracksNeedingUrlsInternal().toTypedArray() }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt
 index 78470e6..8d90e45 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/NitroPlayerLogger.kt
@@ -669,10 +686,18 @@ index a93c37a..1d3557a 100644
  
  internal fun TrackPlayerCore.configureOnQueue(config: PlayerConfig) {
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueue.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueue.kt
-index 3c9f718..4ef22c3 100644
+index 3c9f718..4a3be17 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueue.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueue.kt
-@@ -32,8 +32,8 @@ internal fun TrackPlayerCore.getStateInternal(): PlayerState {
+@@ -2,6 +2,7 @@
+ 
+ package com.margelo.nitro.nitroplayer.core
+ 
++import androidx.media3.common.C
+ import com.margelo.nitro.nitroplayer.CurrentPlayingType
+ import com.margelo.nitro.nitroplayer.PlayerState
+ import com.margelo.nitro.nitroplayer.TrackItem
+@@ -32,8 +33,8 @@ internal fun TrackPlayerCore.getStateInternal(): PlayerState {
      }
      val track = getCurrentTrack()
      val currentTrack: Variant_NullType_TrackItem? = track?.let { Variant_NullType_TrackItem.create(it) }
@@ -683,7 +708,31 @@ index 3c9f718..4ef22c3 100644
      val state = currentPlaybackState()
      val playingType =
          if (track == null) {
-@@ -142,7 +142,7 @@ internal fun TrackPlayerCore.skipToIndexInternal(index: Int): Boolean {
+@@ -58,6 +59,23 @@ internal fun TrackPlayerCore.getStateInternal(): PlayerState {
+     )
+ }
+ 
++/**
++ * Seconds of the current item that have arrived and not yet played, so the app can hold its own downloads while the
++ * player is short. Infinity when nothing more has to come: a file, nothing playing, or an item loaded to its end.
++ */
++internal fun TrackPlayerCore.bufferedAheadSeconds(): Double {
++    if (!isExoInitialized || isCastingField) return Double.POSITIVE_INFINITY
++    val player = exo.player
++    // A file, or a track still waiting for its address
++    val scheme = player.currentMediaItem?.localConfiguration?.uri?.scheme
++    if (scheme != "http" && scheme != "https") return Double.POSITIVE_INFINITY
++    // Once loading has moved on to the next item, this is the item's length, which a converted stream doesn't know
++    val buffered = player.bufferedPosition
++    val duration = player.duration
++    if (buffered == C.TIME_UNSET || (duration != C.TIME_UNSET && buffered >= duration)) return Double.POSITIVE_INFINITY
++    return maxOf(0L, buffered - player.currentPosition) / 1000.0
++}
++
+ // ── Actual queue ──────────────────────────────────────────────────────────
+ 
+ suspend fun TrackPlayerCore.getActualQueue(): List<TrackItem> = withPlayerContext { getActualQueueInternal() }
+@@ -142,7 +160,7 @@ internal fun TrackPlayerCore.skipToIndexInternal(index: Int): Boolean {
          return true
      }
      if (index == currentPos) {
@@ -1547,13 +1596,14 @@ index 0685254..058a71c 100644
          fun clear() {
              headersMap.clear()
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
-index c0d98f5..1fdbf4b 100644
+index c0d98f5..bb0d6e1 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ExoPlayerBuilder.kt
-@@ -3,12 +3,22 @@ package com.margelo.nitro.nitroplayer.media
+@@ -3,12 +3,23 @@ package com.margelo.nitro.nitroplayer.media
  import android.content.Context
  import androidx.media3.common.AudioAttributes
  import androidx.media3.common.C
++import androidx.media3.common.MediaItem
 +import androidx.media3.common.Timeline
  import androidx.media3.common.util.UnstableApi
  import androidx.media3.datasource.DefaultDataSource
@@ -1573,15 +1623,15 @@ index c0d98f5..1fdbf4b 100644
  
  /**
   * Builds an [ExoPlayer] with the standard NitroPlayer configuration.
-@@ -36,6 +46,7 @@ object ExoPlayerBuilder {
+@@ -36,6 +47,7 @@ object ExoPlayerBuilder {
                  .setTargetBufferBytes(C.LENGTH_UNSET)
                  .setPrioritizeTimeOverSizeThresholds(true)
                  .build()
-+                .let { StreamLoadControl(it) }
++                .let { ReadAheadLoadControl(it) }
  
          val audioAttrs =
              AudioAttributes
-@@ -47,7 +58,10 @@ object ExoPlayerBuilder {
+@@ -47,7 +59,10 @@ object ExoPlayerBuilder {
          // DefaultDataSource routes http/https through AuthAwareHttpDataSourceFactory (so custom
          // request headers can be injected) while handling file://, content:// and asset:// natively.
          val dataSourceFactory = DefaultDataSource.Factory(context, AuthAwareHttpDataSourceFactory())
@@ -1593,7 +1643,7 @@ index c0d98f5..1fdbf4b 100644
  
          return ExoPlayer
              .Builder(context)
-@@ -64,3 +78,77 @@ object ExoPlayerBuilder {
+@@ -64,3 +79,88 @@ object ExoPlayerBuilder {
              .apply { setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0)) }
      }
  }
@@ -1601,12 +1651,17 @@ index c0d98f5..1fdbf4b 100644
 +/**
 + * A converted stream can't be picked up after its connection closes, and a full buffer stops the reading for a
 + * minute or more, long enough for a proxy to close a connection nothing is read from. So a converted stream is
-+ * read to its end as fast as it comes, a few megabytes for a song. Every other track is buffered as [delegate] says.
++ * read to its end as fast as it comes, a few megabytes for a song.
++ *
++ * An original from the server keeps reading while what the player holds fits [delegate]'s budget for audio.
++ * [delegate] alone leaves it unread from 120 s ahead down to 30 s, past the 60 s after which nginx and Angie close
++ * it (`send_timeout`), and a refill mark can't help: ExoPlayer asks again only after each megabyte it reads, a
++ * minute of audio at 128 kbps.
 + *
 + * Forwards every method ExoPlayer calls: the ones left out are older forms it no longer uses.
 + */
 +@UnstableApi
-+private class StreamLoadControl(
++private class ReadAheadLoadControl(
 +    private val delegate: LoadControl,
 +) : LoadControl {
 +    // Only read and written on the playback thread, where ExoPlayer asks
@@ -1617,8 +1672,14 @@ index c0d98f5..1fdbf4b 100644
 +    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
 +        // Asked first every time: it keeps its own state of whether it is loading
 +        if (delegate.shouldContinueLoading(parameters)) return true
-+        if (!loadsStream(parameters)) return false
++        val localConfiguration = loadingMediaItem(parameters)?.localConfiguration ?: return false
 +        val heldBytes = delegate.getAllocator(parameters.playerId).totalBytesAllocated
++        if (localConfiguration.customCacheKey != STREAM_CACHE_KEY) {
++            val scheme = localConfiguration.uri.scheme
++            return (scheme == "http" || scheme == "https") &&
++                parameters.bufferedDurationUs < MAX_STREAM_BUFFER_US &&
++                heldBytes < DefaultLoadControl.DEFAULT_AUDIO_BUFFER_SIZE
++        }
 +        if (parameters.bufferedDurationUs < MAX_STREAM_BUFFER_US && heldBytes < MAX_STREAM_BUFFER_BYTES) return true
 +        // A stream that never ends must not fill the memory
 +        val periodUid = parameters.mediaPeriodId.periodUid
@@ -1629,14 +1690,14 @@ index c0d98f5..1fdbf4b 100644
 +        return false
 +    }
 +
-+    /** Whether the item being loaded is a converted stream, by the mark its media item was built with. */
-+    private fun loadsStream(parameters: LoadControl.Parameters): Boolean {
++    /** The item being loaded. A converted stream's is marked with [STREAM_CACHE_KEY]. */
++    private fun loadingMediaItem(parameters: LoadControl.Parameters): MediaItem? {
 +        val timeline = parameters.timeline
-+        if (timeline.isEmpty) return false
++        if (timeline.isEmpty) return null
 +        val periodIndex = timeline.getIndexOfPeriod(parameters.mediaPeriodId.periodUid)
-+        if (periodIndex == C.INDEX_UNSET) return false
++        if (periodIndex == C.INDEX_UNSET) return null
 +        val windowIndex = timeline.getPeriod(periodIndex, period).windowIndex
-+        return timeline.getWindow(windowIndex, window).mediaItem.localConfiguration?.customCacheKey == STREAM_CACHE_KEY
++        return timeline.getWindow(windowIndex, window).mediaItem
 +    }
 +
 +    override fun onPrepared(playerId: PlayerId) = delegate.onPrepared(playerId)
@@ -1942,7 +2003,7 @@ index f9f8f76..72910d5 100644
  
      fun showCastPicker(activity: Activity) = Unit
 diff --git a/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift b/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift
-index 738910f..5dd011e 100644
+index 738910f..dafab49 100644
 --- a/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift
 +++ b/node_modules/react-native-nitro-player/ios/HybridTrackPlayer.swift
 @@ -92,6 +92,10 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
@@ -1956,6 +2017,17 @@ index 738910f..5dd011e 100644
    func configure(config: PlayerConfig) throws -> Promise<Void> {
      enqueueThrowing {
        // Checked first: a bad button config rejects before anything else is applied
+@@ -138,6 +142,10 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
+     enqueue { self.core.getStateInternal() }
+   }
+ 
++  func getBufferedAhead() throws -> Promise<Double> {
++    enqueue { self.core.bufferedAheadSeconds() }
++  }
++
+   func getCurrentTrackIndex() throws -> Promise<Double> {
+     enqueue { Double(self.core.currentTrackIndex) }
+   }
 diff --git a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift b/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
 index 3724978..1c085c3 100644
 --- a/node_modules/react-native-nitro-player/ios/carplay/CarPlayManager.swift
@@ -3029,7 +3101,7 @@ index d45e7b0..71a147e 100644
      {
        // If more than threshold seconds in, restart current track. Through seekInternal so the
 diff --git a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueue.swift b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueue.swift
-index b0121f4..5d1940a 100644
+index b0121f4..f1f6c4e 100644
 --- a/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueue.swift
 +++ b/node_modules/react-native-nitro-player/ios/core/TrackPlayerQueue.swift
 @@ -71,7 +71,7 @@ extension TrackPlayerCore {
@@ -3041,7 +3113,33 @@ index b0121f4..5d1940a 100644
      let totalDuration = (rawDuration > 0 && !rawDuration.isNaN && !rawDuration.isInfinite) ? rawDuration : 0.0
  
      let state: TrackPlayerState
-@@ -205,7 +205,7 @@ extension TrackPlayerCore {
+@@ -103,6 +103,25 @@ extension TrackPlayerCore {
+     )
+   }
+ 
++  /// Seconds of the current item that have arrived and not yet played, so the app can hold its
++  /// own downloads while the player is short. Infinity when nothing more has to come: a file,
++  /// nothing playing, or an item loaded to its end.
++  func bufferedAheadSeconds() -> Double {
++    guard !isCasting, let item = player?.currentItem,
++      let asset = item.asset as? AVURLAsset, !asset.url.isFileURL
++    else { return .infinity }
++    let now = item.currentTime()
++    guard now.isNumeric,
++      let range = item.loadedTimeRanges.map(\.timeRangeValue)
++        .first(where: { CMTimeRangeContainsTime($0, time: now) })
++    else { return 0 }
++    let end = CMTimeRangeGetEnd(range).seconds
++    // A converted stream's length is unknown: the app tells its end from the track's
++    let duration = item.duration.seconds
++    if duration.isFinite, duration > 0, end >= duration { return .infinity }
++    return max(0, end - now.seconds)
++  }
++
+   func getActualQueueInternal() -> [TrackItem] {
+     var queue: [TrackItem] = []
+     queue.reserveCapacity(currentTracks.count + playNextStack.count + upNextQueue.count)
+@@ -205,7 +224,7 @@ extension TrackPlayerCore {
  
      // Case 2: Target is current - seek to beginning
      if index == currentPos {
@@ -4120,10 +4218,18 @@ index b5334d6..fc113d4 100644
          DispatchQueue.main.async { completion(nil) }
          return
 diff --git a/node_modules/react-native-nitro-player/lib/mock.js b/node_modules/react-native-nitro-player/lib/mock.js
-index 25df551..9e35f80 100644
+index 25df551..5dffd62 100644
 --- a/node_modules/react-native-nitro-player/lib/mock.js
 +++ b/node_modules/react-native-nitro-player/lib/mock.js
-@@ -91,6 +91,7 @@ export const TrackPlayer = {
+@@ -77,6 +77,7 @@ export const TrackPlayer = {
+     playNext: resolved(undefined),
+     getActualQueue: resolvedEmpty(),
+     getState: mock(async () => ({ ...DEFAULT_PLAYER_STATE })),
++    getBufferedAhead: resolved(Infinity),
+     setRepeatMode: resolved(undefined),
+     getRepeatMode: returns('off'),
+     configure: resolved(undefined),
+@@ -91,6 +92,7 @@ export const TrackPlayer = {
      setNotificationButtonState: noop(),
      onNotificationButtonPress: noop(),
      setVolume: resolved(undefined),
@@ -4132,10 +4238,22 @@ index 25df551..9e35f80 100644
      getTracksById: resolvedEmpty(),
      getTracksNeedingUrls: resolvedEmpty(),
 diff --git a/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts b/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts
-index d2c0878..fe0ea5e 100644
+index d2c0878..4f18881 100644
 --- a/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts
 +++ b/node_modules/react-native-nitro-player/lib/specs/TrackPlayer.nitro.d.ts
-@@ -76,6 +76,11 @@ export interface TrackPlayer extends HybridObject<{
+@@ -39,6 +39,11 @@ export interface TrackPlayer extends HybridObject<{
+     playNext(trackId: string): Promise<void>;
+     getActualQueue(): Promise<TrackItem[]>;
+     getState(): Promise<PlayerState>;
++    /**
++     * Seconds of the playing track that have arrived and not yet played. Infinity when it plays from
++     * a file, when nothing plays, or when the rest of it has arrived.
++     */
++    getBufferedAhead(): Promise<number>;
+     setRepeatMode(mode: RepeatMode): Promise<void>;
+     getRepeatMode(): RepeatMode;
+     configure(config: PlayerConfig): Promise<void>;
+@@ -76,6 +81,11 @@ export interface TrackPlayer extends HybridObject<{
       */
      onNotificationButtonPress(callback: (buttonId: string, track: TrackItem, event: NotificationButtonEvent) => void): void;
      setVolume(volume: number): Promise<void>;
@@ -4148,7 +4266,7 @@ index d2c0878..fe0ea5e 100644
       * Update entire track objects across all playlists
       * Matches by track.id and updates all properties (url, artwork, title, etc.)
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
-index 7ea1657..0da4f63 100644
+index 7ea1657..910960b 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.cpp
 @@ -103,6 +103,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
@@ -4159,7 +4277,30 @@ index 7ea1657..0da4f63 100644
  #include "JFunc_void_std__vector_TrackItem__double.hpp"
  #include "JFunc_void_std__vector_TrackItem__std__vector_TrackItem_.hpp"
  
-@@ -407,6 +408,27 @@ namespace margelo::nitro::nitroplayer {
+@@ -316,6 +317,22 @@ namespace margelo::nitro::nitroplayer {
+       return __promise;
+     }();
+   }
++  std::shared_ptr<Promise<double>> JHybridTrackPlayerSpec::getBufferedAhead() {
++    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("getBufferedAhead");
++    auto __result = method(_javaPart);
++    return [&]() {
++      auto __promise = Promise<double>::create();
++      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
++        auto __result = jni::static_ref_cast<jni::JDouble>(__boxedResult);
++        __promise->resolve(__result->value());
++      });
++      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
++        jni::JniException __jniError(__throwable);
++        __promise->reject(std::make_exception_ptr(__jniError));
++      });
++      return __promise;
++    }();
++  }
+   std::shared_ptr<Promise<void>> JHybridTrackPlayerSpec::setRepeatMode(RepeatMode mode) {
+     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<JRepeatMode> /* mode */)>("setRepeatMode");
+     auto __result = method(_javaPart, JRepeatMode::fromCpp(mode));
+@@ -407,6 +424,27 @@ namespace margelo::nitro::nitroplayer {
        return __promise;
      }();
    }
@@ -4188,10 +4329,18 @@ index 7ea1657..0da4f63 100644
      static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<jni::JArrayClass<JTrackItem>> /* tracks */)>("updateTracks");
      auto __result = method(_javaPart, [&](auto&& __input) {
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
-index 5b21692..496f67d 100644
+index 5b21692..d57ae86 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/android/c++/JHybridTrackPlayerSpec.hpp
-@@ -79,6 +79,7 @@ namespace margelo::nitro::nitroplayer {
+@@ -65,6 +65,7 @@ namespace margelo::nitro::nitroplayer {
+     std::shared_ptr<Promise<void>> playNext(const std::string& trackId) override;
+     std::shared_ptr<Promise<std::vector<TrackItem>>> getActualQueue() override;
+     std::shared_ptr<Promise<PlayerState>> getState() override;
++    std::shared_ptr<Promise<double>> getBufferedAhead() override;
+     std::shared_ptr<Promise<void>> setRepeatMode(RepeatMode mode) override;
+     RepeatMode getRepeatMode() override;
+     std::shared_ptr<Promise<void>> configure(const PlayerConfig& config) override;
+@@ -79,6 +80,7 @@ namespace margelo::nitro::nitroplayer {
      void setNotificationButtonState(const NotificationButtonState& state) override;
      void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) override;
      std::shared_ptr<Promise<void>> setVolume(double volume) override;
@@ -4200,10 +4349,21 @@ index 5b21692..496f67d 100644
      std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksById(const std::vector<std::string>& trackIds) override;
      std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksNeedingUrls() override;
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt b/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
-index 608d410..813c36b 100644
+index 608d410..0e1ed54 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/android/kotlin/com/margelo/nitro/nitroplayer/HybridTrackPlayerSpec.kt
-@@ -169,6 +169,10 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
+@@ -73,6 +73,10 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
+   @Keep
+   abstract fun getState(): Promise<PlayerState>
+   
++  @DoNotStrip
++  @Keep
++  abstract fun getBufferedAhead(): Promise<Double>
++  
+   @DoNotStrip
+   @Keep
+   abstract fun setRepeatMode(mode: RepeatMode): Promise<Unit>
+@@ -169,6 +173,10 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
    @Keep
    abstract fun setVolume(volume: Double): Promise<Unit>
    
@@ -4251,7 +4411,7 @@ index fffa76c..2c03959 100644
    /**
     * Specialized version of `std::function<void(const std::vector<TrackItem>&, double)>`.
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp b/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
-index 05f3225..a90e5d2 100644
+index 05f3225..8b76929 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/ios/c++/HybridTrackPlayerSpecSwift.hpp
 @@ -75,6 +75,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
@@ -4262,7 +4422,22 @@ index 05f3225..a90e5d2 100644
  
  #include "NitroPlayer-Swift-Cxx-Umbrella.hpp"
  
-@@ -308,6 +309,14 @@ namespace margelo::nitro::nitroplayer {
+@@ -214,6 +215,14 @@ namespace margelo::nitro::nitroplayer {
+       auto __value = std::move(__result.value());
+       return __value;
+     }
++    inline std::shared_ptr<Promise<double>> getBufferedAhead() override {
++      auto __result = _swiftPart.getBufferedAhead();
++      if (__result.hasError()) [[unlikely]] {
++        std::rethrow_exception(__result.error());
++      }
++      auto __value = std::move(__result.value());
++      return __value;
++    }
+     inline std::shared_ptr<Promise<void>> setRepeatMode(RepeatMode mode) override {
+       auto __result = _swiftPart.setRepeatMode(static_cast<int>(mode));
+       if (__result.hasError()) [[unlikely]] {
+@@ -308,6 +317,14 @@ namespace margelo::nitro::nitroplayer {
        auto __value = std::move(__result.value());
        return __value;
      }
@@ -4278,10 +4453,18 @@ index 05f3225..a90e5d2 100644
        auto __result = _swiftPart.updateTracks(tracks);
        if (__result.hasError()) [[unlikely]] {
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
-index 8b84c45..317d162 100644
+index 8b84c45..3fc6d24 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec.swift
-@@ -38,6 +38,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
+@@ -24,6 +24,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
+   func playNext(trackId: String) throws -> Promise<Void>
+   func getActualQueue() throws -> Promise<[TrackItem]>
+   func getState() throws -> Promise<PlayerState>
++  func getBufferedAhead() throws -> Promise<Double>
+   func setRepeatMode(mode: RepeatMode) throws -> Promise<Void>
+   func getRepeatMode() throws -> RepeatMode
+   func configure(config: PlayerConfig) throws -> Promise<Void>
+@@ -38,6 +39,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
    func setNotificationButtonState(state: NotificationButtonState) throws -> Void
    func onNotificationButtonPress(callback: @escaping (_ buttonId: String, _ track: TrackItem, _ event: NotificationButtonEvent) -> Void) throws -> Void
    func setVolume(volume: Double) throws -> Promise<Void>
@@ -4290,10 +4473,36 @@ index 8b84c45..317d162 100644
    func getTracksById(trackIds: [String]) throws -> Promise<[TrackItem]>
    func getTracksNeedingUrls() throws -> Promise<[TrackItem]>
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
-index f799a5a..b743ed1 100644
+index f799a5a..201b390 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/ios/swift/HybridTrackPlayerSpec_cxx.swift
-@@ -584,6 +584,33 @@ open class HybridTrackPlayerSpec_cxx {
+@@ -346,6 +346,25 @@ open class HybridTrackPlayerSpec_cxx {
+     }
+   }
+   
++  @inline(__always)
++  public final func getBufferedAhead() -> bridge.Result_std__shared_ptr_Promise_double___ {
++    do {
++      let __result = try self.__implementation.getBufferedAhead()
++      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_double__ in
++        let __promise = bridge.create_std__shared_ptr_Promise_double__()
++        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_double__(__promise)
++        __result
++          .then({ __result in __promiseHolder.resolve(__result) })
++          .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
++        return __promise
++      }()
++      return bridge.create_Result_std__shared_ptr_Promise_double___(__resultCpp)
++    } catch (let __error) {
++      let __exceptionPtr = __error.toCpp()
++      return bridge.create_Result_std__shared_ptr_Promise_double___(__exceptionPtr)
++    }
++  }
++  
+   @inline(__always)
+   public final func setRepeatMode(mode: Int32) -> bridge.Result_std__shared_ptr_Promise_void___ {
+     do {
+@@ -584,6 +603,33 @@ open class HybridTrackPlayerSpec_cxx {
      }
    }
    
@@ -4328,10 +4537,18 @@ index f799a5a..b743ed1 100644
    public final func updateTracks(tracks: bridge.std__vector_TrackItem_) -> bridge.Result_std__shared_ptr_Promise_void___ {
      do {
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
-index c77060f..fbf2ca9 100644
+index c77060f..dce0ef9 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.cpp
-@@ -39,6 +39,7 @@ namespace margelo::nitro::nitroplayer {
+@@ -25,6 +25,7 @@ namespace margelo::nitro::nitroplayer {
+       prototype.registerHybridMethod("playNext", &HybridTrackPlayerSpec::playNext);
+       prototype.registerHybridMethod("getActualQueue", &HybridTrackPlayerSpec::getActualQueue);
+       prototype.registerHybridMethod("getState", &HybridTrackPlayerSpec::getState);
++      prototype.registerHybridMethod("getBufferedAhead", &HybridTrackPlayerSpec::getBufferedAhead);
+       prototype.registerHybridMethod("setRepeatMode", &HybridTrackPlayerSpec::setRepeatMode);
+       prototype.registerHybridMethod("getRepeatMode", &HybridTrackPlayerSpec::getRepeatMode);
+       prototype.registerHybridMethod("configure", &HybridTrackPlayerSpec::configure);
+@@ -39,6 +40,7 @@ namespace margelo::nitro::nitroplayer {
        prototype.registerHybridMethod("setNotificationButtonState", &HybridTrackPlayerSpec::setNotificationButtonState);
        prototype.registerHybridMethod("onNotificationButtonPress", &HybridTrackPlayerSpec::onNotificationButtonPress);
        prototype.registerHybridMethod("setVolume", &HybridTrackPlayerSpec::setVolume);
@@ -4340,7 +4557,7 @@ index c77060f..fbf2ca9 100644
        prototype.registerHybridMethod("getTracksById", &HybridTrackPlayerSpec::getTracksById);
        prototype.registerHybridMethod("getTracksNeedingUrls", &HybridTrackPlayerSpec::getTracksNeedingUrls);
 diff --git a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
-index 36427f2..e85702d 100644
+index 36427f2..93f8ac6 100644
 --- a/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
 +++ b/node_modules/react-native-nitro-player/nitrogen/generated/shared/c++/HybridTrackPlayerSpec.hpp
 @@ -46,6 +46,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
@@ -4351,7 +4568,15 @@ index 36427f2..e85702d 100644
  
  namespace margelo::nitro::nitroplayer {
  
-@@ -103,6 +104,7 @@ namespace margelo::nitro::nitroplayer {
+@@ -89,6 +90,7 @@ namespace margelo::nitro::nitroplayer {
+       virtual std::shared_ptr<Promise<void>> playNext(const std::string& trackId) = 0;
+       virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getActualQueue() = 0;
+       virtual std::shared_ptr<Promise<PlayerState>> getState() = 0;
++      virtual std::shared_ptr<Promise<double>> getBufferedAhead() = 0;
+       virtual std::shared_ptr<Promise<void>> setRepeatMode(RepeatMode mode) = 0;
+       virtual RepeatMode getRepeatMode() = 0;
+       virtual std::shared_ptr<Promise<void>> configure(const PlayerConfig& config) = 0;
+@@ -103,6 +105,7 @@ namespace margelo::nitro::nitroplayer {
        virtual void setNotificationButtonState(const NotificationButtonState& state) = 0;
        virtual void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) = 0;
        virtual std::shared_ptr<Promise<void>> setVolume(double volume) = 0;
@@ -4360,10 +4585,18 @@ index 36427f2..e85702d 100644
        virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksById(const std::vector<std::string>& trackIds) = 0;
        virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksNeedingUrls() = 0;
 diff --git a/node_modules/react-native-nitro-player/src/mock.ts b/node_modules/react-native-nitro-player/src/mock.ts
-index e342a22..1cbe8be 100644
+index e342a22..504f993 100644
 --- a/node_modules/react-native-nitro-player/src/mock.ts
 +++ b/node_modules/react-native-nitro-player/src/mock.ts
-@@ -163,6 +163,7 @@ export const TrackPlayer: MockedHybridObject<TrackPlayerType> = {
+@@ -149,6 +149,7 @@ export const TrackPlayer: MockedHybridObject<TrackPlayerType> = {
+   playNext: resolved(undefined),
+   getActualQueue: resolvedEmpty(),
+   getState: mock(async () => ({ ...DEFAULT_PLAYER_STATE })),
++  getBufferedAhead: resolved(Infinity),
+   setRepeatMode: resolved(undefined),
+   getRepeatMode: returns('off'),
+   configure: resolved(undefined),
+@@ -163,6 +164,7 @@ export const TrackPlayer: MockedHybridObject<TrackPlayerType> = {
    setNotificationButtonState: noop(),
    onNotificationButtonPress: noop(),
    setVolume: resolved(undefined),
@@ -4372,10 +4605,22 @@ index e342a22..1cbe8be 100644
    getTracksById: resolvedEmpty(),
    getTracksNeedingUrls: resolvedEmpty(),
 diff --git a/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts b/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts
-index 1bc9994..c64c415 100644
+index 1bc9994..43b2a6f 100644
 --- a/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts
 +++ b/node_modules/react-native-nitro-player/src/specs/TrackPlayer.nitro.ts
-@@ -151,6 +151,11 @@ export interface TrackPlayer extends HybridObject<{
+@@ -97,6 +97,11 @@ export interface TrackPlayer extends HybridObject<{
+   playNext(trackId: string): Promise<void>
+   getActualQueue(): Promise<TrackItem[]>
+   getState(): Promise<PlayerState>
++  /**
++   * Seconds of the playing track that have arrived and not yet played. Infinity when it plays from
++   * a file, when nothing plays, or when the rest of it has arrived.
++   */
++  getBufferedAhead(): Promise<number>
+   setRepeatMode(mode: RepeatMode): Promise<void>
+   getRepeatMode(): RepeatMode
+   configure(config: PlayerConfig): Promise<void>
+@@ -151,6 +156,11 @@ export interface TrackPlayer extends HybridObject<{
    ): void
  
    setVolume(volume: number): Promise<void>

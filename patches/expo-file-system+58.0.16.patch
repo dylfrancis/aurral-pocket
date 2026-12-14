@@ -1,5 +1,55 @@
+diff --git a/node_modules/expo-file-system/build/NetworkTasks.d.ts b/node_modules/expo-file-system/build/NetworkTasks.d.ts
+index c3e9292..8607f52 100644
+--- a/node_modules/expo-file-system/build/NetworkTasks.d.ts
++++ b/node_modules/expo-file-system/build/NetworkTasks.d.ts
+@@ -160,6 +160,12 @@ export declare class DownloadTask {
+      * Call this when you no longer need the task and want to release native resources manually.
+      */
+     release(): void;
++    /**
++     * After a failed download, the resume data that `DownloadTask.fromSavable()` needs to pick it up
++     * where it stopped, or `null` when the server doesn't allow that. iOS only: on Android, a failed
++     * download leaves what it received at its destination, and that file's length is its resume data.
++     */
++    failureResumeData(): string | null;
+     /**
+      * Cancels the download operation.
+      *
+diff --git a/node_modules/expo-file-system/build/NetworkTasks.js b/node_modules/expo-file-system/build/NetworkTasks.js
+index d053e97..57e4289 100644
+--- a/node_modules/expo-file-system/build/NetworkTasks.js
++++ b/node_modules/expo-file-system/build/NetworkTasks.js
+@@ -309,6 +309,13 @@ function cleanupNetworkTask(signal, subscription, abortHandler) {
+         this._nativeTask.release();
+     }
+     /**
++   * After a failed download, the resume data that `DownloadTask.fromSavable()` needs to pick it up
++   * where it stopped, or `null` when the server doesn't allow that. iOS only: on Android, a failed
++   * download leaves what it received at its destination, and that file's length is its resume data.
++   */ failureResumeData() {
++        return this._nativeTask.failureResumeData?.() ?? null;
++    }
++    /**
+    * Cancels the download operation.
+    *
+    * If `downloadAsync()` or `resumeAsync()` is pending, its promise is rejected after the native
+diff --git a/node_modules/expo-file-system/build/internal/NativeFileSystem.types.d.ts b/node_modules/expo-file-system/build/internal/NativeFileSystem.types.d.ts
+index 2a1a22c..17c3d53 100644
+--- a/node_modules/expo-file-system/build/internal/NativeFileSystem.types.d.ts
++++ b/node_modules/expo-file-system/build/internal/NativeFileSystem.types.d.ts
+@@ -311,6 +311,10 @@ export declare class FileSystemDownloadTask extends SharedObject<DownloadTaskEve
+      * @hidden
+      */
+     cancel(): void;
++    /**
++     * @hidden iOS only.
++     */
++    failureResumeData?(): string | null;
+ }
+ export type NativeFileSystemWatcherEvent = {
+     type: WatchEventType;
 diff --git a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
-index 64bf9d8..f3051e7 100644
+index 64bf9d8..9542d76 100644
 --- a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
 +++ b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
 @@ -118,7 +118,14 @@ final class NetworkTaskSessionDispatcher: NSObject, URLSessionDataDelegate, URLS
@@ -18,3 +68,96 @@ index 64bf9d8..f3051e7 100644
        session,
        downloadTask: downloadTask,
        didWriteData: bytesWritten,
+@@ -247,6 +254,8 @@ class FileSystemDownloadTask: SharedObject {
+   // `cancel()` runs on the JS thread and `pause()` on a background executor. An unguarded optional lets
+   // one of them retain a task that the main queue is releasing, so `cancel()` reaches freed memory.
+   private let downloadTask = Mutex<URLSessionDownloadTask?>(nil)
++  // Set on the main queue, read from JS.
++  private let failureResumeDataSlot = Mutex<String?>(nil)
+   private var sessionType: NetworkTaskSessionType = .background
+   private(set) var isPausing = false
+   private var backgroundSessionHandler: FileSystemBackgroundSessionHandler?
+@@ -264,8 +273,17 @@ class FileSystemDownloadTask: SharedObject {
+     backgroundSessionHandler = nil
+   }
+ 
++  var failureResumeData: String? {
++    failureResumeDataSlot.withLock { $0 }
++  }
++
++  func keepFailureResumeData(_ data: Data?) {
++    failureResumeDataSlot.withLock { $0 = data?.base64EncodedString() }
++  }
++
+   func start(url: URL, to: FileSystemPath, options: DownloadTaskOptions?, promise: Promise) {
+     isPausing = false
++    keepFailureResumeData(nil)
+     sessionType = options?.sessionType ?? .background
+ 
+     let session = NetworkTaskSessionManager.shared.session(for: sessionType)
+@@ -303,6 +321,7 @@ class FileSystemDownloadTask: SharedObject {
+     promise: Promise
+   ) {
+     isPausing = false
++    keepFailureResumeData(nil)
+     sessionType = options?.sessionType ?? sessionType
+ 
+     guard let data = Data(base64Encoded: resumeData) else {
+@@ -459,6 +478,7 @@ private final class DownloadTaskDelegate: NSObject, NetworkTaskDelegate {
+       return
+     }
+ 
++    sharedObject?.keepFailureResumeData(nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data)
+     promise.reject(UnableToDownloadException(error.localizedDescription))
+   }
+ }
+diff --git a/node_modules/expo-file-system/ios/FileSystemModule.swift b/node_modules/expo-file-system/ios/FileSystemModule.swift
+index 4ff1bd7..64be875 100644
+--- a/node_modules/expo-file-system/ios/FileSystemModule.swift
++++ b/node_modules/expo-file-system/ios/FileSystemModule.swift
+@@ -601,6 +601,10 @@ public final class FileSystemModule: Module {
+       Function("cancel") { (task: FileSystemDownloadTask) in
+         task.cancel()
+       }
++
++      Function("failureResumeData") { (task: FileSystemDownloadTask) -> String? in
++        task.failureResumeData
++      }
+     }
+ 
+     Class(FileSystemWatcher.self) {
+diff --git a/node_modules/expo-file-system/src/NetworkTasks.ts b/node_modules/expo-file-system/src/NetworkTasks.ts
+index d66946f..366884a 100644
+--- a/node_modules/expo-file-system/src/NetworkTasks.ts
++++ b/node_modules/expo-file-system/src/NetworkTasks.ts
+@@ -383,6 +383,15 @@ export class DownloadTask {
+     this._nativeTask.release();
+   }
+ 
++  /**
++   * After a failed download, the resume data that `DownloadTask.fromSavable()` needs to pick it up
++   * where it stopped, or `null` when the server doesn't allow that. iOS only: on Android, a failed
++   * download leaves what it received at its destination, and that file's length is its resume data.
++   */
++  failureResumeData(): string | null {
++    return this._nativeTask.failureResumeData?.() ?? null;
++  }
++
+   /**
+    * Cancels the download operation.
+    *
+diff --git a/node_modules/expo-file-system/src/internal/NativeFileSystem.types.ts b/node_modules/expo-file-system/src/internal/NativeFileSystem.types.ts
+index 8d97f46..5334302 100644
+--- a/node_modules/expo-file-system/src/internal/NativeFileSystem.types.ts
++++ b/node_modules/expo-file-system/src/internal/NativeFileSystem.types.ts
+@@ -405,6 +405,10 @@ export declare class FileSystemDownloadTask extends SharedObject<DownloadTaskEve
+    * @hidden
+    */
+   cancel(): void;
++  /**
++   * @hidden iOS only.
++   */
++  failureResumeData?(): string | null;
+ }
+ 
+ export type NativeFileSystemWatcherEvent = {

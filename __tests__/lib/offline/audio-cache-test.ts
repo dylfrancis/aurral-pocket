@@ -3,6 +3,7 @@ import type * as AudioCache from "@/lib/offline/audio-cache";
 import type * as Settings from "@/lib/player/playback-settings";
 import type * as FakeFileSystem from "@/test-support/expo-file-system";
 
+jest.mock("@/lib/player/player-log", () => ({ notePlayer: jest.fn() }));
 jest.mock("@/lib/api/transcoding", () => ({
   ...jest.requireActual("@/lib/api/transcoding"),
   fetchTranscodedAudio: jest.fn(),
@@ -559,6 +560,169 @@ describe("a conversion", () => {
     }
 
     expect(fetchTranscodedAudio).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("on a weak connection", () => {
+  const LOST = "The network connection was lost.";
+
+  /** The newest download, which a task started. */
+  function latest() {
+    const download = fs.downloads[fs.downloads.length - 1];
+    const { receive, restart, failResumable } = download;
+    if (!receive || !restart || !failResumable) {
+      throw new Error("not a task's download");
+    }
+    return { ...download, receive, restart, failResumable };
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each([
+    {
+      platform: "Android",
+      drop: () => {
+        latest().receive(2 * MB);
+        latest().fail(LOST);
+      },
+      resumeData: String(2 * MB),
+      // Aurral sends the rest only of a file unchanged since the first try.
+      ifRange: expect.stringMatching(/ GMT$/),
+    },
+    {
+      platform: "iOS",
+      drop: () => latest().failResumable(LOST, "ios-resume", 2 * MB),
+      resumeData: "ios-resume",
+      // Its resume data carries the validators.
+      ifRange: undefined,
+    },
+  ])(
+    "goes on from what a dropped fetch got on $platform",
+    async ({ drop, resumeData, ifRange }) => {
+      start();
+      await want(["1"]);
+
+      drop();
+      await settle();
+      await jest.advanceTimersByTimeAsync(2_000);
+
+      expect(fs.downloads).toHaveLength(2);
+      expect(latest()).toMatchObject({
+        destination: `${DIRECTORY}/1.flac`,
+        resumeData,
+      });
+      expect(latest().headers["If-Range"]).toEqual(ifRange);
+      latest().finish(5 * MB);
+      await settle();
+      expect(cache.cachedFilePath("1")).toBe("/caches/prefetch/1.flac");
+    },
+  );
+
+  it("uses up no try on a drop that got further, and gives up after three that got nowhere", async () => {
+    start();
+    await want(["1", "2"]);
+
+    for (let drop = 0; drop < 4; drop++) {
+      latest().receive(MB);
+      latest().fail(LOST);
+      await settle();
+      await jest.advanceTimersByTimeAsync(2_000);
+    }
+    expect(fs.downloads).toHaveLength(5);
+    expect(latest().resumeData).toBe(String(4 * MB));
+
+    for (let drop = 0; drop < 3; drop++) {
+      latest().fail(LOST);
+      await settle();
+      await jest.advanceTimersByTimeAsync(2_000);
+    }
+    expect(fs.downloads).toHaveLength(8);
+    expect(latest().destination).toBe(`${DIRECTORY}/2.flac`);
+    expect(fs.fakeFileExists(`${DIRECTORY}/1.flac`)).toBe(false);
+  });
+
+  it("waits for the playing song's stream to fill before a fetch, and stops one when it runs short", async () => {
+    start();
+    let ahead = 5;
+    cache.setStreamAheadReader(async () => ahead);
+    await want(["1"]);
+    await jest.advanceTimersByTimeAsync(4_000);
+    expect(fs.downloads).toHaveLength(0);
+
+    ahead = 30;
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(fs.downloads).toHaveLength(1);
+    latest().receive(MB);
+    await settle();
+
+    ahead = 5;
+    await jest.advanceTimersByTimeAsync(2_000);
+    latest().receive(MB);
+    await settle();
+    expect(latest().paused).toBe(true);
+    await jest.advanceTimersByTimeAsync(4_000);
+    expect(fs.downloads).toHaveLength(1);
+
+    ahead = Infinity;
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(fs.downloads).toHaveLength(2);
+    expect(latest().resumeData).toBe(String(2 * MB));
+    latest().finish(5 * MB);
+    await settle();
+    expect(cache.cachedFilePath("1")).toBe("/caches/prefetch/1.flac");
+  });
+
+  it("doesn't stop a fetch again once the server has started it over", async () => {
+    start();
+    let ahead = Infinity;
+    cache.setStreamAheadReader(async () => ahead);
+    await want(["1"]);
+    latest().receive(MB);
+    ahead = 5;
+    await jest.advanceTimersByTimeAsync(2_000);
+    latest().receive(MB);
+    await settle();
+    ahead = Infinity;
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(latest().resumeData).toBe(String(2 * MB));
+
+    latest().restart(MB);
+    ahead = 5;
+    await jest.advanceTimersByTimeAsync(2_000);
+    latest().receive(MB);
+    await settle();
+
+    expect(latest().paused).toBe(false);
+  });
+
+  it("holds no fetch back when the player doesn't say what it holds", async () => {
+    start();
+    cache.setStreamAheadReader(() => new Promise(() => {}));
+    await want(["1"]);
+    expect(fs.downloads).toHaveLength(0);
+
+    await jest.advanceTimersByTimeAsync(3_000);
+
+    expect(fs.downloads).toHaveLength(1);
+  });
+
+  it("deletes what a dropped fetch got once the player no longer wants the track", async () => {
+    start();
+    await want(["1"]);
+    latest().receive(MB);
+    latest().fail(LOST);
+    await settle();
+    expect(fs.fakeFileExists(`${DIRECTORY}/1.flac`)).toBe(true);
+
+    await want(["2"]);
+
+    expect(fs.fakeFileExists(`${DIRECTORY}/1.flac`)).toBe(false);
   });
 });
 

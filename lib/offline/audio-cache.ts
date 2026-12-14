@@ -1,5 +1,11 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { Directory, File, Paths } from "expo-file-system";
+import {
+  Directory,
+  DownloadTask,
+  File,
+  Paths,
+  type DownloadProgress,
+} from "expo-file-system";
 import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
 import {
   conversionHasEndedBy,
@@ -24,6 +30,7 @@ import {
   getPlaybackSettings,
   onPlaybackSettingsChange,
 } from "@/lib/player/playback-settings";
+import { notePlayer } from "@/lib/player/player-log";
 import { AppStorage } from "@/lib/storage";
 import { timeoutSignal } from "@/lib/timeout-signal";
 import {
@@ -45,6 +52,9 @@ import {
  * Like offline saves, no session token is written: each download builds its
  * URL from the token of the moment, and a refused one waits for the next. The
  * cache goes at sign-out, when another account opens and at the 30-day reset.
+ *
+ * A fetch waits while the playing song's stream is short: on a weak
+ * connection the two would share the bandwidth.
  */
 
 export type PrefetchTrack = {
@@ -74,6 +84,16 @@ const RECORD_VERSION = 2;
  * connection can take minutes. Only this long without a byte ends it.
  */
 const TRANSCODE_STALL_MS = 30_000;
+/**
+ * Seconds of the playing song's stream the player needs ahead of what it plays
+ * before a fetch starts or goes on.
+ */
+const BUFFER_TO_FETCH_S = 20;
+/** Below this many seconds ahead, a fetch of an original under way stops. */
+const BUFFER_TO_PAUSE_S = 10;
+const BUFFER_CHECK_MS = 2_000;
+/** A player that doesn't say within this long holds no fetch back. */
+const BUFFER_ANSWER_MS = 3_000;
 
 let snapshot: Snapshot = { files: {} };
 let loaded: Promise<void> | null = null;
@@ -94,6 +114,24 @@ let inFlight: {
   cancel: () => void;
   cancelled: boolean;
 } | null = null;
+/**
+ * An original fetched part way, for the next try to go on from. Fetches go one
+ * at a time, so there's at most one.
+ */
+let partFetched: {
+  trackId: string;
+  name: string;
+  /** Android's is the length of the file so far; iOS keeps the bytes itself. */
+  resumeData: string;
+  bytes: number;
+  firstTryAt: number;
+} | null = null;
+/**
+ * Originals whose server started a fetch over instead of going on with it.
+ * They aren't stopped for the stream again, as each stop would start them over.
+ */
+const unresumable = new Set<string>();
+let readStreamAhead: () => Promise<number> = () => Promise.resolve(Infinity);
 const transcodes = new Map<
   string,
   { controller: AbortController; result: Promise<string | null> }
@@ -406,7 +444,8 @@ function storeFile(id: string, file: CachedFile): void {
 /**
  * The tracks the player wants on the phone, in play order, and the one it's
  * on. They're fetched one at a time while `playing` is true: a paused player
- * starts no fetch, and one under way finishes.
+ * starts no fetch, and one under way finishes. While the playing song's stream
+ * is short, they wait.
  */
 export function setPrefetchWindow(
   upcoming: PrefetchTrack[],
@@ -433,6 +472,12 @@ export function setPrefetchWindow(
   playingId = current;
   gaveUp.clear();
   if (
+    partFetched &&
+    !upcoming.some((track) => track.id === partFetched?.trackId)
+  ) {
+    dropPartFetched();
+  }
+  if (
     inFlight &&
     // A fetch of the playing track goes on, but not its conversion, which the
     // player streams instead.
@@ -457,6 +502,30 @@ export function setPrefetchWindow(
     if (!upcomingKeys.has(key)) cancelJob(key);
   }
   void fetchWanted();
+}
+
+/**
+ * How the player reads the seconds of the playing song's stream that have
+ * arrived and not played: Infinity when nothing more has to come, as for a file.
+ */
+export function setStreamAheadReader(read: () => Promise<number>): void {
+  readStreamAhead = read;
+}
+
+async function streamAhead(): Promise<number> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      readStreamAhead(),
+      new Promise<number>((resolve) => {
+        timer = setTimeout(() => resolve(Infinity), BUFFER_ANSWER_MS);
+      }),
+    ]);
+  } catch {
+    return Infinity;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Moves the track to the back of the eviction order. */
@@ -506,6 +575,7 @@ export function clearAudioCache(): Promise<void> {
   return load().then(() => {
     cancelInFlight();
     cancelTranscodes();
+    dropPartFetched();
     waitForNextTrack = true;
     const files: Record<string, CachedFile> = {};
     const removed: string[] = [];
@@ -529,6 +599,9 @@ export function forgetAudioCache(): Promise<void> {
     .then(() => {
       cancelInFlight();
       cancelTranscodes();
+      // Its file goes with the folder.
+      partFetched = null;
+      unresumable.clear();
       wanted = [];
       playingId = null;
       isPlaying = false;
@@ -620,20 +693,27 @@ function nextToFetch(): PrefetchTrack | null {
   return null;
 }
 
-/** One file at a time, in the order the player will want them. */
+function mayFetch(): boolean {
+  return isPlaying && !waitForNextTrack && !refused && downloadHold() === null;
+}
+
+/**
+ * One file at a time, in the order the player will want them, each once the
+ * playing song's stream has enough ahead of it.
+ */
 async function fetchWanted(): Promise<void> {
   if (pumping) return;
   pumping = true;
   try {
     await load();
     await downloadHoldKnown();
-    while (
-      isPlaying &&
-      !waitForNextTrack &&
-      !refused &&
-      downloadHold() === null
-    ) {
-      const next = nextToFetch();
+    while (mayFetch() && nextToFetch()) {
+      if ((await streamAhead()) < BUFFER_TO_FETCH_S) {
+        await delay(BUFFER_CHECK_MS);
+        continue;
+      }
+      // Asked again: the window can change while the buffer is read.
+      const next = mayFetch() ? nextToFetch() : null;
       if (!next) break;
       await fetchFile(next);
     }
@@ -643,41 +723,45 @@ async function fetchWanted(): Promise<void> {
   }
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function fetchFile(track: PrefetchTrack): Promise<void> {
-  if (track.transcode) {
-    const result = cacheTranscodedTrack(
-      track.id,
-      track.streamPath,
-      track.transcode,
-    );
-    const job = transcodes.get(`${track.id}:${transcodeKey(track.transcode)}`);
-    const download = {
-      trackId: track.id,
-      quality: transcodeKey(track.transcode),
-      cancel: () => job?.controller.abort(),
-      cancelled: false,
-    };
-    inFlight = download;
-    try {
-      const fetched = await result;
-      if (fetched) attempts.delete(track.id);
-      if (!fetched && !download.cancelled) {
-        // A refused session is no reason to pass the track over once it's
-        // back, unless the stream keeps refusing one the check calls fine.
-        const tries = refused
-          ? (attempts.get(track.id) ?? 0) + 1
-          : MAX_ATTEMPTS;
-        attempts.set(track.id, tries);
-        if (tries >= MAX_ATTEMPTS) {
-          attempts.delete(track.id);
-          gaveUp.add(track.id);
-        }
+  if (!track.transcode) return fetchOriginal(track);
+  const result = cacheTranscodedTrack(
+    track.id,
+    track.streamPath,
+    track.transcode,
+  );
+  const job = transcodes.get(`${track.id}:${transcodeKey(track.transcode)}`);
+  const download = {
+    trackId: track.id,
+    quality: transcodeKey(track.transcode),
+    cancel: () => job?.controller.abort(),
+    cancelled: false,
+  };
+  inFlight = download;
+  try {
+    const fetched = await result;
+    if (fetched) attempts.delete(track.id);
+    if (!fetched && !download.cancelled) {
+      // A refused session is no reason to pass the track over once it's
+      // back, unless the stream keeps refusing one the check calls fine.
+      const tries = refused ? (attempts.get(track.id) ?? 0) + 1 : MAX_ATTEMPTS;
+      attempts.set(track.id, tries);
+      if (tries >= MAX_ATTEMPTS) {
+        attempts.delete(track.id);
+        gaveUp.add(track.id);
       }
-    } finally {
-      if (inFlight === download) inFlight = null;
     }
-    return;
+  } finally {
+    if (inFlight === download) inFlight = null;
   }
+}
+
+/** The server's file, or Android's FLAC copy of an ALAC one. */
+async function fetchOriginal(track: PrefetchTrack): Promise<void> {
   const flacCopy = needsFlacCopy(track.audioFormat);
   const url = flacCopy
     ? flacCopyUrl(track.streamPath)
@@ -693,13 +777,52 @@ async function fetchFile(track: PrefetchTrack): Promise<void> {
     // Gone after a forget, or if the system cleared the cache.
     cacheDirectory().create({ intermediates: true, idempotent: true });
   } catch {}
-  deleteQuietly(destination);
-  // A background session started while the phone is locked can wait on the
-  // system. Playing audio keeps the app running, so this one goes now.
-  const task = File.createDownloadTask(url, destination, {
-    headers: customHeadersFor(url),
-    sessionType: "foreground",
-  });
+  const earlier =
+    partFetched?.trackId === track.id && partFetched.name === name
+      ? partFetched
+      : null;
+  if (!earlier) {
+    dropPartFetched();
+    deleteQuietly(destination);
+  }
+  partFetched = null;
+  const firstTryAt = earlier?.firstTryAt ?? Date.now();
+  const keptBefore = earlier?.bytes ?? 0;
+  let received = keptBefore;
+  const checkStream = pauseWhenStreamRunsShort(track.id, () => task);
+  // Android resumes with a bare Range request, so If-Range has Aurral send the
+  // whole file instead when it changed after the first try. iOS resumes as its
+  // resume data says, validators included.
+  const androidResume = earlier !== null && /^\d+$/.test(earlier.resumeData);
+  const options = {
+    headers: {
+      ...customHeadersFor(url),
+      ...(androidResume
+        ? { "If-Range": new Date(firstTryAt).toUTCString() }
+        : {}),
+    },
+    // A background session started while the phone is locked can wait on the
+    // system. Playing audio keeps the app running, so this one goes now.
+    sessionType: "foreground" as const,
+    onProgress: ({ bytesWritten }: DownloadProgress) => {
+      // Counted from the file's start on both platforms: fewer than were kept
+      // means the server sent it from its start.
+      if (bytesWritten < keptBefore) unresumable.add(track.id);
+      received = bytesWritten;
+      checkStream();
+    },
+  };
+  const task = earlier
+    ? DownloadTask.fromSavable(
+        {
+          url,
+          fileUri: destination.uri,
+          isDirectory: false,
+          resumeData: earlier.resumeData,
+        },
+        options,
+      )
+    : File.createDownloadTask(url, destination, options);
   const download = {
     trackId: track.id,
     cancel: () => task.cancel(),
@@ -707,9 +830,23 @@ async function fetchFile(track: PrefetchTrack): Promise<void> {
   };
   inFlight = download;
   try {
-    const downloaded = await task.downloadAsync();
-    if (download.cancelled || !downloaded) {
+    const downloaded = earlier
+      ? await task.resumeAsync()
+      : await task.downloadAsync();
+    if (download.cancelled) {
       deleteQuietly(destination);
+      return;
+    }
+    if (!downloaded) {
+      // Stopped for the stream: the loop waits for it, then goes on from here.
+      const kept = keepPartFetched(
+        track.id,
+        name,
+        task.savable().resumeData,
+        received,
+        firstTryAt,
+      );
+      if (!kept) unresumable.add(track.id);
       return;
     }
     attempts.delete(track.id);
@@ -717,11 +854,25 @@ async function fetchFile(track: PrefetchTrack): Promise<void> {
     knownBytes.set(track.id, bytes);
     storeFile(track.id, { name, bytes, usedAt: Date.now() });
   } catch (error) {
-    // Android writes straight into the destination, so a failure can leave
-    // part of the file behind.
-    deleteQuietly(destination);
-    if (download.cancelled) return;
-    await afterFailure(track.id, httpStatusOf(error));
+    if (download.cancelled) {
+      deleteQuietly(destination);
+      return;
+    }
+    const status = httpStatusOf(error);
+    const kept = keepPartFetched(
+      track.id,
+      name,
+      task.failureResumeData(),
+      received,
+      firstTryAt,
+    );
+    if (kept) {
+      notePlayer(
+        `prefetch dropped, keeps ${megabytes(kept.bytes)} MB: id=${track.id}${status ? ` http=${status}` : ""}`,
+      );
+    }
+    await afterFailure(track.id, status, (kept?.bytes ?? 0) > keptBefore);
+    if (failed.has(track.id)) dropPartFetched();
   } finally {
     if (inFlight === download) inFlight = null;
     try {
@@ -730,13 +881,87 @@ async function fetchFile(track: PrefetchTrack): Promise<void> {
   }
 }
 
+/**
+ * The check to run as bytes come, at most every BUFFER_CHECK_MS: a fetch that
+ * gets nothing takes nothing from the stream.
+ */
+function pauseWhenStreamRunsShort(
+  trackId: string,
+  taskOf: () => DownloadTask,
+): () => void {
+  let checkedAt = Date.now();
+  let checking = false;
+  return () => {
+    if (
+      checking ||
+      unresumable.has(trackId) ||
+      Date.now() - checkedAt < BUFFER_CHECK_MS
+    ) {
+      return;
+    }
+    checking = true;
+    void streamAhead().then((ahead) => {
+      checking = false;
+      checkedAt = Date.now();
+      const task = taskOf();
+      if (ahead >= BUFFER_TO_PAUSE_S || task.state !== "active") return;
+      notePlayer(
+        `prefetch waits for the stream: id=${trackId} ahead=${ahead.toFixed(1)}s`,
+      );
+      void task.pauseAsync().catch(() => {});
+    });
+  };
+}
+
+/**
+ * Keeps what a stopped fetch has, to go on from: the resume data iOS gives,
+ * or else the bytes Android wrote to the file. Nothing kept deletes the file.
+ */
+function keepPartFetched(
+  trackId: string,
+  name: string,
+  resumeData: string | null | undefined,
+  received: number,
+  firstTryAt: number,
+): typeof partFetched {
+  const file = fileFor(name);
+  const onDisk = file.exists ? file.size : 0;
+  // iOS writes the file only once it's whole.
+  const bytes = onDisk > 0 ? onDisk : received;
+  const data = resumeData || (onDisk > 0 ? String(onDisk) : null);
+  if (!data || bytes === 0) {
+    deleteQuietly(file);
+    return null;
+  }
+  partFetched = { trackId, name, resumeData: data, bytes, firstTryAt };
+  return partFetched;
+}
+
+function dropPartFetched(): void {
+  if (!partFetched) return;
+  deleteQuietly(fileFor(partFetched.name));
+  partFetched = null;
+}
+
+function megabytes(bytes: number): string {
+  return (bytes / 1_000_000).toFixed(1);
+}
+
 async function afterFailure(
   trackId: string,
   status: number | null,
+  gotFurther = false,
 ): Promise<void> {
   // The loop finds the hold and stops; the hold's end starts it again. A
   // dropped connection doesn't use up a try.
   if (status === null && downloadHold() !== null) return;
+  // Nor does one that dropped after more of the file came, and the tries start
+  // over: the next goes on from there.
+  if (status === null && gotFurther) {
+    attempts.delete(trackId);
+    await delay(RETRY_DELAY_MS);
+    return;
+  }
   const tries = (attempts.get(trackId) ?? 0) + 1;
   attempts.set(trackId, tries);
   if (status === 401 && tries < MAX_ATTEMPTS) {
@@ -750,7 +975,7 @@ async function afterFailure(
     return;
   }
   if (tries < MAX_ATTEMPTS) {
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    await delay(RETRY_DELAY_MS);
     return;
   }
   attempts.delete(trackId);
