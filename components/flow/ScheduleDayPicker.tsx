@@ -4,14 +4,14 @@ import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
-const DAYS: { value: number; label: string }[] = [
-  { value: 0, label: "S" },
-  { value: 1, label: "M" },
-  { value: 2, label: "T" },
-  { value: 3, label: "W" },
-  { value: 4, label: "T" },
-  { value: 5, label: "F" },
-  { value: 6, label: "S" },
+const DAYS = [
+  { value: 0, short: "Su", name: "Sunday" },
+  { value: 1, short: "M", name: "Monday" },
+  { value: 2, short: "T", name: "Tuesday" },
+  { value: 3, short: "W", name: "Wednesday" },
+  { value: 4, short: "Th", name: "Thursday" },
+  { value: 5, short: "F", name: "Friday" },
+  { value: 6, short: "S", name: "Saturday" },
 ];
 
 type Props = {
@@ -19,47 +19,50 @@ type Props = {
   onChange: (next: number[]) => void;
 };
 
+/** The last day left on can't be turned off: a flow needs one. */
 export function ScheduleDayPicker({ value, onChange }: Props) {
   const colors = useColors();
   const selected = new Set(value);
 
   const toggle = (day: number) => {
-    Haptics.selectionAsync();
+    void Haptics.selectionAsync();
     const next = new Set(selected);
-    if (next.has(day)) {
-      next.delete(day);
-    } else {
-      next.add(day);
-    }
+    if (next.has(day)) next.delete(day);
+    else next.add(day);
     onChange([...next].sort((a, b) => a - b));
   };
 
   return (
-    <View style={styles.row}>
+    <View
+      accessibilityRole="toolbar"
+      accessibilityLabel="Refresh days"
+      style={[styles.track, { backgroundColor: colors.inputBackground }]}
+    >
       {DAYS.map((day) => {
         const active = selected.has(day.value);
+        const isLastDay = active && selected.size === 1;
         return (
           <Pressable
             key={day.value}
             onPress={() => toggle(day.value)}
+            disabled={isLastDay}
+            accessibilityRole="button"
+            accessibilityLabel={day.name}
+            accessibilityState={{ selected: active, disabled: isLastDay }}
             style={({ pressed }) => [
-              styles.dot,
-              {
-                backgroundColor: active ? colors.brand : colors.inputBackground,
-                borderColor: active ? colors.brand : colors.inputBorder,
-                opacity: pressed ? 0.7 : 1,
-              },
+              styles.day,
+              active && { backgroundColor: colors.brand },
+              pressed && !isLastDay && styles.pressed,
             ]}
-            accessibilityLabel={`Toggle day ${day.value}`}
           >
             <Text
-              variant="body"
-              style={{
-                color: active ? colors.buttonPrimaryText : colors.text,
-                ...Fonts.semiBold,
-              }}
+              variant="caption"
+              style={[
+                styles.label,
+                { color: active ? colors.buttonPrimaryText : colors.subtle },
+              ]}
             >
-              {day.label}
+              {day.short}
             </Text>
           </Pressable>
         );
@@ -69,17 +72,23 @@ export function ScheduleDayPicker({ value, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: {
+  track: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 6,
+    borderRadius: 10,
+    padding: 3,
+    gap: 2,
   },
-  dot: {
+  day: {
     flex: 1,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
+    height: 34,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  label: {
+    ...Fonts.semiBold,
   },
 });

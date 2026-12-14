@@ -7,7 +7,7 @@ import {
   View,
   type ListRenderItemInfo,
 } from "react-native";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,6 +32,7 @@ import {
   useRowMenuReady,
   type RowMenuGate,
 } from "@/components/ui/row-menu-gate";
+import { CancelToolbar } from "@/components/ui/CancelToolbar";
 import { SaveToolbar } from "@/components/ui/SaveToolbar";
 import type { RowMenuAction } from "@/components/ui/row-menu";
 import { MovePositionSheet } from "@/components/flow/MovePositionSheet";
@@ -55,7 +56,6 @@ import type {
   SharedPlaylist,
 } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
-import { drawable } from "@/constants/icons";
 
 type Song = {
   jobId: string;
@@ -405,25 +405,6 @@ function PlaylistEditForm({
         />
       ) : null}
     </>
-  );
-}
-
-/**
- * Cancel in the back button's place, opposite Save: a word on iOS, and
- * Material's close icon on Android.
- */
-function CancelToolbar() {
-  const router = useRouter();
-  return (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button
-        icon={IS_IOS ? undefined : drawable("close")}
-        accessibilityLabel="Cancel"
-        onPress={() => router.back()}
-      >
-        Cancel
-      </Stack.Toolbar.Button>
-    </Stack.Toolbar>
   );
 }
 

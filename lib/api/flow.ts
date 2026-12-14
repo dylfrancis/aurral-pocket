@@ -1,9 +1,9 @@
 import { api, customHeadersFor } from "./client";
 import type {
   Flow,
-  FlowFormValues,
   FlowJob,
   FlowJobStatus,
+  FlowPayload,
   FlowStatusSnapshot,
   FlowTemplate,
   PlaylistCoverPick,
@@ -73,7 +73,7 @@ export async function updateWorkerSettings(
   return saved.settings;
 }
 
-export async function createFlow(payload: FlowFormValues): Promise<Flow> {
+export async function createFlow(payload: FlowPayload): Promise<Flow> {
   const { flow } = await api.post<{ success: boolean; flow: Flow }>(
     `${FLOW}/flows`,
     payload,
@@ -88,19 +88,21 @@ export async function getFlowTemplates(): Promise<FlowTemplate[]> {
   return templates;
 }
 
+/** Named `name` in place of the template's, which another flow may have. */
 export async function createFlowFromTemplate(
   templateId: string,
+  name: string,
 ): Promise<Flow> {
   const { flow } = await api.post<{ success: boolean; flow: Flow }>(
     `${FLOW}/flows`,
-    { templateId },
+    { templateId, name },
   );
   return flow;
 }
 
 export async function updateFlow(
   flowId: string,
-  payload: Partial<FlowFormValues>,
+  payload: Partial<FlowPayload>,
 ): Promise<Flow> {
   const { flow } = await api.put<{ success: boolean; flow: Flow }>(
     `${FLOW}/flows/${flowId}`,

@@ -28,6 +28,7 @@ import {
   uploadPlaylistCover,
 } from "@/lib/api/flow";
 import { notifyDone, notifyError } from "@/lib/feedback";
+import { flowPayload, takenNames, uniqueName } from "@/lib/flow-format";
 import { flowKeys } from "@/lib/query-keys";
 import { waitForStaticPlaylist } from "./use-flow-status";
 import type {
@@ -35,6 +36,7 @@ import type {
   FlowFormValues,
   FlowJob,
   FlowStatusSnapshot,
+  FlowTemplate,
   PlaylistCoverDraft,
   SharedPlaylistTrack,
 } from "@/lib/types/flow";
@@ -71,50 +73,130 @@ function useFlowInvalidate() {
     ]);
 }
 
+/**
+ * Aurral makes a flow off and takes Show in Library only as a change, so both
+ * follow the create. A failure in either is said on its own; the flow opens.
+ */
 export function useCreateFlow() {
+  const queryClient = useQueryClient();
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: (payload: FlowFormValues) =>
-      createFlow(payload).catch(rethrowClearNameConflict),
-    onSuccess: invalidate,
+    mutationFn: async ({
+      values,
+      enabled,
+    }: {
+      values: FlowFormValues;
+      enabled: boolean;
+    }) => {
+      const flow = await createFlow(flowPayload(values)).catch(
+        rethrowClearNameConflict,
+      );
+      let showInLibrary = false;
+      if (values.showInLibrary) {
+        try {
+          await updateFlow(flow.id, { showInLibrary: true });
+          showInLibrary = true;
+        } catch (err) {
+          notifyError(
+            `Made ${flow.name}, but couldn't show it in Playlists`,
+            err,
+          );
+        }
+      }
+      let turnedOn = false;
+      if (enabled) {
+        try {
+          await setFlowEnabled(flow.id, true);
+          turnedOn = true;
+        } catch (err) {
+          notifyError(`Made ${flow.name}, but couldn't turn it on`, err);
+        }
+      }
+      return { ...flow, enabled: turnedOn, showInLibrary };
+    },
+    onSuccess: (flow) => addCachedFlow(queryClient, flow),
+    onSettled: invalidate,
   });
 }
 
 /**
- * Adds the new flow to the cached snapshot, so its page can open before the
+ * Lists a new flow in the cached snapshot, so its page can open before the
  * next status arrives.
+ */
+async function addCachedFlow(queryClient: QueryClient, flow: Flow) {
+  // A status fetch already in flight would put back a snapshot without it.
+  await queryClient.cancelQueries({ queryKey: flowKeys.status() });
+  queryClient.setQueryData<FlowStatusSnapshot>(flowKeys.status(), (prev) =>
+    prev && !prev.flows.some((entry) => entry.id === flow.id)
+      ? { ...prev, flows: [...prev.flows, flow] }
+      : prev,
+  );
+}
+
+/**
+ * Names the flow past any it would collide with and turns it on, as the web
+ * does.
  */
 export function useCreateFlowFromTemplate() {
   const queryClient = useQueryClient();
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: (templateId: string) =>
-      createFlowFromTemplate(templateId).catch(rethrowClearNameConflict),
+    mutationFn: async (template: Pick<FlowTemplate, "id" | "name">) => {
+      const flow = await createFlowFromTemplate(
+        template.id,
+        uniqueName(
+          takenNames(
+            queryClient.getQueryData<FlowStatusSnapshot>(flowKeys.status()),
+          ),
+          template.name,
+        ),
+      ).catch(rethrowClearNameConflict);
+      try {
+        await setFlowEnabled(flow.id, true);
+        return { ...flow, enabled: true };
+      } catch (err) {
+        notifyError(`Made ${flow.name}, but couldn't turn it on`, err);
+        return flow;
+      }
+    },
     onSuccess: async (flow) => {
-      // A status fetch already in flight would put back a snapshot without
-      // the flow.
-      await queryClient.cancelQueries({ queryKey: flowKeys.status() });
-      queryClient.setQueryData<FlowStatusSnapshot>(flowKeys.status(), (prev) =>
-        prev && !prev.flows.some((entry) => entry.id === flow.id)
-          ? { ...prev, flows: [...prev.flows, flow] }
-          : prev,
-      );
+      await addCachedFlow(queryClient, flow);
       void invalidate();
     },
   });
 }
 
+/**
+ * Saves Edit Flow, then its cover. Says whether an artist cover had no photo,
+ * so the server made a simple one.
+ */
 export function useUpdateFlow() {
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       flowId,
-      payload,
+      values,
+      cover,
     }: {
       flowId: string;
-      payload: Partial<FlowFormValues>;
-    }) => updateFlow(flowId, payload).catch(rethrowClearNameConflict),
-    onSuccess: invalidate,
+      values: FlowFormValues;
+      cover?: PlaylistCoverDraft;
+    }) => {
+      const flow = await updateFlow(flowId, {
+        ...flowPayload(values),
+        showInLibrary: values.showInLibrary,
+      }).catch(rethrowClearNameConflict);
+      if (!cover) return { flow, fallback: false };
+      // The rest is saved by now, so a failed cover is said on its own.
+      try {
+        const { fallback } = await saveCover(flowId, cover);
+        return { flow, fallback };
+      } catch (err) {
+        notifyError(`Saved ${flow.name}, but not its cover`, err);
+        return { flow, fallback: false };
+      }
+    },
+    onSettled: invalidate,
   });
 }
 
@@ -161,29 +243,6 @@ export function useSetFlowEnabled() {
       );
     },
     onSettled: () => void invalidate(),
-  });
-}
-
-export function useSetFlowAutoDownload() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      flowId,
-      autoDownload,
-    }: {
-      flowId: string;
-      autoDownload: boolean;
-    }) => updateFlow(flowId, { autoDownload }),
-    onMutate: ({ flowId, autoDownload }) =>
-      patchCachedFlow(queryClient, flowId, { autoDownload }),
-    onError: (err, _variables, context) => {
-      if (context?.prev) {
-        queryClient.setQueryData(flowKeys.status(), context.prev);
-      }
-      notifyError("Couldn't change automatic downloads", err);
-    },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: flowKeys.status() }),
   });
 }
 

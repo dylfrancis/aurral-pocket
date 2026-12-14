@@ -6,6 +6,8 @@ import { isOffline } from "@/lib/offline/network";
 import { canPlayNow } from "@/lib/offline/saved-library";
 import { cachedAlbumCover, fillQueueCovers } from "@/hooks/player/queue-covers";
 import { playQueueFrom } from "@/lib/player/player";
+import { activeAccountId } from "@/lib/account-scope";
+import { recordPlaylistPlay } from "@/lib/playlist-plays";
 import {
   collectionPlayerContext,
   isPlayableJob,
@@ -48,6 +50,8 @@ export function usePlaylistPlayback(
         else notifyError("Cannot play this track");
         return;
       }
+      // The account now, while the one that started it is still open.
+      const account = activeAccountId();
       try {
         const started = await playQueueFrom(
           items,
@@ -58,6 +62,12 @@ export function usePlaylistPlayback(
         if (!started) {
           toastNotSaved();
           return;
+        }
+        // A static playlist's play is recorded with its queue. A flow's
+        // queue has no playlist, so it's recorded here, for Recently Played
+        // when the flow is listed in Playlists.
+        if (collection.kind === "flow") {
+          void recordPlaylistPlay(collection.id, account);
         }
         // The track that's starting goes first: its cover is the one on screen.
         void fillQueueCovers(queryClient, [first, ...items]);

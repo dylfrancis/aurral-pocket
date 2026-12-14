@@ -6,7 +6,8 @@ import { Chip } from "@/components/ui/Chip";
 import { CollectionArtwork } from "./CollectionArtwork";
 import { SavedMark } from "@/components/offline/SavedMark";
 import { Fonts } from "@/constants/theme";
-import type { PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
+import { describeFlowRecipe, trackTotal } from "@/lib/flow-format";
+import type { Flow, PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
 
 type Props = {
@@ -61,6 +62,56 @@ export function PlaylistCard({
         <View style={styles.chipRow}>
           <Chip label="Playlist" icon="playlist" variant="brand" />
           <SavedMark kind="playlist" id={playlist.id} size={16} />
+          {progress ? (
+            <View style={styles.progress}>
+              <AppIcon name="download" size={14} color={colors.subtle} />
+              <Text variant="caption">{progress}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </Card>
+  );
+}
+
+/** A flow with Show in Library on, as the Playlists list shows it. */
+export function FlowPlaylistCard({
+  flow,
+  stats,
+  onPress,
+}: {
+  flow: Flow;
+  stats?: PlaylistStats;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  const count = stats?.total || flow.size;
+  const progress = flow.enabled ? progressLabel(stats, count) : null;
+
+  return (
+    <Card onPress={onPress} bordered pressedOpacity={0.85} style={styles.card}>
+      <CollectionArtwork
+        collection={flow}
+        kind="flow"
+        stats={stats}
+        size={60}
+        radius={10}
+      />
+      <View style={styles.body}>
+        <Text
+          variant="subtitle"
+          numberOfLines={1}
+          style={[styles.title, { color: colors.text }]}
+        >
+          {flow.name}
+        </Text>
+        <Text variant="caption" numberOfLines={1}>
+          {[flow.enabled ? trackTotal(count) : "Off", describeFlowRecipe(flow)]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+        <View style={styles.chipRow}>
+          <Chip label="Flow" icon="repeat" variant="brand" />
           {progress ? (
             <View style={styles.progress}>
               <AppIcon name="download" size={14} color={colors.subtle} />

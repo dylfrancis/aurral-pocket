@@ -6,6 +6,16 @@ jest.mock("@expo/material-symbols/add.xml", () => "Add");
 jest.mock("@expo/material-symbols/tune.xml", () => "Tune");
 jest.mock("@expo/material-symbols/graphic_eq.xml", () => "GraphicEq");
 
+jest.mock("expo-image", () => ({ Image: () => null }));
+
+jest.mock("expo-localization", () => ({
+  getCalendars: () => [{ uses24hourClock: false }],
+}));
+
+jest.mock("@/contexts/auth-context", () => ({
+  useAuth: () => ({ token: "token", user: { username: "me" } }),
+}));
+
 // The Settings button reads the accounts, which this screen has no part in.
 jest.mock("@/components/navigation/SettingsToolbar", () => ({
   SettingsToolbar: () => null,
@@ -55,6 +65,7 @@ jest.mock("@/hooks/flow", () => ({
         id: "focus-listening-history",
         name: "Listening History",
         description: "Tracks based on what you've recently been listening to",
+        artworkUrl: "/api/playlists/flow-templates/listening-history/cover",
         available: false,
       },
       {
@@ -62,25 +73,12 @@ jest.mock("@/hooks/flow", () => ({
         name: "Release Radar",
         description:
           "Up to one track from each recent album missing in your library",
+        artworkUrl: "/api/playlists/flow-templates/release-radar/cover",
         available: true,
       },
     ],
   })),
-  useSetFlowEnabled: jest.fn(() => ({ mutate: jest.fn() })),
 }));
-
-jest.mock("@/components/flow/FlowCard", () => {
-  const { Text } = require("react-native");
-  return {
-    FlowCard: ({
-      flow,
-      onPress,
-    }: {
-      flow: { name: string };
-      onPress: () => void;
-    }) => <Text onPress={onPress}>{flow.name}</Text>,
-  };
-});
 
 jest.mock("@shopify/flash-list", () => {
   const { FlatList } = require("react-native");
@@ -91,7 +89,13 @@ import { Alert } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import FlowScreen from "@/app/(app)/(tabs)/(flow)/index";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
-import { useFlowStatusSuspense } from "@/hooks/flow";
+import { useFlowStatusSuspense, useFlowTemplates } from "@/hooks/flow";
+import type { FlowStatusSnapshot } from "@/lib/types/flow";
+import {
+  flowFixture,
+  flowStatusFixture,
+  statsFixture,
+} from "@/test-support/flow-status";
 
 const mockUseHasPermission = useHasPermission as jest.Mock;
 const mockUseFlowStatusSuspense = useFlowStatusSuspense as jest.Mock;
@@ -100,14 +104,18 @@ function grantPermission(granted: boolean) {
   mockUseHasPermission.mockReturnValue(() => granted);
 }
 
+function serve(status: Partial<FlowStatusSnapshot> = {}) {
+  mockUseFlowStatusSuspense.mockReturnValue({
+    data: flowStatusFixture(status),
+    refetch: jest.fn(),
+  });
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockCreateFromTemplate.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
-  mockUseFlowStatusSuspense.mockReturnValue({
-    data: { flows: [], staticPlaylists: [], flowStats: {} },
-    refetch: jest.fn(),
-  });
+  serve();
 });
 
 describe("FlowScreen permission gate", () => {
@@ -142,13 +150,14 @@ describe("FlowScreen list", () => {
   beforeEach(() => grantPermission(true));
 
   it("leaves static playlists to Library", async () => {
-    mockUseFlowStatusSuspense.mockReturnValue({
-      data: {
-        flows: [{ id: "flow-1", name: "Chill" }],
-        staticPlaylists: [{ id: "pl-1", name: "Road Trip" }],
-        flowStats: {},
-      },
-      refetch: jest.fn(),
+    serve({
+      flows: [flowFixture()],
+      staticPlaylists: [
+        {
+          id: "pl-1",
+          name: "Road Trip",
+        } as FlowStatusSnapshot["staticPlaylists"][number],
+      ],
     });
 
     const { getByText, queryByText } = await render(<FlowScreen />);
@@ -158,14 +167,7 @@ describe("FlowScreen list", () => {
   });
 
   it("opens a flow on its own page", async () => {
-    mockUseFlowStatusSuspense.mockReturnValue({
-      data: {
-        flows: [{ id: "flow-1", name: "Chill" }],
-        staticPlaylists: [],
-        flowStats: {},
-      },
-      refetch: jest.fn(),
-    });
+    serve({ flows: [flowFixture()] });
 
     const { getByText } = await render(<FlowScreen />);
     await fireEvent.press(getByText("Chill"));
@@ -176,26 +178,105 @@ describe("FlowScreen list", () => {
     });
   });
 
-  it("offers to create a flow when only static playlists exist", async () => {
-    mockUseFlowStatusSuspense.mockReturnValue({
-      data: {
-        flows: [],
-        staticPlaylists: [{ id: "pl-1", name: "Road Trip" }],
-        flowStats: {},
-      },
-      refetch: jest.fn(),
+  // The web's order: what it's doing now, else Off, else what's missing,
+  // else when it refreshes.
+  it.each([
+    ["when it refreshes", {}, statsFixture(), "Mondays at 6 AM"],
+    [
+      "how far its downloads are",
+      {},
+      statsFixture({ total: 2, done: 1, downloading: 1 }),
+      "Downloading 1 of 2",
+    ],
+    ["that it's off", { enabled: false }, statsFixture({ failed: 3 }), "Off"],
+    [
+      "how many tracks it couldn't get",
+      {},
+      statsFixture({ total: 10, done: 7, failed: 3 }),
+      "3 missing",
+    ],
+  ])("says %s", async (_case, flow, stats, line) => {
+    serve({ flows: [flowFixture(flow)], flowStats: { "flow-1": stats } });
+
+    const { getByText } = await render(<FlowScreen />);
+
+    expect(getByText(line)).toBeTruthy();
+  });
+
+  it("says what each flow plays, and whose it is when it's someone else's", async () => {
+    serve({
+      flows: [
+        flowFixture({ ownerUsername: "me" }),
+        flowFixture({
+          id: "flow-2",
+          name: "Shared",
+          ownerUsername: "alex",
+          mix: { discover: 0, mix: 50, trending: 50, focus: 0, newReleases: 0 },
+          excludeTags: ["christmas"],
+        }),
+      ],
     });
 
     const { getByText } = await render(<FlowScreen />);
-    await fireEvent.press(getByText("Create Flow"));
 
-    expect(getByText("No flows yet")).toBeTruthy();
+    expect(getByText("Your recommendations")).toBeTruthy();
+    expect(
+      getByText("alex · Library and Trending · not christmas"),
+    ).toBeTruthy();
+  });
+});
+
+describe("FlowScreen with no flows yet", () => {
+  beforeEach(() => grantPermission(true));
+
+  it("lists the starters, and won't make one it can't build yet", async () => {
+    const { getAllByText, getByText } = await render(<FlowScreen />);
+
+    expect(
+      getByText(
+        "Playlists that refresh themselves on a schedule. Pick one to start. You can change anything later.",
+      ),
+    ).toBeTruthy();
+    // The menu lists them too.
+    const [, starter] = getAllByText("Listening History");
+    expect(
+      getByText("Needs listening history. Play some music first."),
+    ).toBeTruthy();
+    await fireEvent.press(starter);
+    expect(mockCreateFromTemplate).not.toHaveBeenCalled();
+  });
+
+  it("offers to try the starters again when they didn't load", async () => {
+    const refetch = jest.fn();
+    (useFlowTemplates as jest.Mock).mockReturnValueOnce({
+      data: undefined,
+      isError: true,
+      refetch,
+    });
+
+    const { getByText } = await render(<FlowScreen />);
+    await fireEvent.press(getByText("Try Again"));
+
+    expect(getByText("Couldn't load the starters.")).toBeTruthy();
+    expect(refetch).toHaveBeenCalled();
+    expect(getByText("Custom")).toBeTruthy();
+  });
+
+  it("opens the custom flow form from Custom", async () => {
+    const { getByText } = await render(<FlowScreen />);
+
+    await fireEvent.press(getByText("Custom"));
+
     expect(mockPush).toHaveBeenCalledWith("/flow-edit");
   });
 });
 
 describe("FlowScreen new flow menu", () => {
-  beforeEach(() => grantPermission(true));
+  beforeEach(() => {
+    grantPermission(true);
+    // With a flow listed, only the menu offers the templates.
+    serve({ flows: [flowFixture()] });
+  });
 
   it("opens the custom flow form", async () => {
     const { getByText } = await render(<FlowScreen />);
@@ -205,7 +286,7 @@ describe("FlowScreen new flow menu", () => {
   });
 
   it("creates a flow from a template and opens it", async () => {
-    mockCreateFromTemplate.mockImplementation((_templateId, { onSuccess }) =>
+    mockCreateFromTemplate.mockImplementation((_template, { onSuccess }) =>
       onSuccess({ id: "flow-new" }),
     );
 
@@ -213,7 +294,7 @@ describe("FlowScreen new flow menu", () => {
     await fireEvent.press(getByText("Release Radar"));
 
     expect(mockCreateFromTemplate).toHaveBeenCalledWith(
-      "release-radar",
+      expect.objectContaining({ id: "release-radar", name: "Release Radar" }),
       expect.anything(),
     );
     expect(mockPush).toHaveBeenCalledWith({
@@ -231,7 +312,7 @@ describe("FlowScreen new flow menu", () => {
 
   it("shows why a template flow couldn't be created", async () => {
     const reason = '"Release Radar" is already used by a flow or a playlist.';
-    mockCreateFromTemplate.mockImplementation((_templateId, { onError }) =>
+    mockCreateFromTemplate.mockImplementation((_template, { onError }) =>
       onError(new Error(reason)),
     );
 

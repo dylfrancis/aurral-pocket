@@ -20,26 +20,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getFlowStatus } from "@/lib/api/flow";
 import { useEditSnapshot } from "@/hooks/flow/use-edit-snapshot";
 import { flowKeys } from "@/lib/query-keys";
-import type { Flow, FlowStatusSnapshot } from "@/lib/types/flow";
+import type { FlowStatusSnapshot } from "@/lib/types/flow";
+import { flowFixture } from "@/test-support/flow-status";
 
 const mockGetFlowStatus = getFlowStatus as jest.Mock;
 
-const flow: Flow = {
-  id: "flow-1",
-  name: "Morning Mix",
-  enabled: true,
-  size: 30,
-  mix: { discover: 50, mix: 30, trending: 20, focus: 0, newReleases: 0 },
-  deepDive: false,
-  recentListening: false,
-  tags: [],
-  excludeTags: [],
-  relatedArtists: [],
-  scheduleDays: [1, 3],
-  scheduleTime: "09:00",
-  autoDownload: true,
-  nextRunAt: null,
-};
+const flow = flowFixture({ name: "Morning Mix" });
 
 const status = {
   flows: [flow],

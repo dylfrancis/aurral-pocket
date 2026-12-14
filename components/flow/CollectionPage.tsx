@@ -39,7 +39,9 @@ type Props = {
    */
   toolbar: ReactNode;
   header: ReactNode;
-  emptyMessage: string;
+  /** Null shows nothing under the header when there are no tracks. */
+  emptyMessage: string | null;
+  emptyAction?: { label: string; onPress: () => void };
   onPlayTrack: (jobId: string) => void;
   /** Also runs on a long press of the row. */
   onTrackMenuPress: (job: FlowJob) => void;
@@ -51,6 +53,7 @@ type Props = {
   markSavedTracks?: boolean;
   /** Rows offer Add to Library for tracks the Library doesn't have. */
   offerLibraryAdd?: boolean;
+  showReasons?: boolean;
   /**
    * The cover's color from useCoverTint. The list then runs under the side
    * rail, as the album page's tint does, and Android's opaque header takes it.
@@ -70,12 +73,14 @@ export function CollectionPage({
   toolbar,
   header,
   emptyMessage,
+  emptyAction,
   onPlayTrack,
   onTrackMenuPress,
   hasTrackMenu,
   onQueueTrack,
   markSavedTracks = false,
   offerLibraryAdd = false,
+  showReasons = false,
   tint,
   footer,
 }: Props) {
@@ -117,6 +122,7 @@ export function CollectionPage({
         onQueue={isPlayableJob(job) ? onQueueTrack : undefined}
         markSaved={markSavedTracks}
         offerLibraryAdd={offerLibraryAdd}
+        showReason={showReasons}
       />
     ),
     [
@@ -127,6 +133,7 @@ export function CollectionPage({
       onQueueTrack,
       markSavedTracks,
       offerLibraryAdd,
+      showReasons,
     ],
   );
 
@@ -203,9 +210,13 @@ export function CollectionPage({
               icon="search"
               message={`No results matching “${trimmedQuery}”`}
             />
-          ) : (
-            <ListStatus loading={jobsLoading} message={emptyMessage} />
-          )
+          ) : jobsLoading || emptyMessage !== null ? (
+            <ListStatus
+              loading={jobsLoading}
+              message={emptyMessage ?? ""}
+              action={emptyAction}
+            />
+          ) : undefined
         }
       />
     </View>

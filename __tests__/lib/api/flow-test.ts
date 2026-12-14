@@ -48,6 +48,7 @@ describe("flow templates", () => {
       name: "Release Radar",
       description:
         "Up to one track from each recent album missing in your library",
+      artworkUrl: "/api/playlists/flow-templates/release-radar/cover",
       available: true,
     };
     (api.get as jest.Mock).mockResolvedValueOnce({ templates: [template] });
@@ -56,15 +57,16 @@ describe("flow templates", () => {
     expect(api.get).toHaveBeenCalledWith("/playlists/flow-templates");
   });
 
-  it("creates a flow from a template by its id", async () => {
-    const flow = { id: "flow-1", name: "Release Radar" };
+  it("creates a flow from a template by its id, under the name given", async () => {
+    const flow = { id: "flow-1", name: "Release Radar 2" };
     (api.post as jest.Mock).mockResolvedValueOnce({ success: true, flow });
 
-    await expect(createFlowFromTemplate("release-radar")).resolves.toEqual(
-      flow,
-    );
+    await expect(
+      createFlowFromTemplate("release-radar", "Release Radar 2"),
+    ).resolves.toEqual(flow);
     expect(api.post).toHaveBeenCalledWith("/playlists/flows", {
       templateId: "release-radar",
+      name: "Release Radar 2",
     });
   });
 });

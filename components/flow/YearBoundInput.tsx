@@ -8,7 +8,9 @@ import { FLOW_YEAR_MAX } from "@/lib/types/flow";
 const YEAR_DIGITS = String(FLOW_YEAR_MAX).length;
 
 type Props = {
+  /** Read aloud, and shown above the field unless `hideLabel`. */
   label: string;
+  hideLabel?: boolean;
   placeholder: string;
   testID?: string;
   value: number | null;
@@ -21,6 +23,7 @@ type Props = {
  */
 export function YearBoundInput({
   label,
+  hideLabel = false,
   placeholder,
   testID,
   value,
@@ -38,9 +41,14 @@ export function YearBoundInput({
 
   return (
     <View style={styles.wrap}>
-      <Text variant="caption" style={{ color: colors.subtle, ...Fonts.medium }}>
-        {label}
-      </Text>
+      {hideLabel ? null : (
+        <Text
+          variant="caption"
+          style={{ color: colors.subtle, ...Fonts.medium }}
+        >
+          {label}
+        </Text>
+      )}
       <TextInput
         testID={testID}
         style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}

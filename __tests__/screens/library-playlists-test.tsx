@@ -50,6 +50,10 @@ jest.mock("@/components/flow/PlaylistDetailScreen", () => {
   const { Text } = require("react-native");
   return { PlaylistDetailScreen: () => <Text>The playlist page</Text> };
 });
+jest.mock("@/components/flow/FlowDetailScreen", () => {
+  const { Text } = require("react-native");
+  return { FlowDetailScreen: () => <Text>The flow page</Text> };
+});
 
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -67,7 +71,9 @@ import LibraryPlaylistsScreen, {
 import PlaylistRoute, {
   ErrorBoundary as PlaylistErrorBoundary,
 } from "@/app/(app)/(tabs)/(library,offline,playlists,search)/playlist/[id]";
+import FlowRoute from "@/app/(app)/(tabs)/(flow,library,playlists,search)/flow/[id]";
 import { api } from "@/lib/api/client";
+import { flowFixture } from "@/test-support/flow-status";
 import {
   headerMenuItems,
   pressHeaderMenuItem,
@@ -87,8 +93,10 @@ const ROAD_TRIP = {
   updatedAt: 20,
 };
 
+const CHILL = flowFixture({ name: "Chill" });
+
 const statusResponse = {
-  flows: [{ id: "flow-1", name: "Chill", enabled: true, scheduleDays: [] }],
+  flows: [CHILL],
   staticPlaylists: [ROAD_TRIP],
   flowStats: {},
   staticPlaylistStats: {},
@@ -119,6 +127,8 @@ async function open(initialUrl: string) {
       ErrorBoundary: PlaylistErrorBoundary,
     },
     "playlist-edit": OtherRoute,
+    "flow/[id]": FlowRoute,
+    "flow-edit": OtherRoute,
     // The layout's other screens, so it finds every route it names.
     artists: OtherRoute,
     albums: OtherRoute,
@@ -157,7 +167,7 @@ beforeEach(() => {
 });
 
 describe("Library > Playlists", () => {
-  it("opens from the Library home and lists static playlists, not flows", async () => {
+  it("opens from the Library home and lists static playlists, not flows left out of it", async () => {
     await open("/");
 
     await fireEvent.press(screen.getByText("Playlists"));
@@ -198,6 +208,19 @@ describe("Library > Playlists", () => {
       expect(screen.getByText(/^No playlists yet/)).toBeTruthy(),
     );
     expect(screen.queryByText("Create Flow")).toBeNull();
+  });
+
+  it("lists a flow with Show in Library on, marked as a flow, and opens its page", async () => {
+    serve({ ...statusResponse, flows: [{ ...CHILL, showInLibrary: true }] });
+    await open("/playlists");
+    await waitFor(() => expect(screen.getByText("Chill")).toBeTruthy());
+    expect(screen.getByText("Flow")).toBeTruthy();
+    expect(screen.getByText("30 tracks · Your recommendations")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("Chill"));
+
+    await waitFor(() => expect(screen.getByText("The flow page")).toBeTruthy());
+    expect(screen).toHavePathname("/flow/flow-1");
   });
 
   it("opens a playlist's page", async () => {
@@ -259,6 +282,31 @@ describe("Library > Playlists", () => {
       await pressHeaderMenuItem(sort);
 
       expect(listedNames()).toEqual(names);
+    });
+
+    // A flow's tracks are as new as its last refresh.
+    it("sorts a listed flow by when it last refreshed", async () => {
+      serve({
+        ...statusResponse,
+        staticPlaylists: PLAYLISTS,
+        flows: [
+          {
+            ...CHILL,
+            name: "Weekly",
+            showInLibrary: true,
+            createdAt: 0,
+            lastRunAt: 2.5,
+          },
+        ],
+      });
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Weekly")).toBeTruthy());
+
+      expect(
+        screen
+          .getAllByText(/^(Road Trip|chill|Morning|Weekly)$/)
+          .map((row) => row.props.children),
+      ).toEqual(["Morning", "Weekly", "chill", "Road Trip"]);
     });
 
     it("lists the playlists played last first, then the rest newest first", async () => {

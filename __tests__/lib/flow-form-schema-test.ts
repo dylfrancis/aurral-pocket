@@ -1,172 +1,107 @@
 import { flowFormSchema } from "@/lib/flow-form-schema";
-import { createDefaultFlowForm } from "@/lib/types/flow";
+import { newFlowFormValues } from "@/lib/flow-format";
 
-const validForm = () => ({
-  ...createDefaultFlowForm(),
-  scheduleDays: [1],
-});
+const validForm = () => ({ ...newFlowFormValues([]), scheduleDays: [1] });
+
+const FOCUS_ONLY = {
+  discover: 0,
+  mix: 0,
+  trending: 0,
+  focus: 20,
+  newReleases: 0,
+};
+
+function firstIssue(values: object) {
+  const result = flowFormSchema.safeParse(values);
+  return result.success ? null : result.error.issues[0];
+}
 
 describe("flowFormSchema", () => {
-  it("accepts the default form", () => {
-    expect(flowFormSchema.safeParse(validForm()).success).toBe(true);
+  it("accepts a new flow as it starts", () => {
+    expect(firstIssue(validForm())).toBeNull();
   });
 
-  it("requires recordHistory", () => {
-    const { recordHistory, ...withoutRecordHistory } = validForm();
-    expect(flowFormSchema.safeParse(withoutRecordHistory).success).toBe(false);
+  it("rejects a flow with no tracks from any source", () => {
+    expect(
+      firstIssue({
+        ...validForm(),
+        counts: { ...FOCUS_ONLY, focus: 0 },
+      })?.message,
+    ).toBe("Add tracks from at least one source.");
   });
 
-  it("accepts recordHistory disabled", () => {
-    const result = flowFormSchema.safeParse({
+  it("rejects more than 100 tracks from one source", () => {
+    expect(
+      firstIssue({
+        ...validForm(),
+        counts: { ...FOCUS_ONLY, focus: 0, discover: 105 },
+      }),
+    ).not.toBeNull();
+  });
+
+  // Aurral answers 400 for Artists and Tags with nothing to search from, and
+  // skipped tags give it nothing.
+  it("rejects Artists and Tags with no tag, artist or recent listening", () => {
+    const issue = firstIssue({
       ...validForm(),
-      recordHistory: false,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts a focused mix with at least one tag", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      mix: { discover: 30, mix: 20, trending: 10, focus: 40, newReleases: 0 },
-      tags: ["ambient"],
-    });
-    expect(result.success).toBe(true);
-  });
-
-  // Excluded tags give Focus nothing to search from, so they must not count.
-  it("rejects focus > 0 with no tags, related artists or recent listening", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      mix: { discover: 30, mix: 20, trending: 10, focus: 40, newReleases: 0 },
-      recentListening: false,
-      tags: [],
+      counts: FOCUS_ONLY,
       excludeTags: ["christmas"],
-      relatedArtists: [],
     });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0].message).toBe(
-        "Focus needs a tag, a related artist, or recent listening",
-      );
-      expect(result.error.issues[0].path).toEqual(["relatedArtists"]);
-    }
+    expect(issue?.message).toBe(
+      "Artists and Tags needs an artist, a tag under Filters, or recent listening.",
+    );
+    expect(issue?.path).toEqual(["relatedArtists"]);
   });
 
-  it("rejects a mix that does not total 100 across all five sources", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      mix: { discover: 50, mix: 30, trending: 20, focus: 0, newReleases: 20 },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects empty scheduleDays", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      scheduleDays: [],
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0].message).toBe("Pick at least one day");
-    }
-  });
-
-  it("accepts an open range on both ends", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      yearFrom: null,
-      yearTo: null,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts a closed range", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      yearFrom: 1990,
-      yearTo: 1999,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts a range with one open end", () => {
+  it.each([
+    ["a tag", { tags: ["ambient"] }],
+    ["an artist", { relatedArtists: ["Slowdive"] }],
+    ["recent listening", { recentListening: true }],
+  ])("accepts Artists and Tags with %s to search from", (_case, seeds) => {
     expect(
-      flowFormSchema.safeParse({ ...validForm(), yearFrom: 2000, yearTo: null })
-        .success,
-    ).toBe(true);
+      firstIssue({ ...validForm(), counts: FOCUS_ONLY, ...seeds }),
+    ).toBeNull();
+  });
+
+  it("keeps tags and artists while Artists and Tags is at 0", () => {
     expect(
-      flowFormSchema.safeParse({ ...validForm(), yearFrom: null, yearTo: 2000 })
-        .success,
-    ).toBe(true);
+      firstIssue({
+        ...validForm(),
+        tags: ["ambient"],
+        relatedArtists: ["Slowdive"],
+      }),
+    ).toBeNull();
   });
 
-  it("accepts a single-year range", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      yearFrom: 1977,
-      yearTo: 1977,
-    });
-    expect(result.success).toBe(true);
+  it("rejects a flow with no day to refresh on", () => {
+    expect(firstIssue({ ...validForm(), scheduleDays: [] })?.message).toBe(
+      "Pick at least one day to refresh on.",
+    );
   });
 
-  it("rejects a year below the 4-digit range", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      yearFrom: 999,
-      yearTo: null,
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0].message).toBe("Year must have 4 digits");
-      expect(result.error.issues[0].path).toEqual(["yearFrom"]);
-    }
+  it.each([
+    [null, null],
+    [1990, 1999],
+    [2000, null],
+    [null, 2000],
+    [1977, 1977],
+  ])("accepts the release years %p to %p", (yearFrom, yearTo) => {
+    expect(firstIssue({ ...validForm(), yearFrom, yearTo })).toBeNull();
   });
 
-  it("rejects a year above the 4-digit range", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      yearFrom: null,
-      yearTo: 10000,
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0].message).toBe("Year must have 4 digits");
-      expect(result.error.issues[0].path).toEqual(["yearTo"]);
-    }
-  });
-
-  it("rejects a fractional year", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      yearFrom: 1990.5,
-      yearTo: null,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  // Aurral swaps an inverted range rather than rejecting it, so the form has
-  // to catch it or the user gets a range they never asked for.
-  it("rejects an inverted range", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      yearFrom: 1999,
-      yearTo: 1990,
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0].message).toBe(
-        "To year must not be before the from year",
-      );
-      expect(result.error.issues[0].path).toEqual(["yearTo"]);
-    }
-  });
-
-  it("accepts tags and related artists with focus at 0 (stored but inactive)", () => {
-    const result = flowFormSchema.safeParse({
-      ...validForm(),
-      tags: ["ambient", "shoegaze"],
-      relatedArtists: ["Slowdive"],
-    });
-    expect(result.success).toBe(true);
-  });
+  it.each([
+    [999, null, "yearFrom", "Use a 4-digit year"],
+    [null, 10000, "yearTo", "Use a 4-digit year"],
+    [1990.5, null, "yearFrom", "Use a 4-digit year"],
+    // Aurral swaps an inverted range rather than rejecting it, so the form
+    // has to catch it or the user gets a range they never asked for.
+    [1999, 1990, "yearTo", "The second year can't be before the first."],
+  ])(
+    "rejects the release years %p to %p",
+    (yearFrom, yearTo, path, message) => {
+      const issue = firstIssue({ ...validForm(), yearFrom, yearTo });
+      expect(issue?.message).toBe(message);
+      expect(issue?.path).toEqual([path]);
+    },
+  );
 });

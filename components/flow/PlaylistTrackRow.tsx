@@ -33,6 +33,8 @@ type Props = {
   markSaved?: boolean;
   /** Offers Add to Library on a track the Library doesn't have. */
   offerLibraryAdd?: boolean;
+  /** Says why a flow picked the track, in the album's place. */
+  showReason?: boolean;
 };
 
 export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
@@ -44,6 +46,7 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   onQueue,
   markSaved = false,
   offerLibraryAdd = false,
+  showReason = false,
 }: Props) {
   const colors = useColors();
   const { isCurrent, isPlaying } = useTrackPlayback(job.id);
@@ -109,9 +112,12 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
             <View style={styles.captionLine}>
               <SongMarks {...marks} />
               <Text variant="caption" numberOfLines={1} style={styles.caption}>
-                {job.albumName
-                  ? `${job.artistName} · ${job.albumName}`
-                  : job.artistName}
+                {[
+                  job.artistName,
+                  showReason && job.reason ? job.reason : job.albumName,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </Text>
             </View>
           </View>
