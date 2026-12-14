@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { clearSharedPayloads, getSharedPayloads } from "expo-sharing";
+import {
+  clearSharedPayloads,
+  getSharedPayloads,
+  type SharePayload,
+} from "expo-sharing";
 import { createListeners } from "@/lib/listeners";
 import { linkFromSharePayloads } from "@/lib/streaming-links";
 
@@ -37,23 +41,33 @@ export function receiveLink(
 /**
  * Reads what was shared to Pocket. expo-sharing keeps the share until it's
  * cleared, so it's cleared at once and the next share can't read as this one.
+ *
+ * Nothing waiting means the share was read already: the link that opened
+ * Pocket for it comes back each time the app's screens start again in the
+ * same run, as after a reload, a rebuilt Android activity or iOS reconnecting
+ * the window.
  */
 export function receiveShare(): void {
-  let url: string | null = null;
-  let unreadable = false;
+  let payloads: SharePayload[];
   try {
-    url = linkFromSharePayloads(getSharedPayloads());
+    payloads = getSharedPayloads();
   } catch (error) {
     console.error(error);
-    unreadable = true;
-  } finally {
-    try {
-      clearSharedPayloads();
-    } catch (error) {
-      console.error(error);
-    }
+    clearShare();
+    receiveLink(null, { unreadable: true });
+    return;
   }
-  receiveLink(url, { unreadable });
+  if (payloads.length === 0) return;
+  clearShare();
+  receiveLink(linkFromSharePayloads(payloads));
+}
+
+function clearShare(): void {
+  try {
+    clearSharedPayloads();
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 /** The sheet shows the waiting link, unless a newer one has come in since. */

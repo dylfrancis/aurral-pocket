@@ -68,6 +68,28 @@ describe("redirectSystemPath", () => {
     mockPayloads.mockReset();
   });
 
+  it("ignores a share's link coming back after the share was read", async () => {
+    mockPayloads.mockReturnValue([
+      { shareType: "text", value: `Listen on Spotify: ${SPOTIFY_ALBUM}` },
+    ]);
+    const { result } = await renderHook(() => useWaitingLink());
+    await act(async () => {
+      redirectSystemPath({ path: "aurralpocket://expo-sharing" });
+    });
+    const read = result.current;
+    mockPayloads.mockReturnValue([]);
+    mockClearPayloads.mockClear();
+
+    // A reload, or the app's screens starting again, replays the link.
+    await act(async () => {
+      expect(
+        redirectSystemPath({ path: "aurralpocket://expo-sharing" }),
+      ).toBeNull();
+    });
+    expect(result.current).toBe(read);
+    expect(mockClearPayloads).not.toHaveBeenCalled();
+  });
+
   it("holds a share with no link, so the sheet can say so", async () => {
     mockPayloads.mockReturnValue([{ shareType: "text", value: "no link" }]);
     const { result } = await renderHook(() => useWaitingLink());
