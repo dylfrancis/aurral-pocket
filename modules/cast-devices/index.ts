@@ -17,7 +17,12 @@ export type CastNetwork = {
   volume: number | null;
 };
 
+/** The device a Cast session is on: its id in `CastDevice` and its address. */
+export type ConnectedCastDevice = { id: string; address: string };
+
 type CastDevicesNativeModule = {
+  /** Android only. */
+  connectedDevice?(): Promise<ConnectedCastDevice | null>;
   start(): Promise<void>;
   stop(): Promise<void>;
   /** iOS only. */
@@ -68,4 +73,9 @@ export async function connectCastDevice(id: string): Promise<boolean> {
 
 export async function setCastVolume(volume: number): Promise<void> {
   await CastDevicesModule?.setVolume(volume);
+}
+
+/** Null with no session, and always on iOS. */
+export async function connectedCastDevice(): Promise<ConnectedCastDevice | null> {
+  return (await CastDevicesModule?.connectedDevice?.()) ?? null;
 }

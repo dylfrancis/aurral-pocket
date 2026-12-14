@@ -23,6 +23,15 @@ class StartOptions : Record {
   @Field val certificate: String? = null
 }
 
+class RelayOptions : Record {
+  /** The Cast device's IP address. */
+  @Field val peer: String = ""
+  /** The server as the app reaches it: its own origin, or the loopback gateway's. */
+  @Field val origin: String = ""
+  @Field val headers: Map<String, String> = emptyMap()
+  @Field val port: Int = 0
+}
+
 internal const val OFF_STATUS = """{"state":"Off"}"""
 
 internal class GatewayUnavailableException :
@@ -36,11 +45,21 @@ class TailscaleModule : Module() {
   private val context: Context
     get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
 
+  private var relayLocks: RelayLocks? = null
+
+  private fun stopRelay() {
+    GatewayBridge.stopRelay()
+    relayLocks?.hold(false)
+  }
+
   override fun definition() =
     ModuleDefinition {
       Name("Tailscale")
 
       Constant("isAvailable") { GatewayBridge.isAvailable }
+
+      // The Cast relay is Android's only: iOS suspends the app while it casts.
+      Constant("canRelay") { GatewayBridge.isAvailable }
 
       Events("onStatus")
 
@@ -52,6 +71,8 @@ class TailscaleModule : Module() {
 
       OnDestroy {
         GatewayBridge.clearStatusListener()
+        // A reload starts the relay again if it's needed.
+        stopRelay()
       }
 
       AsyncFunction("start") { options: StartOptions ->
@@ -74,6 +95,19 @@ class TailscaleModule : Module() {
       // start holds for as long as it takes, which would stop the JS thread.
       AsyncFunction("getStatus") {
         GatewayBridge.status()
+      }
+
+      AsyncFunction("startRelay") { options: RelayOptions ->
+        val locks = relayLocks ?: RelayLocks(context).also { relayLocks = it }
+        GatewayBridge.startRelay(context, options) { busy -> locks.hold(busy) }
+      }
+
+      AsyncFunction("relayUrls") { urls: List<String> ->
+        GatewayBridge.relayUrls(urls)
+      }
+
+      AsyncFunction("stopRelay") {
+        stopRelay()
       }
 
       AsyncFunction("closeBrowserTab") {
