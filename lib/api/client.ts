@@ -73,6 +73,15 @@ export class ApiError extends Error {
       : undefined;
   }
 
+  /** A code some routes add beside the message, such as `LINK_NOT_FOUND`. */
+  get errorCode(): string | undefined {
+    const code =
+      typeof this.body === "object" && this.body !== null
+        ? (this.body as { code?: unknown }).code
+        : undefined;
+    return typeof code === "string" ? code : undefined;
+  }
+
   private get errorLabel() {
     return typeof this.body === "object" && this.body !== null
       ? (this.body as { error?: unknown }).error

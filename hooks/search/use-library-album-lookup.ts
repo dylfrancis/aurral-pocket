@@ -5,6 +5,7 @@ import {
   queryOptions,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
 import { lookupLibraryAlbums } from "@/lib/api/library";
@@ -24,6 +25,28 @@ export function albumLookupQueryOptions(key: string) {
     queryFn: () => lookupLibraryAlbums(key.split(",")),
     staleTime: LOOKUP_STALE_MS,
   });
+}
+
+/**
+ * The Library album when the album lookup says Aurral has it, else the release
+ * page, which a failed lookup opens too. `lookupKey` is the MBID set the
+ * lookup was asked for, when wider than this one.
+ */
+export async function fetchAlbumHref(
+  queryClient: QueryClient,
+  release: Parameters<typeof lookedUpAlbumHref>[0],
+  lookupKey = release.mbid,
+) {
+  let entry: AlbumLibraryLookup | undefined;
+  try {
+    const answer = await queryClient.ensureQueryData(
+      albumLookupQueryOptions(lookupKey),
+    );
+    entry = answer[release.mbid];
+  } catch {
+    // The release page opens.
+  }
+  return lookedUpAlbumHref(release, entry);
 }
 
 /** What the row's badge says about an album the lookup answered for. */
@@ -62,25 +85,10 @@ export function useLibraryAlbumLookup(albums: readonly SearchAlbum[]) {
     async (album: SearchAlbum) => {
       if (opening.current) return;
       opening.current = true;
-      let entry: AlbumLibraryLookup | undefined;
+      let href;
       try {
-        const answer = await queryClient.ensureQueryData(
-          albumLookupQueryOptions(
-            key.split(",").includes(album.id) ? key : album.id,
-          ),
-        );
-        entry = answer[album.id];
-      } catch {
-        // Without an answer, open the release page, as for an album the
-        // Library lacks.
-      } finally {
-        opening.current = false;
-      }
-      // A slow lookup must not pull back someone who has already moved on.
-      if (!navigation.isFocused()) return;
-
-      router.push(
-        lookedUpAlbumHref(
+        href = await fetchAlbumHref(
+          queryClient,
           {
             mbid: album.id,
             title: album.title,
@@ -90,9 +98,15 @@ export function useLibraryAlbumLookup(albums: readonly SearchAlbum[]) {
             secondaryTypes: album.secondaryTypes,
             releaseDate: album.releaseDate,
           },
-          entry,
-        ),
-      );
+          key.split(",").includes(album.id) ? key : album.id,
+        );
+      } finally {
+        opening.current = false;
+      }
+      // A slow lookup must not pull back someone who has already moved on.
+      if (!navigation.isFocused()) return;
+
+      router.push(href);
     },
     [key, navigation, queryClient, router],
   );

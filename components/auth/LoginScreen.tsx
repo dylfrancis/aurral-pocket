@@ -1,6 +1,7 @@
 import { AurralLogo } from "@/components/AurralLogo";
 import { AccountOptions } from "@/components/auth/AccountOptions";
 import { OidcSignInModal } from "@/components/auth/OidcSignInModal";
+import { WaitingLinkNote } from "@/components/links/WaitingLinkNote";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
@@ -166,6 +167,7 @@ export function LoginScreen() {
           <Text variant="caption" style={styles.serverUrl} numberOfLines={1}>
             {serverUrl}
           </Text>
+          <WaitingLinkNote style={styles.linkNote} />
 
           {!methodsKnown ? (
             <ActivityIndicator
@@ -353,6 +355,10 @@ const styles = StyleSheet.create({
   },
   serverUrl: {
     marginBottom: 28,
+  },
+  linkNote: {
+    marginTop: -12,
+    marginBottom: 20,
   },
   input: {
     marginBottom: 12,

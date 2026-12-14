@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type Ref,
 } from "react";
@@ -21,6 +22,7 @@ import {
 import { BottomSheet, RNHostView, type SnapPoint } from "@expo/ui";
 import { IS_IOS } from "@/constants/platform";
 import { useColors } from "@/hooks/use-colors";
+import { createListeners } from "@/lib/listeners";
 
 /**
  * Past this share of the screen, a sheet that fits its content scrolls
@@ -164,7 +166,7 @@ export function AppSheet({
           <FittedContext.Provider value={fitted}>
             {children}
           </FittedContext.Provider>
-          <ClosedSignal onClosed={sheet.closed} />
+          <ClosedSignal close={sheet.close} onClosed={sheet.closed} />
         </View>
       </RNHostView>
     </BottomSheet>
@@ -192,13 +194,61 @@ export function AppSheetScrollView({
   );
 }
 
-/** The content unmounts once the sheet has gone, on both platforms. */
-function ClosedSignal({ onClosed }: { onClosed: () => void }) {
+/** The `close` of each sheet that is up, or still on its way down. */
+let openSheets: ReadonlySet<Sheet["close"]> = new Set();
+const openSheetListeners = createListeners();
+
+function setOpenSheets(next: ReadonlySet<Sheet["close"]>) {
+  openSheets = next;
+  openSheetListeners.emit();
+}
+
+const readOpenSheets = () => openSheets;
+
+/**
+ * Whether a sheet other than `own` is up or still closing. iOS shows one sheet
+ * from a page at a time, so a sheet that opens from outside the page, such as
+ * the link sheet, waits for this to be false.
+ */
+export function useOtherSheetOpen(own: Sheet): boolean {
+  const open = useSyncExternalStore(
+    openSheetListeners.add,
+    readOpenSheets,
+    readOpenSheets,
+  );
+  return [...open].some((close) => close !== own.close);
+}
+
+export function closeOtherSheets(own: Sheet): void {
+  for (const close of openSheets) {
+    if (close !== own.close) close();
+  }
+}
+
+/**
+ * The content mounts while the sheet is up and unmounts once it has gone, on
+ * both platforms, so it marks the sheet open for that long.
+ */
+function ClosedSignal({
+  close,
+  onClosed,
+}: {
+  close: Sheet["close"];
+  onClosed: () => void;
+}) {
   const latest = useRef(onClosed);
   useLayoutEffect(() => {
     latest.current = onClosed;
   });
-  useEffect(() => () => latest.current(), []);
+  useEffect(() => {
+    setOpenSheets(new Set([...openSheets, close]));
+    return () => {
+      const next = new Set(openSheets);
+      next.delete(close);
+      setOpenSheets(next);
+      latest.current();
+    };
+  }, [close]);
   return null;
 }
 

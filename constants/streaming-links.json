@@ -1,0 +1,38 @@
+[
+  {
+    "id": "spotify",
+    "name": "Spotify",
+    "hosts": ["open.spotify.com"],
+    "shortHosts": ["spotify.link"]
+  },
+  {
+    "id": "appleMusic",
+    "name": "Apple Music",
+    "hosts": ["music.apple.com"],
+    "shortHosts": []
+  },
+  {
+    "id": "youtubeMusic",
+    "name": "YouTube Music",
+    "hosts": ["music.youtube.com"],
+    "shortHosts": []
+  },
+  {
+    "id": "tidal",
+    "name": "TIDAL",
+    "hosts": ["tidal.com", "www.tidal.com", "listen.tidal.com"],
+    "shortHosts": []
+  },
+  {
+    "id": "deezer",
+    "name": "Deezer",
+    "hosts": ["deezer.com", "www.deezer.com"],
+    "shortHosts": ["link.deezer.com"]
+  },
+  {
+    "id": "songlink",
+    "name": "song.link",
+    "hosts": ["song.link", "album.link"],
+    "shortHosts": []
+  }
+]

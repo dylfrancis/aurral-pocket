@@ -2,7 +2,7 @@ import { FieldGroup, Host } from "@expo/ui";
 import * as Haptics from "expo-haptics";
 import { Stack, useRouter } from "expo-router";
 import { useSettingsRow } from "@/components/settings/SettingsRows";
-import { IS_IOS } from "@/constants/platform";
+import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { useAuth } from "@/contexts/auth-context";
 import { useThemePreference } from "@/contexts/theme-context";
 import { useLogout } from "@/hooks/auth/use-logout";
@@ -35,6 +35,7 @@ const ICONS = {
   flows: nativeIcon("flow"),
   sharedLinks: nativeIcon("sharedLinks"),
   shazamHistory: nativeIcon("shazamHistory"),
+  openLinks: nativeIcon("openExternal"),
   server: nativeIcon("server"),
   about: nativeIcon("info"),
   signOut: nativeIcon("leave"),
@@ -164,7 +165,7 @@ export function SettingsScreen() {
                 })
               : null}
           </FieldGroup.Section>
-          {hasAccount || isShazamAvailable ? (
+          {hasAccount || isShazamAvailable || IS_ANDROID ? (
             <FieldGroup.Section>
               {hasAccount
                 ? row({
@@ -187,6 +188,16 @@ export function SettingsScreen() {
                         : null,
                     opensPage: true,
                     onPress: () => router.push("/settings/shazam-history"),
+                  })
+                : null}
+              {/* iPhone opens another company's links only in its own app,
+                  so there's nothing to turn on there. */}
+              {IS_ANDROID
+                ? row({
+                    icon: ICONS.openLinks,
+                    label: "Open Links",
+                    opensPage: true,
+                    onPress: () => router.push("/settings/open-links"),
                   })
                 : null}
             </FieldGroup.Section>

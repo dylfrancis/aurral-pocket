@@ -1,11 +1,25 @@
+import { receiveLink, receiveShare } from "@/lib/link-inbox";
 import { isOidcAppRedirectUrl } from "@/lib/oidc";
+import { isShareIntoUrl, isStreamingLinkUrl } from "@/lib/streaming-links";
 import { isDiscordRedirectUrl } from "@/modules/discord";
 
 /**
  * On Android the auth browser returns from SSO through a deep link, which the
  * router would otherwise open as an unmatched `/sso` screen. `expo-web-browser`
  * reads the same link for the sign-in. Discord's SDK reads its own.
+ *
+ * A streaming link, or a share, stays on the page that was open: the link
+ * sheet opens it there, or after sign-in.
  */
 export function redirectSystemPath({ path }: { path: string }) {
-  return isOidcAppRedirectUrl(path) || isDiscordRedirectUrl(path) ? null : path;
+  if (isOidcAppRedirectUrl(path) || isDiscordRedirectUrl(path)) return null;
+  if (isShareIntoUrl(path)) {
+    receiveShare();
+    return null;
+  }
+  if (isStreamingLinkUrl(path)) {
+    receiveLink(path);
+    return null;
+  }
+  return path;
 }

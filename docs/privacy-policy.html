@@ -183,7 +183,7 @@
           />
         </svg>
         <h1>Aurral Pocket Privacy Policy</h1>
-        <p class="muted">Last updated: December 12, 2026</p>
+        <p class="muted">Last updated: December 13, 2026</p>
       </header>
 
       <p>
@@ -212,8 +212,9 @@
         <strong>Summary.</strong> Aurral Pocket connects to the self-hosted
         Aurral server address you enter. It contacts other services only for
         specific features: Apple's Shazam service and MusicBrainz when you
-        identify a song, and your server's sign-in provider if your server
-        uses single sign-on. On iPhone, it tells Siri your playlist names and
+        identify a song, Spotify's or Deezer's short-link service when you
+        share one of their short links, and your server's sign-in provider if
+        your server uses single sign-on. On iPhone, it tells Siri your playlist names and
         what Siri played for you, so you can ask Siri to play your music.
         Credentials, your session token, and app preferences are stored on
         your device. Google Cast is off until you turn it on. While it's on,
@@ -496,7 +497,20 @@
         opened, though they had no Google Cast feature.
       </p>
 
-      <h3>2.7 Information automatically collected</h3>
+      <h3>2.7 Links shared to the app</h3>
+      <p>
+        You can share a Spotify, Apple Music, YouTube Music, TIDAL, Deezer or
+        song.link link to the app, or on Android let such links open it. The
+        app sends the link to your Aurral server, which finds the album, song
+        or artist it names. A short link (spotify.link or link.deezer.com) is
+        first opened by the app itself, to find the full link it stands for.
+        On iPhone, the Share menu passes the link to the app through a folder
+        only the app can read, and the app deletes it once it has the link. A
+        link that arrives while you're signed out is kept in memory until you
+        sign in, and is not stored on your device.
+      </p>
+
+      <h3>2.8 Information automatically collected</h3>
       <p>
         <strong>None by the app itself.</strong> Apart from Google's Cast
         software, which runs only if you turn on Google Cast (see 2.6), Aurral
@@ -591,6 +605,13 @@
           <a href="https://metabrainz.org/privacy">its privacy policy</a>.
         </li>
         <li>
+          <strong>Spotify's and Deezer's short-link services</strong>
+          (spotify.link and link.deezer.com), only when you share or open one
+          of their short links, to find the full link, as described in 2.7.
+          The request carries only that link, though the service sees your IP
+          address as any website does.
+        </li>
+        <li>
           <strong>Your server's identity provider</strong>, only if your server
           uses single sign-on. Signing in shows the provider's page inside the
           app, and signing out opens its sign-out page in the background. Your
@@ -653,7 +674,8 @@
         The app authors do not receive, store, or share your data. The app
         sends data to the Aurral server whose address you enter, and, only for
         the features described in section 4, to Apple's Shazam service,
-        MusicBrainz, and your server's identity provider. On iPhone, it also
+        MusicBrainz, Spotify's and Deezer's short-link services, and your
+        server's identity provider. On iPhone, it also
         gives Siri what section 2.5 lists. If you turn on Google Cast, data
         also goes to the Cast devices you pick and to Google, as section 2.6
         describes. How your server uses

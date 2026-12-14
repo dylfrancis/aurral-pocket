@@ -7,7 +7,6 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
-import type { IconKey } from "@/constants/icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import {
@@ -15,6 +14,7 @@ import {
   AppSheetScrollView,
   type Sheet,
 } from "@/components/ui/AppSheet";
+import { SheetMessage } from "@/components/ui/SheetMessage";
 import { Text } from "@/components/ui/Text";
 import { useShazam } from "@/hooks/shazam/use-shazam";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
@@ -150,59 +150,39 @@ function ShazamSession({
           onSearchManually={handleSearchManually}
         />
       ) : status === "permission_denied" ? (
-        <CenteredState
+        <SheetMessage
           icon="micOff"
           title="Microphone access needed"
           body="Aurral needs the microphone to identify the song playing around you."
-          primaryLabel="Open Settings"
-          onPrimary={() => Linking.openSettings()}
-          secondaryLabel="Not now"
-          onSecondary={dismiss}
+          primary={{
+            label: "Open Settings",
+            onPress: () => Linking.openSettings(),
+          }}
+          secondary={{ label: "Not now", onPress: dismiss }}
         />
       ) : status === "no_match" ? (
-        <CenteredState
+        <SheetMessage
           icon="help"
           title="Couldn't recognize the song"
           body="Move closer to the source, lower background noise, and try again."
-          primaryLabel="Try again"
-          onPrimary={handleRetry}
-          secondaryLabel="Done"
-          onSecondary={dismiss}
+          primary={{ label: "Try again", onPress: handleRetry }}
+          secondary={{ label: "Done", onPress: dismiss }}
         />
       ) : status === "error" ? (
-        <CenteredState
+        <SheetMessage
           icon="warning"
           title="Something went wrong"
           body={shazam.errorMessage ?? "Please try again."}
-          primaryLabel="Try again"
-          onPrimary={handleRetry}
-          secondaryLabel="Done"
-          onSecondary={dismiss}
+          primary={{ label: "Try again", onPress: handleRetry }}
+          secondary={{ label: "Done", onPress: dismiss }}
         />
       ) : (
-        <View style={styles.listening}>
-          <ShazamListeningIndicator />
-          <Text variant="title" style={styles.listeningTitle}>
-            Listening…
-          </Text>
-          <Text
-            variant="caption"
-            style={[styles.listeningHint, { color: colors.subtle }]}
-          >
-            Point your phone toward the music
-          </Text>
-          <Pressable
-            onPress={dismiss}
-            style={({ pressed }) => [
-              styles.cancelButton,
-              { borderColor: colors.separator, opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <Text variant="body" style={{ color: colors.text }}>
-              Cancel
-            </Text>
-          </Pressable>
-        </View>
+        <SheetMessage
+          art={<ShazamListeningIndicator />}
+          title="Listening…"
+          body="Point your phone toward the music"
+          secondary={{ label: "Cancel", onPress: dismiss }}
+        />
       )}
       {history.length > 0 && (
         <View style={styles.recent}>
@@ -260,120 +240,10 @@ function HistoryLink({
   );
 }
 
-function CenteredState({
-  icon,
-  title,
-  body,
-  primaryLabel,
-  onPrimary,
-  secondaryLabel,
-  onSecondary,
-}: {
-  icon: IconKey;
-  title: string;
-  body: string;
-  primaryLabel: string;
-  onPrimary: () => void;
-  secondaryLabel: string;
-  onSecondary: () => void;
-}) {
-  const colors = useColors();
-  return (
-    <View style={styles.centered}>
-      <AppIcon name={icon} size={48} color={colors.subtle} />
-      <Text variant="title" style={styles.centeredTitle}>
-        {title}
-      </Text>
-      <Text
-        variant="caption"
-        style={[styles.centeredBody, { color: colors.subtle }]}
-      >
-        {body}
-      </Text>
-      <Pressable
-        onPress={onPrimary}
-        style={({ pressed }) => [
-          styles.primaryButton,
-          { backgroundColor: colors.brand, opacity: pressed ? 0.85 : 1 },
-        ]}
-      >
-        <Text
-          variant="body"
-          style={[
-            styles.primaryButtonText,
-            { color: colors.buttonPrimaryText },
-          ]}
-        >
-          {primaryLabel}
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={onSecondary}
-        style={({ pressed }) => [
-          styles.secondaryButton,
-          { opacity: pressed ? 0.6 : 1 },
-        ]}
-      >
-        <Text variant="caption" style={{ color: colors.subtle }}>
-          {secondaryLabel}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   content: {
     paddingTop: 8,
     paddingBottom: 24,
-  },
-  listening: {
-    alignItems: "center",
-    paddingTop: 16,
-    gap: 8,
-  },
-  listeningTitle: {
-    ...Fonts.bold,
-    fontSize: 22,
-  },
-  listeningHint: {
-    textAlign: "center",
-  },
-  cancelButton: {
-    marginTop: 24,
-    paddingVertical: 12,
-    paddingHorizontal: 40,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  centered: {
-    alignItems: "center",
-    paddingHorizontal: 32,
-    paddingTop: 24,
-    gap: 10,
-  },
-  centeredTitle: {
-    ...Fonts.bold,
-    fontSize: 20,
-    textAlign: "center",
-    marginTop: 4,
-  },
-  centeredBody: {
-    textAlign: "center",
-  },
-  primaryButton: {
-    marginTop: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 32,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  primaryButtonText: {
-    ...Fonts.semiBold,
-  },
-  secondaryButton: {
-    marginTop: 4,
-    paddingVertical: 8,
   },
   recent: {
     marginTop: 24,

@@ -65,7 +65,7 @@ export function useMatchDetails(match: ShazamMatch): MatchDetails | null {
   });
 
   const linkQuery = useQuery({
-    queryKey: shazamKeys.link(appleMusicUrl ?? ""),
+    queryKey: searchKeys.link(appleMusicUrl ?? ""),
     queryFn: () => resolveStreamingLink(appleMusicUrl!),
     enabled: !!appleMusicUrl,
     staleTime: Infinity,
