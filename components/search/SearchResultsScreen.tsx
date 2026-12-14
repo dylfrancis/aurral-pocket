@@ -181,7 +181,7 @@ function TagResults({ tag }: { tag: string }) {
   ) : showNoResults ? (
     <EmptyState
       icon="search"
-      message={`No results found for “#${tag}”`}
+      message={`No results found for “${tag}”`}
       actionLabel={canBroadenToAll ? "Try searching all" : undefined}
       onAction={canBroadenToAll ? () => setTagScope("all") : undefined}
     />

@@ -186,7 +186,7 @@ export function SearchScreen() {
               key={`tag-${tag}`}
               icon="genre"
               iconColor={colors.brandStrong}
-              label={`#${tag}`}
+              label={tag}
               onPress={() => pushTagResults(tag)}
             />
           ))}

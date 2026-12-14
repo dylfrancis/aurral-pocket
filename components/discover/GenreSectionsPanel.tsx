@@ -43,7 +43,7 @@ export function GenreSectionsPanel({ onArtistPress, onViewAllGenre }: Props) {
           title="Because you like"
           accent={
             <Text style={[styles.tag, { color: colors.text }]}>
-              #{section.genre}
+              {section.genre}
             </Text>
           }
           artists={section.artists}

@@ -323,7 +323,7 @@ export function SearchResults({
                 key={`tag-${tag}`}
                 icon="genre"
                 iconColor={colors.brandStrong}
-                label={`#${tag}`}
+                label={tag}
                 onPress={() => onTagPress(tag)}
               />
             ))}

@@ -45,25 +45,22 @@ export function RecentSearches({
           </Text>
         </Pressable>
       </View>
-      {searches.map((entry, i) => {
-        const label = entry.type === "tag" ? `#${entry.text}` : entry.text;
-        return (
-          <SearchPreviewRow
-            key={`${entry.type}-${entry.type === "artist" ? entry.mbid : entry.text}-${i}`}
-            icon={ICONS[entry.type]}
-            iconColor={
-              entry.type === "query" ? colors.subtle : colors.brandStrong
-            }
-            label={label}
-            onPress={() => onSelect(entry)}
-            trailing={
-              <Pressable onPress={() => onRemove(entry)} hitSlop={8}>
-                <AppIcon name="close" size={16} color={colors.subtle} />
-              </Pressable>
-            }
-          />
-        );
-      })}
+      {searches.map((entry, i) => (
+        <SearchPreviewRow
+          key={`${entry.type}-${entry.type === "artist" ? entry.mbid : entry.text}-${i}`}
+          icon={ICONS[entry.type]}
+          iconColor={
+            entry.type === "query" ? colors.subtle : colors.brandStrong
+          }
+          label={entry.text}
+          onPress={() => onSelect(entry)}
+          trailing={
+            <Pressable onPress={() => onRemove(entry)} hitSlop={8}>
+              <AppIcon name="close" size={16} color={colors.subtle} />
+            </Pressable>
+          }
+        />
+      ))}
     </View>
   );
 }

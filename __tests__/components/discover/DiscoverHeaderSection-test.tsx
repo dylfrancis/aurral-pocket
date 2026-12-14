@@ -71,7 +71,7 @@ describe("DiscoverHeaderSection", () => {
       <DiscoverHeaderSection onTagPress={onPress} />,
     );
 
-    await fireEvent.press(getByText("#rock"));
+    await fireEvent.press(getByText("rock"));
     expect(onPress).toHaveBeenCalledWith("rock");
   });
 

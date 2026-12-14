@@ -17,7 +17,7 @@ export function TagPill({ name, onPress }: TagPillProps) {
       numberOfLines={1}
       style={[styles.label, { color: colors.text }]}
     >
-      #{name}
+      {name}
     </Text>
   );
 
