@@ -28,6 +28,8 @@ const isBullet = (line) => line.startsWith("• ");
 
 const text =
   readFileSync(0, "utf8")
+    // The thanks to first-time contributors that closes the GitHub release.
+    .replace(/(^|\n)### New Contributors\r?\n[\s\S]*$/, "")
     // A release edited on github.com comes back with CRLF line endings.
     .split(/\r?\n/)
     // "## [0.19.0](compare link) (date)": the stores already show the version.
