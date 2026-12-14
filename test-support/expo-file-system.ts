@@ -14,9 +14,32 @@ type Download = {
   sessionType: "background" | "foreground";
   /** Android's DownloadManager only: whether it may use cellular data. */
   allowMetered?: boolean;
+  /** What a resumed download was picked up from. */
+  resumeData?: string;
   finish: (bytes: number) => void;
   fail: (message: string) => void;
+  /** A task's only: bytes arrive, written to the destination as on Android. */
+  receive?: (bytes: number) => void;
+  /** A task's only: the server sends the file from its start, as a 200 does. */
+  restart?: (bytes: number) => void;
+  /** A task's only: fails after `bytes` came, leaving iOS's resume data. */
+  failResumable?: (message: string, resumeData: string, bytes: number) => void;
   cancelled: boolean;
+  paused?: boolean;
+};
+
+type DownloadTaskOptions = {
+  headers?: Record<string, string>;
+  sessionType?: "background" | "foreground";
+  onProgress?: (progress: { bytesWritten: number; totalBytes: number }) => void;
+};
+
+type DownloadPauseState = {
+  url: string;
+  fileUri: string;
+  isDirectory: boolean;
+  headers?: Record<string, string>;
+  resumeData?: string;
 };
 
 const files = new Map<string, number>();
@@ -86,42 +109,140 @@ export class File {
   static createDownloadTask(
     url: string,
     destination: File,
-    options: {
-      headers?: Record<string, string>;
-      sessionType?: "background" | "foreground";
-    } = {},
-  ) {
-    let settle: {
-      resolve: (file: File) => void;
-      reject: (error: Error) => void;
-    } | null = null;
+    options: DownloadTaskOptions = {},
+  ): DownloadTask {
+    return new DownloadTask(url, destination, options);
+  }
+}
+
+/**
+ * Like the native task: paused, it resolves with null and gives resume data,
+ * the length of the file so far as on Android. Picked up with Android's resume
+ * data, it cuts the file to that length first.
+ */
+export class DownloadTask {
+  state: "idle" | "active" | "paused" | "completed" | "cancelled" | "error" =
+    "idle";
+  private resumeData: string | undefined;
+  private failedResumeData: string | null = null;
+  private download: Download | null = null;
+  private settle: {
+    resolve: (file: File | null) => void;
+    reject: (error: Error) => void;
+  } | null = null;
+
+  constructor(
+    private url: string,
+    private destination: File,
+    private options: DownloadTaskOptions = {},
+  ) {}
+
+  downloadAsync(): Promise<File | null> {
+    if (this.state !== "idle") throw new Error("not idle");
+    return this.run(undefined);
+  }
+
+  resumeAsync(): Promise<File | null> {
+    if (this.state !== "paused") throw new Error("not paused");
+    return this.run(this.resumeData);
+  }
+
+  private run(resumeData: string | undefined): Promise<File | null> {
+    this.state = "active";
+    this.failedResumeData = null;
+    const uri = this.destination.uri;
+    if (resumeData !== undefined && /^\d+$/.test(resumeData)) {
+      files.set(uri, Math.min(files.get(uri) ?? 0, Number(resumeData)));
+    }
+    const task = this;
     const download: Download = {
-      url,
-      destination: destination.uri,
-      headers: options.headers ?? {},
-      sessionType: options.sessionType ?? "background",
+      url: this.url,
+      destination: uri,
+      headers: this.options.headers ?? {},
+      sessionType: this.options.sessionType ?? "background",
+      ...(resumeData !== undefined ? { resumeData } : {}),
       cancelled: false,
+      paused: false,
       finish(bytes) {
-        files.set(destination.uri, bytes);
-        settle?.resolve(new File(destination.uri));
+        files.set(uri, bytes);
+        task.state = "completed";
+        task.settle?.resolve(new File(uri));
       },
       fail(message) {
-        settle?.reject(new Error(message));
+        task.state = "error";
+        task.settle?.reject(new Error(message));
+      },
+      receive(bytes) {
+        const total = (files.get(uri) ?? 0) + bytes;
+        files.set(uri, total);
+        task.options.onProgress?.({ bytesWritten: total, totalBytes: -1 });
+      },
+      restart(bytes) {
+        files.set(uri, bytes);
+        task.options.onProgress?.({ bytesWritten: bytes, totalBytes: -1 });
+      },
+      failResumable(message, data, bytes) {
+        task.options.onProgress?.({ bytesWritten: bytes, totalBytes: -1 });
+        task.failedResumeData = data;
+        task.state = "error";
+        task.settle?.reject(new Error(message));
       },
     };
+    this.download = download;
+    downloads.push(download);
+    return new Promise<File | null>((resolve, reject) => {
+      this.settle = { resolve, reject };
+    });
+  }
+
+  pause(): void {
+    if (this.state !== "active" || !this.download)
+      throw new Error("not active");
+    this.state = "paused";
+    this.download.paused = true;
+    this.resumeData = String(files.get(this.destination.uri) ?? 0);
+    this.settle?.resolve(null);
+  }
+
+  async pauseAsync(): Promise<void> {
+    this.pause();
+  }
+
+  savable(): DownloadPauseState {
+    if (this.state !== "paused") throw new Error("not paused");
     return {
-      downloadAsync(): Promise<File> {
-        downloads.push(download);
-        return new Promise<File>((resolve, reject) => {
-          settle = { resolve, reject };
-        });
-      },
-      cancel(): void {
-        download.cancelled = true;
-        settle?.reject(new Error("cancelled"));
-      },
-      release(): void {},
+      url: this.url,
+      fileUri: this.destination.uri,
+      isDirectory: false,
+      headers: this.options.headers,
+      resumeData: this.resumeData,
     };
+  }
+
+  failureResumeData(): string | null {
+    return this.failedResumeData;
+  }
+
+  cancel(): void {
+    if (["completed", "cancelled", "error"].includes(this.state)) return;
+    this.state = "cancelled";
+    if (this.download) this.download.cancelled = true;
+    this.settle?.reject(new Error("cancelled"));
+  }
+
+  release(): void {}
+
+  static fromSavable(
+    state: DownloadPauseState,
+    options: DownloadTaskOptions = {},
+  ): DownloadTask {
+    const task = new DownloadTask(state.url, new File(state.fileUri), {
+      ...options,
+      headers: { ...state.headers, ...options.headers },
+    });
+    task.resumeData = state.resumeData;
+    task.state = "paused";
+    return task;
   }
 }
 

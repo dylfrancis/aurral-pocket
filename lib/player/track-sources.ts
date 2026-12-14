@@ -247,6 +247,21 @@ export function updatePrefetchWindow(): void {
   );
 }
 
+/** Progress comes once a second, and the song's length is Aurral's. */
+const SONG_END_SLACK_S = 2;
+
+/**
+ * Seconds of the playing song's stream that have arrived and not played.
+ * Infinity once the rest has arrived, which the engine can't tell for a conversion.
+ */
+export async function playingStreamAhead(): Promise<number> {
+  const ahead = await TrackPlayer.getBufferedAhead();
+  const progress = player.lastProgress;
+  if (!progress || progress.duration <= 0) return ahead;
+  const left = progress.duration - progress.position;
+  return ahead >= left - SONG_END_SLACK_S ? Infinity : ahead;
+}
+
 /** A track that plays its saved copy needs no fetch, and a clip has no file. */
 function toPrefetchTrack(item: PlayerTrack): PrefetchTrack | null {
   const transcode = transcodeFor(item);

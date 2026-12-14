@@ -63,6 +63,7 @@ import {
   engineTrackWithUrl,
   followCachedFiles,
   heldEngineTrack,
+  playingStreamAhead,
   readQueueQuality,
   refreshTranscoding,
   shownTrack,
@@ -112,6 +113,7 @@ import {
   markPlayed,
   onCachedFilesChange,
   sessionRefused,
+  setStreamAheadReader,
 } from "@/lib/offline/audio-cache";
 import {
   isOffline,
@@ -2579,6 +2581,7 @@ function wireEngineEvents(): void {
   onMeteredChange(refreshTranscoding);
   onCachedFilesChange(followCachedFiles);
   onSavedFilesChange(followCachedFiles);
+  setStreamAheadReader(playingStreamAhead);
   // Read early, so an offline start knows which tracks are on the phone.
   void audioCacheReady();
   let autoplayOn = getPlaybackSettings().autoplay;

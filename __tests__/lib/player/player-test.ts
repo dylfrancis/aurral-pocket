@@ -61,6 +61,7 @@ jest.mock("@/lib/offline/audio-cache", () => ({
   cancelTranscodes: () => {},
   audioCacheReady: () => Promise.resolve(),
   markPlayed: () => {},
+  setStreamAheadReader: () => {},
   setPrefetchWindow: (...args: unknown[]) => mockSetPrefetchWindow(...args),
   onCachedFilesChange: (listener: (trackIds: string[]) => void) => {
     mockCacheListeners.push(listener);
