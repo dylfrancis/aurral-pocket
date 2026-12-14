@@ -30,6 +30,7 @@ jest.mock("@/components/player/MiniPlayerAccessory", () => ({
 import React from "react";
 import { View } from "react-native";
 import { Stack, router, useSegments } from "expo-router";
+import { useIsFocused } from "expo-router/react-navigation";
 import { act, renderRouter, waitFor } from "expo-router/testing-library";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import TabsLayout from "@/app/(app)/(tabs)/_layout";
@@ -37,22 +38,33 @@ import { tabHomeHref, type TabBarEntry, type TabId } from "@/lib/tab-bar";
 
 const Where = () => <View />;
 
+/** Every tab home that was on screen, in order. */
+let shownHomes: string[] = [];
+
+function Home({ tab }: { tab: string }) {
+  const isFocused = useIsFocused();
+  React.useEffect(() => {
+    if (isFocused) shownHomes.push(tab);
+  }, [isFocused, tab]);
+  return <View />;
+}
+
 const StackLayout = () => <Stack screenOptions={{ headerShown: false }} />;
 
 const TREE = {
   "(app)/_layout": StackLayout,
   "(app)/(tabs)/_layout": TabsLayout,
   "(app)/(tabs)/(discover)/_layout": StackLayout,
-  "(app)/(tabs)/(discover)/index": Where,
+  "(app)/(tabs)/(discover)/index": () => <Home tab="discover" />,
   "(app)/(tabs)/(library)/_layout": StackLayout,
-  "(app)/(tabs)/(library)/index": Where,
+  "(app)/(tabs)/(library)/index": () => <Home tab="library" />,
   "(app)/(tabs)/(library)/genres": Where,
   "(app)/(tabs)/(flow)/_layout": StackLayout,
   "(app)/(tabs)/(flow)/index": Where,
   "(app)/(tabs)/(activity)/_layout": StackLayout,
   "(app)/(tabs)/(activity)/queue": Where,
   "(app)/(tabs)/(favorites)/_layout": StackLayout,
-  "(app)/(tabs)/(favorites)/index": Where,
+  "(app)/(tabs)/(favorites)/index": () => <Home tab="favorites" />,
   "(app)/(tabs)/(search)/_layout": StackLayout,
   "(app)/(tabs)/(search)/index": Where,
 };
@@ -78,6 +90,7 @@ async function open(url: string) {
 beforeEach(async () => {
   await AsyncStorage.clear();
   mockUser.id += 1;
+  shownHomes = [];
 });
 
 it("opens on Discover with the default bar", async () => {
@@ -91,6 +104,8 @@ it("opens on the bar's first tab when Discover has moved along", async () => {
   const where = await open("/");
 
   await waitFor(() => expect(where()).toBe("(app)/(tabs)/(favorites)"));
+  // Discover's path is where the app opens, but its page never shows.
+  expect(shownHomes).toEqual(["favorites"]);
 });
 
 it("opens on the bar's first tab when Discover is left out", async () => {
@@ -161,6 +176,7 @@ it.each<[string, TabId[]]>([
   );
   // Passing through Flows would show it for a moment.
   expect(opened).not.toContain("(app)/(tabs)/(flow)");
+  expect(shownHomes).toEqual([first]);
 });
 
 it.each<[string, TabId[]]>([
