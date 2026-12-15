@@ -1,0 +1,9 @@
+{
+  "name": "background-time",
+  "version": "0.1.0",
+  "description": "Local Expo module that says when the app's time in the background is up, and keeps an iPhone running until then.",
+  "main": "index.ts",
+  "author": "Dylan Francis",
+  "license": "MIT",
+  "homepage": "https://github.com/dylfrancis/aurral-pocket"
+}

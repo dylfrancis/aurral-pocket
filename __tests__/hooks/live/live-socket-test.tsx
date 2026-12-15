@@ -11,9 +11,28 @@ jest.mock("@/lib/tailscale", () => ({
   useGatewayUrl: () => mockGateway,
 }));
 
+// The native side of the background time. Its count goes on where JS timers
+// stop, so a test ends it by calling `mockEnding`.
+const mockHold = jest.fn();
+const mockRelease = jest.fn();
+let mockEnding: ((event: { id: string }) => void) | null = null;
+jest.mock("@/modules/background-time", () => {
+  // The module looks up its native side as it loads.
+  globalThis.expo.modules.BackgroundTime = {
+    hold: async (id: string, ms: number) => mockHold(id, ms),
+    release: async (id: string) => mockRelease(id),
+    addListener: (_: string, listener: (event: { id: string }) => void) => {
+      mockEnding = listener;
+      return { remove: () => {} };
+    },
+  };
+  return jest.requireActual("@/modules/background-time");
+});
+
 import { act, renderHook } from "@testing-library/react-native";
 import { AppState } from "react-native";
 import type { AppStateStatus } from "react-native";
+import { IS_IOS } from "@/constants/platform";
 import { useAuth } from "@/contexts/auth-context";
 import { useLiveChannel } from "@/hooks/live/use-live-channel";
 import { useLiveSocketFollowsSession } from "@/hooks/live/use-live-socket-follows-session";
@@ -93,6 +112,16 @@ function latest() {
 
 async function wait(ms: number) {
   await act(async () => jest.advanceTimersByTime(ms));
+}
+
+const STAY_MS = 10 * 60_000;
+
+/** Lets time pass on a socket whose server answers every ping. */
+async function waitAnswered(socket: FakeSocket, ms: number) {
+  for (let left = ms; left > 0; left -= 30_000) {
+    await wait(Math.min(30_000, left));
+    await socket.receive({ type: "pong", timestamp: 2 });
+  }
 }
 
 async function moveApp(state: AppStateStatus) {
@@ -280,10 +309,108 @@ describe("live socket", () => {
     );
     expect(result.current.isConnected).toBe(false);
 
-    // Paused in the background, the phone leaves the list.
+    // Paused in the background, the phone stays in the list for 10 minutes
+    // after its last pause, so the player that paused it can play it again.
     await act(async () => engineState("paused", undefined));
+    await waitAnswered(socket, 5 * 60_000);
+    await act(async () => engineState("playing", undefined));
+    await act(async () => engineState("paused", undefined));
+    expect(mockHold).toHaveBeenLastCalledWith(expect.any(String), STAY_MS);
+    await waitAnswered(socket, STAY_MS - 1_000);
+    expect(socket.closeCalls).toBe(0);
+    await wait(1_000);
     expect(socket.closeCalls).toBe(1);
     await act(async () => engineState("stopped", undefined));
+  });
+
+  it("counts the 10 minutes from the pause, not from leaving the app", async () => {
+    await renderLive();
+    const socket = latest();
+    await socket.accept();
+    await act(async () => engineState("playing", undefined));
+    await act(async () => engineState("paused", undefined));
+    await waitAnswered(socket, 4 * 60_000);
+    expect(mockHold).not.toHaveBeenCalled();
+
+    // Android stops JS timers in the background, so the module counts.
+    await moveApp("background");
+    expect(mockHold).toHaveBeenCalledTimes(1);
+    expect(mockHold).toHaveBeenCalledWith(expect.any(String), 6 * 60_000);
+    await waitAnswered(socket, 6 * 60_000 - 1_000);
+    expect(socket.closeCalls).toBe(0);
+    await wait(1_000);
+    expect(socket.closeCalls).toBe(1);
+    await act(async () => engineState("stopped", undefined));
+  });
+
+  it("closes when the module says the background time is up, then gives it back", async () => {
+    await renderLive();
+    const socket = latest();
+    await socket.accept();
+    await act(async () => engineState("playing", undefined));
+    await moveApp("background");
+    expect(mockHold).not.toHaveBeenCalled();
+
+    await act(async () => engineState("paused", undefined));
+    expect(mockHold).toHaveBeenCalledTimes(1);
+    const [id] = mockHold.mock.calls[0];
+
+    // With no JS timer run: iOS is about to suspend the app, or Android's
+    // 10 minutes are up.
+    await act(async () => mockEnding?.({ id }));
+    expect(socket.closeCalls).toBe(1);
+    if (IS_IOS) {
+      // iOS may suspend the app once the close is on its way.
+      expect(mockRelease).not.toHaveBeenCalled();
+      await wait(1_000);
+    }
+    expect(mockRelease).toHaveBeenCalledWith(id);
+
+    // Leaving the app again gets more time, still within the 10 minutes.
+    await moveApp("active");
+    await latest().accept();
+    await moveApp("background");
+    expect(mockHold).toHaveBeenCalledTimes(2);
+    expect(latest().closeCalls).toBe(0);
+    await act(async () => engineState("stopped", undefined));
+  });
+
+  it("ignores the ending of a hold it gave up", async () => {
+    await renderLive();
+    const socket = latest();
+    await socket.accept();
+    await act(async () => engineState("playing", undefined));
+    await moveApp("background");
+    await act(async () => engineState("paused", undefined));
+    const [first] = mockHold.mock.calls[0];
+
+    // Played and paused again before the first hold's end came through.
+    await act(async () => engineState("playing", undefined));
+    await act(async () => engineState("paused", undefined));
+    await act(async () => mockEnding?.({ id: first }));
+
+    expect(socket.closeCalls).toBe(0);
+    await act(async () => engineState("stopped", undefined));
+  });
+
+  it.each([
+    [
+      "the player stops, as Android's does at the end of the queue",
+      ["stopped"],
+    ],
+    ["the paused player stops", ["paused", "stopped"]],
+  ] as const)("closes in the background at once when %s", async (_, states) => {
+    await renderLive();
+    const socket = latest();
+    await socket.accept();
+    await act(async () => engineState("playing", undefined));
+    await moveApp("background");
+
+    for (const state of states) {
+      await act(async () => engineState(state, undefined));
+    }
+
+    expect(socket.closeCalls).toBe(1);
   });
 
   it("closes a socket the app gave up on while it was still connecting", async () => {
