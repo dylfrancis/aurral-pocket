@@ -187,7 +187,7 @@ export {
   trackHere,
   useControlledAutoplay,
   useControlledDevice,
-  usePlaysHere,
+  usePlaybackStateHere,
   useTrackHere,
   type ControlledDevice,
   type RemoteAnchor,

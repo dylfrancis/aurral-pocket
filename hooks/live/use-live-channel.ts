@@ -30,7 +30,8 @@ export function useLiveChannel<
     isLiveSocketConnected,
     isLiveSocketConnected,
   );
-  // The socket stays up behind a phone playing in the background.
+  // The socket stays up behind a phone that plays, or was just paused, in the
+  // background.
   const foreground = useIsForeground();
   const listening = enabled && foreground;
   const hear = useEffectEvent(onMessage);

@@ -465,17 +465,16 @@ export function onTrackHere(listener: () => void): () => void {
   return subscribeDisplayedTrackHere(listener);
 }
 
-/** True while the phone itself plays, or buffers on the way to it. */
-export function usePlaysHere(): boolean {
+/** What the phone's own player does, even while it controls another device. */
+export function usePlaybackStateHere(): PlaybackState {
   return useSyncExternalStore(
     subscribePlaybackStateHere,
-    getPlaysHere,
-    getPlaysHere,
+    getPlaybackStateHere,
+    getPlaybackStateHere,
   );
 }
 
-const getPlaysHere = () =>
-  player.playbackState === "playing" || player.playbackState === "buffering";
+const getPlaybackStateHere = () => player.playbackState;
 
 /** The controlled device's Autoplay, or null while the phone plays itself. */
 export function useControlledAutoplay(): boolean | null {
