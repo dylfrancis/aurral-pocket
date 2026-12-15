@@ -232,6 +232,24 @@ index a3e16c9..dd11a11 100644
          val path = url.substringBefore('?').substringBefore('#').lowercase()
          return when {
              path.endsWith(".m3u8") -> "application/x-mpegurl"
+diff --git a/node_modules/react-native-nitro-player/android/src/main/AndroidManifest.xml b/node_modules/react-native-nitro-player/android/src/main/AndroidManifest.xml
+index 4bedfa5..c2c7fe4 100644
+--- a/node_modules/react-native-nitro-player/android/src/main/AndroidManifest.xml
++++ b/node_modules/react-native-nitro-player/android/src/main/AndroidManifest.xml
+@@ -51,6 +51,13 @@
+             </intent-filter>
+         </service>
+ 
++        <!-- Hands artwork to Android Auto and SystemUI, which may not reach the server the app reaches -->
++        <provider
++            android:name="com.margelo.nitro.nitroplayer.media.NitroArtworkProvider"
++            android:authorities="${applicationId}.nitroplayer.artwork"
++            android:exported="true"
++            tools:ignore="ExportedContentProvider" />
++
+         <!-- WorkManager's SystemForegroundService for download notifications -->
+         <service
+             android:name="androidx.work.impl.foreground.SystemForegroundService"
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
 index 94ba890..d36822f 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/HybridTrackPlayer.kt
@@ -742,10 +760,18 @@ index 3c9f718..4a3be17 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-index e0639e4..029fde0 100644
+index e0639e4..183a2b5 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-@@ -36,10 +36,14 @@ internal fun TrackPlayerCore.isTrackCastable(track: TrackItem): Boolean =
+@@ -9,6 +9,7 @@ import androidx.media3.common.Player
+ import com.margelo.nitro.nitroplayer.Reason
+ import com.margelo.nitro.nitroplayer.RepeatMode
+ import com.margelo.nitro.nitroplayer.TrackItem
++import com.margelo.nitro.nitroplayer.media.NitroArtworkProvider
+ 
+ /**
+  * Queue-building helpers — called exclusively on the player thread.
+@@ -36,10 +37,14 @@ internal fun TrackPlayerCore.isTrackCastable(track: TrackItem): Boolean =
              !track.url.startsWith("file:")
      }
  
@@ -760,7 +786,7 @@ index e0639e4..029fde0 100644
          when {
              isTrackCastable(track) -> result.add(track)
              suppliesCastUrls || track.url.isEmpty() -> break
-@@ -110,6 +114,7 @@ internal fun TrackPlayerCore.rebuildQueueAndPlayFromIndex(index: Int) {
+@@ -110,6 +115,7 @@ internal fun TrackPlayerCore.rebuildQueueAndPlayFromIndex(index: Int) {
              checkUpcomingTracksForUrls(lookaheadCount)
              return
          }
@@ -768,7 +794,7 @@ index e0639e4..029fde0 100644
          // Single atomic queueLoad — no separate clear (each queue op is a receiver RPC).
          val castItems = castTracks.map { makeMediaItem(it, mediaIdFor(it)) }
          applyPendingCastAutoplay(castTracks.first().id)
-@@ -120,6 +125,7 @@ internal fun TrackPlayerCore.rebuildQueueAndPlayFromIndex(index: Int) {
+@@ -120,6 +126,7 @@ internal fun TrackPlayerCore.rebuildQueueAndPlayFromIndex(index: Int) {
          return
      }
  
@@ -776,7 +802,7 @@ index e0639e4..029fde0 100644
      val windowEnd = minOf(index + 1 + QUEUE_WINDOW_SIZE, currentTracks.size)
      val mediaItems =
          currentTracks.subList(index, windowEnd).map { track ->
-@@ -132,6 +138,25 @@ internal fun TrackPlayerCore.rebuildQueueAndPlayFromIndex(index: Int) {
+@@ -132,6 +139,25 @@ internal fun TrackPlayerCore.rebuildQueueAndPlayFromIndex(index: Int) {
      applyBackendRepeatMode()
  }
  
@@ -802,7 +828,7 @@ index e0639e4..029fde0 100644
  // ── Surgical rebuild (preserve current item) ──────────────────────────────
  
  internal fun TrackPlayerCore.rebuildQueueFromCurrentPosition() {
-@@ -141,6 +166,8 @@ internal fun TrackPlayerCore.rebuildQueueFromCurrentPosition() {
+@@ -141,6 +167,8 @@ internal fun TrackPlayerCore.rebuildQueueFromCurrentPosition() {
          castRebuildDeferred = true
          return
      }
@@ -811,7 +837,7 @@ index e0639e4..029fde0 100644
      val currentIndex = exo.currentMediaItemIndex
      if (currentIndex < 0) return
  
-@@ -310,6 +337,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -310,6 +338,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
          }
          lastCastWaitTrackId = null
          if (deferred) return
@@ -819,7 +845,7 @@ index e0639e4..029fde0 100644
          val castItems = castTracks.map { makeMediaItem(it, mediaIdFor(it)) }
          applyPendingCastAutoplay(castTracks.first().id)
          markCastLoadInFlight(CastQueueChange.LOAD)
-@@ -319,6 +347,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -319,6 +348,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
      }
  
      currentTrackIndex = 0
@@ -827,7 +853,7 @@ index e0639e4..029fde0 100644
      val mediaItems = tracks.take(1 + QUEUE_WINDOW_SIZE).map { makeMediaItem(it, mediaIdFor(it)) }
      exo.setMediaItems(mediaItems, true)
      if (exo.playbackState == Player.STATE_IDLE && mediaItems.isNotEmpty()) {
-@@ -329,6 +358,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -329,6 +359,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
  
  // ── MediaItem construction (member extension to access downloadManager) ────
  
@@ -863,7 +889,18 @@ index e0639e4..029fde0 100644
  internal fun TrackPlayerCore.makeMediaItem(
      track: TrackItem,
      customMediaId: String? = null,
-@@ -349,31 +407,17 @@ internal fun TrackPlayerCore.makeMediaItem(
+@@ -343,37 +402,27 @@ internal fun TrackPlayerCore.makeMediaItem(
+ 
+     track.artwork?.asSecondOrNull()?.let { artworkUrl ->
+         try {
+-            metaBuilder.setArtworkUri(Uri.parse(artworkUrl))
++            // A Cast receiver fetches the cover itself. Android Auto and SystemUI read it from the session, and may
++            // not reach the server, so they get it through the app.
++            metaBuilder.setArtworkUri(
++                if (isCastingField) Uri.parse(artworkUrl) else NitroArtworkProvider.shareableUri(context, artworkUrl),
++            )
+         } catch (_: Exception) {
+         }
      }
  
      // The receiver fetches media itself, so local download paths are unplayable there — cast uses the remote URL.
@@ -1502,6 +1539,210 @@ index d3327ad..c23575b 100644
              } else {
                  equalizer?.enabled = enabled
              }
+diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ArtworkProvider.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ArtworkProvider.kt
+new file mode 100644
+index 0000000..704fc78
+--- /dev/null
++++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/ArtworkProvider.kt
+@@ -0,0 +1,198 @@
++@file:OptIn(UnstableApi::class)
++
++package com.margelo.nitro.nitroplayer.media
++
++import android.content.ContentProvider
++import android.content.ContentValues
++import android.content.Context
++import android.database.Cursor
++import android.net.Uri
++import android.os.ParcelFileDescriptor
++import android.util.Base64
++import androidx.annotation.OptIn
++import androidx.media3.common.C
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.datasource.DataSpec
++import com.margelo.nitro.nitroplayer.core.NitroPlayerLogger
++import java.io.File
++import java.io.FileNotFoundException
++import java.io.IOException
++import java.security.MessageDigest
++import java.security.SecureRandom
++import javax.crypto.Mac
++import javax.crypto.spec.SecretKeySpec
++
++/**
++ * Hands web artwork to other apps as content:// URIs. Android Auto and SystemUI fetch an artwork URI themselves,
++ * and they may not reach a server the app reaches: VPN apps such as Tailscale's keep Android Auto off the VPN.
++ * Here the app fetches the image on its own connection, with the headers registered for its URL, and hands over
++ * the file. Only URIs the app signed are served, so other apps can't make it fetch an address of their own.
++ */
++class NitroArtworkProvider : ContentProvider() {
++    companion object {
++        private const val PATH = "artwork"
++        private const val PARAM_URL = "u"
++        private const val PARAM_SIGNATURE = "s"
++        private const val PREFS_NAME = "NitroPlayerArtwork"
++        private const val KEY_SECRET = "secret"
++        private const val CACHE_FOLDER = "nitro-artwork"
++        private const val MAX_CACHED_FILES = 300
++        private const val MAX_BYTES = 20L * 1024 * 1024
++
++        @Volatile
++        private var secret: ByteArray? = null
++
++        // One fetch per URL at a time, so a cover the notification is loading isn't fetched again for the car
++        private val locks = Array(16) { Any() }
++
++        /** A content:// URI for a web artwork URL. Any other URI, such as android.resource://, stays as it is. */
++        fun shareableUri(
++            context: Context,
++            url: String?,
++        ): Uri? {
++            if (url.isNullOrEmpty()) return null
++            val uri = Uri.parse(url)
++            val scheme = uri.scheme?.lowercase()
++            if (scheme != "http" && scheme != "https") return uri
++            return Uri
++                .Builder()
++                .scheme("content")
++                .authority("${context.packageName}.nitroplayer.artwork")
++                .path(PATH)
++                .appendQueryParameter(PARAM_URL, url)
++                .appendQueryParameter(PARAM_SIGNATURE, sign(context, url))
++                .build()
++        }
++
++        private fun sign(
++            context: Context,
++            url: String,
++        ): String {
++            val mac = Mac.getInstance("HmacSHA256")
++            mac.init(SecretKeySpec(secret(context), "HmacSHA256"))
++            return Base64.encodeToString(mac.doFinal(url.toByteArray()), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
++        }
++
++        // Kept across restarts: SystemUI holds the resume card's URI from before a reboot
++        private fun secret(context: Context): ByteArray {
++            secret?.let { return it }
++            synchronized(this) {
++                secret?.let { return it }
++                val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
++                val key =
++                    prefs.getString(KEY_SECRET, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
++                        ?: ByteArray(32).also {
++                            SecureRandom().nextBytes(it)
++                            prefs.edit().putString(KEY_SECRET, Base64.encodeToString(it, Base64.NO_WRAP)).apply()
++                        }
++                secret = key
++                return key
++            }
++        }
++    }
++
++    private val dataSourceFactory by lazy { AuthAwareHttpDataSourceFactory() }
++
++    override fun onCreate(): Boolean = true
++
++    override fun getType(uri: Uri): String = "image/*"
++
++    override fun openFile(
++        uri: Uri,
++        mode: String,
++    ): ParcelFileDescriptor {
++        val context = context ?: throw FileNotFoundException("No context")
++        if (mode != "r") throw FileNotFoundException("Artwork is read-only")
++        val url = uri.getQueryParameter(PARAM_URL)
++        val signature = uri.getQueryParameter(PARAM_SIGNATURE)
++        if (url == null || signature == null ||
++            !MessageDigest.isEqual(sign(context, url).toByteArray(), signature.toByteArray())
++        ) {
++            throw FileNotFoundException("Unknown artwork")
++        }
++        return ParcelFileDescriptor.open(cachedFile(context, url), ParcelFileDescriptor.MODE_READ_ONLY)
++    }
++
++    private fun cachedFile(
++        context: Context,
++        url: String,
++    ): File {
++        val folder = File(context.cacheDir, CACHE_FOLDER).apply { mkdirs() }
++        val name = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
++        val file = File(folder, name)
++        synchronized(locks[(name.hashCode() and Int.MAX_VALUE) % locks.size]) {
++            if (file.length() > 0) {
++                file.setLastModified(System.currentTimeMillis())
++                return file
++            }
++            download(url, file)
++        }
++        prune(folder)
++        return file
++    }
++
++    private fun download(
++        url: String,
++        file: File,
++    ) {
++        val partial = File(file.parentFile, "${file.name}.part")
++        val dataSource = dataSourceFactory.createDataSource()
++        try {
++            dataSource.open(DataSpec(Uri.parse(url)))
++            var total = 0L
++            partial.outputStream().use { out ->
++                val buffer = ByteArray(16 * 1024)
++                while (true) {
++                    val read = dataSource.read(buffer, 0, buffer.size)
++                    if (read == C.RESULT_END_OF_INPUT) break
++                    total += read
++                    if (total > MAX_BYTES) throw IOException("Artwork is over $MAX_BYTES bytes")
++                    out.write(buffer, 0, read)
++                }
++            }
++            if (total == 0L) throw IOException("Artwork is empty")
++            if (!partial.renameTo(file)) throw IOException("Couldn't keep the artwork")
++        } catch (e: Exception) {
++            partial.delete()
++            NitroPlayerLogger.log("ArtworkProvider") { "Artwork fetch failed: ${e.javaClass.simpleName}" }
++            throw FileNotFoundException("Artwork unavailable").apply { initCause(e) }
++        } finally {
++            try {
++                dataSource.close()
++            } catch (_: Exception) {
++            }
++        }
++    }
++
++    private fun prune(folder: File) {
++        val files = folder.listFiles { file -> !file.name.endsWith(".part") } ?: return
++        if (files.size <= MAX_CACHED_FILES) return
++        files.sortedBy { it.lastModified() }.take(files.size - MAX_CACHED_FILES).forEach { it.delete() }
++    }
++
++    override fun query(
++        uri: Uri,
++        projection: Array<out String>?,
++        selection: String?,
++        selectionArgs: Array<out String>?,
++        sortOrder: String?,
++    ): Cursor? = null
++
++    override fun insert(
++        uri: Uri,
++        values: ContentValues?,
++    ): Uri? = null
++
++    override fun update(
++        uri: Uri,
++        values: ContentValues?,
++        selection: String?,
++        selectionArgs: Array<out String>?,
++    ): Int = 0
++
++    override fun delete(
++        uri: Uri,
++        selection: String?,
++        selectionArgs: Array<out String>?,
++    ): Int = 0
++}
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/AuthAwareHttpDataSourceFactory.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/AuthAwareHttpDataSourceFactory.kt
 index 0685254..058a71c 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/AuthAwareHttpDataSourceFactory.kt
@@ -1733,12 +1974,14 @@ index c0d98f5..bb0d6e1 100644
 +    }
 +}
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
-index ff86b13..03207ef 100644
+index ff86b13..07e409b 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/MediaBrowserService.kt
-@@ -5,10 +5,12 @@ package com.margelo.nitro.nitroplayer.media
+@@ -3,12 +3,13 @@
+ package com.margelo.nitro.nitroplayer.media
+ 
  import android.content.Context
- import android.net.Uri
+-import android.net.Uri
  import android.os.Bundle
 +import android.os.Process
  import android.support.v4.media.MediaBrowserCompat
@@ -1749,7 +1992,7 @@ index ff86b13..03207ef 100644
  import androidx.media.utils.MediaConstants
  import com.margelo.nitro.nitroplayer.TrackItem
  import com.margelo.nitro.nitroplayer.core.NitroPlayerLogger
-@@ -127,9 +129,20 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
+@@ -127,9 +128,20 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
          clientPackageName: String,
          clientUid: Int,
          rootHints: Bundle?,
@@ -1771,6 +2014,42 @@ index ff86b13..03207ef 100644
          if (clientPackageName == ANDROID_AUTO_PACKAGE) core.onAndroidAutoBrowserConnected()
  
          // SystemUI's media resumption asks for one playable recent item, without JS running, and only shows
+@@ -246,7 +258,7 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
+                                     .setTitle(track.title)
+                                     .setSubtitle(track.artist)
+                                     .setDescription(track.album)
+-                                    .setIconUri(track.artwork?.asSecondOrNull()?.let { Uri.parse(it) })
++                                    .setIconUri(NitroArtworkProvider.shareableUri(this@NitroPlayerMediaBrowserService, track.artwork?.asSecondOrNull()))
+                                     .setExtras(extras)
+                                     .build()
+ 
+@@ -362,7 +374,7 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
+                 .setTitle(title)
+                 .setSubtitle(prefs.getString(KEY_RECENT_ARTIST, null))
+                 // SystemUI only shows content://, android.resource:// and file:// artwork on a resume card
+-                .setIconUri(prefs.getString(KEY_RECENT_ARTWORK, null)?.takeIf { it.isNotEmpty() }?.let { Uri.parse(it) })
++                .setIconUri(NitroArtworkProvider.shareableUri(this, prefs.getString(KEY_RECENT_ARTWORK, null)))
+                 .build()
+         return MediaBrowserCompat.MediaItem(description, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)
+     }
+@@ -419,7 +431,7 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
+                 .setMediaId(mediaId)
+                 .setTitle(item.title)
+                 .setSubtitle(item.subtitle)
+-                .setIconUri(item.iconUrl?.let { Uri.parse(it) })
++                .setIconUri(NitroArtworkProvider.shareableUri(this, item.iconUrl))
+                 .setExtras(extras)
+                 .build()
+ 
+@@ -480,7 +492,7 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
+                     .setMediaId("$PLAYLIST_PREFIX${playlist.id}")
+                     .setTitle(displayTitle)
+                     .setSubtitle(playlist.description ?: "${playlist.tracks.size} tracks")
+-                    .setIconUri(playlist.artwork?.let { Uri.parse(it) })
++                    .setIconUri(NitroArtworkProvider.shareableUri(this, playlist.artwork))
+                     .setExtras(extras)
+                     .build()
+ 
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
 index 382280c..fdc0c08 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/media/PlaybackService.kt
