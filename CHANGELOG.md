@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.1](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.0...v0.19.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **car:** hand Android Auto its covers through the app ([#678](https://github.com/dylfrancis/aurral-pocket/issues/678)) ([#679](https://github.com/dylfrancis/aurral-pocket/issues/679)) ([@dylfrancis](https://github.com/dylfrancis)) ([514bc6f](https://github.com/dylfrancis/aurral-pocket/commit/514bc6f7504b817245aa61d0f6bc4c4cdfc74e41))
+* **player:** stay connected to other Aurral players after a pause ([#682](https://github.com/dylfrancis/aurral-pocket/issues/682)) ([#684](https://github.com/dylfrancis/aurral-pocket/issues/684)) ([@dylfrancis](https://github.com/dylfrancis)) ([f63e1fd](https://github.com/dylfrancis/aurral-pocket/commit/f63e1fd88672aeca0e2f90ab01b42eddc15986e9))
+
 ## [0.19.0](https://github.com/dylfrancis/aurral-pocket/compare/v0.18.3...v0.19.0) (2026-12-14)
 
 
