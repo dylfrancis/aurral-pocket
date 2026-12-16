@@ -1,7 +1,10 @@
 import { Stack } from "expo-router";
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
 import { TabStack } from "@/components/navigation/TabStack";
-import { artistScreens } from "@/components/navigation/tab-screens";
+import {
+  artistScreens,
+  favoritesScreens,
+} from "@/components/navigation/tab-screens";
 import { SEARCH_PLACEHOLDERS, layoutSearchBar } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
 
@@ -24,6 +27,7 @@ export default function FavoritesLayout() {
             ...layoutSearchBar(SEARCH_PLACEHOLDERS.favorites, colors),
           }}
         />
+        {favoritesScreens(colors)}
         {artistScreens(colors)}
       </TabStack>
     </MiniPlayerHost>
