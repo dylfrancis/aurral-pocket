@@ -1,26 +1,38 @@
 import { useMemo } from "react";
-import type { SavedAlbumSortMode } from "@/components/library/AlbumSortPicker";
+import type { SavedFavoriteAlbumSortMode } from "@/components/library/AlbumSortPicker";
 import { useSavedItems, type SavedAlbum } from "@/lib/offline/saved-library";
 import { stripArticle } from "@/lib/strings";
 import type { Album } from "@/lib/types/library";
+
+type SavedCard = { album: Album; savedAt: number; favoriteRank: number };
 
 /**
  * The account's saved albums, as an album grid shows them. The library's grid
  * pages, searches and sorts on the server, which can't say what's saved and
  * can't answer offline, so these are searched and sorted on the phone.
+ * `favorites` keeps only the albums that are favorites.
  *
  * Each card is keyed by the save, so the page it opens is the one that was
  * saved. "Recently Added" means recently saved here.
  */
-export function useSavedAlbums(query: string, sortMode: SavedAlbumSortMode) {
+export function useSavedAlbums(
+  query: string,
+  sortMode: SavedFavoriteAlbumSortMode,
+  { favorites = false } = {},
+) {
   const saves = useSavedItems();
   return useMemo(() => {
     const byId = new Map<string, SavedAlbum>();
-    const cards: { album: Album; savedAt: number }[] = [];
+    const cards: SavedCard[] = [];
     for (const { item } of saves) {
       if (item.kind !== "album") continue;
+      if (favorites && !item.favorite) continue;
       byId.set(item.id, item);
-      cards.push({ album: savedAlbumCard(item), savedAt: item.savedAt });
+      cards.push({
+        album: savedAlbumCard(item),
+        savedAt: item.savedAt,
+        favoriteRank: item.favoriteRank ?? Number.MAX_SAFE_INTEGER,
+      });
     }
 
     const needle = query.trim().toLowerCase();
@@ -37,7 +49,7 @@ export function useSavedAlbums(query: string, sortMode: SavedAlbumSortMode) {
       savedAlbumFor: (album: Album) => byId.get(album.id),
       hasSaves: cards.length > 0,
     };
-  }, [saves, query, sortMode]);
+  }, [saves, query, sortMode, favorites]);
 }
 
 /** A saved album as a card or row draws it, keyed by its save. */
@@ -73,12 +85,14 @@ export function byAlbumArtist(a: Album, b: Album): number {
   );
 }
 
-function sorted<T extends { album: Album; savedAt: number }>(
-  cards: T[],
-  mode: SavedAlbumSortMode,
-): T[] {
+function sorted(
+  cards: SavedCard[],
+  mode: SavedFavoriteAlbumSortMode,
+): SavedCard[] {
   const list = [...cards];
   switch (mode) {
+    case "favorited":
+      return list.sort((a, b) => a.favoriteRank - b.favoriteRank);
     case "name-asc":
       return list.sort((a, b) => byAlbumName(a.album, b.album));
     case "name-desc":

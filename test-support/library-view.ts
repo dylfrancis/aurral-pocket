@@ -28,9 +28,11 @@ export function useRememberedListValue<T>(
 export function useLibraryView<Sort extends string>(
   _listKey: string,
   sorts: readonly Sort[],
+  _shows?: readonly LibraryShow[],
+  openedSort?: Sort,
 ) {
   const [view, setView] = useState<LibraryView<Sort>>({
-    sort: sorts[0],
+    sort: openedSort ?? sorts[0],
     show: "all",
     status: null,
   });

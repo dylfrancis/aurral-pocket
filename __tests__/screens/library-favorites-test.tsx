@@ -27,9 +27,14 @@ jest.mock("@/hooks/auth/use-has-permission", () => ({
   useHasPermission: () => () => false,
 }));
 
-// Library home reads the account's tab bar.
+// Library home reads the account's tab bar, and Favorite Albums reads only
+// once signed in.
 jest.mock("@/contexts/auth-context", () => ({
-  useAuth: () => ({ user: { id: 1 } }),
+  useAuth: () => ({
+    user: { id: 1 },
+    serverUrl: "https://music.example",
+    token: "token",
+  }),
 }));
 
 jest.mock("@/components/player/MiniPlayerHost", () => ({
@@ -64,6 +69,7 @@ jest.mock("@/components/flow/AddToPlaylistSheet", () => ({
 import React from "react";
 import { Text } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useLocalSearchParams } from "expo-router";
 import {
   act,
   fireEvent,
@@ -79,6 +85,7 @@ import LibraryFavoritesScreen, {
   ErrorBoundary,
 } from "@/app/(app)/(tabs)/(library)/favorites";
 import LibraryHome from "@/app/(app)/(tabs)/(library)/index";
+import FavoriteAlbumsRoute from "@/app/(app)/(tabs)/(favorites,library)/favorite-albums";
 import ArtistFavoritesScreen from "@/app/(app)/(tabs)/(activity,discover,favorites,flow,library,offline,playlists,recent,search)/artist/favorites";
 import { ApiError, api, setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { playQueueFrom } from "@/lib/player/player";
@@ -189,7 +196,9 @@ function answerFavorites(
     const kind = params.kind as Kind;
     // The unpaged read a song's sheet takes Add or Remove from.
     if (url === "/library/favorites") {
-      const tracks = FAVORITE_PAGES.tracks.tracks as { identityKey: string }[];
+      const tracks = (pages.tracks ?? [FAVORITE_PAGES.tracks]).flatMap(
+        (page) => page.tracks as { identityKey: string }[],
+      );
       return Promise.resolve({
         songIds: tracks.map((track) => `song:${track.identityKey}`),
         library: { tracks },
@@ -218,6 +227,26 @@ const favoriteReads = () =>
 // The native header and search bar render no text a query could find.
 const nativeElements = (type: string) =>
   screen.container.queryAll((node) => node.type === type);
+
+type ScreenNode = ReturnType<typeof screen.getByText>;
+
+/** A node's text, nested Text included, as it reads on screen. */
+const textOf = (node: ScreenNode | string): string =>
+  typeof node === "string" ? node : node.children.map(textOf).join("");
+
+/** A section's heading, which reads its name and then how many it holds. */
+const heading = (name: string) =>
+  screen.queryByText(new RegExp(`^${name}\\s+\\d+$`));
+
+/** Removes a song through its three dots, the row's only favorite action. */
+async function removeSong(title: string) {
+  await fireEvent.press(
+    await screen.findByLabelText(`More actions for ${title}`),
+  );
+  await act(async () => {
+    fireEvent.press(screen.getByText("Remove from Favorites"));
+  });
+}
 
 const androidMenuNodes = () =>
   screen.container.queryAll((node) => !!node.props.onItemPressed);
@@ -279,6 +308,11 @@ async function chooseSort(title: string) {
 
 const OtherRoute = () => null;
 
+function FavoriteArtistsStub() {
+  const { sort } = useLocalSearchParams<{ sort: string }>();
+  return <Text>{`Every favorite artist, by ${sort}`}</Text>;
+}
+
 function makeClient() {
   return new QueryClient({
     defaultOptions: {
@@ -310,6 +344,8 @@ async function openFavorites(initialUrl = "/favorites", client = makeClient()) {
       playlists: OtherRoute,
       "playlist-edit": OtherRoute,
       "artist/favorites": ArtistFavoritesScreen,
+      "favorite-albums": FavoriteAlbumsRoute,
+      "favorite-artists": FavoriteArtistsStub,
       "artist/albums": OtherRoute,
       "artist/releases": OtherRoute,
       "release/[mbid]": OtherRoute,
@@ -338,26 +374,29 @@ describe("favorites screen", () => {
         searchBar().props.onChangeText({ nativeEvent: { text } });
       });
     };
+    const SECTIONS = ["Artists", "Albums", "Songs"];
     const ALL_ROWS = [
       "Artists",
       "Sigur Ros",
       "Albums",
       "Second Album",
-      "Tracks",
+      "Songs",
       "First Song",
     ];
     const visibleRows = () =>
-      ALL_ROWS.filter((title) => screen.queryByText(title));
+      ALL_ROWS.filter((title) =>
+        SECTIONS.includes(title) ? heading(title) : screen.queryByText(title),
+      );
 
     it.each([
       ["an artist's name", "sigur", ["Artists", "Sigur Ros"]],
       ["an album's title", "SECOND", ["Albums", "Second Album"]],
-      ["a track's title", "first song", ["Tracks", "First Song"]],
-      ["the album a track is on", "first album", ["Tracks", "First Song"]],
+      ["a song's title", "first song", ["Songs", "First Song"]],
+      ["the album a song is on", "first album", ["Songs", "First Song"]],
       [
-        "the artist on albums and tracks",
+        "the artist on albums and songs",
         "test artist",
-        ["Albums", "Second Album", "Tracks", "First Song"],
+        ["Albums", "Second Album", "Songs", "First Song"],
       ],
     ])("finds favorites by %s", async (_field, text, rows) => {
       await openFavorites();
@@ -479,23 +518,145 @@ describe("favorites screen", () => {
     expect(allHeaderMenuTitles()).toContain("Save Songs");
   });
 
-  it("lists artists, then albums, then tracks, each under its header", async () => {
+  it("lists artists, then albums, then songs, each under a heading with its count", async () => {
     await openFavorites();
-    await screen.findByText("Artists");
+    await screen.findByText("Sigur Ros");
 
     const rowTitles = [
-      "Artists",
+      "Artists  1",
       "Sigur Ros",
-      "Albums",
+      "Albums  1",
       "Second Album",
-      "Tracks",
+      "Songs  1",
       "First Song",
     ];
     const renderedTitles = screen
-      .getAllByText(new RegExp(`^(${rowTitles.join("|")})$`))
-      .map((node) => node.props.children);
+      .getAllByText(
+        /^(Artists\s+1|Sigur Ros|Albums\s+1|Second Album|Songs\s+1|First Song)$/,
+      )
+      .map(textOf);
     expect(renderedTitles).toEqual(rowTitles);
   });
+
+  it("shows a row's first 20, and its heading opens all of them on the row's order", async () => {
+    const albums = Array.from({ length: 21 }, (_, index) => ({
+      id: 100 + index,
+      artistId: 3,
+      title: `Album ${index + 1}`,
+      identityKey: `release-group:album-${index + 1}`,
+      userFavorite: true,
+    }));
+    answerFavorites({
+      albums: [libraryPage("albums", { albums, artists: [TEST_ARTIST] })],
+    });
+    await openFavorites();
+
+    expect(await screen.findByText("Album 20")).toBeTruthy();
+    expect(screen.queryByText("Album 21")).toBeNull();
+    expect(screen.getByText("View All")).toBeTruthy();
+
+    await fireEvent.press(heading("Albums")!);
+
+    expect(await screen.findByLabelText("Play Favorite Albums")).toBeTruthy();
+    expect(
+      favoriteReads()
+        .filter((params) => params.kind === "albums")
+        .at(-1),
+    ).toMatchObject({ sort: "favorited", direction: "asc" });
+  });
+
+  it("opens every favorite artist from the Artists heading, on the row's order", async () => {
+    await openFavorites();
+    await screen.findByText("Sigur Ros");
+    await chooseSort("Name Z-A");
+    await screen.findByText("Sigur Ros");
+
+    await fireEvent.press(heading("Artists")!);
+
+    expect(
+      await screen.findByText("Every favorite artist, by name-desc"),
+    ).toBeTruthy();
+  });
+
+  it.each(["favorited", "random"])(
+    "plays every favorite album from Favorite Albums sorted %s, past the page it shows",
+    async (sort) => {
+      setBaseUrl("https://music.example");
+      setAuthToken("token");
+      const firstPage = Array.from({ length: 100 }, (_, index) => ({
+        id: 200 + index,
+        artistId: 3,
+        title: `Album ${index}`,
+        identityKey: `release-group:album-${index}`,
+        userFavorite: true,
+      }));
+      answerFavorites({
+        albums: [
+          libraryPage(
+            "albums",
+            { albums: firstPage, artists: [TEST_ARTIST] },
+            { total: 101 },
+          ),
+          libraryPage(
+            "albums",
+            { albums: [SECOND_ALBUM], artists: [TEST_ARTIST] },
+            { page: 2, total: 101 },
+          ),
+        ],
+      });
+      const answerFavoriteReads = mockGet.getMockImplementation()!;
+      // Only the album on the second page has songs.
+      mockGet.mockImplementation(
+        (url: string, config?: { params?: Params }) => {
+          const { albumId, sort: readSort, page } = config?.params ?? {};
+          // The server deals each page of Random apart, so a second page read
+          // beside the first can repeat one of its albums and skip the last.
+          if (readSort === "random" && page === "2") {
+            return Promise.resolve(
+              libraryPage(
+                "albums",
+                { albums: [firstPage[0]], artists: [TEST_ARTIST] },
+                { page: 2, total: 101 },
+              ),
+            );
+          }
+          if (!albumId) return answerFavoriteReads(url, config);
+          return Promise.resolve(
+            libraryPage("tracks", {
+              tracks:
+                albumId === "8"
+                  ? [
+                      {
+                        ...song(81, "Opener"),
+                        albums: [{ albumId: 8, trackNumber: 1 }],
+                        files: [{ id: 81, albumId: 8, available: true }],
+                      },
+                    ]
+                  : [],
+              albums: [SECOND_ALBUM],
+            }),
+          );
+        },
+      );
+      await openFavorites(`/favorite-albums?sort=${sort}`);
+      const play = await screen.findByLabelText("Play Favorite Albums");
+      // The grid holds the first page until it's scrolled to the end.
+      expect(
+        favoriteReads()
+          .filter((params) => params.kind === "albums")
+          .map((params) => params.page),
+      ).toEqual(["1"]);
+
+      await fireEvent.press(play);
+
+      await waitFor(() => expect(playQueueFrom).toHaveBeenCalled());
+      const [queue, , context] = (playQueueFrom as jest.Mock).mock.calls[0];
+      expect(queue.map((item: { title: string }) => item.title)).toEqual([
+        "Opener",
+      ]);
+      expect(context).toMatchObject({ albumTitle: "Favorite Albums" });
+    },
+  );
 
   describe("sort", () => {
     const trackTitles = () =>
@@ -657,16 +818,17 @@ describe("favorites screen", () => {
     });
   });
 
-  it("drops the header of a section with nothing in it", async () => {
+  it("drops the heading of a section with nothing in it", async () => {
     answerFavorites({
       artists: [libraryPage("artists")],
       tracks: [libraryPage("tracks")],
     });
     await openFavorites();
 
-    expect(await screen.findByText("Albums")).toBeTruthy();
-    expect(screen.queryByText("Artists")).toBeNull();
-    expect(screen.queryByText("Tracks")).toBeNull();
+    expect(await screen.findByText("Second Album")).toBeTruthy();
+    expect(heading("Albums")).toBeTruthy();
+    expect(heading("Artists")).toBeNull();
+    expect(heading("Songs")).toBeNull();
   });
 
   it("shows an empty state when nothing is starred", async () => {
@@ -779,7 +941,7 @@ describe("favorites screen", () => {
     expect(await screen.findByText("Remove from Favorites")).toBeTruthy();
   });
 
-  it("removes an album from the list before the server answers", async () => {
+  it("removes a song from the list before the server answers", async () => {
     let finishPost = (_value: unknown) => {};
     mockPost.mockReturnValue(
       new Promise((resolve) => {
@@ -788,15 +950,13 @@ describe("favorites screen", () => {
     );
     await openFavorites();
 
-    await fireEvent.press(
-      await screen.findByLabelText("Remove Second Album from favorites"),
-    );
+    await removeSong("First Song");
 
     await waitFor(() => {
-      expect(screen.queryByText("Second Album")).toBeNull();
+      expect(screen.queryByText("First Song")).toBeNull();
     });
     expect(mockPost).toHaveBeenCalledWith("/library/favorites", {
-      ids: ["album:release-group:second-album"],
+      ids: ["song:recording:first-song"],
       starred: false,
     });
 
@@ -813,15 +973,18 @@ describe("favorites screen", () => {
     mockPost.mockImplementation(
       () => new Promise((resolve) => finishPosts.push(resolve)),
     );
+    answerFavorites({
+      tracks: [
+        libraryPage("tracks", {
+          tracks: [song(30, "First Song"), song(31, "Second Song")],
+          albums: [FIRST_ALBUM],
+          artists: [TEST_ARTIST],
+        }),
+      ],
+    });
     await openFavorites();
-    const albumHeart = await screen.findByLabelText(
-      "Remove Second Album from favorites",
-    );
-    const artistHeart = screen.getByLabelText(
-      "Remove Sigur Ros from favorites",
-    );
-    await fireEvent.press(albumHeart);
-    await fireEvent.press(artistHeart);
+    await removeSong("First Song");
+    await removeSong("Second Song");
     await waitFor(() => expect(finishPosts).toHaveLength(2));
     mockGet.mockClear();
 
@@ -872,9 +1035,7 @@ describe("favorites screen", () => {
     client.setQueryData(wholeView, { pages: [], pageParams: [] });
     await openFavorites("/favorites", client);
 
-    await fireEvent.press(
-      await screen.findByLabelText("Remove Second Album from favorites"),
-    );
+    await removeSong("First Song");
 
     await waitFor(() =>
       expect(client.getQueryState(favoritesView)?.isInvalidated).toBe(true),
@@ -885,14 +1046,12 @@ describe("favorites screen", () => {
   it("puts a row back and says so when the server refuses the removal", async () => {
     mockPost.mockRejectedValue(new ApiError(403, "User account required"));
     await openFavorites();
-    const heart = await screen.findByLabelText(
-      "Remove Sigur Ros from favorites",
-    );
+    await screen.findByText("First Song");
     // The reread after the failure never answers, so only the rollback can
     // bring the row back.
     mockGet.mockReturnValue(new Promise(() => {}));
 
-    await fireEvent.press(heart);
+    await removeSong("First Song");
 
     await waitFor(() => {
       expect(Burnt.toast).toHaveBeenCalledWith(
@@ -903,7 +1062,7 @@ describe("favorites screen", () => {
         }),
       );
     });
-    expect(screen.getByText("Sigur Ros")).toBeTruthy();
+    expect(screen.getByText("First Song")).toBeTruthy();
   });
 
   it("rereads a cached list on open, because other clients change favorites", async () => {
@@ -1010,10 +1169,6 @@ describe("favorites with no connection", () => {
       .map((node) => node.props.children);
     expect(songs).toEqual(["Zebra Song", "First Song"]);
     expect(favoriteReads()).toEqual([]);
-    // Hearts need the server.
-    expect(
-      screen.queryByLabelText("Remove Second Album from favorites"),
-    ).toBeNull();
   });
 
   it("sorts on the phone, offering only the sorts it can do", async () => {
