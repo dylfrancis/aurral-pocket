@@ -1,6 +1,8 @@
+let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   ...require("@/test-support/expo-router-stack"),
   useRouter: () => ({ push: jest.fn() }),
+  useLocalSearchParams: () => mockParams,
 }));
 jest.mock("expo-router/react-navigation", () => ({
   useHeaderHeight: () => 0,
@@ -27,6 +29,7 @@ import { Text } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import LibraryArtistsScreen from "@/app/(app)/(tabs)/(library)/artists";
+import FavoriteArtistsRoute from "@/app/(app)/(tabs)/(favorites,library)/favorite-artists";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
 import type { Artist, CanonicalPage } from "@/lib/types/library";
 
@@ -58,15 +61,13 @@ function page(names: string[]): CanonicalPage {
   };
 }
 
-async function openArtists() {
+async function openArtists(page = <LibraryArtistsScreen />) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   await render(
     <QueryClientProvider client={client}>
-      <Suspense fallback={<Text>Loading</Text>}>
-        <LibraryArtistsScreen />
-      </Suspense>
+      <Suspense fallback={<Text>Loading</Text>}>{page}</Suspense>
     </QueryClientProvider>,
   );
   await screen.findByText("Alpha");
@@ -136,4 +137,32 @@ describe("Library › Artists", () => {
     expect(await screen.findByText("No artists to show")).toBeTruthy();
     expect(screen.getByLabelText("Filter, on")).toBeTruthy();
   });
+});
+
+describe("Favorite Artists", () => {
+  it.each([
+    ["favorited", "Recently Favorited", "favorited"],
+    // The artist list has no Z-A.
+    ["name-desc", "Alphabetical", "name"],
+  ])(
+    "opens a row sorted %s on %s, reading only favorites",
+    async (rowSort, label, serverSort) => {
+      mockParams = { sort: rowSort };
+
+      await openArtists(<FavoriteArtistsRoute />);
+
+      expect(mockGetCanonicalLibraryPage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "artists",
+          favorite: true,
+          sort: serverSort,
+        }),
+      );
+      expect(screen.getByLabelText(label).props.accessibilityState).toEqual(
+        expect.objectContaining({ checked: true }),
+      );
+      // It holds only favorites, so it has no Show filter to leave them.
+      expect(screen.queryByLabelText("All Artists")).toBeNull();
+    },
+  );
 });
