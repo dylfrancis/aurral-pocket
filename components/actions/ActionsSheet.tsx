@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { AppSheet, type Sheet } from "@/components/ui/AppSheet";
+import { PlayShufflePills } from "@/components/ui/PlayRow";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
-import { useColors } from "@/hooks/use-colors";
 
 export const HEADER_ART_SIZE = 56;
 
@@ -74,40 +73,9 @@ export function PlayShuffleButtons({
   onPlay: () => void;
   onShuffle: () => void;
 }) {
-  const colors = useColors();
   return (
     <View style={styles.buttons}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Play ${title}`}
-        onPress={onPlay}
-        style={({ pressed }) => [
-          styles.button,
-          { backgroundColor: colors.brand, opacity: pressed ? 0.8 : 1 },
-        ]}
-      >
-        <AppIcon name="play" size={18} color={colors.buttonPrimaryText} />
-        <Text
-          variant="body"
-          style={[styles.buttonLabel, { color: colors.buttonPrimaryText }]}
-        >
-          Play
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Shuffle ${title}`}
-        onPress={onShuffle}
-        style={({ pressed }) => [
-          styles.button,
-          { backgroundColor: colors.separator, opacity: pressed ? 0.6 : 1 },
-        ]}
-      >
-        <AppIcon name="shuffle" size={18} color={colors.text} />
-        <Text variant="body" style={styles.buttonLabel}>
-          Shuffle
-        </Text>
-      </Pressable>
+      <PlayShufflePills title={title} onPlay={onPlay} onShuffle={onShuffle} />
     </View>
   );
 }
@@ -141,21 +109,6 @@ const styles = StyleSheet.create({
     ...Fonts.semiBold,
   },
   buttons: {
-    flexDirection: "row",
-    gap: 12,
     paddingBottom: 8,
-  },
-  button: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 44,
-    borderRadius: 22,
-    borderCurve: "continuous",
-  },
-  buttonLabel: {
-    ...Fonts.semiBold,
   },
 });
