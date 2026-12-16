@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   row: {
-    paddingTop: 16,
-    paddingBottom: 4,
+    paddingTop: 12,
+    paddingBottom: 2,
   },
 });
