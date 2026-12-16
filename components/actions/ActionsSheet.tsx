@@ -133,6 +133,9 @@ const styles = StyleSheet.create({
   },
   headerText: {
     flex: 1,
+    // A sheet measures its rows before it has a width, and with flex alone
+    // the text keeps that first, full width and runs past the row's end.
+    flexShrink: 1,
     gap: 2,
   },
   title: {
