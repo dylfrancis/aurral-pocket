@@ -5,6 +5,10 @@ import {
   activeServerId,
   scopedName,
 } from "@/lib/account-scope";
+import {
+  CAST_LOCAL_ADDRESS_KEY,
+  forgetCastLocalAddress,
+} from "@/lib/cast-local-address";
 import { forgetPlaylistPlays, PLAYLIST_PLAYS_KEY } from "@/lib/playlist-plays";
 import { forgetShazamHistory, SHAZAM_HISTORY_KEY } from "@/lib/shazam/history";
 import type { ThemePreference } from "@/lib/types/theme";
@@ -109,8 +113,8 @@ const APP_SESSION_KEYS = [
 export const RECENT_SEARCHES_KEY = "recent_searches";
 
 /**
- * What goes with the account: its server, its searches, its playlist plays,
- * its Shazam history and its settings.
+ * What goes with the account: its server and its local address for Cast, its
+ * searches, its playlist plays, its Shazam history and its settings.
  */
 const APP_ACCOUNT_KEYS = [
   KEYS.ACCOUNT_THEME,
@@ -119,6 +123,7 @@ const APP_ACCOUNT_KEYS = [
   PLAYLIST_PLAYS_KEY,
   SHAZAM_HISTORY_KEY,
   KEYS.SERVER_URL,
+  CAST_LOCAL_ADDRESS_KEY,
   KEYS.TAILSCALE,
   KEYS.CLIENT_CERTIFICATE,
   KEYS.DATE_TIME_FORMAT,
@@ -496,6 +501,7 @@ export const AppStorage = {
     await deleteAppKeys([...APP_SESSION_KEYS, ...APP_ACCOUNT_KEYS], account);
     forgetPlaylistPlays(account);
     forgetShazamHistory(account);
+    forgetCastLocalAddress(account);
   },
 
   async getServerUrl(account = activeAccountId()): Promise<string | null> {

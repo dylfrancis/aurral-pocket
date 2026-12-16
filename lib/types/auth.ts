@@ -90,6 +90,17 @@ export type HealthResponse = {
   api?: ApiContract;
   // Absent without a live session.
   user?: User;
+  /**
+   * Names the server while it has an aurral.dev address, the same at every
+   * address it answers on. Absent otherwise.
+   */
+  connectInstanceId?: string;
+};
+
+/** The keys pocket reads of `GET /connect`, which only an admin may read. */
+export type ConnectStatus = {
+  /** The server's own private IPv4 addresses, as `http://<ip>:<port>`. */
+  lanHints: string[];
 };
 
 export type LoginRequest = {

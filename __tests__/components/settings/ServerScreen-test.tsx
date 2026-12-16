@@ -88,8 +88,13 @@ jest.mock("@/components/settings/SettingsActionMenu", () => {
 });
 
 import { Alert, type AlertButton } from "react-native";
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import { ServerScreen } from "@/components/settings/ServerScreen";
+import {
+  castLocalAddress,
+  setCastLocalAddress,
+} from "@/lib/cast-local-address";
+import { setPlaybackSettings } from "@/lib/player/playback-settings";
 
 function pressAlertButton(text: string) {
   const buttons = (Alert.alert as jest.Mock).mock.calls.at(-1)?.[2] as
@@ -253,5 +258,52 @@ describe("ServerScreen", () => {
     await fireEvent.press(utils.getByText(label));
 
     expect(mockScan).toHaveBeenCalledWith({ mode }, expect.anything());
+  });
+
+  describe("the local address for Cast", () => {
+    beforeEach(() => setPlaybackSettings({ googleCast: true }));
+
+    afterEach(async () => {
+      await act(async () => {
+        setPlaybackSettings({ googleCast: false });
+        await setCastLocalAddress("");
+      });
+    });
+
+    it("keeps the address typed, without a trailing slash, until it's removed", async () => {
+      const utils = await render(<ServerScreen />);
+
+      await fireEvent.press(utils.getByText("Local Address"));
+      await fireEvent.changeText(
+        utils.getByPlaceholderText("http://192.168.1.20:3001"),
+        " HTTP://192.168.1.20:3001/ ",
+      );
+      await fireEvent.press(utils.getByText("Save Address"));
+
+      expect(await castLocalAddress()).toBe("http://192.168.1.20:3001");
+      expect(utils.getByText("http://192.168.1.20:3001")).toBeTruthy();
+
+      await fireEvent.press(utils.getByText("Local Address"));
+      await fireEvent.press(utils.getByText("Remove Address"));
+
+      expect(await castLocalAddress()).toBe("");
+      expect(utils.getByText("Not Set")).toBeTruthy();
+    });
+
+    it("says what's wrong with an address it can't use, and saves nothing", async () => {
+      const utils = await render(<ServerScreen />);
+
+      await fireEvent.press(utils.getByText("Local Address"));
+      await fireEvent.changeText(
+        utils.getByPlaceholderText("http://192.168.1.20:3001"),
+        "192.168.1.20:3001",
+      );
+      await fireEvent.press(utils.getByText("Save Address"));
+
+      expect(
+        utils.getByText("Address must start with http:// or https://"),
+      ).toBeTruthy();
+      expect(await castLocalAddress()).toBe("");
+    });
   });
 });

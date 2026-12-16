@@ -91,6 +91,9 @@ function setCasting(on: boolean): void {
 /** The ids the device was last given URLs for. */
 const castIds = () => Object.keys(cast.setCastUrls.mock.lastCall?.[0] ?? {});
 
+/** The URLs' answer lands, once the server's address at home is looked for. */
+const settle = () => jest.advanceTimersByTimeAsync(0);
+
 beforeEach(async () => {
   jest.useFakeTimers();
   setCasting(false);
@@ -116,6 +119,7 @@ function connect(): void {
 it("carries the play over to the device and back, paused, without counting a new one", async () => {
   connect();
   needsCastUrls([engineTrack("1")]);
+  await settle();
   expect(castIds()).toEqual(["1", "2"]);
   // Android reports the track again from each side.
   trackChange(engineTrack("1"));
@@ -166,12 +170,14 @@ it("plays on when the listener moves to another device or back to the phone", as
 it("keeps the device's queue up to date with the phone's", async () => {
   connect();
   await addItemsToQueue([song("3")], dummy);
+  await settle();
   expect(castIds()).toEqual(["1", "2", "3"]);
 
   // Songs added while paused there must not end its queue early.
   state("paused");
   await pause();
   await addItemsToQueue([song("4")], dummy);
+  await settle();
   expect(castIds()).toEqual(["1", "2", "3", "4"]);
 });
 
@@ -179,10 +185,11 @@ it("gives a device still playing from before a relaunch time to say so", async (
   state("paused");
   connect();
   needsCastUrls([engineTrack("1")]);
+  await settle();
   // iOS's engine waits by itself.
   expect(cast.setCastUrls).toHaveBeenCalledTimes(IS_ANDROID ? 0 : 1);
 
-  jest.advanceTimersByTime(2_000);
+  await jest.advanceTimersByTimeAsync(2_000);
   expect(castIds()).toEqual(["1", "2"]);
 });
 
