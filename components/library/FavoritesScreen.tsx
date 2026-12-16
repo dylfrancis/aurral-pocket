@@ -424,7 +424,7 @@ function FavoritesList({
             onViewAll={
               hasViewAll ? () => openAll("/favorite-artists") : undefined
             }
-            style={styles.row}
+            style={styles.rail}
           />
         );
       case "albums":
@@ -447,7 +447,7 @@ function FavoritesList({
             onViewAll={
               hasViewAll ? () => openAll("/favorite-albums") : undefined
             }
-            style={styles.row}
+            style={styles.rail}
           />
         );
       case "songsHeader":
@@ -560,6 +560,12 @@ const styles = StyleSheet.create({
   },
   row: {
     paddingTop: 6,
+  },
+  // A little more under a row of covers, so the next section's heading
+  // doesn't crowd it. Only below, so Play's gaps stay even.
+  rail: {
+    paddingTop: 6,
+    paddingBottom: 2,
   },
   // The heading below brings its own space, so Play sits as far from it as
   // from the search bar above: 16 points each, measured on an iPhone.
