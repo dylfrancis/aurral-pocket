@@ -1,4 +1,10 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { PLAY_ROW_HEIGHT } from "@/components/ui/PlayRow";
 import { Text } from "@/components/ui/Text";
@@ -15,14 +21,17 @@ export function ListPlayRow({
   disabled,
   onPlay,
   onShuffle,
+  style,
 }: {
   title: string;
   disabled?: boolean;
   onPlay: () => void;
   onShuffle: () => void;
+  /** Overrides the row's padding, for a list whose next row brings its own. */
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, style]}>
       <PillButton
         icon="play"
         label="Play"

@@ -497,6 +497,7 @@ function FavoritesList({
             {shown.tracks.length > 0 ? (
               <ListPlayRow
                 title="Favorites"
+                style={styles.playRow}
                 onPlay={() =>
                   void playSongs(shown.tracks, FAVORITES, { shuffled: false })
                 }
@@ -507,6 +508,7 @@ function FavoritesList({
             ) : canPlayAlbums && shown.albums.length > 0 ? (
               <ListPlayRow
                 title="Favorites"
+                style={styles.playRow}
                 disabled={isReadingAlbums}
                 onPlay={() => playAlbums(false)}
                 onShuffle={() => playAlbums(true)}
@@ -552,7 +554,11 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   row: {
-    paddingTop: 12,
-    paddingBottom: 2,
+    paddingTop: 6,
+  },
+  // The heading below brings its own space, so Play sits as far from it as
+  // from the search bar above.
+  playRow: {
+    paddingBottom: 0,
   },
 });
