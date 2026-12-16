@@ -1,5 +1,10 @@
 import { api } from "./client";
-import type { PluginAction, PluginActionInput } from "@/lib/types/plugins";
+import type {
+  AlbumGroups,
+  PluginAction,
+  PluginActionInput,
+  PluginActions,
+} from "@/lib/types/plugins";
 
 /**
  * Aurral gives a plugin 2 minutes to answer an action. Waiting longer lets
@@ -11,11 +16,24 @@ const ACTION_TIMEOUT_MS = 150_000;
  * Aurral leaves out admin-only actions for anyone else, and lists none in safe
  * mode.
  */
-export async function getPluginActions(): Promise<PluginAction[]> {
-  const { actions } = await api.get<{ actions?: PluginAction[] }>(
-    "/plugins/actions",
+export async function getPluginActions(): Promise<PluginActions> {
+  const { actions, albumGroups } =
+    await api.get<Partial<PluginActions>>("/plugins/actions");
+  return { actions: actions ?? [], albumGroups: albumGroups === true };
+}
+
+/**
+ * How a plugin groups a Library album's tracks. Aurral asks the first enabled
+ * plugin that groups albums, and answers 502 when it fails.
+ */
+export function getAlbumGroups(
+  albumId: string,
+  signal?: AbortSignal,
+): Promise<AlbumGroups> {
+  return api.get<AlbumGroups>(
+    `/plugins/album-groups/${encodeURIComponent(albumId)}`,
+    { signal },
   );
-  return actions ?? [];
 }
 
 /**

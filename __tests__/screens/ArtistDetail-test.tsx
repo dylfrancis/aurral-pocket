@@ -475,7 +475,10 @@ beforeEach(() => {
     isLoading: false,
   });
   mockGetCanonicalLibraryPage.mockResolvedValue(tracksPage([]));
-  mockGetPluginActions.mockResolvedValue([NOTE_ARTIST]);
+  mockGetPluginActions.mockResolvedValue({
+    actions: [NOTE_ARTIST],
+    albumGroups: false,
+  });
   mockRunPluginAction.mockResolvedValue("Noted");
   (useHasPermission as jest.Mock).mockReturnValue(() => true);
   consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});

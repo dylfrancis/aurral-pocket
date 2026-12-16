@@ -57,6 +57,7 @@ const KEYS = {
   EXPIRES_AT: "token_expires_at",
   LAST_ACTIVE_AT: "last_active_at",
   VIEW_MODES: "view_modes",
+  ALBUM_GROUPS_VIEW: "album_groups_view",
   LIBRARY_VIEWS: "library_views",
   OIDC_SESSION: "oidc_session",
   OIDC_LOGOUT_URL: "oidc_logout_url",
@@ -679,6 +680,21 @@ export const AppStorage = {
   async setViewModes(modes: Record<string, string>): Promise<void> {
     try {
       await AsyncStorage.setItem(KEYS.VIEW_MODES, JSON.stringify(modes));
+    } catch {}
+  },
+
+  /** Album pages' plugin tab or By track, unchecked; see useAlbumGroups. */
+  async getAlbumGroupsView(): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(KEYS.ALBUM_GROUPS_VIEW);
+    } catch {
+      return null;
+    }
+  },
+
+  async setAlbumGroupsView(view: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(KEYS.ALBUM_GROUPS_VIEW, view);
     } catch {}
   },
 
