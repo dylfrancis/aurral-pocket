@@ -3,6 +3,7 @@ import { TabStack } from "@/components/navigation/TabStack";
 import {
   artistScreens,
   discoverScreens,
+  favoritesScreens,
   flowScreens,
   playlistScreens,
 } from "@/components/navigation/tab-screens";
@@ -85,6 +86,7 @@ export default function LibraryLayout() {
             ...layoutSearchBar(SEARCH_PLACEHOLDERS.favorites, colors),
           }}
         />
+        {favoritesScreens(colors)}
         <Stack.Screen
           name="playlists"
           options={{

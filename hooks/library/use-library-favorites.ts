@@ -21,7 +21,10 @@ import {
   type TrackFavorite,
 } from "@/lib/api/library";
 import { invalidateFilteredLists } from "@/hooks/library/library-lists";
-import { albumsOfPages } from "@/hooks/library/use-library-albums-all";
+import {
+  albumsOfPages,
+  readEveryPage,
+} from "@/hooks/library/use-library-albums-all";
 import { songsOfPages } from "@/hooks/library/use-song-list";
 import { notifyDone, notifyError } from "@/lib/feedback";
 import { serverSort } from "@/lib/library-sorts";
@@ -41,13 +44,13 @@ const PAGE_SIZE = 100;
 
 type FavoriteOrder = Pick<LibraryListParams, "sort" | "direction">;
 
-/** Every page of one kind of favorite. Page 1 gives the count for the rest. */
-async function readFavoritePages(
+/** Every page of one kind of favorite. */
+function readFavoritePages(
   kind: CanonicalPageKind,
   order: FavoriteOrder,
   artistId: string | undefined,
 ): Promise<CanonicalPage[]> {
-  const read = (page: number) =>
+  return readEveryPage((page) =>
     getCanonicalLibraryPage({
       kind,
       source: "all",
@@ -58,14 +61,8 @@ async function readFavoritePages(
       favorite: true,
       artistId,
       ...order,
-    });
-  const first = await read(1);
-  if (!first.hasMore) return [first];
-  const pageCount = Math.max(2, Math.ceil(first.total / PAGE_SIZE));
-  const rest = await Promise.all(
-    Array.from({ length: pageCount - 1 }, (_, index) => read(index + 2)),
+    }),
   );
-  return [first, ...rest];
 }
 
 /** Drops an artist an earlier page carried: offsets shift between reads. */

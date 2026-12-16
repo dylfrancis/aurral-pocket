@@ -33,6 +33,9 @@ const SAVED_ALBUM_SORTS = [
 /** Sorts for saved albums, done on the phone with no plays or favorites. */
 export type SavedAlbumSortMode = (typeof SAVED_ALBUM_SORTS)[number];
 
+/** Saved favorite albums can also go newest favorite first. */
+export type SavedFavoriteAlbumSortMode = SavedAlbumSortMode | "favorited";
+
 /** Sorts for the songs list, done by the server, which can't shuffle songs. */
 export type LibrarySongSortMode = Exclude<LibraryAlbumSortMode, "random">;
 
@@ -186,6 +189,13 @@ export const SAVED_ALBUM_SORT_OPTIONS = LIBRARY_ALBUM_SORT_OPTIONS.filter(
   (option): option is SortOption<SavedAlbumSortMode> =>
     (SAVED_ALBUM_SORTS as readonly string[]).includes(option.key),
 );
+
+/**
+ * The phone's sorts over saved favorite albums. Recently Favorited is the
+ * order Favorites last read them in.
+ */
+export const SAVED_FAVORITE_ALBUM_SORT_OPTIONS: SortOption<SavedFavoriteAlbumSortMode>[] =
+  [RECENTLY_FAVORITED, ...SAVED_ALBUM_SORT_OPTIONS];
 
 export const LIBRARY_ARTIST_SORT_OPTIONS: SortOption<LibraryArtistSortMode>[] =
   [

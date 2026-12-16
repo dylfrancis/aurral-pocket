@@ -33,6 +33,7 @@ import {
 import { SINGLE_OR_EP_TYPES, type SingleOrEpType } from "@/lib/release-groups";
 import { useGridListView } from "@/hooks/use-grid-list-view";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
+import { MEDIA_ROW_PADDING } from "@/components/ui/MediaRow";
 import { useColors } from "@/hooks/use-colors";
 
 const DRAW_DISTANCE = 800;
@@ -240,6 +241,13 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
         keyExtractor={keyExtractor}
         numColumns={isGrid ? view.numColumns : 1}
         ListHeaderComponent={header}
+        // Across the full width from the top, as on a page with no grid: the
+        // grid's padding is for its cards. Above a list it takes back the
+        // first row's own padding, so the header is as far from its art as
+        // from what sits above it.
+        ListHeaderComponentStyle={
+          isGrid ? styles.gridHeader : styles.listHeader
+        }
         ListEmptyComponent={emptyComponent}
         onEndReached={onEndReached}
         // Two screens, not half a screen, so a fast scroll rarely outruns
@@ -273,5 +281,13 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
 const styles = StyleSheet.create({
   footer: {
     paddingVertical: GRID_EDGE_PADDING * 2,
+  },
+  gridHeader: {
+    marginTop: -GRID_EDGE_PADDING,
+    marginHorizontal: -GRID_EDGE_PADDING,
+  },
+  listHeader: {
+    marginTop: -GRID_EDGE_PADDING,
+    marginBottom: -MEDIA_ROW_PADDING,
   },
 });
