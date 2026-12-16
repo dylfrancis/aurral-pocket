@@ -18,6 +18,11 @@ import { useSaveClientCertificate } from "@/hooks/auth/use-save-client-certifica
 import { useSaveCustomHeaders } from "@/hooks/auth/use-save-custom-headers";
 import { ApiError } from "@/lib/api/client";
 import {
+  normalizeLocalAddress,
+  setCastLocalAddress,
+  useCastLocalAddress,
+} from "@/lib/cast-local-address";
+import {
   areClientCertificatesAvailable,
   pickClientCertificate,
   type ClientCertificate,
@@ -25,6 +30,8 @@ import {
 import { headerRowsSchema, newHeaderRow } from "@/lib/custom-headers";
 import { IS_ANDROID } from "@/constants/platform";
 import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
+import { castCanReachServer } from "@/lib/player/cast";
+import { usePlaybackSettings } from "@/lib/player/playback-settings";
 import { openTailscaleSignIn, useTailscaleStatus } from "@/lib/tailscale";
 import type { TailscaleState } from "@/modules/tailscale";
 
@@ -50,6 +57,11 @@ const TAILSCALE_STATES: Record<TailscaleState, string> = {
 const CERTIFICATE_CHANGE_NOTE =
   "The server has to answer with a change before it’s kept.";
 
+const LOCAL_ADDRESS_NOTE =
+  "Cast devices play from this address when it answers, so songs don’t go out to the internet and back, which can make a speaker skip. For a server you reach through aurral.dev or a reverse proxy.";
+
+const LOCAL_ADDRESS_PROBLEM = "Address must start with http:// or https://";
+
 const HEADERS_NOTE =
   "Sent with every request, for a reverse proxy in front of your server. The server has to answer with a change before it’s kept.";
 
@@ -59,6 +71,7 @@ export function ServerScreen() {
   const headersSections = useHeadersSections();
   const tailscaleSection = useTailscaleSection();
   const certificateSection = useCertificateSection();
+  const castSection = useCastSection();
   const libraryScan = useLibraryScan();
 
   return (
@@ -110,6 +123,7 @@ export function ServerScreen() {
             <SettingsNote>{SCAN_NOTE}</SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
+        {castSection}
         {headersSections}
       </FieldGroup>
     </Host>
@@ -336,6 +350,82 @@ function useCertificateSection() {
         : null}
       <FieldGroup.SectionFooter>
         <SettingsNote>{`${CERTIFICATE_NOTE} ${CERTIFICATE_CHANGE_NOTE}`}</SettingsNote>
+      </FieldGroup.SectionFooter>
+    </FieldGroup.Section>
+  );
+}
+
+/**
+ * The server's address on the home network, which Cast devices play from.
+ * Shown while Google Cast is on, for a server they reach themselves. Returns
+ * the section element itself, or null.
+ */
+function useCastSection() {
+  const row = useSettingsRow();
+  const fieldColors = useFieldColors();
+  const { googleCast } = usePlaybackSettings();
+  const saved = useCastLocalAddress();
+  const [draft, setDraft] = useState<string | null>(null);
+  if (!googleCast || !castCanReachServer()) return null;
+
+  const address = draft === null ? null : normalizeLocalAddress(draft);
+  const problem =
+    draft !== null && draft.trim() && !address ? LOCAL_ADDRESS_PROBLEM : null;
+
+  const save = () => {
+    if (!address) return;
+    void setCastLocalAddress(address);
+    setDraft(null);
+    notifyDone("Local address saved");
+  };
+
+  const remove = () => {
+    void setCastLocalAddress("");
+    setDraft(null);
+    notifyDone("Local address removed");
+  };
+
+  return (
+    <FieldGroup.Section key="cast" title="Google Cast">
+      {draft === null
+        ? row({
+            label: "Local Address",
+            value: saved || "Not Set",
+            onPress: () => setDraft(saved),
+          })
+        : null}
+      {draft !== null ? (
+        <TextInput
+          {...fieldColors}
+          defaultValue={saved}
+          placeholder="http://192.168.1.20:3001"
+          accessibilityLabel="Local address"
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoFocus
+          onChangeText={setDraft}
+          onSubmitEditing={save}
+        />
+      ) : null}
+      {draft !== null
+        ? row({
+            label: "Save Address",
+            action: true,
+            disabled: !address || address === saved,
+            onPress: save,
+          })
+        : null}
+      {draft !== null && saved
+        ? row({ label: "Remove Address", destructive: true, onPress: remove })
+        : null}
+      {draft !== null
+        ? row({ label: "Cancel", onPress: () => setDraft(null) })
+        : null}
+      <FieldGroup.SectionFooter>
+        <SettingsNote tone={problem ? "warning" : undefined}>
+          {problem ?? LOCAL_ADDRESS_NOTE}
+        </SettingsNote>
       </FieldGroup.SectionFooter>
     </FieldGroup.Section>
   );

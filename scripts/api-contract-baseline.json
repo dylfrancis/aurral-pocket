@@ -18,6 +18,20 @@
         "username": "string"
       }
     },
+    "GET /connect": {
+      "allowHubSignIn": "boolean",
+      "appOrigin": "string",
+      "available": "boolean",
+      "connectDomain": "string",
+      "connectUrl": "null",
+      "enabled": "boolean",
+      "hubOrigin": "string",
+      "lanHints": ["string"],
+      "lastError": "null",
+      "name": "null",
+      "slug": "null",
+      "state": "string"
+    },
     "GET /discover": {
       "basedOn": [],
       "configured": "boolean",

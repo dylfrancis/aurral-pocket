@@ -25,6 +25,7 @@ jest.mock("@/modules/tailscale", () => ({
 }));
 
 import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
+import { setCastLocalAddress } from "@/lib/cast-local-address";
 import { setPlaybackSettings } from "@/lib/player/playback-settings";
 import {
   forgetQueue,
@@ -33,12 +34,14 @@ import {
   setCastRelay,
 } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
+import { queryClient } from "@/lib/query-client";
 import { connectedCastDevice } from "@/modules/cast-devices";
 import {
   castRelayUrls,
   startCastRelay,
   stopCastRelay,
 } from "@/modules/tailscale";
+import { fetch } from "expo/fetch";
 import { Cast, type TrackItem } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 
@@ -230,4 +233,99 @@ it("sends nothing while the relay the server needs can't open, and tries again w
 
   expect(startRelay).toHaveBeenCalledTimes(3);
   expect(given()["1"]).toMatch(/^http:\/\/192\.168\.1\.20:47863\//);
+});
+
+describe("the server's address at home", () => {
+  const HOME = "http://192.168.1.10:3001";
+  const fetchMock = jest.mocked(fetch);
+
+  /** Each address that answers, by its start, with the body it answers. */
+  function answers(bodies: Record<string, unknown>): void {
+    fetchMock.mockImplementation(async (url) => {
+      const prefix = Object.keys(bodies).find((start) =>
+        String(url).startsWith(start),
+      );
+      if (!prefix) throw new TypeError("Network request failed");
+      const body = bodies[prefix];
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify(body),
+        json: async () => body,
+      } as never;
+    });
+  }
+
+  /** The requests that went to `base`, with what they carried. */
+  const requestsTo = (base: string) =>
+    fetchMock.mock.calls.filter(([url]) => String(url).startsWith(base));
+
+  afterEach(async () => {
+    fetchMock.mockReset();
+    queryClient.clear();
+    await setCastLocalAddress("");
+  });
+
+  it("plays from the one the listener saved, once it answers, with nothing of the session sent to ask", async () => {
+    await setCastLocalAddress(HOME);
+    answers({
+      [`${SERVER}/api/health/bootstrap`]: { appVersion: "3.4.0" },
+      [`${HOME}/api/health/bootstrap`]: { appVersion: "3.4.0" },
+    });
+    await playOn(SERVER);
+    await connect();
+
+    expect(given()["1"]).toBe(
+      `${HOME}/api/library/stream/12/1?token=t#type=audio/flac`,
+    );
+    for (const [url, init] of requestsTo(HOME)) {
+      expect(url).not.toMatch(/token/);
+      expect(init?.headers).toBeUndefined();
+    }
+  });
+
+  it("keeps the server's own address while the saved one doesn't answer", async () => {
+    await setCastLocalAddress(HOME);
+    answers({ [`${SERVER}/api/health/bootstrap`]: { appVersion: "3.4.0" } });
+    await playOn(SERVER);
+    await connect();
+
+    expect(requestsTo(HOME)).toHaveLength(1);
+    expect(given()["1"]).toBe(
+      `${SERVER}/api/library/stream/12/1?token=t#type=audio/flac`,
+    );
+  });
+
+  it("finds it for an admin on an aurral.dev address, among the ones the server lists, by the server's name", async () => {
+    answers({
+      [`${SERVER}/api/health/bootstrap`]: {
+        appVersion: "3.4.0",
+        connectInstanceId: "home-server",
+        user: { id: 1, username: "ada", role: "admin", permissions: {} },
+      },
+      [`${SERVER}/api/connect`]: {
+        lanHints: [
+          // Docker's own address, which nothing outside it reaches.
+          "http://172.17.0.2:3001",
+          "http://192.168.1.11:3001",
+          HOME,
+        ],
+      },
+      "http://192.168.1.11:3001/api/health/bootstrap": {
+        appVersion: "3.4.0",
+        connectInstanceId: "another-server",
+      },
+      [`${HOME}/api/health/bootstrap`]: {
+        appVersion: "3.4.0",
+        connectInstanceId: "home-server",
+      },
+    });
+    await playOn(SERVER);
+    await connect();
+
+    expect(given()["1"]).toBe(
+      `${HOME}/api/library/stream/12/1?token=t#type=audio/flac`,
+    );
+  });
 });
