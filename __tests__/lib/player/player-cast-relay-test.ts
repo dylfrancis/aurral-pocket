@@ -267,11 +267,32 @@ describe("the server's address at home", () => {
     await setCastLocalAddress("");
   });
 
+  /** Aurral's open bootstrap, as it answers at any address. */
+  const SETUP = {
+    status: "ok",
+    appVersion: "3.4.0",
+    api: { version: 2, features: ["streamFlac"] },
+    authRequired: false,
+    oidcEnabled: false,
+    dateTimeFormat: "browser",
+  };
+  /** The same server's, signed in through its own address. */
+  const SIGNED_IN = {
+    ...SETUP,
+    authRequired: true,
+    timestamp: "2026-12-16T20:00:00.000Z",
+    user: { id: 1, username: "ada", role: "user", permissions: {} },
+    localNetworkBypass: { enabled: false, eligible: false, active: false },
+  };
+
   it("plays from the one the listener saved, once it answers, with nothing of the session sent to ask", async () => {
     await setCastLocalAddress(HOME);
     answers({
-      [`${SERVER}/api/health/bootstrap`]: { appVersion: "3.4.0" },
-      [`${HOME}/api/health/bootstrap`]: { appVersion: "3.4.0" },
+      [`${SERVER}/api/health/bootstrap`]: SIGNED_IN,
+      [`${HOME}/api/health/bootstrap`]: {
+        ...SETUP,
+        timestamp: "2026-12-16T20:00:01.000Z",
+      },
     });
     await playOn(SERVER);
     await connect();
@@ -287,7 +308,7 @@ describe("the server's address at home", () => {
 
   it("keeps the server's own address while the saved one doesn't answer", async () => {
     await setCastLocalAddress(HOME);
-    answers({ [`${SERVER}/api/health/bootstrap`]: { appVersion: "3.4.0" } });
+    answers({ [`${SERVER}/api/health/bootstrap`]: SIGNED_IN });
     await playOn(SERVER);
     await connect();
 
@@ -297,10 +318,25 @@ describe("the server's address at home", () => {
     );
   });
 
+  it("keeps the server's own address when another Aurral answers at the saved one", async () => {
+    await setCastLocalAddress(HOME);
+    answers({
+      [`${SERVER}/api/health/bootstrap`]: SIGNED_IN,
+      // Someone else's server, on the network the device is on now.
+      [`${HOME}/api/health/bootstrap`]: { ...SETUP, dateTimeFormat: "24h" },
+    });
+    await playOn(SERVER);
+    await connect();
+
+    expect(given()["1"]).toBe(
+      `${SERVER}/api/library/stream/12/1?token=t#type=audio/flac`,
+    );
+  });
+
   it("finds it for an admin on an aurral.dev address, among the ones the server lists, by the server's name", async () => {
     answers({
       [`${SERVER}/api/health/bootstrap`]: {
-        appVersion: "3.4.0",
+        ...SIGNED_IN,
         connectInstanceId: "home-server",
         user: { id: 1, username: "ada", role: "admin", permissions: {} },
       },
@@ -313,11 +349,11 @@ describe("the server's address at home", () => {
         ],
       },
       "http://192.168.1.11:3001/api/health/bootstrap": {
-        appVersion: "3.4.0",
+        ...SETUP,
         connectInstanceId: "another-server",
       },
       [`${HOME}/api/health/bootstrap`]: {
-        appVersion: "3.4.0",
+        ...SETUP,
         connectInstanceId: "home-server",
       },
     });

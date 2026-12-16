@@ -5,6 +5,7 @@ import {
   castLocalAddress,
   normalizeLocalAddress,
 } from "@/lib/cast-local-address";
+import { isRecord } from "@/lib/is-record";
 import { notePlayer } from "@/lib/player/player-log";
 import { fetchServerHealth } from "@/lib/server-health";
 import { timeoutSignal } from "@/lib/timeout-signal";
@@ -60,16 +61,18 @@ async function findLocal(server: string): Promise<Found> {
     fetchServerHealth().catch(() => null),
     castLocalAddress(),
   ]);
-  // Without an aurral.dev address the server has no name to check by, so the
-  // address the listener gave is taken on their word.
-  const instance = health?.connectInstanceId;
-  const savedAnswers =
-    !!saved && saved !== server && (await answersAs(saved, instance));
-  if (savedAnswers) return { local: saved, why: "the one saved" };
-  const savedWhy = saved ? "the saved one didn't answer" : "none saved";
-  // Only an admin may ask the server for its addresses, which are only worth
-  // trying with a name to check them by.
-  if (!instance || health?.user?.role !== "admin") {
+  if (!health) return { local: null, why: "the server didn't answer" };
+  const serverSetup = setupOf(health);
+  const savedAt = saved && saved !== server ? await setupAt(saved) : null;
+  if (savedAt === serverSetup) return { local: saved, why: "the one saved" };
+  const savedWhy = !saved
+    ? "none saved"
+    : savedAt
+      ? "the saved one answered as another server"
+      : "the saved one didn't answer";
+  // Only an admin may ask the server for its addresses, and only an aurral.dev
+  // one has a name that tells it apart from another Aurral set up the same.
+  if (!health.connectInstanceId || health.user?.role !== "admin") {
     return { local: null, why: savedWhy };
   }
   const hints = await getConnectStatus().then(
@@ -79,10 +82,8 @@ async function findLocal(server: string): Promise<Found> {
   const candidates = hints
     .map(normalizeLocalAddress)
     .filter((hint): hint is string => !!hint && hint !== saved);
-  const answers = await Promise.all(
-    candidates.map((hint) => answersAs(hint, instance)),
-  );
-  const local = candidates.find((_, i) => answers[i]) ?? null;
+  const setups = await Promise.all(candidates.map(setupAt));
+  const local = candidates.find((_, i) => setups[i] === serverSetup) ?? null;
   return local
     ? { local, why: "one the server listed" }
     : {
@@ -92,31 +93,53 @@ async function findLocal(server: string): Promise<Found> {
 }
 
 /**
- * Whether Aurral answers at `base`, as the server named `instance` when
- * there's a name. Its bootstrap is open, so no token or header leaves the
- * phone before the server is known.
+ * What Aurral's bootstrap says the same at every address, signed in or not:
+ * its version and setup, and its name while it has an aurral.dev address.
+ * Another Aurral at the saved address, on the network the device is on now,
+ * almost always differs in one, so the session's token doesn't go to it. A
+ * default install of the same version can still match. Whether sign-in is
+ * required isn't one, since Aurral answers that by who asks.
  */
-async function answersAs(
-  base: string,
-  instance: string | undefined,
-): Promise<boolean> {
+const SAME_AT_EVERY_ADDRESS = [
+  "appVersion",
+  "api",
+  "connectInstanceId",
+  "proxyAuthEnabled",
+  "oidcEnabled",
+  "oidcLogoutUrl",
+  "oidcOnly",
+  "googleLoginEnabled",
+  "ssoOnly",
+  "onboardingRequired",
+  "dateTimeFormat",
+] as const;
+
+function setupOf(bootstrap: object): string {
+  const fields = bootstrap as Record<string, unknown>;
+  return JSON.stringify(
+    SAME_AT_EVERY_ADDRESS.map((key) => fields[key] ?? null),
+  );
+}
+
+/**
+ * The setup of the Aurral answering at `base`, or null when none does. Its
+ * bootstrap is open, so no token or header leaves the phone before the server
+ * is known.
+ */
+async function setupAt(base: string): Promise<string | null> {
   const timeout = timeoutSignal(PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(`${base}/api/health/bootstrap`, {
       redirect: "error",
       signal: timeout.signal,
     });
-    if (!response.ok) return false;
-    const body = (await response.json()) as {
-      appVersion?: unknown;
-      connectInstanceId?: unknown;
-    };
-    return (
-      typeof body.appVersion === "string" &&
-      (!instance || body.connectInstanceId === instance)
-    );
+    if (!response.ok) return null;
+    const body: unknown = await response.json();
+    return isRecord(body) && typeof body.appVersion === "string"
+      ? setupOf(body)
+      : null;
   } catch {
-    return false;
+    return null;
   } finally {
     timeout.clear();
   }
