@@ -126,7 +126,7 @@ CI runs both `npm test` and `npm run test:android`, so run both before pushing. 
 
 ### API contract check
 
-`check:api-contract` calls every endpoint pocket uses on the pinned Aurral version. It fails when a route is gone, a response loses a key or changes a type, or the server reports an API version or feature pocket doesn't know. CI runs it on pull requests that touch `lib/api/`, on pushes to `main`, and weekly.
+`check:api-contract` calls every endpoint pocket uses on the pinned Aurral version. It fails when a route is gone, a response loses a key or changes a type, or the server reports an API version or feature pocket doesn't know. CI runs it on pull requests that touch `lib/api/`, on pushes to `main` and release branches, and weekly.
 
 To run it locally:
 
