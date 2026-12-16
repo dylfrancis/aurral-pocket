@@ -788,8 +788,8 @@ export function AlbumDetailScreen() {
             onPlay={() => void playAlbum(listTracks, playContext)}
             onShuffle={() => void shuffleAlbum(listTracks, playContext)}
           >
-            {/* Shows while the album loads, so the heart doesn't pop in. The
-                spacer keeps Play centered when the album can't be favorited. */}
+            {/* Shows while the album loads, so the heart doesn't pop in. An
+                album that can't be favorited gets Play and Shuffle pills. */}
             {albumLoading || album?.identityKey ? (
               <CircleButton
                 icon={isFavorite ? "favorited" : "favorite"}
@@ -801,9 +801,7 @@ export function AlbumDetailScreen() {
                 }
                 onPress={handleToggleFavorite}
               />
-            ) : (
-              <View style={styles.circleSpacer} />
-            )}
+            ) : null}
           </PlayRow>
 
           {!listsTracks ? (
@@ -896,9 +894,6 @@ const styles = StyleSheet.create({
     borderRadius: COVER_RADIUS,
     overflow: "hidden",
     boxShadow: ARTWORK_SHADOW,
-  },
-  circleSpacer: {
-    width: PLAY_ROW_HEIGHT,
   },
   centered: {
     textAlign: "center",
