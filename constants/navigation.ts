@@ -112,6 +112,14 @@ export function layoutSearchBar(
   };
 }
 
+/**
+ * The space iOS leaves under a header's search bar before the page starts,
+ * measured on an iPhone at 10 points. A row right under the bar takes this off
+ * its top padding, so the bar is as far from it as the next row is. Android's
+ * search sits in the toolbar and leaves none.
+ */
+export const SEARCH_BAR_BOTTOM_GAP = IS_IOS ? 10 : 0;
+
 type ThemeColors = { background: string; text: string; subtle: string };
 
 /**

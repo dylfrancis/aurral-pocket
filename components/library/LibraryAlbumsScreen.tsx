@@ -143,6 +143,7 @@ export function LibraryAlbumsScreen({
       favorites && hasShownAlbums ? (
         <ListPlayRow
           title="Favorite Albums"
+          underSearchBar
           disabled={songsLoading || (isOffline && !showSaved)}
           onPlay={() => playFavorites(false)}
           onShuffle={() => playFavorites(true)}
@@ -162,6 +163,7 @@ export function LibraryAlbumsScreen({
       genre ? (
         <ListPlayRow
           title={genre}
+          underSearchBar
           disabled={songsLoading || isOffline}
           onPlay={() =>
             void readAndPlay(

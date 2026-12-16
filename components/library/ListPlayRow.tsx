@@ -9,6 +9,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { PLAY_ROW_HEIGHT } from "@/components/ui/PlayRow";
 import { Text } from "@/components/ui/Text";
 import type { IconKey } from "@/constants/icons";
+import { SEARCH_BAR_BOTTOM_GAP } from "@/constants/navigation";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
@@ -21,17 +22,20 @@ export function ListPlayRow({
   disabled,
   onPlay,
   onShuffle,
+  underSearchBar = false,
   style,
 }: {
   title: string;
   disabled?: boolean;
   onPlay: () => void;
   onShuffle: () => void;
+  /** First under the header's search bar, which leaves its own space. */
+  underSearchBar?: boolean;
   /** Overrides the row's padding, for a list whose next row brings its own. */
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={[styles.row, style]}>
+    <View style={[styles.row, underSearchBar && styles.underSearchBar, style]}>
       <PillButton
         icon="play"
         label="Play"
@@ -91,12 +95,17 @@ function PillButton({
   );
 }
 
+const ROW_PADDING = 16;
+
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 16,
+    paddingVertical: ROW_PADDING,
+  },
+  underSearchBar: {
+    paddingTop: ROW_PADDING - SEARCH_BAR_BOTTOM_GAP,
   },
   pill: {
     flex: 1,
