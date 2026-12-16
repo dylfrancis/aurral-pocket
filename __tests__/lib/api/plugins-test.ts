@@ -1,6 +1,10 @@
 import { fetch } from "expo/fetch";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { runPluginAction } from "@/lib/api/plugins";
+import {
+  getAlbumGroups,
+  getPluginActions,
+  runPluginAction,
+} from "@/lib/api/plugins";
 import type { PluginAction } from "@/lib/types/plugins";
 
 const requests = jest.mocked(fetch);
@@ -33,6 +37,14 @@ function answerAfter(ms: number, message: string) {
     });
 }
 
+function answer(body: unknown) {
+  return {
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify(body),
+  } as Awaited<ReturnType<typeof fetch>>;
+}
+
 beforeEach(() => {
   jest.useFakeTimers();
   requests.mockReset();
@@ -59,6 +71,44 @@ describe("runPluginAction", () => {
         method: "POST",
         body: JSON.stringify({ playlistId: "flow-1" }),
       }),
+    );
+  });
+});
+
+describe("getPluginActions", () => {
+  it("says whether a plugin groups albums", async () => {
+    requests.mockResolvedValue(
+      answer({ actions: [SYNC_TO_BOX], albumGroups: true }),
+    );
+
+    await expect(getPluginActions()).resolves.toEqual({
+      actions: [SYNC_TO_BOX],
+      albumGroups: true,
+    });
+  });
+
+  it("reads no actions and no album groups from an empty answer", async () => {
+    requests.mockResolvedValue(answer({}));
+
+    await expect(getPluginActions()).resolves.toEqual({
+      actions: [],
+      albumGroups: false,
+    });
+  });
+});
+
+describe("getAlbumGroups", () => {
+  it("asks for the Library album's groups by its id", async () => {
+    const groups = {
+      tab: "By work",
+      groups: [{ title: "Symphony No. 4", tracks: [{ trackId: 101 }] }],
+    };
+    requests.mockResolvedValue(answer(groups));
+
+    await expect(getAlbumGroups("14")).resolves.toEqual(groups);
+    expect(requests).toHaveBeenCalledWith(
+      "https://fixture.example/api/plugins/album-groups/14",
+      expect.objectContaining({ method: "GET" }),
     );
   });
 });
