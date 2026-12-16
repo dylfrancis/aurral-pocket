@@ -283,11 +283,9 @@ export function EditorialPlaylistScreen() {
               onPlay={() => playLibrarySongs({ shuffled: false })}
               onShuffle={() => playLibrarySongs({ shuffled: true })}
             >
-              {/* The spacer keeps Play centered for someone who can't save
-                  playlists. */}
-              {!hasPlaylistAccess ? (
-                <View style={styles.circleSpacer} />
-              ) : libraryPlaylistId ? (
+              {/* Someone who can't save playlists gets Play and Shuffle
+                  pills. */}
+              {!hasPlaylistAccess ? null : libraryPlaylistId ? (
                 <CircleButton
                   icon="openInLibrary"
                   size={PLAY_ROW_HEIGHT}
@@ -332,9 +330,5 @@ const styles = StyleSheet.create({
   },
   description: {
     textAlign: "center",
-  },
-  circleSpacer: {
-    width: PLAY_ROW_HEIGHT,
-    height: PLAY_ROW_HEIGHT,
   },
 });
