@@ -218,6 +218,7 @@ export {
   leaveCastDevice,
   lookForCastDevices,
   playOnCastDevice,
+  setCastQuality,
   setCastRelay,
   setGoogleCast,
 } from "@/lib/player/cast-playback";

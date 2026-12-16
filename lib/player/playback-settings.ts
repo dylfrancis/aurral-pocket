@@ -45,6 +45,8 @@ export type PlaybackSettings = {
   googleCast: boolean;
   /** Android only: Cast devices the phone relays to, by their list id. */
   castRelayDevices: string[];
+  /** What Cast devices get of a song bigger than MP3 320. See CastQuality. */
+  castQuality: CastQuality;
   /**
    * The Discord status gets a View on Aurral button, through a public
    * aurral.org link made for each song.
@@ -52,6 +54,14 @@ export type PlaybackSettings = {
   discordTrackLinks: boolean;
   transcoding: TranscodingSettings;
 };
+
+/**
+ * Automatic sends MP3 320 only when a device's songs would go through
+ * aurral.dev, whose stalls make a speaker that holds seconds of FLAC skip.
+ * Original never converts, MP3 320 always does.
+ */
+export const CAST_QUALITIES = ["automatic", "original", "mp3"] as const;
+export type CastQuality = (typeof CAST_QUALITIES)[number];
 
 export const PREFETCH_OPTIONS: readonly number[] = [0, 1, 3, 5, 10];
 export const QUEUE_LIMIT_OPTIONS: readonly number[] = [0, 25, 50, 100, 200];
@@ -80,6 +90,7 @@ export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   saveVolume: null,
   googleCast: false,
   castRelayDevices: [],
+  castQuality: "automatic",
   discordTrackLinks: false,
   transcoding: DEFAULT_TRANSCODING,
 };
@@ -286,6 +297,9 @@ function parse(raw: string | null): PlaybackSettings {
             (id): id is string => typeof id === "string",
           )
         : DEFAULT_PLAYBACK_SETTINGS.castRelayDevices,
+      castQuality:
+        CAST_QUALITIES.find((quality) => quality === value.castQuality) ??
+        DEFAULT_PLAYBACK_SETTINGS.castQuality,
       discordTrackLinks: value.discordTrackLinks === true,
       transcoding: parseTranscoding(value.transcoding),
     };

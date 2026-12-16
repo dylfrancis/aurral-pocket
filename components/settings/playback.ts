@@ -3,8 +3,10 @@ import type { FavoritesSaveMode } from "@/lib/offline/saved-library";
 import type { StorageVolume } from "@/lib/offline/storage-volumes";
 import {
   CACHE_SIZE_OPTIONS,
+  CAST_QUALITIES,
   PREFETCH_OPTIONS,
   QUEUE_LIMIT_OPTIONS,
+  type CastQuality,
 } from "@/lib/player/playback-settings";
 import {
   supportsTranscodeFormat,
@@ -36,6 +38,24 @@ export const CACHE_SIZE_CHOICES: SettingsPickerOption[] =
     value,
     label: value >= 1e9 ? `${value / 1e9} GB` : `${value / 1e6} MB`,
   }));
+
+const CAST_QUALITY_LABELS: Record<CastQuality, string> = {
+  automatic: "Automatic",
+  original: "Original",
+  mp3: "MP3 320",
+};
+
+export const CAST_QUALITY_CHOICES: SettingsPickerOption[] = CAST_QUALITIES.map(
+  (quality, value) => ({ value, label: CAST_QUALITY_LABELS[quality] }),
+);
+
+export function castQualityValue(quality: CastQuality): number {
+  return CAST_QUALITIES.indexOf(quality);
+}
+
+export function castQualityAt(value: number): CastQuality {
+  return CAST_QUALITIES[value] ?? "automatic";
+}
 
 function formatChoices(unconvertedLabel: string): SettingsPickerOption[] {
   return [
