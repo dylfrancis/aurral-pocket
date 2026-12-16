@@ -32,7 +32,7 @@ async function settle() {
 }
 
 describe("playback settings", () => {
-  it("start at one track ahead, a gigabyte of cache, no queue limit, saves on internal storage, Wi-Fi Only, Turn Up Quiet Tracks, Google Cast and Discord song links off, no Cast device relayed to, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
+  it("start at one track ahead, a gigabyte of cache, no queue limit, saves on internal storage, Wi-Fi Only, Turn Up Quiet Tracks, Google Cast and Discord song links off, no Cast device relayed to, Automatic Cast quality, and Autoplay, levelling, the lyrics screen and saved lyrics on", async () => {
     await start();
 
     expect(settings.getPlaybackSettings()).toEqual({
@@ -48,6 +48,7 @@ describe("playback settings", () => {
       saveVolume: null,
       googleCast: false,
       castRelayDevices: [],
+      castQuality: "automatic",
       discordTrackLinks: false,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
@@ -66,6 +67,7 @@ describe("playback settings", () => {
       saveVolume: "1234-ABCD",
       googleCast: true,
       castRelayDevices: ["kitchen"],
+      castQuality: "original",
       discordTrackLinks: true,
     });
     const transcoding = {
@@ -95,6 +97,7 @@ describe("playback settings", () => {
       saveVolume: "1234-ABCD",
       googleCast: true,
       castRelayDevices: ["kitchen"],
+      castQuality: "original",
       discordTrackLinks: true,
       transcoding,
     });
@@ -151,6 +154,7 @@ describe("playback settings", () => {
         prefetchAhead: 7,
         queueLimit: 100,
         cacheBytes: 3,
+        castQuality: "flac",
         transcoding: { wifi },
       }),
     );
@@ -171,6 +175,7 @@ describe("playback settings", () => {
       saveVolume: null,
       googleCast: false,
       castRelayDevices: [],
+      castQuality: "automatic",
       discordTrackLinks: false,
       transcoding: { ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding, wifi },
     });

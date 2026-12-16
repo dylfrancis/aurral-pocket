@@ -1,11 +1,12 @@
 import { customHeadersFor, getServerUrl } from "@/lib/api/client";
-import { castCanReachServer } from "@/lib/player/cast";
+import { castCanReachServer, onAurralConnect } from "@/lib/player/cast";
 import {
   atLocalBase,
   findCastLocalBase,
   type CastLocalBase,
 } from "@/lib/player/cast-local";
 import {
+  type CastQuality,
   getPlaybackSettings,
   setPlaybackSettings,
 } from "@/lib/player/playback-settings";
@@ -27,7 +28,8 @@ import {
  * Android the phone can also relay: it passes songs and covers on to a Cast
  * device that can't reach the server, or one the listener chose. It serves
  * only the URLs registered here, each under a random key, so the server's
- * token stays on the phone.
+ * token stays on the phone. Songs bigger than MP3 320 go as MP3 320 when the
+ * listener's Cast Quality asks, by default only through aurral.dev.
  */
 
 export { canRelayToCast };
@@ -162,6 +164,8 @@ export type CastEntry = {
   id: string;
   /** Its Cast URL, with the type after a `#`. */
   url: string;
+  /** As MP3 320, when the original is bigger. */
+  smaller?: string;
   artwork: string | null;
 };
 
@@ -176,7 +180,10 @@ type CastUrls = Record<string, string>;
 export function routeCastUrls(
   entries: CastEntry[],
 ): CastUrls | Promise<CastUrls | null> {
-  const direct = Object.fromEntries(entries.map(({ id, url }) => [id, url]));
+  const quality = getPlaybackSettings().castQuality;
+  // The phone's own address, which the relay also fetches from.
+  const fromServer = sized(entries, smallerFrom(getServerUrl(), quality));
+  const direct = Object.fromEntries(fromServer.map(({ id, url }) => [id, url]));
   const relayChoice = usesRelay;
   const localChoice = localBase;
   if (relayChoice === false && localChoice === null) return direct;
@@ -193,15 +200,30 @@ export function routeCastUrls(
       relaying = await usesRelay;
     }
     if (relaying) {
-      const urls = await throughRelay(entries);
+      const urls = await throughRelay(fromServer);
       return session === sessionCount ? urls : null;
     }
     const local = await localChoice;
     if (!local || session !== sessionCount) return fallback();
     return Object.fromEntries(
-      entries.map(({ id, url }) => [id, atLocalBase(url, local)]),
+      sized(entries, smallerFrom(local.local, quality)).map(({ id, url }) => [
+        id,
+        atLocalBase(url, local),
+      ]),
     );
   })().catch(fallback);
+}
+
+/** Whether a device fetching from `base` gets songs as MP3 320. */
+function smallerFrom(base: string, quality: CastQuality): boolean {
+  if (quality === "automatic") return onAurralConnect(base);
+  return quality === "mp3";
+}
+
+function sized(entries: CastEntry[], smaller: boolean): CastEntry[] {
+  return smaller
+    ? entries.map((entry) => ({ ...entry, url: entry.smaller ?? entry.url }))
+    : entries;
 }
 
 async function throughRelay(entries: CastEntry[]): Promise<CastUrls> {

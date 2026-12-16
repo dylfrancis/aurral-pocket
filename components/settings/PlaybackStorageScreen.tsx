@@ -3,6 +3,9 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
   CACHE_SIZE_CHOICES,
+  CAST_QUALITY_CHOICES,
+  castQualityAt,
+  castQualityValue,
   FAVORITES_SAVE_CHOICES,
   favoritesSaveAt,
   favoritesSaveValue,
@@ -31,7 +34,12 @@ import {
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
 import { CAN_TURN_UP_QUIET_TRACKS } from "@/lib/player/loudness";
-import { setGoogleCast } from "@/lib/player/player";
+import { setCastQuality, setGoogleCast } from "@/lib/player/player";
+
+const CASTING_NOTE =
+  "Plays on Cast speakers and TVs on your network. While it’s on, Google may collect usage data. After you turn it off, that stops once you close Aurral.";
+const CAST_QUALITY_NOTE =
+  "Automatic sends lossless songs as MP3 320 when they’d reach a speaker through aurral.dev, which can make it skip, and the original otherwise.";
 
 const PLAYBACK_NOTE = [
   "Prefetch keeps the next tracks on your phone while one plays, so a drop in signal doesn’t stop the music.",
@@ -256,11 +264,24 @@ export function PlaybackStorageScreen() {
               />
             ),
           })}
+          {settings.googleCast
+            ? row({
+                label: "Cast Quality",
+                trailing: (
+                  <SettingsPicker
+                    accessibilityLabel="Cast Quality"
+                    value={castQualityValue(settings.castQuality)}
+                    options={CAST_QUALITY_CHOICES}
+                    onChange={(value) => setCastQuality(castQualityAt(value))}
+                  />
+                ),
+              })
+            : null}
           <FieldGroup.SectionFooter>
             <SettingsNote>
-              Plays on Cast speakers and TVs on your network. While it’s on,
-              Google may collect usage data. After you turn it off, that stops
-              once you close Aurral.
+              {settings.googleCast
+                ? `${CASTING_NOTE} ${CAST_QUALITY_NOTE}`
+                : CASTING_NOTE}
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>

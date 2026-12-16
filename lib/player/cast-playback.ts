@@ -1,6 +1,6 @@
 import { Cast, type TrackItem } from "react-native-nitro-player";
 import { IS_ANDROID } from "@/constants/platform";
-import { castUrl, castWindow } from "@/lib/player/cast";
+import { castSmallerUrl, castUrl, castWindow } from "@/lib/player/cast";
 import {
   castAvailable,
   castRouteDevice,
@@ -11,6 +11,7 @@ import {
   setRelayToCastDevice,
 } from "@/lib/player/cast-relay";
 import {
+  type CastQuality,
   getPlaybackSettings,
   playbackSettingsReady,
   setPlaybackSettings,
@@ -137,6 +138,7 @@ function supplyCastUrls(around: string | null): void {
     tracks.map((item) => ({
       id: queueEntryId(item),
       url: castUrl(item),
+      smaller: castSmallerUrl(item),
       artwork: engineArtwork(item),
     })),
   );
@@ -172,6 +174,12 @@ export async function lookForCastDevices(): Promise<void> {
   await playbackSettingsReady();
   if (!getPlaybackSettings().googleCast || !castAvailable()) return;
   await Cast.configure();
+}
+
+/** On a device playing, the songs after the current one follow it. */
+export function setCastQuality(castQuality: CastQuality): void {
+  setPlaybackSettings({ castQuality });
+  if (player.casting) sendCastUrls();
 }
 
 /** On the device playing, only the songs after the current one follow it. */

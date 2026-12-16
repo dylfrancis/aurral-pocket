@@ -144,6 +144,7 @@ describe("PlaybackStorageScreen", () => {
       saveVolume: null,
       googleCast: true,
       castRelayDevices: [],
+      castQuality: "automatic",
       discordTrackLinks: false,
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
@@ -154,6 +155,18 @@ describe("PlaybackStorageScreen", () => {
       if (checked.includes(index)) expect(toggle).toBeChecked();
       else expect(toggle).not.toBeChecked();
     }
+  });
+
+  it("offers Cast Quality only while Google Cast is on", async () => {
+    await render(<PlaybackStorageScreen />);
+    expect(screen.queryByLabelText("Cast Quality")).toBeNull();
+
+    await act(async () => setPlaybackSettings({ googleCast: true }));
+    await fireEvent.press(
+      within(screen.getByLabelText("Cast Quality")).getByLabelText("MP3 320"),
+    );
+
+    expect(getPlaybackSettings().castQuality).toBe("mp3");
   });
 
   it("offers Save Offline To only with an SD card in, and saves new songs where it's set", async () => {
