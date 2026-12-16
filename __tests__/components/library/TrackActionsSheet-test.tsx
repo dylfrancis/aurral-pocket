@@ -188,7 +188,10 @@ beforeEach(() => {
     tracks: [],
     playlistSongIds: [],
   });
-  mockGetPluginActions.mockResolvedValue([NOTE_TRACKS]);
+  mockGetPluginActions.mockResolvedValue({
+    actions: [NOTE_TRACKS],
+    albumGroups: false,
+  });
   mockRunPluginAction.mockResolvedValue("Noted");
 });
 

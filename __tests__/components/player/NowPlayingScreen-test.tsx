@@ -414,7 +414,7 @@ beforeEach(() => {
   mockGetCanonicalAlbumTracks.mockResolvedValue([]);
   mockUpdateLibraryFavorites.mockResolvedValue({ changedIds: [] });
   mockGetLyrics.mockResolvedValue(null);
-  mockGetPluginActions.mockResolvedValue([]);
+  mockGetPluginActions.mockResolvedValue({ actions: [], albumGroups: false });
 });
 
 // Songs added to the queue would stay for the next test's album.
@@ -771,7 +771,10 @@ describe("NowPlayingScreen", () => {
       label: "Note these tracks",
       target: "track",
     };
-    mockGetPluginActions.mockResolvedValue([noteTracks]);
+    mockGetPluginActions.mockResolvedValue({
+      actions: [noteTracks],
+      albumGroups: false,
+    });
     mockRunPluginAction.mockResolvedValue("Noted");
     const airbag = {
       ...track("76", "Airbag"),
