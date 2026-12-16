@@ -21,6 +21,7 @@ jest.mock("@/lib/api/library", () => ({
 
 jest.mock("@/lib/api/plugins", () => ({
   getPluginActions: jest.fn(),
+  getAlbumGroups: jest.fn(),
   runPluginAction: jest.fn(),
 }));
 
@@ -69,6 +70,7 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn(),
   notificationAsync: jest.fn(),
+  selectionAsync: jest.fn(),
   ImpactFeedbackStyle: { Medium: "medium" },
   NotificationFeedbackType: { Warning: "warning" },
 }));
@@ -199,7 +201,14 @@ import {
   setAlbumEdition,
   updateLibraryFavorites,
 } from "@/lib/api/library";
-import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
+import {
+  getAlbumGroups,
+  getPluginActions,
+  runPluginAction,
+} from "@/lib/api/plugins";
+import { resetAlbumGroupsViewForTests } from "@/hooks/plugins/use-album-groups";
+import type { AlbumGroups } from "@/lib/types/plugins";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { albumRouteParams } from "@/lib/library-read";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
@@ -225,6 +234,7 @@ const mockSetAlbumEdition = setAlbumEdition as jest.Mock;
 const mockRequestTrackDownload = requestTrackDownload as jest.Mock;
 const mockGetPluginActions = getPluginActions as jest.Mock;
 const mockRunPluginAction = runPluginAction as jest.Mock;
+const mockGetAlbumGroups = getAlbumGroups as jest.Mock;
 
 const album: Album = {
   id: "14",
@@ -261,15 +271,18 @@ async function openAlbumPage(album: Album, artistMbid = "artist-mb") {
   return queryClient;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
+  // Which album view was picked lives past a test, as past an album.
+  resetAlbumGroupsViewForTests();
+  await AsyncStorage.clear();
   mockHasPermission.mockReturnValue(true);
   mockUseLibraryTracks.mockReturnValue({ data: [], isLoading: false });
   mockCanAddToPlaylist = false;
   // clearAllMocks keeps a test's edition, which would list rows in the next.
   mockGetReleaseGroupTracks.mockResolvedValue([]);
   mockGetReleaseGroupPreviews.mockResolvedValue({});
-  mockGetPluginActions.mockResolvedValue([]);
+  mockGetPluginActions.mockResolvedValue({ actions: [], albumGroups: false });
   mockRunPluginAction.mockResolvedValue("Noted");
   jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
     buttons?.find((button) => button.style === "destructive")?.onPress?.();
@@ -643,7 +656,10 @@ describe("AlbumDetailScreen", () => {
       label: "Note this album",
       target: "album",
     };
-    mockGetPluginActions.mockResolvedValue([noteAlbum]);
+    mockGetPluginActions.mockResolvedValue({
+      actions: [noteAlbum],
+      albumGroups: false,
+    });
     await openAlbumPage(album);
 
     await fireEvent.press(await screen.findByText("Note this album"));
@@ -1216,6 +1232,150 @@ describe("AlbumDetailScreen", () => {
     );
   });
 
+  describe("a plugin's album groups", () => {
+    const track = (
+      id: string,
+      trackName: string,
+      trackNumber: number,
+      durationMs: number,
+    ) =>
+      ({
+        id,
+        mbid: "",
+        trackName,
+        title: trackName,
+        trackNumber,
+        durationMs,
+        hasFile: true,
+        streamPath: `/library/stream/14/${id}`,
+        artistName: "Berliner Philharmoniker · Herbert von Karajan",
+      }) as Track;
+    const allegro = track(
+      "101",
+      "Symphony No. 4 in E minor, Op. 98: I. Allegro non troppo",
+      1,
+      754_000,
+    );
+    const andante = track(
+      "102",
+      "Symphony No. 4 in E minor, Op. 98: II. Andante moderato",
+      2,
+      690_000,
+    );
+    const overture = track("103", "Academic Festival Overture", 3, 600_000);
+    const byWork: AlbumGroups = {
+      tab: "By work",
+      groups: [
+        {
+          label: "Johannes Brahms",
+          title: "Symphony No. 4 in E minor, Op. 98",
+          detail: "Recorded 1963",
+          tracks: [
+            {
+              trackId: 101,
+              number: "I",
+              title: "Allegro non troppo",
+              artist: "Berliner Philharmoniker",
+            },
+            { trackId: 102, number: "II", title: "Andante moderato" },
+          ],
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      mockGetPluginActions.mockResolvedValue({
+        actions: [],
+        albumGroups: true,
+      });
+      mockGetAlbumGroups.mockResolvedValue(byWork);
+      mockUseLibraryTracks.mockReturnValue({
+        data: [allegro, andante, overture],
+        isLoading: false,
+      });
+    });
+
+    it("lists the album under the plugin's headings, in album order", async () => {
+      await openAlbumPage(album);
+
+      expect(await screen.findByText("By work")).toBeTruthy();
+      expect(mockGetAlbumGroups).toHaveBeenCalledWith("14", expect.anything());
+      expect(screen.getByText("Johannes Brahms")).toBeTruthy();
+      expect(
+        screen.getByText("Symphony No. 4 in E minor, Op. 98"),
+      ).toBeTruthy();
+      expect(screen.getByText("Recorded 1963")).toBeTruthy();
+      // The two movements' lengths together.
+      expect(screen.getByText("24:04")).toBeTruthy();
+      expect(screen.getByText("Allegro non troppo")).toBeTruthy();
+      expect(screen.getByText("Berliner Philharmoniker")).toBeTruthy();
+      expect(screen.getByText("Andante moderato")).toBeTruthy();
+      expect(screen.getAllByText("II").length).toBeGreaterThan(0);
+      expect(screen.getByText("Other tracks")).toBeTruthy();
+      expect(screen.getByText("Academic Festival Overture")).toBeTruthy();
+      expect(screen.queryByText(allegro.trackName)).toBeNull();
+    });
+
+    it("marks the shown view's tab as selected", async () => {
+      await openAlbumPage(album);
+      await screen.findByText("By work");
+
+      expect(
+        screen.getByRole("tab", { name: "By work", selected: true }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("tab", { name: "By track", selected: false }),
+      ).toBeTruthy();
+    });
+
+    it("plays the album in its order, under the tracks' own names", async () => {
+      await openAlbumPage(album);
+      await screen.findByText("Allegro non troppo");
+
+      await fireEvent.press(screen.getByText("Play"));
+
+      expect(mockPlayAlbum).toHaveBeenCalledWith(
+        [allegro, andante, overture],
+        expect.anything(),
+      );
+    });
+
+    it("switches to By track, and remembers it", async () => {
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("By track"));
+
+      expect(screen.getByText(allegro.trackName)).toBeTruthy();
+      expect(screen.queryByText("Allegro non troppo")).toBeNull();
+      expect(screen.queryByText("Other tracks")).toBeNull();
+      expect(await AsyncStorage.getItem("album_groups_view")).toBe("tracks");
+    });
+
+    it("keeps the plain list, with no tabs, when the plugin fails", async () => {
+      mockGetAlbumGroups.mockRejectedValue(
+        new Error("Plugin album groups failed"),
+      );
+      await openAlbumPage(album);
+
+      expect(await screen.findByText(allegro.trackName)).toBeTruthy();
+      await waitFor(() => expect(mockGetAlbumGroups).toHaveBeenCalled());
+      expect(screen.queryByText("By work")).toBeNull();
+      expect(screen.queryByText("By track")).toBeNull();
+    });
+
+    it("asks for no groups when no plugin groups albums", async () => {
+      mockGetPluginActions.mockResolvedValue({
+        actions: [],
+        albumGroups: false,
+      });
+      await openAlbumPage(album);
+
+      expect(await screen.findByText(allegro.trackName)).toBeTruthy();
+      expect(mockGetAlbumGroups).not.toHaveBeenCalled();
+      expect(screen.queryByText("By work")).toBeNull();
+    });
+  });
+
   describe("editions", () => {
     const editions = [
       { id: "rel-std", name: "Standard", date: "1997-05-21", trackCount: 12 },
@@ -1287,6 +1447,27 @@ describe("AlbumDetailScreen", () => {
       );
       await screen.findByText("Your Library has the Standard edition.");
     }
+
+    it("leaves a plugin's album groups out of another edition's list", async () => {
+      mockGetPluginActions.mockResolvedValue({
+        actions: [],
+        albumGroups: true,
+      });
+      mockGetAlbumGroups.mockResolvedValue({
+        tab: "By side",
+        groups: [{ title: "Side A", tracks: [{ trackId: 101 }] }],
+      });
+      await openAlbumPage(album);
+      expect(await screen.findByText("Side A")).toBeTruthy();
+
+      await fireEvent.press(
+        await screen.findByLabelText(/^Collector's edition/),
+      );
+      await screen.findByText("Your Library has the Standard edition.");
+
+      expect(screen.queryByText("By side")).toBeNull();
+      expect(screen.queryByText("Side A")).toBeNull();
+    });
 
     it("lists another edition's tracks, and plays the ones the Library has in its order", async () => {
       await previewCollectorsEdition();
