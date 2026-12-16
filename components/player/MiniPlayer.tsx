@@ -12,6 +12,7 @@ import {
 } from "@/components/player/mini-player-cover";
 import { deviceIcon } from "@/components/player/AurralDevices";
 import { PlayerArtwork } from "@/components/player/PlayerArtwork";
+import { MarqueeText } from "@/components/ui/MarqueeText";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useCoverColor } from "@/hooks/player/use-cover-color";
@@ -106,13 +107,12 @@ export function MiniPlayer({ compact = false }: MiniPlayerProps) {
             </Animated.View>
             {!compact && (
               <View style={styles.meta}>
-                <Text
+                <MarqueeText
                   variant="body"
-                  numberOfLines={1}
                   style={[Fonts.medium, { color: colors.text }]}
                 >
                   {track.title}
-                </Text>
+                </MarqueeText>
                 {controlled ? (
                   <DeviceLine device={controlled} />
                 ) : (
