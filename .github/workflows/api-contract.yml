@@ -10,7 +10,7 @@ on:
       - ".aurral-version"
       - ".github/workflows/api-contract.yml"
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   # Scheduled runs are dispatched from the home server: see scripts/scheduler.
   workflow_dispatch:
 
