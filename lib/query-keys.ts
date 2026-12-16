@@ -260,4 +260,6 @@ export const pluginKeys = {
   actions: () => ["plugins", "actions"] as const,
   // Every run shares this key, so a menu can tell which actions are running.
   run: () => ["plugins", "run"] as const,
+  albumGroups: (albumId: string) =>
+    ["plugins", "album-groups", albumId] as const,
 };

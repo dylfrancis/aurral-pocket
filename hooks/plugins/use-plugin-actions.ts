@@ -31,6 +31,19 @@ function runKey(action: PluginAction, inputJson: string): string {
   return `${action.pluginId}/${action.id}/${inputJson}`;
 }
 
+function usePluginActionsQuery() {
+  return useQuery({
+    queryKey: pluginKeys.actions(),
+    queryFn: getPluginActions,
+    staleTime: ACTIONS_STALE_MS,
+  });
+}
+
+/** Whether an enabled plugin groups album tracks, so album pages ask for them. */
+export function useHasPluginAlbumGroups(): boolean {
+  return usePluginActionsQuery().data?.albumGroups === true;
+}
+
 /**
  * None while `input` is null. Each result is toasted, even once the menu's
  * screen has closed.
@@ -39,11 +52,7 @@ export function usePluginActions<T extends PluginActionTarget>(
   target: T,
   input: PluginActionInputByTarget[T] | null,
 ): PluginMenuItem[] {
-  const { data: actions } = useQuery({
-    queryKey: pluginKeys.actions(),
-    queryFn: getPluginActions,
-    staleTime: ACTIONS_STALE_MS,
-  });
+  const actions = usePluginActionsQuery().data?.actions;
   const running = useMutationState({
     filters: { mutationKey: pluginKeys.run(), status: "pending" },
     select: (mutation) => {
