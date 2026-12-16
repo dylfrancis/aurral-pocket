@@ -1,6 +1,7 @@
 import type {
   LibraryAlbumSortMode,
   LibraryArtistSortMode,
+  LibrarySongSortMode,
 } from "@/components/library/AlbumSortPicker";
 import type { LibraryListParams, LibrarySort } from "@/lib/types/library";
 
@@ -44,6 +45,35 @@ export function artistServerSort(mode: LibraryArtistSortMode): LibrarySort {
     case "random":
       return "name";
   }
+}
+
+// The artist list has no Z-A, so every name and artist order opens on
+// Alphabetical.
+const ARTIST_SORT_FOR_FAVORITES: Record<
+  LibrarySongSortMode,
+  LibraryArtistSortMode
+> = {
+  favorited: "favorited",
+  "name-asc": "alpha",
+  "name-desc": "alpha",
+  "artist-asc": "alpha",
+  "artist-desc": "alpha",
+  newest: "recent",
+  played: "played",
+  plays: "plays",
+  released: "released",
+};
+
+/**
+ * The artist list's order nearest to a Favorites sort, so Favorite Artists
+ * opens on the order of the row it came from. Undefined for anything else.
+ */
+export function artistSortForFavorites(
+  sort: string | undefined,
+): LibraryArtistSortMode | undefined {
+  return sort && Object.hasOwn(ARTIST_SORT_FOR_FAVORITES, sort)
+    ? ARTIST_SORT_FOR_FAVORITES[sort as LibrarySongSortMode]
+    : undefined;
 }
 
 /**

@@ -63,6 +63,32 @@ export function artistScreens(colors: ScreenColors) {
   ];
 }
 
+/** The full lists a Favorites row's heading opens. */
+export function favoritesScreens(colors: ScreenColors) {
+  return [
+    <Stack.Screen
+      key="favorite-artists"
+      name="favorite-artists"
+      options={{
+        title: "Favorite Artists",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.artists, colors),
+      }}
+    />,
+    <Stack.Screen
+      key="favorite-albums"
+      name="favorite-albums"
+      options={{
+        title: "Favorite Albums",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.albums, colors),
+      }}
+    />,
+  ];
+}
+
 /** A playlist's page and its editor, which opens in the same tab. */
 export function playlistScreens(colors: ScreenColors) {
   return [
