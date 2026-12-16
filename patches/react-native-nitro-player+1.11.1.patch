@@ -357,7 +357,7 @@ index 78470e6..8d90e45 100644
 +    fun formatSeconds(ms: Long): String = String.format(Locale.US, "%.1f", ms / 1000.0)
  }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
-index 3b00b84..0d4ddc8 100644
+index 3b00b84..2e6ea88 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCast.kt
 @@ -10,6 +10,7 @@ import androidx.media3.common.Timeline
@@ -378,18 +378,19 @@ index 3b00b84..0d4ddc8 100644
      // A live stream's position is just time listened, so there is nothing at that offset to resume.
      // An item that hasn't loaded yet (placeholder window) keeps its position.
      val canResumePosition = !isLiveStream(local)
-@@ -46,7 +48,10 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
+@@ -46,7 +48,11 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
      playerListener?.let { local.removeListener(it) }
      local.playWhenReady = false // silence local output — audio now comes from the device
  
 +    dropStreamSeek("cast")
      isCastingField = true // before building items so makeMediaItem picks remote URLs
++    lastNotedCastItem = null
 +    streamOffsetsMs.clear()
 +    NitroPlayerLogger.note("cast hand-off to the receiver: id=${currentTrack?.id} at=${NitroPlayerLogger.formatSeconds(positionMs)}s resumes=$canResumePosition playing=$wasPlaying")
      // Each session asks for fresh Cast URLs; resume where local playback was once the current one arrives.
      castUrls.clear()
      castUrlRequestedAt.clear()
-@@ -64,6 +69,7 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
+@@ -64,6 +70,7 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
      val playable = castableUpcoming(castList)
  
      if (playable.isNotEmpty()) {
@@ -397,7 +398,7 @@ index 3b00b84..0d4ddc8 100644
          lastCastWaitTrackId = null
          val items = playable.map { makeMediaItem(it, mediaIdFor(it)) }
          // Resume mid-track only when the receiver starts on the locally playing track.
-@@ -104,13 +110,16 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
+@@ -104,13 +111,16 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
      // A live stream's receiver position is just time listened; start it at its default position (the live edge)
      // on the phone. The receiver reports live streams as buffered with no duration, so that counts as live here.
      val positionMs = if (isLiveStream(cast) || hasUnknownDuration(cast)) C.TIME_UNSET else cast.currentPosition.coerceAtLeast(0L)
@@ -415,7 +416,7 @@ index 3b00b84..0d4ddc8 100644
      lastCastWaitTrackId = null
      pendingCastAutoplay = null
      castUrls.clear()
-@@ -129,9 +138,10 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
+@@ -129,9 +139,10 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
  
      if (localList.isNotEmpty()) {
          val items = localList.map { makeMediaItem(it, mediaIdFor(it)) }
@@ -428,7 +429,7 @@ index 3b00b84..0d4ddc8 100644
          controller.localPlayer.prepare()
      }
  
-@@ -200,6 +210,7 @@ internal fun TrackPlayerCore.setCastUrlsOnQueue(urls: Map<String, String>) {
+@@ -200,6 +211,7 @@ internal fun TrackPlayerCore.setCastUrlsOnQueue(urls: Map<String, String>) {
          val items = playable.map { makeMediaItem(it, mediaIdFor(it)) }
          // The deferred hand-off load: it carries the play state the phone had at connect
          applyPendingCastAutoplay(playable.first().id)
@@ -436,7 +437,23 @@ index 3b00b84..0d4ddc8 100644
          markCastLoadInFlight(CastQueueChange.LOAD)
          controller.castPlayer.setMediaItems(items, 0, resume)
          controller.castPlayer.prepare()
-@@ -314,6 +325,7 @@ internal fun TrackPlayerCore.onCastLoadTimeout() {
+@@ -239,6 +251,7 @@ internal fun TrackPlayerCore.markCastEditInFlight(
+ }
+ 
+ private fun TrackPlayerCore.armCastChange(change: CastQueueChange) {
++    NitroPlayerLogger.note("cast queue change sent: change=$change replacing=$castLoadInFlight")
+     castLoadInFlight = true
+     castLoadChange = change
+     castLoadStaleUids = exo.player.currentTimeline.periodUids()
+@@ -283,6 +296,7 @@ private fun TrackPlayerCore.finishCastChange(receiverEmpty: Boolean) {
+     val change = castLoadChange
+     val reload = castReloadDeferred
+     val rebuild = castRebuildDeferred
++    NitroPlayerLogger.note("cast queue change reported: change=$change empty=$receiverEmpty reload=$reload rebuild=$rebuild")
+     clearCastLoadInFlight()
+     if (!receiverEmpty) castLoadRetried = false
+     when {
+@@ -314,6 +328,7 @@ internal fun TrackPlayerCore.onCastLoadTimeout() {
      val change = castLoadChange
      val reload = castReloadDeferred
      val rebuild = castRebuildDeferred
@@ -444,7 +461,60 @@ index 3b00b84..0d4ddc8 100644
      clearCastLoadInFlight()
      if (!isCastingField || !isExoInitialized || currentTracks.isEmpty()) return
      val target = currentTrackIndex.coerceIn(0, currentTracks.size - 1)
-@@ -393,7 +405,8 @@ internal fun TrackPlayerCore.showCastPicker(activity: Activity) {
+@@ -350,6 +365,52 @@ internal fun TrackPlayerCore.refreshCastPendingList() {
+     castPendingList = listOf(head) + buildUpcomingQueueTracks(head.id)
+ }
+ 
++// ── Song changes, for the player log ───────────────────────────────────────
++// The receiver moves on by itself, and the app shows a song only once the core passes the move on. These
++// lines tell a move the receiver made apart from one the app heard about. Ids only, never a URL.
++
++/** What the receiver plays, once each time it changes. */
++internal fun TrackPlayerCore.noteCastItem() {
++    if (!isCastingField || !isExoInitialized) return
++    val mediaId = exo.currentMediaItem?.mediaId
++    val index = exo.currentMediaItemIndex
++    val noted = "$mediaId@$index"
++    if (noted == lastNotedCastItem) return
++    lastNotedCastItem = noted
++    NitroPlayerLogger.note(
++        "cast receiver on: media=${mediaId?.ifEmpty { "(empty)" } ?: "none"} index=$index of=${exo.mediaItemCount} queue index=$currentTrackIndex",
++    )
++}
++
++/** A move the receiver reported that the app isn't told about, and why. */
++internal fun TrackPlayerCore.noteCastChangeKept(
++    mediaItem: MediaItem?,
++    reason: Int,
++    why: String,
++) {
++    if (!isCastingField) return
++    NitroPlayerLogger.note(
++        "cast song change not passed on: media=${mediaItem?.mediaId?.ifEmpty { "(empty)" } ?: "none"} reason=${transitionName(reason)} why=$why",
++    )
++}
++
++internal fun TrackPlayerCore.noteCastChangePassedOn(
++    track: TrackItem,
++    reason: Int,
++) {
++    if (!isCastingField) return
++    NitroPlayerLogger.note("cast song change passed on: id=${track.id} reason=${transitionName(reason)} queue index=$currentTrackIndex")
++}
++
++private fun transitionName(reason: Int): String =
++    when (reason) {
++        Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> "repeat"
++        Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "auto"
++        Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> "seek"
++        Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> "playlist"
++        else -> reason.toString()
++    }
++
+ private fun TrackPlayerCore.setMediaSessionPlayer(target: Player) {
+     try {
+         castSessionController?.let { it.mediaSession.player = target }
+@@ -393,7 +454,8 @@ internal fun TrackPlayerCore.showCastPicker(activity: Activity) {
      controller.showCastPicker(activity)
  }
  
@@ -454,7 +524,7 @@ index 3b00b84..0d4ddc8 100644
      if (receiverApplicationId != null) {
          NitroCastConfig.receiverApplicationId = receiverApplicationId
          if (castSessionController != null) {
-@@ -402,4 +415,11 @@ internal fun TrackPlayerCore.configureCast(receiverApplicationId: String?) {
+@@ -402,4 +464,11 @@ internal fun TrackPlayerCore.configureCast(receiverApplicationId: String?) {
              }
          }
      }
@@ -467,7 +537,7 @@ index 3b00b84..0d4ddc8 100644
 +    }
  }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
-index 528432b..a4b2040 100644
+index 528432b..66be224 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerCore.kt
 @@ -95,6 +95,29 @@ class TrackPlayerCore private constructor(
@@ -500,7 +570,17 @@ index 528432b..a4b2040 100644
      // ── Temporary queue ────────────────────────────────────────────────────
      internal var playNextStack: MutableList<TrackItem> = mutableListOf()
      internal var upNextQueue: MutableList<TrackItem> = mutableListOf()
-@@ -202,8 +225,8 @@ class TrackPlayerCore private constructor(
+@@ -145,6 +168,9 @@ class TrackPlayerCore private constructor(
+     /** Last track announced from a cast "waiting for URL" state — dedups onChangeTrack across updateTracks re-entries. */
+     internal var lastCastWaitTrackId: String? = null
+ 
++    /** The receiver's item the log last named, so each move is noted once (main thread only). */
++    internal var lastNotedCastItem: String? = null
++
+     /** App-supplied URLs the receiver loads instead of `track.url`, keyed by track id. Cleared each session. */
+     internal val castUrls = HashMap<String, String>()
+ 
+@@ -202,8 +228,8 @@ class TrackPlayerCore private constructor(
                  // Stop ticking while paused/idle — onIsPlayingChanged restarts it,
                  // so the main looper isn't woken every second for the process lifetime
                  if (!::exo.isInitialized || !exo.isPlaying) return
@@ -511,7 +591,7 @@ index 528432b..a4b2040 100644
                  notifyPlaybackProgress(pos, dur, if (isManuallySeeked) true else null)
                  isManuallySeeked = false
                  playerHandler.postDelayed(this, PROGRESS_INTERVAL_MS)
-@@ -222,6 +245,7 @@ class TrackPlayerCore private constructor(
+@@ -222,6 +248,7 @@ class TrackPlayerCore private constructor(
          val old = currentTracks
          val anchor = old.getOrNull(currentTrackIndex)
          currentTracks = next
@@ -519,7 +599,7 @@ index 528432b..a4b2040 100644
          if (anchor == null) return AnchorOutcome.NONE
          // A repeated track keeps its rank among the occurrences, so editing elsewhere does not jump to another copy
          val rank = old.subList(0, currentTrackIndex).count { it.id == anchor.id }
-@@ -350,6 +374,7 @@ class TrackPlayerCore private constructor(
+@@ -350,6 +377,7 @@ class TrackPlayerCore private constructor(
      }
  
      init {
@@ -528,10 +608,10 @@ index 528432b..a4b2040 100644
          // synchronously on the JNI thread during HybridObject creation.
          handler.post {
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
-index 9099e01..7f3fcd3 100644
+index 9099e01..a1f0676 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerListener.kt
-@@ -29,8 +29,31 @@ internal class TrackPlayerEventListener(
+@@ -29,14 +29,41 @@ internal class TrackPlayerEventListener(
          reason: Int,
      ) {
          with(core) {
@@ -564,7 +644,18 @@ index 9099e01..7f3fcd3 100644
              exo.holdLazyCurrent()
              // While a new receiver queue is on its way, a move on the queue it replaces (an auto-advance, or a
              // skip the receiver applied first) is ignored: the track picked meanwhile stays current
-@@ -67,6 +90,9 @@ internal class TrackPlayerEventListener(
+             val castReport = castQueueReplaceInFlight()
+-            if (castReport && !isCastLoadReport(mediaItem)) return
++            if (castReport && !isCastLoadReport(mediaItem)) {
++                noteCastChangeKept(mediaItem, reason, "a new queue is on its way")
++                return
++            }
+             if (isCastingField && castLoadInFlight && castReloadDeferred) {
++                noteCastChangeKept(mediaItem, reason, "a newer pick waits on the queue change in flight")
+                 // A newer target waits on the change in flight, so whatever plays now is already superseded:
+                 // its report sends that target (an edit's report arrives through onEvents)
+                 if (castReport) finishCastLoad(receiverEmpty = mediaItem == null)
+@@ -67,6 +94,9 @@ internal class TrackPlayerEventListener(
  
              // Re-determine temporary type for the new current item
              currentTemporaryType = determineCurrentTemporaryType()
@@ -574,7 +665,28 @@ index 9099e01..7f3fcd3 100644
  
              // Update currentTrackIndex when landing on an original playlist track
              val previousTrackIndex = currentTrackIndex
-@@ -145,6 +171,7 @@ internal class TrackPlayerEventListener(
+@@ -97,7 +127,11 @@ internal class TrackPlayerEventListener(
+                 rebuildQueueFromCurrentPosition()
+             }
+ 
+-            val track = getCurrentTrack() ?: return
++            val track = getCurrentTrack()
++            if (track == null) {
++                noteCastChangeKept(mediaItem, reason, "no queue track has its id")
++                return
++            }
+             val r =
+                 when (reason) {
+                     Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ->
+@@ -107,6 +141,7 @@ internal class TrackPlayerEventListener(
+                     else -> null
+                 }
+             notifyTrackChange(track, r)
++            noteCastChangePassedOn(track, reason)
+             mediaSessionManager?.onTrackChanged(track)
+             rememberRecentTrack(track)
+             checkUpcomingTracksForUrls(lookaheadCount)
+@@ -145,6 +180,7 @@ internal class TrackPlayerEventListener(
          timeline: androidx.media3.common.Timeline,
          reason: Int,
      ) {
@@ -582,7 +694,15 @@ index 9099e01..7f3fcd3 100644
          if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
              NitroPlayerMediaBrowserService.getInstance()?.onPlaylistsUpdated()
          }
-@@ -173,6 +200,11 @@ internal class TrackPlayerEventListener(
+@@ -156,6 +192,7 @@ internal class TrackPlayerEventListener(
+         events: Player.Events,
+     ) {
+         core.reconcileStateChange()
++        if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) core.noteCastItem()
+         if (events.contains(Player.EVENT_TIMELINE_CHANGED)) core.onCastTimelineEvents()
+         // A live stream, a queue edge or a new timeline can change what previous / next / ±N skip can do
+         if (events.containsAny(
+@@ -173,6 +210,11 @@ internal class TrackPlayerEventListener(
          playWhenReady: Boolean,
          reason: Int,
      ) {
@@ -594,7 +714,7 @@ index 9099e01..7f3fcd3 100644
          val r = if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) Reason.USER_ACTION else null
          core.updateJsKeepAlive()
          core.emitStateChange(r)
-@@ -180,7 +212,10 @@ internal class TrackPlayerEventListener(
+@@ -180,7 +222,10 @@ internal class TrackPlayerEventListener(
  
      override fun onPlaybackStateChanged(playbackState: Int) {
          with(core) {
@@ -605,7 +725,7 @@ index 9099e01..7f3fcd3 100644
                  playNextStack.clear()
                  upNextQueue.clear()
                  currentTemporaryType = TrackPlayerCore.TemporaryType.NONE
-@@ -208,8 +243,8 @@ internal class TrackPlayerEventListener(
+@@ -208,8 +253,8 @@ internal class TrackPlayerEventListener(
      ) {
          if (reason == Player.DISCONTINUITY_REASON_SEEK) {
              core.isManuallySeeked = true
@@ -760,7 +880,7 @@ index 3c9f718..4a3be17 100644
      }
  
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
-index e0639e4..183a2b5 100644
+index e0639e4..a9aff26 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerQueueBuild.kt
 @@ -9,6 +9,7 @@ import androidx.media3.common.Player
@@ -837,7 +957,15 @@ index e0639e4..183a2b5 100644
      val currentIndex = exo.currentMediaItemIndex
      if (currentIndex < 0) return
  
-@@ -310,6 +338,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -153,6 +181,7 @@ internal fun TrackPlayerCore.rebuildQueueFromCurrentPosition() {
+         currentTemporaryType == TrackPlayerCore.TemporaryType.NONE
+     ) {
+         if (currentTracks.isNotEmpty()) {
++            if (isCastingField) NitroPlayerLogger.note("cast playing track left the queue, moving on: id=$currentTrackId")
+             // currentTrackIndex + 1 is the resume slot set by assignCurrentTracks.
+             playFromIndexInternal(minOf(currentTrackIndex + 1, currentTracks.size - 1))
+             return
+@@ -310,6 +339,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
          }
          lastCastWaitTrackId = null
          if (deferred) return
@@ -845,7 +973,7 @@ index e0639e4..183a2b5 100644
          val castItems = castTracks.map { makeMediaItem(it, mediaIdFor(it)) }
          applyPendingCastAutoplay(castTracks.first().id)
          markCastLoadInFlight(CastQueueChange.LOAD)
-@@ -319,6 +348,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -319,6 +349,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
      }
  
      currentTrackIndex = 0
@@ -853,7 +981,7 @@ index e0639e4..183a2b5 100644
      val mediaItems = tracks.take(1 + QUEUE_WINDOW_SIZE).map { makeMediaItem(it, mediaIdFor(it)) }
      exo.setMediaItems(mediaItems, true)
      if (exo.playbackState == Player.STATE_IDLE && mediaItems.isNotEmpty()) {
-@@ -329,6 +359,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
+@@ -329,6 +360,35 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
  
  // ── MediaItem construction (member extension to access downloadManager) ────
  
@@ -889,7 +1017,7 @@ index e0639e4..183a2b5 100644
  internal fun TrackPlayerCore.makeMediaItem(
      track: TrackItem,
      customMediaId: String? = null,
-@@ -343,37 +402,27 @@ internal fun TrackPlayerCore.makeMediaItem(
+@@ -343,37 +403,27 @@ internal fun TrackPlayerCore.makeMediaItem(
  
      track.artwork?.asSecondOrNull()?.let { artworkUrl ->
          try {
