@@ -41,6 +41,7 @@ import { buildLetterIndex, type LetterIndexEntry } from "@/lib/alphabet-index";
 import { artistRouteId } from "@/lib/library-read";
 import {
   artistServerSort,
+  artistSortForFavorites,
   newShuffleSeed,
   shuffleRank,
 } from "@/lib/library-sorts";
@@ -67,26 +68,45 @@ const SHOW_OPTIONS: MenuOption<LibraryShow>[] = [
   { key: "favorites", label: "Favorites" },
 ];
 
-export function LibraryArtistsScreen() {
+/**
+ * Every artist in the library, or with `favorites`, every favorite artist,
+ * opened on the order of the Favorites row it came from.
+ */
+export function LibraryArtistsScreen({
+  favorites = false,
+  openedSort,
+}: {
+  favorites?: boolean;
+  /** The Favorites sort the row was in. */
+  openedSort?: string;
+}) {
   const router = useRouter();
   const colors = useColors();
   const { view, setSort, setShow, setStatus } = useLibraryView(
-    "library-artists",
+    favorites ? "favorite-artists" : "library-artists",
     ARTIST_SORTS,
     ARTIST_SHOWS,
+    favorites ? artistSortForFavorites(openedSort) : undefined,
   );
+  const favoritesOnly = favorites || view.show === "favorites";
   const sortOptions = useMemo(
-    () => sortsFor(LIBRARY_ARTIST_SORT_OPTIONS, view.show),
-    [view.show],
+    () =>
+      sortsFor(
+        LIBRARY_ARTIST_SORT_OPTIONS,
+        favoritesOnly ? "favorites" : "all",
+      ),
+    [favoritesOnly],
   );
   const sortMode = offeredSort(sortOptions, view.sort);
-  const isFiltered = view.show !== "all" || view.status !== null;
+  // Favorite Artists has no Show to narrow it.
+  const isFiltered =
+    (!favorites && view.show !== "all") || view.status !== null;
   // Recently Played and Most Played leave out what hasn't been played.
   const narrowed = isFiltered || sortMode === "played" || sortMode === "plays";
   const { data: artists, refetch } = useLibraryArtistsSuspense({
     sort: artistServerSort(sortMode),
     status: view.status,
-    favorite: view.show === "favorites",
+    favorite: favoritesOnly,
   });
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -260,17 +280,21 @@ export function LibraryArtistsScreen() {
         onChangeText={(e) => setSearchQuery(e.nativeEvent.text)}
       />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon={nativeIcon("block")}
-          accessibilityLabel="Blocklist"
-          onPress={() => router.push("/blocklist")}
-        >
-          Blocklist
-        </Stack.Toolbar.Button>
+        {favorites ? null : (
+          <Stack.Toolbar.Button
+            icon={nativeIcon("block")}
+            accessibilityLabel="Blocklist"
+            onPress={() => router.push("/blocklist")}
+          >
+            Blocklist
+          </Stack.Toolbar.Button>
+        )}
         {sortMenu(sortOptions, sortMode, chooseSort)}
         {filterMenu(
           {
-            show: menuOptionSection("Show", SHOW_OPTIONS, view.show, setShow),
+            show: favorites
+              ? undefined
+              : menuOptionSection("Show", SHOW_OPTIONS, view.show, setShow),
             status: statusSection(view.status, setStatus),
             view: viewMenuSection,
           },
@@ -294,7 +318,11 @@ export function LibraryArtistsScreen() {
           ListEmptyComponent={
             <EmptyState
               message={
-                narrowed ? "No artists to show" : "Your library is empty"
+                narrowed
+                  ? "No artists to show"
+                  : favorites
+                    ? "Add artists to your favorites to find them here"
+                    : "Your library is empty"
               }
             />
           }

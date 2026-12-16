@@ -134,11 +134,14 @@ export const MediaRow = React.memo(function MediaRow({
   );
 });
 
+/** The space a row leaves above and below its art. */
+export const MEDIA_ROW_PADDING = 10;
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    paddingVertical: MEDIA_ROW_PADDING,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,

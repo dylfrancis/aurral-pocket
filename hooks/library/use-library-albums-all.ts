@@ -6,6 +6,7 @@ import {
 import { useAuth } from "@/contexts/auth-context";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
 import { withPageArtist } from "@/lib/library-read";
+import { newShuffleSeed, serverSort, shuffleRank } from "@/lib/library-sorts";
 import { libraryKeys } from "@/lib/query-keys";
 import type {
   Album,
@@ -41,6 +42,58 @@ export function albumsOfPages(pages: readonly CanonicalPage[]): Album[] {
   return albums;
 }
 
+function readAlbumPage(params: LibraryAlbumsParams, page: number) {
+  return getCanonicalLibraryPage({
+    kind: "albums",
+    source: "all",
+    page,
+    pageSize: PAGE_SIZE,
+    query: params.query,
+    genre: params.genre,
+    sort: params.sort,
+    direction: params.direction,
+    status: params.status,
+    favorite: params.favorite,
+  });
+}
+
+/** Every page of a list at once. Page 1 gives the count for the rest. */
+export async function readEveryPage(
+  read: (page: number) => Promise<CanonicalPage>,
+): Promise<CanonicalPage[]> {
+  const first = await read(1);
+  if (!first.hasMore) return [first];
+  const pageCount = Math.max(2, Math.ceil(first.total / PAGE_SIZE));
+  const rest = await Promise.all(
+    Array.from({ length: pageCount - 1 }, (_, index) => read(index + 2)),
+  );
+  return [first, ...rest];
+}
+
+/**
+ * Every album the list's view matches, for a play of the whole list. Only
+ * for a list as short as one's favorites.
+ */
+export async function readAllAlbums(
+  params: LibraryAlbumsParams,
+): Promise<Album[]> {
+  if (params.sort !== "random") {
+    return albumsOfPages(
+      await readEveryPage((page) => readAlbumPage(params, page)),
+    );
+  }
+  // The server deals every page of Random apart, so pages read together
+  // would repeat some albums and miss others. Deal them here instead.
+  const byName = { ...params, ...serverSort("name-asc") };
+  const albums = albumsOfPages(
+    await readEveryPage((page) => readAlbumPage(byName, page)),
+  );
+  const seed = newShuffleSeed();
+  return albums.sort(
+    (a, b) => shuffleRank(seed, a.id) - shuffleRank(seed, b.id),
+  );
+}
+
 /**
  * The whole-library album list, searched and sorted by the server and read
  * one page at a time as the screen asks. It never drains: a library can hold
@@ -55,19 +108,7 @@ export function useLibraryAlbumsAll(params: LibraryAlbumsParams) {
 
   return useInfiniteQuery({
     queryKey: libraryKeys.albumsAll(params),
-    queryFn: ({ pageParam }) =>
-      getCanonicalLibraryPage({
-        kind: "albums",
-        source: "all",
-        page: pageParam,
-        pageSize: PAGE_SIZE,
-        query: params.query,
-        genre: params.genre,
-        sort: params.sort,
-        direction: params.direction,
-        status: params.status,
-        favorite: params.favorite,
-      }),
+    queryFn: ({ pageParam }) => readAlbumPage(params, pageParam),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.hasMore ? lastPage.page + 1 : undefined,
