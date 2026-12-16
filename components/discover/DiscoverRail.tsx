@@ -10,13 +10,15 @@ import { AlbumCategorySkeleton } from "@/components/artist/AlbumCategorySkeleton
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ViewAllCard } from "./ViewAllCard";
 
-/** Cards a rail shows before its View All card. */
+/** Cards a rail shows before its View All card, unless it says otherwise. */
 const MAX_VISIBLE = 12;
 
 type DiscoverRailProps<T> = {
   title: string;
   /** Drawn after the title, like a genre rail's tag. */
   accent?: ReactNode;
+  /** How many there are in all, drawn after the title. */
+  count?: number;
   items: readonly T[];
   keyOf: (item: T, index: number) => string;
   renderItem: (item: T) => ReactNode;
@@ -26,6 +28,8 @@ type DiscoverRailProps<T> = {
   cardShape?: "square" | "circle";
   isLoading?: boolean;
   onViewAll?: () => void;
+  /** Cards shown before the View All card. */
+  maxVisible?: number;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -36,6 +40,7 @@ type DiscoverRailProps<T> = {
 export function DiscoverRail<T>({
   title,
   accent,
+  count,
   items,
   keyOf,
   renderItem,
@@ -43,13 +48,19 @@ export function DiscoverRail<T>({
   cardShape = "square",
   isLoading = false,
   onViewAll,
+  maxVisible = MAX_VISIBLE,
   style,
 }: DiscoverRailProps<T>) {
   if (!isLoading && items.length === 0) return null;
 
   return (
     <View style={style}>
-      <SectionHeader title={title} accent={accent} onNavigate={onViewAll} />
+      <SectionHeader
+        title={title}
+        accent={accent}
+        count={count}
+        onNavigate={onViewAll}
+      />
       {isLoading ? (
         <AlbumCategorySkeleton shape={cardShape} header={false} />
       ) : (
@@ -58,10 +69,10 @@ export function DiscoverRail<T>({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.list}
         >
-          {items.slice(0, MAX_VISIBLE).map((item, index) => (
+          {items.slice(0, maxVisible).map((item, index) => (
             <Fragment key={keyOf(item, index)}>{renderItem(item)}</Fragment>
           ))}
-          {items.length > MAX_VISIBLE && onViewAll ? (
+          {items.length > maxVisible && onViewAll ? (
             <ViewAllCard size={cardSize} onPress={onViewAll} />
           ) : null}
         </ScrollView>
