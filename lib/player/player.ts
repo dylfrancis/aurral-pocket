@@ -2605,6 +2605,10 @@ function wireEngineEvents(): void {
       // The engine can report the track it moved to or from a Cast device
       // before the move itself.
       followCast(Cast.isCasting());
+      // Beside the engine's own lines, which say when it doesn't pass one on.
+      if (player.casting) {
+        notePlayer(`cast song change reached the app entry=${engineTrack.id}`);
+      }
       // A track the engine moves off while it plays, at its end or on a skip,
       // has played, which ends a run of failed conversions.
       if (
