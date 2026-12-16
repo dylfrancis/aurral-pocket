@@ -16,6 +16,11 @@ export type HorizontalArtistCardProps = {
   onLongPress?: () => void;
   fill?: boolean;
   imageUrl?: string | null;
+  /**
+   * End the card at its text. Without, the text keeps room for two lines and
+   * a subtitle, so every card in a Discover row ends at the same height.
+   */
+  fitText?: boolean;
 };
 
 export const ARTIST_CARD_WIDTH = 130;
@@ -29,6 +34,7 @@ function HorizontalArtistCardComponent({
   onLongPress,
   fill,
   imageUrl,
+  fitText = false,
 }: HorizontalArtistCardProps) {
   const colors = useColors();
 
@@ -61,7 +67,7 @@ function HorizontalArtistCardComponent({
           </View>
         )}
       </View>
-      <View style={styles.info}>
+      <View style={[styles.info, !fitText && styles.infoFixed]}>
         <Text
           variant="body"
           style={[styles.name, { color: colors.text, ...Fonts.semiBold }]}
@@ -107,8 +113,10 @@ const styles = StyleSheet.create({
   info: {
     paddingTop: 8,
     gap: 2,
-    height: 60,
     alignItems: "center",
+  },
+  infoFixed: {
+    height: 60,
   },
   name: {
     fontSize: 13,

@@ -400,6 +400,9 @@ function FavoritesList({
                 mbid={artist.mbid ?? ""}
                 name={artist.artistName}
                 imageUrl={artist.coverUrl}
+                // Ends at the name, as an album card ends at its text, so the
+                // gap under each row matches.
+                fitText
                 onPress={() =>
                   openArtist({
                     mbid: artistRouteId(artist),
