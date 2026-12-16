@@ -43,7 +43,9 @@ jest.mock("@/lib/api/discovery-feedback", () => ({
 }));
 
 jest.mock("@/lib/api/plugins", () => ({
-  getPluginActions: jest.fn(() => Promise.resolve([])),
+  getPluginActions: jest.fn(() =>
+    Promise.resolve({ actions: [], albumGroups: false }),
+  ),
   runPluginAction: jest.fn(),
 }));
 
