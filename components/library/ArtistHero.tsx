@@ -145,8 +145,8 @@ export function ArtistHero({
                 onPlay={play.onPlay}
                 onShuffle={play.onShuffle}
               >
-                {/* The spacer keeps Play centered when the artist can't be
-                    favorited. */}
+                {/* An artist that can't be favorited gets Play and Shuffle
+                    pills. */}
                 {favorite ? (
                   <CircleButton
                     icon={favorite.active ? "favorited" : "favorite"}
@@ -158,9 +158,7 @@ export function ArtistHero({
                     }
                     onPress={favorite.onToggle}
                   />
-                ) : (
-                  <View style={styles.circleSpacer} />
-                )}
+                ) : null}
               </PlayRow>
             )}
           </>
@@ -218,10 +216,6 @@ const styles = StyleSheet.create({
   // The Play row brings its own padding.
   foregroundPlay: {
     paddingBottom: 0,
-  },
-  circleSpacer: {
-    width: PLAY_ROW_HEIGHT,
-    height: PLAY_ROW_HEIGHT,
   },
   spacerAndroid: {
     height: 16,
