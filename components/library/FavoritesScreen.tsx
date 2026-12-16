@@ -8,6 +8,7 @@ import {
 import {
   RefreshControl,
   StyleSheet,
+  View,
   type RefreshControlProps,
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -18,6 +19,12 @@ import {
   libraryAlbumTarget,
   savedAlbumTarget,
 } from "@/components/actions/targets";
+import {
+  ARTIST_CARD_WIDTH,
+  HorizontalArtistCard,
+} from "@/components/discover/HorizontalArtistCard";
+import { DiscoverRail } from "@/components/discover/DiscoverRail";
+import { ALBUM_CARD_WIDTH, AlbumCard } from "@/components/library/AlbumCard";
 import {
   FAVORITE_SORT_OPTIONS,
   type LibrarySongSortMode,
@@ -32,13 +39,9 @@ import {
 } from "@/components/library/TrackActionsSheet";
 import { ListPlayRow } from "@/components/library/ListPlayRow";
 import { favoritesSaveMenu } from "@/components/offline/favorites-save-menu";
-import { CircleButton } from "@/components/ui/CircleButton";
-import { MediaRow } from "@/components/ui/MediaRow";
+import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
-import {
-  useLibraryFavorites,
-  useToggleFavorite,
-} from "@/hooks/library/use-library-favorites";
+import { useLibraryFavorites } from "@/hooks/library/use-library-favorites";
 import {
   offeredSort,
   useLibraryView,
@@ -82,53 +85,41 @@ import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
 
-const ROW_HEART_SIZE = 40;
+/** Cards a row shows before its View All card. */
+const ROW_LIMIT = 20;
 const FAVORITES = songListContext("Favorites");
 const FAVORITE_SORTS = FAVORITE_SORT_OPTIONS.map((option) => option.key);
 // Favorites has no Show filter.
 const FAVORITE_SHOWS: LibraryShow[] = ["all"];
 
+// Artists and albums each sit in one row of cards. Songs are listed in full:
+// they're what Play and Shuffle play.
 type FavoriteRow =
-  | { type: "header"; title: string }
-  | { type: "artist"; artist: Artist }
-  | { type: "album"; album: Album }
+  | { type: "artists"; artists: Artist[] }
+  | { type: "albums"; albums: Album[] }
+  | { type: "songsHeader"; count: number }
   | { type: "track"; track: FavoriteTrack };
 
-function sectionRows<Item>(
-  title: string,
-  items: Item[],
-  toRow: (item: Item) => FavoriteRow,
-): FavoriteRow[] {
-  return items.length > 0
-    ? [{ type: "header", title }, ...items.map(toRow)]
-    : [];
-}
-
 function favoriteRows(favorites: FavoriteLists): FavoriteRow[] {
+  const { artists, albums, tracks } = favorites;
   return [
-    ...sectionRows("Artists", favorites.artists, (artist) => ({
-      type: "artist",
-      artist,
-    })),
-    ...sectionRows("Albums", favorites.albums, (album) => ({
-      type: "album",
-      album,
-    })),
-    ...sectionRows("Tracks", favorites.tracks, (track) => ({
-      type: "track",
-      track,
-    })),
+    ...(artists.length > 0 ? [{ type: "artists" as const, artists }] : []),
+    ...(albums.length > 0 ? [{ type: "albums" as const, albums }] : []),
+    ...(tracks.length > 0
+      ? [
+          { type: "songsHeader" as const, count: tracks.length },
+          ...tracks.map((track) => ({ type: "track" as const, track })),
+        ]
+      : []),
   ];
 }
 
 function rowKey(row: FavoriteRow) {
   switch (row.type) {
-    case "header":
-      return row.title;
-    case "artist":
-      return `artist:${row.artist.id}`;
-    case "album":
-      return `album:${row.album.id}`;
+    case "artists":
+    case "albums":
+    case "songsHeader":
+      return row.type;
     case "track":
       return `track:${row.track.id}`;
   }
@@ -220,9 +211,10 @@ function ServerFavorites({
       sortOptions={FAVORITE_SORT_OPTIONS}
       sort={sort}
       onSort={onSort}
-      canUnfavorite
+      fromPhone={false}
       canSave={!artistId}
       showArtist={!artistId}
+      hasViewAll={!artistId}
       canPlayAlbums
       openAlbum={(album) =>
         router.push({
@@ -264,8 +256,9 @@ function SavedFavorites({ sort, onSort }: SortProps) {
       sortOptions={SAVED_FAVORITE_SORT_OPTIONS}
       sort={savedSort}
       onSort={onSort}
-      canUnfavorite={false}
+      fromPhone
       canSave
+      hasViewAll
       canPlayAlbums={false}
       openAlbum={(album) => {
         const save = savedAlbumFor(album);
@@ -289,8 +282,9 @@ function FavoritesList({
   sortOptions,
   sort,
   onSort,
-  canUnfavorite,
+  fromPhone,
   canSave,
+  hasViewAll,
   canPlayAlbums,
   showArtist = true,
   openAlbum,
@@ -302,10 +296,15 @@ function FavoritesList({
   sortOptions: readonly (typeof FAVORITE_SORT_OPTIONS)[number][];
   sort: LibrarySongSortMode;
   onSort: (sort: LibrarySongSortMode) => void;
-  /** Hearts need the server, so a list from the phone has none. */
-  canUnfavorite: boolean;
+  /** Read from the phone's saves, so every song in it is on the phone. */
+  fromPhone: boolean;
   /** Saving keeps every favorite, so one artist's list doesn't offer it. */
   canSave: boolean;
+  /**
+   * Whether a row's heading opens the whole list. Without, the row holds
+   * every card: one artist's favorites have no such list.
+   */
+  hasViewAll: boolean;
   /** With no favorite songs, Play reads the albums' songs from the server. */
   canPlayAlbums: boolean;
   /** False on one artist's favorites, where a song's Go to Artist leads back. */
@@ -315,11 +314,11 @@ function FavoritesList({
   emptyMessage: string;
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
+  const router = useRouter();
   const openArtist = useOpenArtist();
   const itemActions = useItemActions();
   const queryClient = useQueryClient();
   const colors = useColors();
-  const toggleFavorite = useToggleFavorite();
   const trackActions = useTrackActions({ showArtist });
   const queue = useQueueActions();
   // The list plays on from a tapped song, so Autoplay waits for its end.
@@ -360,7 +359,7 @@ function FavoritesList({
     canSave &&
     saveStatus?.state === "saved" &&
     favorites.tracks.every((track) => savedIds.has(String(track.id)));
-  const markSaved = canUnfavorite && !holdsEverySong;
+  const markSaved = !fromPhone && !holdsEverySong;
   const { choose: chooseSave } = useFavoritesSaveChoice();
   const saveLine = canSave ? progressLine(saveStatus) : null;
   // Only these, so the toolbar isn't rebuilt with every file saved.
@@ -383,78 +382,76 @@ function FavoritesList({
     [sortOptions, sort, onSort, canSave, saveMode, saveState, chooseSave],
   );
 
-  const renderRemoveButton = (
-    kind: "artist" | "album",
-    name: string,
-    identityKey?: string,
-  ) =>
-    canUnfavorite ? (
-      <CircleButton
-        icon="favorited"
-        size={ROW_HEART_SIZE}
-        accessibilityLabel={`Remove ${name} from favorites`}
-        onPress={() => {
-          if (!identityKey) return;
-          toggleFavorite.mutate({ kind, key: identityKey, starred: false });
-        }}
-      />
-    ) : undefined;
+  // The whole list opens on the row's order.
+  const openAll = (pathname: "/favorite-artists" | "/favorite-albums") =>
+    router.push({ pathname, params: { sort } });
 
   const renderRow = ({ item: row }: { item: FavoriteRow }) => {
     switch (row.type) {
-      case "header":
+      case "artists":
         return (
-          <Text
-            variant="subtitle"
-            accessibilityRole="header"
-            style={[styles.header, { color: colors.text }]}
-          >
-            {row.title}
-          </Text>
-        );
-      case "artist":
-        return (
-          <MediaRow
-            imageType="artist"
-            mbid={row.artist.mbid}
-            coverUrl={row.artist.coverUrl}
-            title={row.artist.artistName}
-            trailing={renderRemoveButton(
-              "artist",
-              row.artist.artistName,
-              row.artist.identityKey,
+          <DiscoverRail
+            title="Artists"
+            count={row.artists.length}
+            items={row.artists}
+            keyOf={(artist) => artist.id}
+            renderItem={(artist) => (
+              <HorizontalArtistCard
+                mbid={artist.mbid ?? ""}
+                name={artist.artistName}
+                imageUrl={artist.coverUrl}
+                onPress={() =>
+                  openArtist({
+                    mbid: artistRouteId(artist),
+                    name: artist.artistName,
+                  })
+                }
+                onLongPress={() =>
+                  itemActions.openArtist({
+                    ref: artistRouteId(artist),
+                    name: artist.artistName,
+                    coverUrl: artist.coverUrl,
+                  })
+                }
+              />
             )}
-            onPress={() =>
-              openArtist({
-                mbid: artistRouteId(row.artist),
-                name: row.artist.artistName,
-              })
+            cardSize={ARTIST_CARD_WIDTH}
+            cardShape="circle"
+            maxVisible={hasViewAll ? ROW_LIMIT : row.artists.length}
+            onViewAll={
+              hasViewAll ? () => openAll("/favorite-artists") : undefined
             }
-            onLongPress={() =>
-              itemActions.openArtist({
-                ref: artistRouteId(row.artist),
-                name: row.artist.artistName,
-                coverUrl: row.artist.coverUrl,
-              })
-            }
+            style={styles.row}
           />
         );
-      case "album":
+      case "albums":
         return (
-          <MediaRow
-            imageType="album"
-            mbid={row.album.mbid}
-            coverUrl={row.album.coverUrl}
-            title={row.album.albumName}
-            subtitle={row.album.artistName}
-            trailing={renderRemoveButton(
-              "album",
-              row.album.albumName,
-              row.album.identityKey,
+          <DiscoverRail
+            title="Albums"
+            count={row.albums.length}
+            items={row.albums}
+            keyOf={(album) => album.id}
+            renderItem={(album) => (
+              <AlbumCard
+                album={album}
+                showArtist={showArtist}
+                onPress={() => openAlbum(album)}
+                onLongPress={() => openAlbumActions(album)}
+              />
             )}
-            onPress={() => openAlbum(row.album)}
-            onLongPress={() => openAlbumActions(row.album)}
+            cardSize={ALBUM_CARD_WIDTH}
+            maxVisible={hasViewAll ? ROW_LIMIT : row.albums.length}
+            onViewAll={
+              hasViewAll ? () => openAll("/favorite-albums") : undefined
+            }
+            style={styles.row}
           />
+        );
+      case "songsHeader":
+        return (
+          <View style={styles.row}>
+            <SectionHeader title="Songs" count={row.count} />
+          </View>
         );
       case "track": {
         const { track } = row;
@@ -554,9 +551,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 24,
-    paddingBottom: 8,
+  row: {
+    paddingTop: 16,
+    paddingBottom: 4,
   },
 });
