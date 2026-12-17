@@ -1,0 +1,74 @@
+name: Engine upstream
+
+# Dependabot can't see the audio engine since it became a local module
+# (modules/react-native-nitro-player), so this files one `engine-upstream`
+# issue when npm has a newer react-native-nitro-player than the module is on,
+# and closes it once the module catches up.
+on:
+  # Mondays. GitHub's cron can start hours late, which doesn't matter here.
+  schedule:
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Newer release on npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Compare with npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ours="$(node -p "require('./modules/react-native-nitro-player/package.json').version")"
+          latest="$(npm view react-native-nitro-player version)"
+          newer="$(node -e '
+            const [a, b] = process.argv.slice(1).map((v) => v.split("-")[0].split(".").map(Number));
+            const i = b.findIndex((n, j) => n !== a[j]);
+            console.log(i >= 0 && b[i] > a[i] ? "yes" : "no");
+          ' "$ours" "$latest")"
+          echo "Module: $ours. npm latest: $latest. Newer: $newer."
+
+          open_issue="$(gh issue list --label engine-upstream --state open \
+            --json number --jq '.[0].number // empty')"
+
+          if [ "$newer" = no ]; then
+            if [ -n "$open_issue" ]; then
+              gh issue close "$open_issue" \
+                --comment "The engine module is on $ours, npm's latest react-native-nitro-player."
+            fi
+            exit 0
+          fi
+
+          upstream=https://github.com/riteshshukla04/react-native-nitro-player
+          body="$RUNNER_TEMP/engine-upstream.md"
+          {
+            echo "npm has react-native-nitro-player $latest. The engine module (\`modules/react-native-nitro-player\`) is on $ours."
+            echo
+            echo "- Release: $upstream/releases/tag/v$latest"
+            echo "- Changes since $ours: $upstream/compare/v$ours...v$latest"
+            echo
+            echo "To update, run \`scripts/update-nitro-player.sh $latest\`, then the engine's tests," \
+              "Jest, and a build of each platform. \`modules/react-native-nitro-player/POCKET.md\` has the details."
+            echo
+            echo "This issue follows newer releases and closes once the module is on npm's latest."
+          } > "$body"
+
+          title="Update the audio engine to react-native-nitro-player $latest"
+          if [ -n "$open_issue" ]; then
+            gh issue edit "$open_issue" --title "$title" --body-file "$body"
+          else
+            gh label create engine-upstream --force --color 1d76db \
+              --description "A newer react-native-nitro-player is on npm"
+            gh issue create --label engine-upstream --title "$title" --body-file "$body"
+          fi
