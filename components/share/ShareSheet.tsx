@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Host } from "@expo/ui";
 import {
   ActionsSheet,
   ActionsSheetHeader,
@@ -14,6 +13,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { useTargetSheet } from "@/components/ui/AppSheet";
 import { MenuPicker } from "@/components/ui/MenuPicker";
 import { Text } from "@/components/ui/Text";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import type { IconKey } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
 import {
@@ -246,13 +246,7 @@ function OptionRow({
       <Text variant="body" style={styles.rowLabel}>
         {label}
       </Text>
-      {hosted ? (
-        <Host matchContents ignoreSafeArea="all">
-          {children}
-        </Host>
-      ) : (
-        children
-      )}
+      {hosted ? <ThemedHost matchContents>{children}</ThemedHost> : children}
     </View>
   );
 }

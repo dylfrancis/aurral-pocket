@@ -1,28 +1,26 @@
 import { useState } from "react";
 import { Alert } from "react-native";
-import { FieldGroup, Host, Icon, TextInput } from "@expo/ui";
+import { FieldGroup } from "@expo/ui";
 import { confirmRemoveAccount } from "@/components/auth/confirm-remove-account";
+import { SettingsField } from "@/components/settings/SettingsField";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   SettingsNote,
-  useFieldColors,
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
 import { useAuth } from "@/contexts/auth-context";
-import { nativeIcon } from "@/constants/icons";
 import { useLeavesTailnet } from "@/hooks/auth/use-leaves-tailnet";
 import { useLogout } from "@/hooks/auth/use-logout";
 import { useRemoveAccount } from "@/hooks/auth/use-remove-account";
 import { useSwitchAccount } from "@/hooks/auth/use-switch-account";
 import { useChangePassword } from "@/hooks/me/use-change-password";
-import { useColors } from "@/hooks/use-colors";
 import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
 import { ApiError } from "@/lib/api/client";
 import { errorMessage, notifyDone, notifyError } from "@/lib/feedback";
 import { copySettings, setSettingsSync } from "@/lib/settings-sync";
 
 const ROLE_LABELS = { admin: "Admin", user: "User" } as const;
-const CHECK = nativeIcon("check");
 
 const ACCOUNTS_NOTE =
   "Each account keeps its own downloads and queue on this phone. Hold the person button on any tab to switch from there.";
@@ -35,7 +33,6 @@ const SYNCED_SETTINGS_NOTE =
 
 export function AccountScreen() {
   const row = useSettingsRow();
-  const colors = useColors();
   const { user, addAccount } = useAuth();
   const switchAccount = useSwitchAccount();
   const { accounts, activeId } = useAccounts();
@@ -46,63 +43,53 @@ export function AccountScreen() {
   const passwordSection = usePasswordSection();
 
   return (
-    <Host style={{ flex: 1 }}>
-      <FieldGroup>
-        <FieldGroup.Section title="Accounts">
-          {accounts.map((account) =>
-            row({
-              key: account.id,
-              label: accountName(account),
-              subtitle: accountSubtitle(account),
-              trailing:
-                account.id === activeId ? (
-                  <Icon
-                    name={CHECK}
-                    size={16}
-                    color={colors.brand}
-                    accessibilityLabel="Selected"
-                  />
-                ) : null,
-              onPress:
-                account.id === activeId
-                  ? undefined
-                  : () => switchAccount(account.id),
-            }),
-          )}
-          {row({
-            label: "Add Account",
-            action: true,
-            onPress: () => void addAccount(),
-          })}
-          <FieldGroup.SectionFooter>
-            <SettingsNote>{ACCOUNTS_NOTE}</SettingsNote>
-          </FieldGroup.SectionFooter>
-        </FieldGroup.Section>
-        {syncSection}
+    <SettingsForm>
+      <FieldGroup.Section title="Accounts">
+        {accounts.map((account) =>
+          row({
+            key: account.id,
+            label: accountName(account),
+            subtitle: accountSubtitle(account),
+            selected: account.id === activeId,
+            onPress:
+              account.id === activeId
+                ? undefined
+                : () => switchAccount(account.id),
+          }),
+        )}
+        {row({
+          label: "Add Account",
+          action: true,
+          onPress: () => void addAccount(),
+        })}
+        <FieldGroup.SectionFooter>
+          <SettingsNote>{ACCOUNTS_NOTE}</SettingsNote>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+      {syncSection}
+      <FieldGroup.Section>
+        {row({ label: "Username", value: user?.username })}
+        {user?.role
+          ? row({ label: "Role", value: ROLE_LABELS[user.role] })
+          : null}
+      </FieldGroup.Section>
+      {passwordSection}
+      {active ? (
         <FieldGroup.Section>
-          {row({ label: "Username", value: user?.username })}
-          {user?.role
-            ? row({ label: "Role", value: ROLE_LABELS[user.role] })
-            : null}
+          {row({
+            label: "Remove Account",
+            destructive: true,
+            disabled: removeAccount.isPending,
+            onPress: () =>
+              confirmRemoveAccount({
+                account: active,
+                leavesTailnet,
+                onConfirm: () => removeAccount.mutate(),
+              }),
+          })}
         </FieldGroup.Section>
-        {passwordSection}
-        {active ? (
-          <FieldGroup.Section>
-            {row({
-              label: "Remove Account",
-              destructive: true,
-              disabled: removeAccount.isPending,
-              onPress: () =>
-                confirmRemoveAccount({
-                  account: active,
-                  leavesTailnet,
-                  onConfirm: () => removeAccount.mutate(),
-                }),
-            })}
-          </FieldGroup.Section>
-        ) : null}
-      </FieldGroup>
-    </Host>
+      ) : null}
+    </SettingsForm>
   );
 }
 
@@ -179,7 +166,6 @@ function useSyncSection() {
  */
 function usePasswordSection() {
   const row = useSettingsRow();
-  const fieldColors = useFieldColors();
   const changePassword = useChangePassword();
   const logout = useLogout();
   const [currentPassword, setCurrentPassword] = useState("");
@@ -220,31 +206,26 @@ function usePasswordSection() {
 
   const passwordField = {
     secureTextEntry: true,
-    autoCapitalize: "none",
-    autoCorrect: false,
     editable: !busy,
   } as const;
 
   return (
     <FieldGroup.Section title="Change Password">
-      <TextInput
-        {...fieldColors}
+      <SettingsField
         {...passwordField}
         placeholder="Current password"
         accessibilityLabel="Current password"
         autoComplete="current-password"
         onChangeText={setCurrentPassword}
       />
-      <TextInput
-        {...fieldColors}
+      <SettingsField
         {...passwordField}
         placeholder="New password"
         accessibilityLabel="New password"
         autoComplete="new-password"
         onChangeText={setNewPassword}
       />
-      <TextInput
-        {...fieldColors}
+      <SettingsField
         {...passwordField}
         placeholder="Confirm new password"
         accessibilityLabel="Confirm new password"

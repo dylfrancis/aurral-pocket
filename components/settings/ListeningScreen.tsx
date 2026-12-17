@@ -1,6 +1,7 @@
-import { FieldGroup, Host } from "@expo/ui";
+import { FieldGroup } from "@expo/ui";
 import { useRouter } from "expo-router";
 import { Alert } from "react-native";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   LISTENING_SERVICES,
   SERVICE_LABELS,
@@ -49,46 +50,44 @@ export function ListeningScreen() {
   const failed = history.isError || status.isError;
 
   return (
-    <Host style={{ flex: 1 }}>
-      <FieldGroup>
-        <FieldGroup.Section title="Services">
-          {LISTENING_SERVICES.map((service) =>
-            row({
-              key: service,
-              label: SERVICE_LABELS[service],
-              value:
-                history.data && status.data
-                  ? serviceSummary(history.data[service], status.data[service])
-                  : null,
-              opensPage: true,
-              onPress: () =>
-                router.push({
-                  pathname: "/settings/listening/[service]",
-                  params: { service },
-                }),
-            }),
-          )}
-          {failed
-            ? row({
-                label: "Try Again",
-                action: true,
-                onPress: () => {
-                  if (history.isError) void history.refetch();
-                  if (status.isError) void status.refetch();
-                },
-              })
-            : null}
-          <FieldGroup.SectionFooter>
-            <SettingsNote tone={failed ? "warning" : undefined}>
-              {failed
-                ? "Couldn’t load your listening services."
-                : "Your history shapes recommendations. Scrobbling sends what you play."}
-            </SettingsNote>
-          </FieldGroup.SectionFooter>
-        </FieldGroup.Section>
-        {isDiscordAvailable ? discordSection : null}
-      </FieldGroup>
-    </Host>
+    <SettingsForm>
+      <FieldGroup.Section title="Services">
+        {LISTENING_SERVICES.map((service) =>
+          row({
+            key: service,
+            label: SERVICE_LABELS[service],
+            value:
+              history.data && status.data
+                ? serviceSummary(history.data[service], status.data[service])
+                : null,
+            opensPage: true,
+            onPress: () =>
+              router.push({
+                pathname: "/settings/listening/[service]",
+                params: { service },
+              }),
+          }),
+        )}
+        {failed
+          ? row({
+              label: "Try Again",
+              action: true,
+              onPress: () => {
+                if (history.isError) void history.refetch();
+                if (status.isError) void status.refetch();
+              },
+            })
+          : null}
+        <FieldGroup.SectionFooter>
+          <SettingsNote tone={failed ? "warning" : undefined}>
+            {failed
+              ? "Couldn’t load your listening services."
+              : "Your history shapes recommendations. Scrobbling sends what you play."}
+          </SettingsNote>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+      {isDiscordAvailable ? discordSection : null}
+    </SettingsForm>
   );
 }
 

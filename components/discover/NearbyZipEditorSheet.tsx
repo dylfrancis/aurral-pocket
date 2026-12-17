@@ -1,17 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import {
-  StyleSheet,
-  TextInput,
-  type TextInputInstance,
-  View,
-} from "react-native";
+import { StyleSheet, type TextInputInstance, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { Input } from "@/components/ui/Input";
+import { Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 
 type Props = {
   visible: boolean;
@@ -36,8 +31,7 @@ function NearbyZipEditorSheetContent({
   onSave,
   onClose,
 }: Omit<Props, "visible">) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const countryRef = useRef<TextInputInstance>(null);
   const sheet = useSheet({ presented: true, onClosed: onClose });
   const [draft, setDraft] = useState(currentZip);
@@ -68,30 +62,26 @@ function NearbyZipEditorSheetContent({
           Used to find Ticketmaster shows nearby.
         </Text>
 
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+        <Input
+          style={styles.input}
           placeholder="ZIP or postal code"
-          placeholderTextColor={colors.placeholder}
           value={draft}
           onChangeText={setDraft}
           autoFocus
           autoCapitalize="characters"
-          autoCorrect={false}
           keyboardType="default"
           returnKeyType="next"
           submitBehavior="submit"
           onSubmitEditing={() => countryRef.current?.focus()}
         />
 
-        <TextInput
+        <Input
           ref={countryRef}
-          style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+          style={styles.input}
           placeholder="Country code (optional), e.g. FR"
-          placeholderTextColor={colors.placeholder}
           value={countryDraft}
           onChangeText={setCountryDraft}
           autoCapitalize="characters"
-          autoCorrect={false}
           maxLength={2}
           returnKeyType="done"
           onSubmitEditing={handleSave}

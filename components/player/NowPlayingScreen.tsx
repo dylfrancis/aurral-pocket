@@ -53,7 +53,6 @@ import { OutputButton } from "@/components/player/OutputButton";
 import { PlayerArtwork } from "@/components/player/PlayerArtwork";
 import {
   ARTWORK_SHADOW,
-  PlayerColors,
   usePlayerColors,
 } from "@/components/player/player-colors";
 import { QueueList } from "@/components/player/QueueList";
@@ -87,14 +86,13 @@ import {
   useToggleFavorite,
 } from "@/hooks/library/use-library-favorites";
 import { useSongSave } from "@/hooks/offline/use-song-save";
-import { useCoverTint } from "@/hooks/player/use-cover-color";
+import { usePlayingTint } from "@/hooks/player/use-playing-cover";
 import { useDragToClose } from "@/hooks/player/use-drag-to-close";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
 import { useLyricsKeepAwake } from "@/hooks/player/use-lyrics-keep-awake";
 import { useSwipeToSkip } from "@/hooks/player/use-swipe-to-skip";
 import { useTrackLyrics } from "@/hooks/player/use-track-lyrics";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import type { TrackFavorite } from "@/lib/api/library";
 import {
   next,
@@ -133,7 +131,7 @@ const ART_MOVE_TIMING = {
   reduceMotion: ReduceMotion.System,
 };
 const SWAP_FADE = FadeIn.duration(200);
-/** The controls sit below the fade, on the plain background the brand green is made for. */
+/** The controls sit below the fade, on the plain background the accent is made for. */
 const TINT_FADE_STOPS = [0.3, 0.72] as const;
 const PLAY_SIZE = 56;
 const SKIP_SIZE = 40;
@@ -167,8 +165,8 @@ export function NowPlayingScreen() {
   const track = useCurrentTrack();
   const state = usePlaybackState();
   const modes = usePlayerModes();
-  const colors = PlayerColors[useColorScheme()];
-  const tint = useCoverTint(track);
+  const colors = usePlayerColors();
+  const { tint, fadesWithApp } = usePlayingTint();
   const [showQueue, setShowQueue] = useState(false);
   // Opening the queue turns lyrics off, so the two are never both open.
   const [lyricsOpen, setLyricsOpen] = useLyricsOpen();
@@ -459,7 +457,11 @@ export function NowPlayingScreen() {
         style={[styles.sheet, drag.sheetStyle]}
         onAccessibilityEscape={close}
       >
-        <CoverTintBackdrop tint={tint} fadeStops={TINT_FADE_STOPS} />
+        <CoverTintBackdrop
+          tint={tint}
+          fadeStops={TINT_FADE_STOPS}
+          animated={!fadesWithApp}
+        />
         <LayoutAnimationConfig skipEntering>
           <GestureDetector gesture={topPan}>
             <View

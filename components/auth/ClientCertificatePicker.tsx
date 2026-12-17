@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { IS_ANDROID } from "@/constants/platform";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useColors } from "@/hooks/use-colors";
 import {
   pickClientCertificate,
   type ClientCertificate,
@@ -46,8 +46,7 @@ export function ClientCertificatePicker({
   serverUrl,
   editable = true,
 }: Props) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const [picking, setPicking] = useState(false);
   const [now] = useState(Date.now);
   const expiry = value ? certificateExpiry(value, now) : null;

@@ -9,7 +9,7 @@ import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
-/** The play row sits below the fade, on the plain background the brand green is made for. */
+/** The play row sits below the fade, on the plain background the accent is made for. */
 const HERO_FADE_STOPS = [0.35, 1] as const;
 
 type DetailHeroProps = {

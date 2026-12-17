@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import { HStack, Image, Menu, Text, Toggle } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -7,8 +6,8 @@ import {
   controlSize,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
   ENTER_LOCATION_LABEL,
   savedLocationSubtitle,
@@ -27,11 +26,10 @@ export function NearbyLocationMenu({
   onEnterLocation,
   triggerColor,
 }: NearbyLocationMenuProps) {
-  const scheme = useColorScheme();
   const saved = savedLocationSubtitle(appliedZip, appliedCountry);
 
   return (
-    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
+    <ThemedHost matchContents>
       <Menu
         label={
           <HStack spacing={4}>
@@ -63,6 +61,6 @@ export function NearbyLocationMenu({
           {saved ? <Text>{saved}</Text> : null}
         </Toggle>
       </Menu>
-    </Host>
+    </ThemedHost>
   );
 }

@@ -1,8 +1,7 @@
 import { Stack } from "expo-router";
-import { Host } from "@expo/ui";
 import { Button, Text } from "@expo/ui/jetpack-compose";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import type { SaveToolbarProps } from "./save-toolbar";
 
 /**
@@ -16,12 +15,11 @@ export function SaveToolbar({
   label = "Save",
 }: SaveToolbarProps) {
   const colors = useColors();
-  const scheme = useColorScheme();
   return (
     <Stack.Screen
       options={{
         headerRight: () => (
-          <Host matchContents colorScheme={scheme}>
+          <ThemedHost matchContents>
             <Button
               enabled={!disabled}
               onClick={onPress}
@@ -37,7 +35,7 @@ export function SaveToolbar({
                 {label}
               </Text>
             </Button>
-          </Host>
+          </ThemedHost>
         ),
       }}
     />

@@ -8,8 +8,9 @@ import Svg, {
   Text as SvgText,
   TSpan,
 } from "react-native-svg";
+import { overlay, withAlpha, type HexColor } from "@/lib/color";
 
-const TAG_COLORS = [
+const TAG_COLORS: readonly HexColor[] = [
   "#845336",
   "#57553c",
   "#a17e3e",
@@ -28,9 +29,6 @@ const TAG_COLORS = [
 
 const ARTWORK_SIZE = 1000;
 
-const clamp = (v: number, min: number, max: number) =>
-  Math.min(Math.max(v, min), max);
-
 const hashString = (value: string): number => {
   let hash = 0;
   const input = String(value || "");
@@ -39,39 +37,6 @@ const hashString = (value: string): number => {
     hash |= 0;
   }
   return Math.abs(hash);
-};
-
-const hexToRgb = (hex: string) => {
-  const n = String(hex || "")
-    .replace("#", "")
-    .trim();
-  if (!/^[0-9a-fA-F]{6}$/.test(n)) return { r: 33, g: 31, b: 39 };
-  return {
-    r: parseInt(n.slice(0, 2), 16),
-    g: parseInt(n.slice(2, 4), 16),
-    b: parseInt(n.slice(4, 6), 16),
-  };
-};
-
-const rgbToHex = ({ r, g, b }: { r: number; g: number; b: number }) =>
-  `#${[r, g, b]
-    .map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0"))
-    .join("")}`;
-
-const mixHex = (left: string, right: string, weight = 0.5) => {
-  const t = clamp(weight, 0, 1);
-  const a = hexToRgb(left);
-  const b = hexToRgb(right);
-  return rgbToHex({
-    r: a.r + (b.r - a.r) * t,
-    g: a.g + (b.g - a.g) * t,
-    b: a.b + (b.b - a.b) * t,
-  });
-};
-
-const hexToRgba = (hex: string, alpha: number) => {
-  const { r, g, b } = hexToRgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
 };
 
 const normalizeDisplayName = (name: string) =>
@@ -150,14 +115,14 @@ const getPalette = (name: string): Palette => {
   const base3 = TAG_COLORS[(hash + 7) % TAG_COLORS.length];
   const base4 = TAG_COLORS[(hash + 11) % TAG_COLORS.length];
   return {
-    bgStart: mixHex(base1, "#11131a", 0.58),
-    bgEnd: mixHex(base2, "#090a0f", 0.7),
-    blob1: hexToRgba(base1, 0.45),
-    blob2: hexToRgba(base2, 0.35),
-    blob3: hexToRgba(base3, 0.4),
-    blob4: hexToRgba(base4, 0.3),
-    chip: mixHex(base1, "#ffffff", 0.22),
-    chipStroke: hexToRgba("#ffffff", 0.16),
+    bgStart: overlay("#11131a", 0.58, base1),
+    bgEnd: overlay("#090a0f", 0.7, base2),
+    blob1: withAlpha(base1, 0.45),
+    blob2: withAlpha(base2, 0.35),
+    blob3: withAlpha(base3, 0.4),
+    blob4: withAlpha(base4, 0.3),
+    chip: overlay("#ffffff", 0.22, base1),
+    chipStroke: withAlpha("#ffffff", 0.16),
     title: "#f5f2ea",
     subtitle: "rgba(245, 242, 234, 0.76)",
   };
