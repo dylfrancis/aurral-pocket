@@ -18,9 +18,9 @@ const getNoLook = () => null;
 const palettes = new WeakMap<Look, Partial<Record<ThemeMode, Palette>>>();
 
 function paletteOf(look: Look, mode: ThemeMode): Palette {
-  const known = palettes.get(look) ?? {};
-  palettes.set(look, known);
-  return (known[mode] ??= themePalette(look.theme, mode, look));
+  const byMode = palettes.get(look) ?? {};
+  palettes.set(look, byMode);
+  return (byMode[mode] ??= themePalette(look.theme, mode, look));
 }
 
 /** The theme's colors for the current color scheme. */

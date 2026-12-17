@@ -62,12 +62,12 @@ function playerColors({ background, brand }: Palette, scheme: ThemeMode) {
 
 // Every row of the queue asks for these, and the accent's shade takes a search.
 // A palette is for one scheme, and is replaced when a color changes.
-const known = new WeakMap<Palette, ReturnType<typeof playerColors>>();
+const byPalette = new WeakMap<Palette, ReturnType<typeof playerColors>>();
 
 export function usePlayerColors() {
   const scheme = useColorScheme();
   const palette = useColors();
-  const colors = known.get(palette) ?? playerColors(palette, scheme);
-  known.set(palette, colors);
+  const colors = byPalette.get(palette) ?? playerColors(palette, scheme);
+  byPalette.set(palette, colors);
   return colors;
 }
