@@ -6,7 +6,11 @@ import type { TrackFavorite } from "@/lib/api/library";
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import type { RepeatMode } from "@/lib/player/player";
 import type { RadioStation } from "@/lib/player/radio";
-import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import type {
+  LibrarySongIds,
+  PlayerAlbumContext,
+  PlayerTrack,
+} from "@/lib/player/track-item";
 import { AppStorage } from "@/lib/storage";
 import { timeoutSignal } from "@/lib/timeout-signal";
 
@@ -38,6 +42,8 @@ export type SavedTrack = {
    * reads back as its favorite.
    */
   favorite?: TrackFavorite | null;
+  /** Only on a playlist song whose file is in the Library. */
+  librarySong?: LibrarySongIds;
   /** Written since the player opens the album page. */
   albumRef?: string | null;
   /** Written since the player shows the file's format and bitrate. */
@@ -182,6 +188,7 @@ function parseTrack(raw: unknown): SavedTrack | null {
       (isString(raw.identityKey)
         ? { kind: "song", key: raw.identityKey }
         : null),
+    ...parseLibrarySong(raw.librarySong),
     albumRef: isString(raw.albumRef) ? raw.albumRef : null,
     audioFormat: isString(raw.audioFormat) ? raw.audioFormat : null,
     bitrateKbps:
@@ -203,6 +210,14 @@ function parseFavorite(raw: unknown): TrackFavorite | null {
   if (!isRecord(raw) || !isString(raw.key)) return null;
   const kind = TRACK_FAVORITE_KINDS.find((known) => known === raw.kind);
   return kind ? { kind, key: raw.key } : null;
+}
+
+function parseLibrarySong(raw: unknown): Pick<SavedTrack, "librarySong"> {
+  if (!isRecord(raw)) return {};
+  const { libraryAlbumId, libraryTrackId } = raw;
+  return isString(libraryAlbumId) && isString(libraryTrackId)
+    ? { librarySong: { libraryAlbumId, libraryTrackId } }
+    : {};
 }
 
 function parseAlbum(raw: unknown): PlayerAlbumContext | null {
@@ -234,6 +249,7 @@ export function toSavedTrack(
     artistMbid: item.artistMbid,
     albumMbid: item.albumMbid,
     favorite: item.favorite,
+    ...(item.librarySong ? { librarySong: item.librarySong } : {}),
     albumRef: item.albumRef,
     audioFormat: item.audioFormat,
     bitrateKbps: item.bitrateKbps,
@@ -282,6 +298,7 @@ export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
     coverPath: saved.coverPath ?? null,
     trackMbid: saved.trackMbid ?? null,
     favorite: saved.favorite ?? null,
+    ...(saved.librarySong ? { librarySong: saved.librarySong } : {}),
     isPreview: saved.isPreview,
     recordHistory: saved.recordHistory,
     autoplay: saved.autoplay,

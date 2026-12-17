@@ -674,7 +674,7 @@ describe("restoring the queue", () => {
     );
   });
 
-  it("keeps a track's favorite, album page, quality and length through a restart", async () => {
+  it("keeps a track's favorite, Library song, album page, quality and length through a restart", async () => {
     mockStorage.getItem.mockResolvedValue(
       JSON.stringify({
         ...JSON.parse(savedRecord()),
@@ -682,6 +682,7 @@ describe("restoring the queue", () => {
           id: item.id,
           streamPath: item.streamPath,
           favorite: { kind: "flow-song", key: `flow-1:${item.id}` },
+          librarySong: { libraryAlbumId: "12", libraryTrackId: item.id },
           albumRef: "canonical-album-12",
           audioFormat: "FLAC",
           bitrateKbps: 1042,
@@ -698,6 +699,7 @@ describe("restoring the queue", () => {
       expect.objectContaining({
         id: "72",
         favorite: { kind: "flow-song", key: "flow-1:72" },
+        librarySong: { libraryAlbumId: "12", libraryTrackId: "72" },
         albumRef: "canonical-album-12",
         audioFormat: "FLAC",
         bitrateKbps: 1042,

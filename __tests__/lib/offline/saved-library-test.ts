@@ -30,8 +30,15 @@ const mockGetLyrics = jest.fn();
 jest.mock("@/lib/api/lyrics", () => ({
   getLyrics: (lookup: unknown) => mockGetLyrics(lookup),
 }));
+// A playlist's songs as the server lists them now.
+const mockGetPlaylistJobs = jest.fn();
+jest.mock("@/lib/api/flow", () => ({
+  ...jest.requireActual("@/lib/api/flow"),
+  getPlaylistJobs: (playlistId: string) => mockGetPlaylistJobs(playlistId),
+}));
 beforeEach(() => {
   mockGetLyrics.mockReset().mockResolvedValue(null);
+  mockGetPlaylistJobs.mockReset().mockResolvedValue([]);
 });
 
 // The saved library and the fake disk both keep module state. Each test loads
@@ -1640,6 +1647,155 @@ describe("lyrics", () => {
     await settle();
 
     expect(askedTitles().sort()).toEqual(["Track 71", "Track 72", "Track 75"]);
+  });
+
+  describe("a saved playlist's songs", () => {
+    const job = (id: string, overrides: Partial<FlowJob> = {}) =>
+      ({
+        id,
+        status: "done",
+        artistName: "Radiohead",
+        trackName: `Track ${id}`,
+        albumName: "Kid A",
+        streamFormat: "flac",
+        ...overrides,
+      }) as FlowJob;
+    const inLibrary = { libraryAlbumId: 12, libraryTrackId: 71 };
+    /** As an earlier version marked a song it asked for by name alone. */
+    const missedByName = {
+      found: false,
+      checkedAt: Date.now(),
+      missesInARow: 1,
+    };
+
+    /** The playlist with its files on the phone, as an earlier run left it. */
+    function savedPlaylist(jobs: FlowJob[], mark: unknown = missedByName) {
+      return {
+        record: {
+          version: 1,
+          items: [
+            {
+              kind: "playlist",
+              id: "pl-1",
+              userId: 1,
+              savedAt: 1,
+              playlist: { id: "pl-1", name: "Road Trip" },
+              jobs,
+            },
+          ],
+          files: Object.fromEntries(
+            jobs.map(({ id }) => [
+              id,
+              {
+                streamPath: `/playlists/stream/${id}`,
+                name: `${id}.flac`,
+                expectedBytes: 1_000,
+                bytes: 1_000,
+                failed: false,
+                lyrics: mark,
+              },
+            ]),
+          ),
+        },
+        files: Object.fromEntries(jobs.map(({ id }) => [`${id}.flac`, 1_000])),
+      };
+    }
+
+    // Aurral opens a song's file only for a lookup with its Library ids.
+    beforeEach(() => {
+      mockGetLyrics.mockImplementation(async (lookup) =>
+        lookup.libraryAlbumId === "12" && lookup.libraryTrackId === "71"
+          ? lyrics
+          : null,
+      );
+    });
+
+    it("gets the lyrics in a file that was only asked for by name before", async () => {
+      start(savedPlaylist([job("a", inLibrary)]));
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      expect(await lib.savedLyrics("a")).toEqual(lyrics);
+      expect(mockGetPlaylistJobs).not.toHaveBeenCalled();
+    });
+
+    it("reads a playlist saved without its songs' Library ids again, once", async () => {
+      mockGetPlaylistJobs.mockResolvedValue([job("a", inLibrary), job("b")]);
+      start(savedPlaylist([job("a"), job("b")]));
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      expect(await lib.savedLyrics("a")).toEqual(lyrics);
+      // The Library doesn't have this one, so LRCLIB is all there is.
+      expect(await lib.savedLyrics("b")).toBeNull();
+      expect(mockGetLyrics).toHaveBeenCalledTimes(2);
+      expect(mockGetPlaylistJobs.mock.calls).toEqual([["pl-1"]]);
+    });
+
+    it("doesn't ask at every launch for a song with no lyrics", async () => {
+      start(savedPlaylist([job("a")]));
+      lib.setSavedLibraryUser(1);
+      await settle();
+      expect(mockGetLyrics).toHaveBeenCalledTimes(1);
+
+      const record = JSON.parse((await storage.getItem("saved_offline"))!);
+      start({ record, files: { "a.flac": 1_000 } });
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      expect(mockGetLyrics).toHaveBeenCalledTimes(1);
+    });
+
+    it("replaces lyrics found by name with the file's own, showing them until then", async () => {
+      const byName = { synced: false, lines: [{ value: "From LRCLIB" }] };
+      const jobs = [job("a", inLibrary), job("b")];
+      const found = { found: true, checkedAt: Date.now() };
+      start({ ...savedPlaylist(jobs, found), offline: true });
+      for (const { id } of jobs) {
+        fs.writeFakeText(
+          `${LYRICS_DIRECTORY}/${id}.json`,
+          JSON.stringify(byName),
+        );
+      }
+      lib.setSavedLibraryUser(1);
+      await settle();
+      expect(await lib.savedLyrics("a")).toEqual(byName);
+
+      const [[onChange]] = network.addNetworkStateListener.mock.calls;
+      onChange({ isConnected: true, isInternetReachable: true });
+      await settle();
+
+      expect(await lib.savedLyrics("a")).toEqual(lyrics);
+      // A miss leaves the copy already on the phone.
+      expect(await lib.savedLyrics("b")).toEqual(byName);
+    });
+
+    it("asks by name once the playlist is gone from the server", async () => {
+      const client = start(savedPlaylist([job("a")]));
+      mockGetPlaylistJobs.mockRejectedValue(
+        new client.ApiError(404, "Playlist not found"),
+      );
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      expect(askedTitles()).toEqual(["Track a"]);
+    });
+
+    it("doesn't settle for names when the playlist can't be read yet", async () => {
+      const client = start(savedPlaylist([job("a")]));
+      mockGetPlaylistJobs.mockRejectedValueOnce(
+        new client.ApiError(502, "Bad Gateway"),
+      );
+      mockGetPlaylistJobs.mockResolvedValue([job("a", inLibrary)]);
+      lib.setSavedLibraryUser(1);
+      await settle();
+      expect(mockGetLyrics).not.toHaveBeenCalled();
+
+      lib.resumeSaving();
+      await settle();
+
+      expect(await lib.savedLyrics("a")).toEqual(lyrics);
+    });
   });
 
   it("puts a backlog's lyrics in the record together rather than a write a song", async () => {

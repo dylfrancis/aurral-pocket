@@ -43,6 +43,11 @@ export type PlayerTrack = PlayerClip & {
   artistMbid: string | null;
   albumMbid: string | null;
   favorite: TrackFavorite | null;
+  /**
+   * The Library song a playlist song's file is, since its stream path names
+   * only the playlist's job. Absent on a Library song, whose path has these.
+   */
+  librarySong?: LibrarySongIds;
   /** The album page's `ref`, for a track played from a library album. */
   albumRef?: string | null;
   /** As the player names it, such as "FLAC". */
@@ -88,18 +93,45 @@ export function queueEntryId(item: { id: string; queueId?: string }): string {
   return item.queueId ?? item.id;
 }
 
+/** A Library song and the album it's in, as the server's routes take them. */
+export type LibrarySongIds = {
+  libraryAlbumId: string;
+  libraryTrackId: string;
+};
+
 const LIBRARY_STREAM_PATH = /^\/library\/stream\/([^/?#]+)\/([^/?#]+)/;
 
 /**
  * The Library album and track a stream path names. Null for any other stream,
  * such as a playlist job's.
  */
-export function libraryIdsOf(streamPath: string | null) {
+export function libraryIdsOf(streamPath: string | null): LibrarySongIds | null {
   const match = streamPath ? LIBRARY_STREAM_PATH.exec(streamPath) : null;
   if (!match) return null;
   return {
     libraryAlbumId: decodeURIComponent(match[1]),
     libraryTrackId: decodeURIComponent(match[2]),
+  };
+}
+
+/**
+ * A track's `librarySong`, from the ids the server sent with it. Empty when
+ * the stream path has them already, or the Library doesn't have the file.
+ */
+export function librarySongField(
+  streamPath: string | null,
+  ids: {
+    libraryAlbumId?: string | number | null;
+    libraryTrackId?: string | number | null;
+  },
+): Pick<PlayerTrack, "librarySong"> {
+  const { libraryAlbumId, libraryTrackId } = ids;
+  if (!libraryAlbumId || !libraryTrackId || libraryIdsOf(streamPath)) return {};
+  return {
+    librarySong: {
+      libraryAlbumId: String(libraryAlbumId),
+      libraryTrackId: String(libraryTrackId),
+    },
   };
 }
 
@@ -210,6 +242,7 @@ export function queueTrackToPlayerTrack(
     // The favorites API needs the track's identity key, which this shape
     // doesn't carry.
     favorite: null,
+    ...librarySongField(track.streamPath, track),
     // A playlist job in the server's play queue has no Library album.
     albumRef:
       track.libraryAlbumId == null ? null : String(track.libraryAlbumId),
@@ -389,6 +422,7 @@ export function jobToPlayerTrack(
     // Not built from the job id: a song the playlist found in the Library
     // has no job behind its id, and the server refuses it.
     favorite: trackFavoriteOf(job.favoriteId),
+    ...librarySongField(streamPath, job),
     audioFormat: audioFormatLabel(job.qualityFormat, job.streamFormat),
     bitrateKbps: job.qualityBitrateKbps ?? null,
     ...(job.status === "saved" ? { isPreview: true } : {}),

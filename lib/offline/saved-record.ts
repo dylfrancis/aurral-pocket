@@ -136,9 +136,16 @@ export type SavedFile = FileVersion & {
 /** A file as the record keeps it. One saved before files kept a source has none. */
 export type StoredFile = Omit<SavedFile, "source"> & { source?: FileSource };
 
-export type LyricsMark =
+export type LyricsMark = (
   | { found: true; checkedAt: number }
-  | { found: false; checkedAt: number; missesInARow: number };
+  | { found: false; checkedAt: number; missesInARow: number }
+) & {
+  /**
+   * From a version that sends a playlist song's Library ids. Before that,
+   * Aurral never looked in the song's file.
+   */
+  idAware?: true;
+};
 
 export type SavedRecord = {
   items: SavedItem[];

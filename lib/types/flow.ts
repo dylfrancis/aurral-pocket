@@ -208,6 +208,12 @@ export type FlowJob = {
   /** The Library has this song, from this job's file or another. */
   libraryOwned: boolean;
   /**
+   * The Library song this job's file is, and its album. Absent when the file
+   * isn't in the Library.
+   */
+  libraryTrackId?: number | null;
+  libraryAlbumId?: number | null;
+  /**
    * The id the favorites API stars this song by: the Library song once the
    * Library has it, else the playlist's own song. Absent on a row the phone
    * shows before the server lists it.
