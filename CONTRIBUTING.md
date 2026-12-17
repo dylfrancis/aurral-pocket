@@ -32,7 +32,7 @@ npm test
 npm run test:android
 ```
 
-CI runs lint and both test suites on every pull request. If you change `lib/api/`, also run the [API contract check](./README.md#api-contract-check).
+CI runs lint and both test suites on every pull request. If you change `lib/api/`, also run the [API contract check](./README.md#api-contract-check). If you change the audio engine in `modules/react-native-nitro-player/`, run its tests too: [POCKET.md](./modules/react-native-nitro-player/POCKET.md#tests) says how.
 
 ## Use an AI agent
 
