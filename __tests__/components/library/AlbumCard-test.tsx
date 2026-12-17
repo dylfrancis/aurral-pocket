@@ -14,7 +14,7 @@ jest.mock("@/components/offline/SavedMark", () => ({
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { AlbumCard } from "@/components/library/AlbumCard";
-import { Colors } from "@/constants/theme";
+import { Colors } from "@/test-support/colors";
 import type { Album } from "@/lib/types/library";
 
 const album = (trackCount: number, trackFileCount: number): Album => ({

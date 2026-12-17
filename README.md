@@ -153,7 +153,7 @@ Use a fresh container each time. Aurral allows 10 logins per 15 minutes, and the
 app/              Expo Router routes: (auth) sign-in, and (app) with the tabs and the now playing modal
 components/       UI components, grouped by feature
 constants/        Theme, platform, and navigation constants
-contexts/         Auth and theme providers
+contexts/         Auth and Now Playing providers
 hooks/            Hooks, grouped by feature
 lib/              API client, player, offline saves, and domain logic
 modules/shazam/   Local Expo module wrapping ShazamKit on iOS and Android

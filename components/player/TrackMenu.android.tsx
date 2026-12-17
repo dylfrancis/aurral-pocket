@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -13,6 +12,7 @@ import {
   type TrackMenuAction,
   type TrackMenuProps,
 } from "@/components/player/track-menu-types";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { drawable } from "@/constants/icons";
 import { useColors } from "@/hooks/use-colors";
 
@@ -54,7 +54,7 @@ export function TrackMenu({
   );
 
   return (
-    <Host matchContents>
+    <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
         onDismissRequest={() => setExpanded(false)}
@@ -96,6 +96,6 @@ export function TrackMenu({
           {trailingActions.map(actionItem)}
         </DropdownMenu.Items>
       </DropdownMenu>
-    </Host>
+    </ThemedHost>
   );
 }

@@ -25,20 +25,9 @@ jest.mock("@/components/library/CoverArtImage", () => ({
   CoverArtImage: () => null,
 }));
 
-jest.mock("@/components/settings/SettingsSwitch", () => {
-  const React = require("react");
-  const { Pressable } = require("react-native");
-  return {
-    SettingsSwitch: ({ value, onChange, accessibilityLabel, disabled }: any) =>
-      React.createElement(Pressable, {
-        accessibilityRole: "switch",
-        accessibilityLabel,
-        accessibilityState: { checked: value, disabled: !!disabled },
-        disabled,
-        onPress: () => onChange(!value),
-      }),
-  };
-});
+jest.mock("@/components/settings/SettingsSwitch", () =>
+  require("@/test-support/settings-switch"),
+);
 
 jest.mock("@/components/ui/MenuPicker", () => {
   const React = require("react");

@@ -11,15 +11,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import "react-native-reanimated";
 
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
-import {
-  ThemeProvider as ThemePreferenceProvider,
-  useThemePreference,
-} from "@/contexts/theme-context";
 import { OidcLogoutWebView } from "@/components/auth/OidcLogoutWebView";
 import { ReAuthModal } from "@/components/auth/ReAuthModal";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useReloadWhenBackOnTailnet } from "@/hooks/tailscale/use-reload-when-back-on-tailnet";
-import { NAVIGATION_THEMES } from "@/constants/navigation-theme";
+import { useNavigationTheme } from "@/hooks/use-navigation-theme";
 import { queryClient, syncQueryFocus } from "@/lib/query-client";
 import { tabHomeHref } from "@/lib/tab-bar";
 
@@ -27,25 +23,21 @@ SplashScreen.preventAutoHideAsync();
 
 function RootLayoutNav() {
   const { serverUrl, token, isRestoring, isSwitching } = useAuth();
-  const { isThemeLoaded } = useThemePreference();
   const colorScheme = useColorScheme();
+  const theme = useNavigationTheme();
   useReloadWhenBackOnTailnet();
 
   const isAuthenticated = !!serverUrl && !!token && !isSwitching;
   const statusBarStyle = colorScheme === "dark" ? "light" : "dark";
 
   useEffect(() => {
-    if (!isRestoring && isThemeLoaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [isRestoring, isThemeLoaded]);
+    if (!isRestoring) SplashScreen.hideAsync();
+  }, [isRestoring]);
 
-  if (isRestoring || !isThemeLoaded) return null;
+  if (isRestoring) return null;
 
   return (
-    <ThemeProvider
-      value={NAVIGATION_THEMES[colorScheme === "dark" ? "dark" : "light"]}
-    >
+    <ThemeProvider value={theme}>
       {/* On iOS the status bar style comes either from <StatusBar> or from
           react-native-screens, depending on which view controllers are
           mounted. A screen with no style of its own uses "auto", which
@@ -91,13 +83,11 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
-              <ThemePreferenceProvider>
-                <RootLayoutNav />
-                <ReAuthModal />
-                {/* Above the router, so a logout survives the navigation
-                    back to the login screen. */}
-                <OidcLogoutWebView />
-              </ThemePreferenceProvider>
+              <RootLayoutNav />
+              <ReAuthModal />
+              {/* Above the router, so a logout survives the navigation back
+                  to the login screen. */}
+              <OidcLogoutWebView />
             </AuthProvider>
           </QueryClientProvider>
         </SafeAreaProvider>

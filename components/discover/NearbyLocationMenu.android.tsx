@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import {
   AssistChip,
   Column,
@@ -8,8 +7,8 @@ import {
   Text,
 } from "@expo/ui/jetpack-compose";
 import { useState } from "react";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { ThemedHost } from "@/components/ui/ThemedHost";
+import { useColors } from "@/hooks/use-colors";
 import {
   ENTER_LOCATION_LABEL,
   savedLocationSubtitle,
@@ -32,8 +31,7 @@ export function NearbyLocationMenu({
   onEnterLocation,
   triggerColor,
 }: NearbyLocationMenuProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme];
+  const colors = useColors();
   const [expanded, setExpanded] = useState(false);
   const saved = savedLocationSubtitle(appliedZip, appliedCountry);
 
@@ -45,7 +43,7 @@ export function NearbyLocationMenu({
     ) : null;
 
   return (
-    <Host matchContents colorScheme={scheme}>
+    <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
         onDismissRequest={() => setExpanded(false)}
@@ -107,6 +105,6 @@ export function NearbyLocationMenu({
           </DropdownMenuItem>
         </DropdownMenu.Items>
       </DropdownMenu>
-    </Host>
+    </ThemedHost>
   );
 }

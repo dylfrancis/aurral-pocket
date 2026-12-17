@@ -19,7 +19,7 @@ import { ListStatus } from "@/components/detail/ListStatus";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import {
   ARTWORK_SHADOW,
-  PlayerColors,
+  usePlayerColors,
 } from "@/components/player/player-colors";
 import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
@@ -68,7 +68,6 @@ import { useCoverTint } from "@/hooks/player/use-cover-color";
 import { useAlbumGroups } from "@/hooks/plugins/use-album-groups";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { discHeadings, discOf, discTitles } from "@/lib/album-discs";
 import {
   groupAlbumRows,
@@ -99,9 +98,10 @@ import {
 } from "@/lib/library-downloads";
 import { albumDownloadStatus } from "@/lib/library-read";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
+import { useColors } from "@/hooks/use-colors";
 import { libraryKeys } from "@/lib/query-keys";
 import type { PlayerAlbumContext } from "@/lib/player/track-item";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
@@ -140,9 +140,8 @@ type AlbumRouteParams = {
  * null and the page still works from the params alone.
  */
 export function AlbumDetailScreen() {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme];
-  const heroColors = PlayerColors[scheme];
+  const colors = useColors();
+  const heroColors = usePlayerColors();
   // The tint runs under the side rail; the cover, text and rows stay beside it.
   const sidePadding = useSidePadding();
   const coverSize = useHeroCoverSize();

@@ -357,6 +357,9 @@
     "GET /users/me/listening-history": {
       "koito": "null",
       "listenbrainz": "null"
+    },
+    "GET /users/me/theme": {
+      "theme": "null"
     }
   }
 }

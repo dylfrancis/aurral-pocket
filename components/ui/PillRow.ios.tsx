@@ -1,6 +1,5 @@
 import { StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Host } from "@expo/ui";
 import { Button, HStack, ScrollView, Text } from "@expo/ui/swift-ui";
 import {
   accessibilityAddTraits,
@@ -13,10 +12,10 @@ import {
   scrollClipDisabled,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { sfSymbol } from "@/constants/icons";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useColors } from "@/hooks/use-colors";
 import { isPillSelected, type PillRowProps } from "./pill-row";
 
 export function PillRow<Id extends string>({
@@ -25,18 +24,10 @@ export function PillRow<Id extends string>({
   onSelect,
   size = "regular",
 }: PillRowProps<Id>) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme];
+  const colors = useColors();
 
   return (
-    // Inside a scroll view the row passes under the header, and a host that
-    // kept the bars' safe area would hold its pills below them instead.
-    <Host
-      matchContents={{ vertical: true }}
-      ignoreSafeArea="all"
-      colorScheme={scheme}
-      style={styles.host}
-    >
+    <ThemedHost matchContents={{ vertical: true }} style={styles.host}>
       <ScrollView
         axes="horizontal"
         showsIndicators={false}
@@ -108,7 +99,7 @@ export function PillRow<Id extends string>({
           })}
         </HStack>
       </ScrollView>
-    </Host>
+    </ThemedHost>
   );
 }
 

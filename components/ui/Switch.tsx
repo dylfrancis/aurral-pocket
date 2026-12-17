@@ -8,7 +8,7 @@ export function Switch(
   const colors = useColors();
   return (
     <RNSwitch
-      trackColor={{ false: colors.separator, true: colors.brand }}
+      trackColor={{ false: colors.separator, true: colors.switchOn }}
       thumbColor={colors.switchThumb}
       ios_backgroundColor={colors.separator}
       {...props}

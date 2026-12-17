@@ -5,7 +5,8 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 import { render } from "@testing-library/react-native";
 import { Text } from "@/components/ui/Text";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
+import { Colors } from "@/test-support/colors";
 
 const mockUseColorScheme = useColorScheme as jest.Mock;
 

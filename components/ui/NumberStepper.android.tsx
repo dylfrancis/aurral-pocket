@@ -1,8 +1,7 @@
-import { Host } from "@expo/ui";
 import { FilledTonalIconButton, Icon, Row } from "@expo/ui/jetpack-compose";
 import { semantics } from "@expo/ui/jetpack-compose/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { steppedValues, type NumberStepperProps } from "./number-stepper";
 import { drawable } from "@/constants/icons";
 
@@ -16,7 +15,6 @@ export function NumberStepper({
   step: stepSize,
 }: NumberStepperProps) {
   const { fewer, more } = steppedValues({ value, min, max, step: stepSize });
-  const scheme = useColorScheme();
   const colors = useColors();
   const buttonColors = {
     // Translucent, so the buttons show on a sheet as well as on a page.
@@ -25,7 +23,7 @@ export function NumberStepper({
   };
 
   return (
-    <Host matchContents colorScheme={scheme}>
+    <ThemedHost matchContents>
       <Row horizontalArrangement={{ spacedBy: 8 }}>
         <FilledTonalIconButton
           enabled={value > min}
@@ -56,6 +54,6 @@ export function NumberStepper({
           />
         </FilledTonalIconButton>
       </Row>
-    </Host>
+    </ThemedHost>
   );
 }

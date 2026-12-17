@@ -31,6 +31,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
+import { mixColors } from "@/lib/color";
 
 // Its typings declare a class TypeScript 6 doesn't read as a React component.
 const MaskedView = MaskedViewClass as unknown as ComponentType<
@@ -38,13 +39,13 @@ const MaskedView = MaskedViewClass as unknown as ComponentType<
 >;
 
 /**
- * The middle of the band, a glint between two `brandStrong` edges. Both come
- * from the Tailwind lime scale behind the brand tokens: paler limes stand out
- * on dark, deeper ones on light.
+ * The middle of the band, a glint between two `brandStrong` edges, by how far
+ * it goes toward white or black: paler shades stand out on dark, deeper ones
+ * on light.
  */
 const GLINT = {
-  dark: ["#d9f99d", "#f7fee7", "#d9f99d"],
-  light: ["#3f6212", "#365314", "#3f6212"],
+  dark: { toward: "#ffffff", amounts: [0.6, 0.9, 0.6] },
+  light: { toward: "#000000", amounts: [0.2, 0.35, 0.2] },
 } as const;
 const SWEEP_DURATION = 1500;
 const SWEEP_EASING = Easing.inOut(Easing.cubic);
@@ -72,7 +73,7 @@ type DiaTextProps = {
 };
 
 /**
- * A lime band sweeps across a word and leaves it in `color`, then the word
+ * A band of the accent sweeps across a word and leaves it in `color`, then the word
  * slides out for the next. With reduced motion it shows the first word, still.
  */
 export function DiaText({ words, color, textStyle, style }: DiaTextProps) {
@@ -182,7 +183,9 @@ export function DiaText({ words, color, textStyle, style }: DiaTextProps) {
   const word = words[index % words.length] ?? "";
   const gradient = sweepGradient(size.width, band, tint, [
     colors.brandStrong,
-    ...GLINT[scheme],
+    ...GLINT[scheme].amounts.map((amount) =>
+      mixColors(colors.brandStrong, GLINT[scheme].toward, amount),
+    ),
     colors.brandStrong,
   ]);
 

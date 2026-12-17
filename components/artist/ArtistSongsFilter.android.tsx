@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -7,8 +6,8 @@ import {
   Text,
 } from "@expo/ui/jetpack-compose";
 import { useState } from "react";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
   ARTIST_SONGS_SHOW_OPTIONS,
   artistSongsFilterLabel,
@@ -21,12 +20,11 @@ import { drawable } from "@/constants/icons";
 const POPUP_PROPERTIES = { clippingEnabled: false };
 
 export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <Host matchContents colorScheme={scheme}>
+    <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
         onDismissRequest={() => setExpanded(false)}
@@ -54,7 +52,6 @@ export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
               }}
             >
               <DropdownMenuItem.Text>
-                {/* Android's text doesn't follow the app's light or dark choice. */}
                 <Text color={colors.text}>{option.label}</Text>
               </DropdownMenuItem.Text>
               {option.value === value ? (
@@ -70,6 +67,6 @@ export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
           ))}
         </DropdownMenu.Items>
       </DropdownMenu>
-    </Host>
+    </ThemedHost>
   );
 }
