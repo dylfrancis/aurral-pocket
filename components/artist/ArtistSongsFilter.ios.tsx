@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import { Image, Menu, Section, Text, Toggle } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -6,8 +5,8 @@ import {
   frame,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
   ARTIST_SONGS_SHOW_OPTIONS,
   artistSongsFilterLabel,
@@ -15,12 +14,11 @@ import {
 } from "./artist-songs-filter-types";
 
 export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const active = value !== "everything";
 
   return (
-    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
+    <ThemedHost matchContents ignoreSafeArea="all">
       <Menu
         label={
           <Image
@@ -55,6 +53,6 @@ export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
           ))}
         </Section>
       </Menu>
-    </Host>
+    </ThemedHost>
   );
 }

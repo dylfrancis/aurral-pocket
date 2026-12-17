@@ -1,5 +1,6 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Icon, ListItem, Row, Text, type IconName } from "@expo/ui";
+import { formModifiers } from "@/components/settings/form-modifiers";
 import { useColors } from "@/hooks/use-colors";
 import { nativeIcon } from "@/constants/icons";
 
@@ -9,6 +10,8 @@ export type SettingsRowProps = {
   key?: string;
   label: string;
   icon?: IconName;
+  /** Drawn where the icon goes. */
+  leading?: ReactNode;
   subtitle?: string;
   value?: string | null;
   trailing?: ReactNode;
@@ -28,12 +31,14 @@ export type SettingsRowProps = {
  */
 export function useSettingsRow() {
   const colors = useColors();
+  const { row: modifiers } = useMemo(() => formModifiers(colors), [colors]);
 
   return useCallback(
     ({
       key,
       label,
       icon,
+      leading,
       subtitle,
       value,
       trailing,
@@ -44,8 +49,6 @@ export function useSettingsRow() {
       disabled,
     }: SettingsRowProps) => {
       const tint = destructive ? colors.error : colors.brand;
-      // Set even for a plain row: Android's text doesn't follow the app's
-      // light or dark choice on its own.
       const labelColor = disabled
         ? colors.tertiary
         : destructive || action
@@ -56,10 +59,9 @@ export function useSettingsRow() {
       return (
         <ListItem
           key={key ?? label}
+          modifiers={modifiers}
           onPress={disabled ? undefined : onPress}
-          leading={
-            icon ? <Icon name={icon} size={20} color={tint} /> : undefined
-          }
+          leading={icon ? <Icon name={icon} size={20} color={tint} /> : leading}
           supportingText={
             subtitle ? (
               <Text
@@ -90,7 +92,7 @@ export function useSettingsRow() {
         </ListItem>
       );
     },
-    [colors],
+    [colors, modifiers],
   );
 }
 
@@ -118,7 +120,7 @@ export function SettingsNote({
   );
 }
 
-/** Colors for a Settings text field, which Android doesn't take from the app. */
+/** A Settings text field's colors, and its row's. */
 export function useFieldColors() {
   const colors = useColors();
   return useMemo(
@@ -126,6 +128,7 @@ export function useFieldColors() {
       textStyle: { color: colors.text },
       placeholderTextColor: colors.placeholder,
       cursorColor: colors.brand,
+      modifiers: formModifiers(colors).row,
     }),
     [colors],
   );

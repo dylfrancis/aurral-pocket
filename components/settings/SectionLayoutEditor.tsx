@@ -130,16 +130,16 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
         subtleColor={colors.subtle}
         separatorColor={colors.separator}
         switchTrackOff={colors.separator}
-        switchTrackOn={colors.brand}
+        switchTrackOn={colors.switchOn}
         switchThumb={colors.switchThumb}
       />
     ),
     [
       atMin,
       atMax,
-      colors.brand,
       colors.separator,
       colors.subtle,
+      colors.switchOn,
       colors.switchThumb,
       colors.text,
       handleToggle,

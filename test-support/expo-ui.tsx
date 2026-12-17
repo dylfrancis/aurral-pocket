@@ -77,6 +77,10 @@ export function Row({ children }: Children) {
   return <View>{children}</View>;
 }
 
+export function Column({ children }: Children) {
+  return <View>{children}</View>;
+}
+
 export const Icon = Object.assign(() => null, {
   select: (spec: { ios: string }) => spec.ios,
 });

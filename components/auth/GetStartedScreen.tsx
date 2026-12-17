@@ -27,8 +27,9 @@ import { WaitingLinkNote } from "@/components/links/WaitingLinkNote";
 import { useSheet } from "@/components/ui/AppSheet";
 import { useAuth } from "@/contexts/auth-context";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useColors } from "@/hooks/use-colors";
 import { useAccounts } from "@/lib/accounts";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 
 const CARD_GAP = 8;
 
@@ -145,7 +146,7 @@ function ScrollingColumn({
 
 export function GetStartedScreen() {
   const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const connectSheet = useSheet();

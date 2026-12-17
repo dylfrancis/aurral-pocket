@@ -20,10 +20,10 @@ import { Text } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useAuth } from "@/contexts/auth-context";
 import { useServerConnect } from "@/hooks/auth/use-server-connect";
-import { Colors, Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
+import { Fonts } from "@/constants/theme";
 import { ApiError, currentSession } from "@/lib/api/client";
 import {
   headerRowsSchema,
@@ -108,8 +108,7 @@ export function ConnectSheet({ sheet }: { sheet: Sheet }) {
 }
 
 function ConnectForm({ sheet }: { sheet: Sheet }) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const { setServer } = useAuth();
   const connectMutation = useServerConnect();
   // Held through a success too, while the sheet slides away.
@@ -220,11 +219,7 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
         name="url"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextInput
-            style={[
-              inputBaseStyle,
-              inputThemedStyle(colorScheme),
-              styles.input,
-            ]}
+            style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
             placeholder="https://your-server.example.com"
             placeholderTextColor={colors.placeholder}
             value={value}
@@ -309,7 +304,7 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
                   <TextInput
                     style={[
                       inputBaseStyle,
-                      inputThemedStyle(colorScheme),
+                      inputThemedStyle(colors),
                       styles.input,
                     ]}
                     placeholder="Auth key (optional)"
@@ -337,7 +332,7 @@ function ConnectForm({ sheet }: { sheet: Sheet }) {
                   <TextInput
                     style={[
                       inputBaseStyle,
-                      inputThemedStyle(colorScheme),
+                      inputThemedStyle(colors),
                       styles.input,
                     ]}
                     placeholder="Control server (optional)"

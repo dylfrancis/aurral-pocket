@@ -26,8 +26,7 @@ const GLYPH_SIZE = 24;
 
 /**
  * The person button. A long press opens the accounts in Compose's menu. The
- * toolbar draws it, so the menu follows the phone's light or dark choice, not
- * the app's, and its text keeps the menu's own color.
+ * toolbar hosts it without the app's theme, so each part takes its color here.
  */
 export function SettingsButton({
   accounts,
@@ -47,6 +46,7 @@ export function SettingsButton({
     <DropdownMenu
       expanded={expanded}
       onDismissRequest={() => setExpanded(false)}
+      color={colors.card}
     >
       <DropdownMenu.Trigger>
         <Box
@@ -77,8 +77,10 @@ export function SettingsButton({
           >
             <DropdownMenuItem.Text>
               <Column>
-                <Text>{accountName(account)}</Text>
-                <Text style={{ fontSize: 12 }}>{accountSubtitle(account)}</Text>
+                <Text color={colors.text}>{accountName(account)}</Text>
+                <Text color={colors.subtle} style={{ fontSize: 12 }}>
+                  {accountSubtitle(account)}
+                </Text>
               </Column>
             </DropdownMenuItem.Text>
             {account.id === activeId ? (
@@ -92,13 +94,17 @@ export function SettingsButton({
             ) : null}
           </DropdownMenuItem>
         ))}
-        <HorizontalDivider />
+        <HorizontalDivider color={colors.separator} />
         <DropdownMenuItem onClick={choose(onAdd)}>
           <DropdownMenuItem.Text>
-            <Text>Add Account</Text>
+            <Text color={colors.text}>Add Account</Text>
           </DropdownMenuItem.Text>
           <DropdownMenuItem.TrailingIcon>
-            <Icon source={drawable("add")} size={GLYPH_SIZE} />
+            <Icon
+              source={drawable("add")}
+              size={GLYPH_SIZE}
+              tint={colors.text}
+            />
           </DropdownMenuItem.TrailingIcon>
         </DropdownMenuItem>
       </DropdownMenu.Items>

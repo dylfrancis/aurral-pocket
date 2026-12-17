@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { FieldGroup, Host, TextInput } from "@expo/ui";
+import { FieldGroup, TextInput } from "@expo/ui";
 import {
   CERTIFICATE_NOTE,
   PICK_CERTIFICATE_LABEL,
   certificateExpiry,
 } from "@/components/auth/ClientCertificatePicker";
 import { SettingsActionMenu } from "@/components/settings/SettingsActionMenu";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   SettingsNote,
   useFieldColors,
@@ -75,58 +76,56 @@ export function ServerScreen() {
   const libraryScan = useLibraryScan();
 
   return (
-    <Host style={{ flex: 1 }}>
-      <FieldGroup>
-        <FieldGroup.Section>
-          {row({ label: "URL", value: serverUrl })}
-        </FieldGroup.Section>
-        {tailscaleSection}
-        {certificateSection}
-        <FieldGroup.Section title="Library">
-          {row({
-            label: "Scan Library",
-            trailing: (
-              <SettingsActionMenu
-                triggerLabel={libraryScan.isScanning ? "Scanning…" : "Scan"}
-                accessibilityLabel="Scan Library"
-                disabled={libraryScan.isScanning}
-                actions={[
-                  {
-                    key: "quick",
-                    label: "Quick Scan",
-                    onPress: () =>
-                      libraryScan.scan(
-                        { mode: "quick" },
-                        {
-                          done: "Library scan complete",
-                          failed: "Couldn't scan the library",
-                        },
-                      ),
-                  },
-                  {
-                    key: "full",
-                    label: "Full Scan",
-                    onPress: () =>
-                      libraryScan.scan(
-                        { mode: "full" },
-                        {
-                          done: "Full scan complete",
-                          failed: "Couldn't scan the library",
-                        },
-                      ),
-                  },
-                ]}
-              />
-            ),
-          })}
-          <FieldGroup.SectionFooter>
-            <SettingsNote>{SCAN_NOTE}</SettingsNote>
-          </FieldGroup.SectionFooter>
-        </FieldGroup.Section>
-        {castSection}
-        {headersSections}
-      </FieldGroup>
-    </Host>
+    <SettingsForm>
+      <FieldGroup.Section>
+        {row({ label: "URL", value: serverUrl })}
+      </FieldGroup.Section>
+      {tailscaleSection}
+      {certificateSection}
+      <FieldGroup.Section title="Library">
+        {row({
+          label: "Scan Library",
+          trailing: (
+            <SettingsActionMenu
+              triggerLabel={libraryScan.isScanning ? "Scanning…" : "Scan"}
+              accessibilityLabel="Scan Library"
+              disabled={libraryScan.isScanning}
+              actions={[
+                {
+                  key: "quick",
+                  label: "Quick Scan",
+                  onPress: () =>
+                    libraryScan.scan(
+                      { mode: "quick" },
+                      {
+                        done: "Library scan complete",
+                        failed: "Couldn't scan the library",
+                      },
+                    ),
+                },
+                {
+                  key: "full",
+                  label: "Full Scan",
+                  onPress: () =>
+                    libraryScan.scan(
+                      { mode: "full" },
+                      {
+                        done: "Full scan complete",
+                        failed: "Couldn't scan the library",
+                      },
+                    ),
+                },
+              ]}
+            />
+          ),
+        })}
+        <FieldGroup.SectionFooter>
+          <SettingsNote>{SCAN_NOTE}</SettingsNote>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+      {castSection}
+      {headersSections}
+    </SettingsForm>
   );
 }
 

@@ -27,7 +27,7 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { PlaylistTrackRow } from "@/components/flow/PlaylistTrackRow";
-import { Colors } from "@/constants/theme";
+import { Colors } from "@/test-support/colors";
 import type { FlowJob } from "@/lib/types/flow";
 
 const job: FlowJob = {

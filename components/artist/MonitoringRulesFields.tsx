@@ -1,15 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
-import { Host } from "@expo/ui";
 import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
 import { MenuPicker } from "@/components/ui/MenuPicker";
 import { NumberStepper } from "@/components/ui/NumberStepper";
 import { PillRow } from "@/components/ui/PillRow";
 import { inputThemedStyle } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { Fonts, Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
   CATALOG_HINTS,
   CATALOG_OPTIONS,
@@ -79,13 +78,13 @@ export function MonitoringRulesFields({
       <Hint>{CATALOG_HINTS[rules.catalog]}</Hint>
 
       <FieldRow label="New Releases">
-        <Host matchContents ignoreSafeArea="all">
+        <ThemedHost matchContents ignoreSafeArea="all">
           <SettingsSwitch
             value={rules.newReleases}
             accessibilityLabel="New Releases"
             onChange={(newReleases) => update({ newReleases })}
           />
-        </Host>
+        </ThemedHost>
       </FieldRow>
       <Hint>Download matching releases when they come out.</Hint>
 
@@ -198,7 +197,6 @@ function YearField({
   value: number | null;
   onChange: (year: number) => void;
 }) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -219,7 +217,7 @@ function YearField({
       returnKeyType="done"
       maxLength={4}
       style={[
-        inputThemedStyle(scheme),
+        inputThemedStyle(colors),
         styles.year,
         // The input background is the sheet's own color, so the field would vanish.
         { backgroundColor: colors.tagFill },

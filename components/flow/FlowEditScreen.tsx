@@ -65,7 +65,6 @@ import {
   type MixSource,
   type PlaylistCoverDraft,
 } from "@/lib/types/flow";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
 
 /** The web's labels and lines for each source (`flowFormComponents.tsx`). */
@@ -646,7 +645,6 @@ function CountField({
   value: number;
   onChange: (count: number) => void;
 }) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -666,7 +664,7 @@ function CountField({
       returnKeyType="done"
       maxLength={3}
       style={[
-        inputThemedStyle(scheme),
+        inputThemedStyle(colors),
         styles.countField,
         { color: value === 0 && draft === null ? colors.subtle : colors.text },
       ]}

@@ -5,7 +5,7 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
-import { Colors } from "@/constants/theme";
+import { Colors } from "@/test-support/colors";
 
 describe("AlbumTrackRow", () => {
   // The lighter brand green falls below 4.5:1 on the light background.

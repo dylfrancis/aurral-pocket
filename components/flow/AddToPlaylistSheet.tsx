@@ -18,7 +18,6 @@ import { notifyDone, notifyError } from "@/lib/feedback";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { usePlaylistsContaining } from "@/hooks/flow/use-playlists-containing";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Fonts } from "@/constants/theme";
 import type { SharedPlaylist, SharedPlaylistTrack } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -86,7 +85,6 @@ function AddToPlaylistSheetContent({
   onClose: () => void;
 }) {
   const colors = useColors();
-  const colorScheme = useColorScheme();
   const sheet = useSheet({ presented: true, onClosed: onClose });
   const closeSheet = sheet.close;
   const [isNaming, setIsNaming] = useState(false);
@@ -152,7 +150,7 @@ function AddToPlaylistSheetContent({
           {subtitle}
         </Text>
         <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme)]}
+          style={[inputBaseStyle, inputThemedStyle(colors)]}
           placeholder="Find a playlist"
           placeholderTextColor={colors.placeholder}
           value={query}

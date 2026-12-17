@@ -1,12 +1,11 @@
 import { useRef } from "react";
-import { Host } from "@expo/ui";
 import { Slider } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel as accessibilityLabelModifier,
   disabled as disabledModifier,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import type { NativeSliderProps } from "./native-slider";
 
 /**
@@ -26,18 +25,13 @@ export function NativeSlider({
   onSlidingStart,
   onSlidingComplete,
 }: NativeSliderProps) {
-  const scheme = useColorScheme();
   const editing = useRef(false);
   const latestValue = useRef(value);
 
   return (
     // Inside a scroll view the slider passes under the header, and a host
     // that kept the bars' safe area would hold it below them instead.
-    <Host
-      matchContents={{ vertical: true }}
-      ignoreSafeArea="all"
-      colorScheme={scheme}
-    >
+    <ThemedHost matchContents={{ vertical: true }} ignoreSafeArea="all">
       <Slider
         value={value}
         min={min}
@@ -67,6 +61,6 @@ export function NativeSlider({
           accessibilityLabelModifier(accessibilityLabel),
         ]}
       />
-    </Host>
+    </ThemedHost>
   );
 }

@@ -69,6 +69,14 @@ export default function SettingsLayout() {
         options={{ title: "Appearance" }}
       />
       <Stack.Screen
+        name="settings/appearance/theme"
+        options={{ title: "Theme" }}
+      />
+      <Stack.Screen
+        name="settings/appearance/accent"
+        options={{ title: "Accent" }}
+      />
+      <Stack.Screen
         name="settings/tab-bar"
         options={{ title: "Tab Bar", ...opaqueHeaderOptions(colors) }}
       />

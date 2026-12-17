@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import { HStack, Image, Menu, Text, Toggle } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -7,8 +6,8 @@ import {
   controlSize,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { editionSubtitle, editionLabel } from "@/lib/editions";
 import type { EditionPickerProps } from "./edition-picker-types";
 import { sfSymbol } from "@/constants/icons";
@@ -21,13 +20,12 @@ export function EditionPicker({
   onSelect,
   triggerColor,
 }: EditionPickerProps) {
-  const scheme = useColorScheme();
   const selected = editions.find((edition) => edition.id === selectedId);
   if (!selected) return null;
   const label = editionLabel(selected.name);
 
   return (
-    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
+    <ThemedHost matchContents ignoreSafeArea="all">
       <Menu
         label={
           <HStack spacing={4}>
@@ -64,6 +62,6 @@ export function EditionPicker({
           </Toggle>
         ))}
       </Menu>
-    </Host>
+    </ThemedHost>
   );
 }

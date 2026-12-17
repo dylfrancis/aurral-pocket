@@ -5,8 +5,8 @@ import type { FieldErrors } from "react-hook-form";
 import { Text } from "@/components/ui/Text";
 import { Separator } from "@/components/ui/Separator";
 import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 import { newHeaderRow, type HeaderRow } from "@/lib/custom-headers";
 
 type HeaderFieldErrors = FieldErrors<{ headers: HeaderRow[] }>["headers"];
@@ -35,9 +35,8 @@ export function CustomHeadersEditor({
   errors = [],
   editable = true,
 }: Props) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
-  const inputStyle = [inputBaseStyle, inputThemedStyle(colorScheme)];
+  const colors = useColors();
+  const inputStyle = [inputBaseStyle, inputThemedStyle(colors)];
 
   const updateRow = (id: string, patch: Partial<HeaderRow>) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));

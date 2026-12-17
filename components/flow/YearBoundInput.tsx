@@ -1,8 +1,8 @@
 import { StyleSheet, TextInput, View } from "react-native";
 import { Text } from "@/components/ui/Text";
 import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 import { FLOW_YEAR_MAX } from "@/lib/types/flow";
 
 const YEAR_DIGITS = String(FLOW_YEAR_MAX).length;
@@ -29,8 +29,7 @@ export function YearBoundInput({
   value,
   onChange,
 }: Props) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
 
   // Every keystroke updates the form. A commit on blur would race the Save
   // button, which can read the form before the blur lands.
@@ -51,7 +50,7 @@ export function YearBoundInput({
       )}
       <TextInput
         testID={testID}
-        style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+        style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
         value={value == null ? "" : String(value)}
         onChangeText={handleChangeText}
         placeholder={placeholder}

@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import {
   Button,
   Divider,
@@ -15,8 +14,8 @@ import {
   controlSize,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
   NO_CUSTOM_RULES_SUBTITLE,
   NOT_MONITORED_SUBTITLE,
@@ -35,11 +34,10 @@ export function ArtistLibraryCapsule({
   onRemove,
   triggerColor,
 }: ArtistLibraryCapsuleProps) {
-  const scheme = useColorScheme();
   const canSelect = !!onSelect && choice !== null;
 
   return (
-    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
+    <ThemedHost matchContents ignoreSafeArea="all">
       <Menu
         label={
           <HStack spacing={4}>
@@ -109,6 +107,6 @@ export function ArtistLibraryCapsule({
           />
         ) : null}
       </Menu>
-    </Host>
+    </ThemedHost>
   );
 }

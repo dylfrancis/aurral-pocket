@@ -40,7 +40,8 @@ import {
 import { AppStorage } from "@/lib/storage";
 import type { ClientCertificate } from "@/lib/client-certificates";
 import { forgetGateway, startGateway } from "@/lib/tailscale";
-import { saveThemePreference } from "@/lib/theme-preference";
+import { getThemeSettings, themeSettingsWritten } from "@/lib/theme/store";
+import { chooseTheme } from "@/lib/theme/sync";
 import type { HealthResponse, User } from "@/lib/types/auth";
 
 const HOME = "https://home.example";
@@ -371,19 +372,20 @@ describe("settings", () => {
   /** Lets changes, and the copies that follow them, reach storage. */
   async function settle() {
     await playbackSettingsWritten();
+    await themeSettingsWritten();
     await settingsCopied();
   }
 
-  async function choose(theme: "dark" | "light", queueLimit: number) {
+  async function choose(appearance: "dark" | "light", queueLimit: number) {
     await act(async () => {
-      await saveThemePreference(theme);
+      chooseTheme({ appearance });
       setPlaybackSettings({ queueLimit });
       await settle();
     });
   }
 
-  const chosen = async () => [
-    await AppStorage.getThemePreference(),
+  const chosen = () => [
+    getThemeSettings().document.appearance,
     getPlaybackSettings().queueLimit,
   ];
 
@@ -395,29 +397,35 @@ describe("settings", () => {
   });
 
   it("start from the account one was added from, then go their own way", async () => {
-    expect(await chosen()).toEqual(["dark", 50]);
+    expect(chosen()).toEqual(["dark", 50]);
     expect(await AsyncStorage.getItem(BOB_TABS)).toBeNull();
 
     await choose("light", 25);
     setPlaybackSettings({ wifiOnly: true });
     await act(() => auth.switchAccount("1"));
 
-    expect(await chosen()).toEqual(["dark", 50]);
+    expect(chosen()).toEqual(["dark", 50]);
     // It's about the phone, not the person.
     expect(getPlaybackSettings().wifiOnly).toBe(true);
     await act(() => auth.switchAccount("2"));
-    expect(await chosen()).toEqual(["light", 25]);
+    expect(chosen()).toEqual(["light", 25]);
   });
 
   it("copy to the other accounts once, and no more", async () => {
     await choose("light", 25);
     await AsyncStorage.setItem(BOB_TABS, "bob's tabs");
     await act(() => copySettings());
+    // Its server has another theme saved, so the copy is owed there.
+    expect((await AppStorage.getAccountTheme("1"))?.unsent).toEqual({
+      appearance: "light",
+      matchArtwork: true,
+      themeId: "aurral",
+    });
     await choose("dark", 100);
 
     await act(() => auth.switchAccount("1"));
 
-    expect(await chosen()).toEqual(["light", 25]);
+    expect(chosen()).toEqual(["light", 25]);
     expect(await AsyncStorage.getItem(ADA_TABS)).toBe("bob's tabs");
   });
 
@@ -432,12 +440,12 @@ describe("settings", () => {
     await act(() => auth.switchAccount("2"));
     await choose("light", 25);
     await act(() => auth.switchAccount("1"));
-    expect(await chosen()).toEqual(["light", 25]);
+    expect(chosen()).toEqual(["light", 25]);
 
     await act(async () => setSettingsSync(false));
     await choose("dark", 100);
     await act(() => auth.switchAccount("2"));
-    expect(await chosen()).toEqual(["light", 25]);
+    expect(chosen()).toEqual(["light", 25]);
   });
 
   it("reach an account added while synced, whose server is owed the Discover layout", async () => {

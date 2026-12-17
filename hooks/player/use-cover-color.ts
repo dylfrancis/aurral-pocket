@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getColors } from "react-native-image-colors";
-import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useColors } from "@/hooks/use-colors";
 import { imageSource, serverImageSource } from "@/lib/api/client";
 import { pickCoverColor, tintForScheme } from "@/lib/player/artwork-tint";
 import { playerKeys } from "@/lib/query-keys";
@@ -14,8 +14,7 @@ export type CoverSources = {
   artwork?: string | null;
 };
 
-/** Null while the cover loads, or when there is none. */
-export function useCoverColor(cover: CoverSources | null): string | null {
+export function useCoverColorQuery(cover: CoverSources | null) {
   // The same order the artwork loads in: the server's cover, then the URL.
   const sources = [
     serverImageSource(cover?.coverPath),
@@ -23,7 +22,7 @@ export function useCoverColor(cover: CoverSources | null): string | null {
   ].filter((source): source is ImageSource => source !== null);
   const key = sources[0]?.uri ?? null;
 
-  const { data } = useQuery({
+  return useQuery({
     queryKey: playerKeys.coverColor(key ?? ""),
     queryFn: () => loadCoverColor(sources),
     enabled: key !== null,
@@ -31,7 +30,11 @@ export function useCoverColor(cover: CoverSources | null): string | null {
     staleTime: Infinity,
     retry: false,
   });
-  return key === null ? null : (data ?? null);
+}
+
+/** Null while the cover loads, or when there is none. */
+export function useCoverColor(cover: CoverSources | null): string | null {
+  return useCoverColorQuery(cover).data ?? null;
 }
 
 /**
@@ -40,8 +43,9 @@ export function useCoverColor(cover: CoverSources | null): string | null {
  */
 export function useCoverTint(cover: CoverSources | null): string {
   const scheme = useColorScheme();
+  const { background } = useColors();
   const color = useCoverColor(cover);
-  return color ? tintForScheme(color, scheme) : Colors[scheme].background;
+  return color ? tintForScheme(color, scheme) : background;
 }
 
 async function loadCoverColor(sources: ImageSource[]): Promise<string | null> {

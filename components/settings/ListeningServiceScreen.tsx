@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { FieldGroup, Host, Text, TextInput } from "@expo/ui";
+import { FieldGroup, Text, TextInput } from "@expo/ui";
 import { useLocalSearchParams } from "expo-router";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   connectedLabel,
   historyValue,
@@ -30,13 +31,11 @@ export function ListeningServiceScreen() {
 
   if (!isListeningService(service)) {
     return (
-      <Host style={{ flex: 1 }}>
-        <FieldGroup>
-          <FieldGroup.Section>
-            <Text>This service isn’t one Aurral supports.</Text>
-          </FieldGroup.Section>
-        </FieldGroup>
-      </Host>
+      <SettingsForm>
+        <FieldGroup.Section>
+          <Text>This service isn’t one Aurral supports.</Text>
+        </FieldGroup.Section>
+      </SettingsForm>
     );
   }
   return <TokenServicePage key={service} service={service} />;
@@ -49,12 +48,10 @@ function TokenServicePage({ service }: { service: ScrobbleProvider }) {
   const scrobblingSection = useTokenScrobbling(service, status.data);
 
   return (
-    <Host style={{ flex: 1 }}>
-      <FieldGroup>
-        {historySection}
-        {placeholder ?? scrobblingSection}
-      </FieldGroup>
-    </Host>
+    <SettingsForm>
+      {historySection}
+      {placeholder ?? scrobblingSection}
+    </SettingsForm>
   );
 }
 

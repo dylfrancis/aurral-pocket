@@ -1,7 +1,7 @@
-import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { usePalette } from "@/lib/theme/store";
 
-/** The palette for the current color scheme. */
+/** The theme's colors for the current color scheme. */
 export function useColors() {
-  return Colors[useColorScheme()];
+  return usePalette(useColorScheme());
 }

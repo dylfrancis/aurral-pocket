@@ -10,8 +10,8 @@ import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
 import { Button } from "@/components/ui/Button";
 import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 
 type Props = {
   visible: boolean;
@@ -36,8 +36,7 @@ function NearbyZipEditorSheetContent({
   onSave,
   onClose,
 }: Omit<Props, "visible">) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const countryRef = useRef<TextInputInstance>(null);
   const sheet = useSheet({ presented: true, onClosed: onClose });
   const [draft, setDraft] = useState(currentZip);
@@ -69,7 +68,7 @@ function NearbyZipEditorSheetContent({
         </Text>
 
         <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+          style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
           placeholder="ZIP or postal code"
           placeholderTextColor={colors.placeholder}
           value={draft}
@@ -85,7 +84,7 @@ function NearbyZipEditorSheetContent({
 
         <TextInput
           ref={countryRef}
-          style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+          style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
           placeholder="Country code (optional), e.g. FR"
           placeholderTextColor={colors.placeholder}
           value={countryDraft}

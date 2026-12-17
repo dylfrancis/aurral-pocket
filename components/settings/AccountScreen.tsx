@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Alert } from "react-native";
-import { FieldGroup, Host, Icon, TextInput } from "@expo/ui";
+import { FieldGroup, Icon, TextInput } from "@expo/ui";
 import { confirmRemoveAccount } from "@/components/auth/confirm-remove-account";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   SettingsNote,
   useFieldColors,
@@ -46,63 +47,61 @@ export function AccountScreen() {
   const passwordSection = usePasswordSection();
 
   return (
-    <Host style={{ flex: 1 }}>
-      <FieldGroup>
-        <FieldGroup.Section title="Accounts">
-          {accounts.map((account) =>
-            row({
-              key: account.id,
-              label: accountName(account),
-              subtitle: accountSubtitle(account),
-              trailing:
-                account.id === activeId ? (
-                  <Icon
-                    name={CHECK}
-                    size={16}
-                    color={colors.brand}
-                    accessibilityLabel="Selected"
-                  />
-                ) : null,
-              onPress:
-                account.id === activeId
-                  ? undefined
-                  : () => switchAccount(account.id),
-            }),
-          )}
-          {row({
-            label: "Add Account",
-            action: true,
-            onPress: () => void addAccount(),
-          })}
-          <FieldGroup.SectionFooter>
-            <SettingsNote>{ACCOUNTS_NOTE}</SettingsNote>
-          </FieldGroup.SectionFooter>
-        </FieldGroup.Section>
-        {syncSection}
+    <SettingsForm>
+      <FieldGroup.Section title="Accounts">
+        {accounts.map((account) =>
+          row({
+            key: account.id,
+            label: accountName(account),
+            subtitle: accountSubtitle(account),
+            trailing:
+              account.id === activeId ? (
+                <Icon
+                  name={CHECK}
+                  size={16}
+                  color={colors.brand}
+                  accessibilityLabel="Selected"
+                />
+              ) : null,
+            onPress:
+              account.id === activeId
+                ? undefined
+                : () => switchAccount(account.id),
+          }),
+        )}
+        {row({
+          label: "Add Account",
+          action: true,
+          onPress: () => void addAccount(),
+        })}
+        <FieldGroup.SectionFooter>
+          <SettingsNote>{ACCOUNTS_NOTE}</SettingsNote>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+      {syncSection}
+      <FieldGroup.Section>
+        {row({ label: "Username", value: user?.username })}
+        {user?.role
+          ? row({ label: "Role", value: ROLE_LABELS[user.role] })
+          : null}
+      </FieldGroup.Section>
+      {passwordSection}
+      {active ? (
         <FieldGroup.Section>
-          {row({ label: "Username", value: user?.username })}
-          {user?.role
-            ? row({ label: "Role", value: ROLE_LABELS[user.role] })
-            : null}
+          {row({
+            label: "Remove Account",
+            destructive: true,
+            disabled: removeAccount.isPending,
+            onPress: () =>
+              confirmRemoveAccount({
+                account: active,
+                leavesTailnet,
+                onConfirm: () => removeAccount.mutate(),
+              }),
+          })}
         </FieldGroup.Section>
-        {passwordSection}
-        {active ? (
-          <FieldGroup.Section>
-            {row({
-              label: "Remove Account",
-              destructive: true,
-              disabled: removeAccount.isPending,
-              onPress: () =>
-                confirmRemoveAccount({
-                  account: active,
-                  leavesTailnet,
-                  onConfirm: () => removeAccount.mutate(),
-                }),
-            })}
-          </FieldGroup.Section>
-        ) : null}
-      </FieldGroup>
-    </Host>
+      ) : null}
+    </SettingsForm>
   );
 }
 

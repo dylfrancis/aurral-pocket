@@ -24,7 +24,7 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { DiaText } from "@/components/ui/DiaText";
-import { Colors } from "@/constants/theme";
+import { Colors } from "@/test-support/colors";
 
 const WORDS = ["Discover", "Collect", "Stream"];
 

@@ -16,7 +16,6 @@ import {
   useMatchArtist,
 } from "@/hooks/library/use-artist-match";
 import { useDebouncedValue } from "@/hooks/search/use-debounced-value";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
 import { notifyError } from "@/lib/feedback";
 import type { ArtistMatch, ArtistMatchResult } from "@/lib/types/library";
@@ -74,7 +73,6 @@ export function MatchArtistSheet({
   onDismiss,
 }: Props) {
   const colors = useColors();
-  const colorScheme = useColorScheme();
   const sheet = useSheet({ presented: true, onClosed: onDismiss });
   const [query, setQuery] = useState(artistName);
   const [picked, setPicked] = useState<string | null>(null);
@@ -178,7 +176,7 @@ export function MatchArtistSheet({
           {artistName}
         </Text>
         <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme)]}
+          style={[inputBaseStyle, inputThemedStyle(colors)]}
           placeholder="Search or paste a MusicBrainz link"
           placeholderTextColor={colors.placeholder}
           value={query}

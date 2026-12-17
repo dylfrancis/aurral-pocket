@@ -18,7 +18,6 @@ import {
   useEditPlaylistMembers,
   usePlaylistPeople,
 } from "@/hooks/flow/use-playlist-settings";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
 import type { SharedPlaylist } from "@/lib/types/flow";
 
@@ -33,7 +32,6 @@ type Props = {
  */
 export function PlaylistCollaboratorsSheet({ playlist, onDismiss }: Props) {
   const colors = useColors();
-  const colorScheme = useColorScheme();
   const sheet = useSheet({ presented: true, onClosed: onDismiss });
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +93,7 @@ export function PlaylistCollaboratorsSheet({ playlist, onDismiss }: Props) {
           {playlist.name}
         </Text>
         <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme)]}
+          style={[inputBaseStyle, inputThemedStyle(colors)]}
           placeholder="Find people on this server"
           placeholderTextColor={colors.placeholder}
           value={query}

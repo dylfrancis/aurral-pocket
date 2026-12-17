@@ -5,8 +5,8 @@ import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
 import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 
 type Props = {
   /** Read aloud, and shown above the field unless `hideLabel`. */
@@ -24,8 +24,7 @@ export function FocusEditor({
   value,
   onChange,
 }: Props) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const [draft, setDraft] = useState("");
 
   const submit = () => {
@@ -54,7 +53,7 @@ export function FocusEditor({
       )}
       <View style={styles.inputRow}>
         <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+          style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
           placeholder={placeholder}
           placeholderTextColor={colors.placeholder}
           value={draft}

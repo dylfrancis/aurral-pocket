@@ -186,7 +186,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { AlbumDetailScreen } from "@/components/library/AlbumDetailScreen";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
-import { PlayerColors } from "@/components/player/player-colors";
+import { PLAYER_FOREGROUND } from "@/components/player/player-colors";
 import { useLibraryAlbum } from "@/hooks/library/use-library-albums";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import {
@@ -757,7 +757,7 @@ describe("AlbumDetailScreen", () => {
       const count = StyleSheet.flatten(
         screen.getByText("2/3 tracks").props.style,
       );
-      expect(count.color).toBe(PlayerColors.dark.warning);
+      expect(count.color).toBe(PLAYER_FOREGROUND.dark.warning);
       expect(screen.getByText("Monitored")).toBeTruthy();
     });
 

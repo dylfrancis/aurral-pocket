@@ -1,6 +1,6 @@
 import type { ImageColorsResult } from "react-native-image-colors";
-import { PlayerColors } from "@/components/player/player-colors";
-import { Colors } from "@/constants/theme";
+import { PLAYER_FOREGROUND } from "@/components/player/player-colors";
+import { Colors } from "@/test-support/colors";
 import { pickCoverColor, tintForScheme } from "@/lib/player/artwork-tint";
 
 type IOSImageColors = Extract<ImageColorsResult, { platform: "ios" }>;
@@ -105,7 +105,7 @@ describe("tintForScheme", () => {
       const tint = tintForScheme(color, "light");
 
       expect(
-        wcagContrast(tint, PlayerColors.light.subtle),
+        wcagContrast(tint, PLAYER_FOREGROUND.light.subtle),
       ).toBeGreaterThanOrEqual(4.5);
     },
   );

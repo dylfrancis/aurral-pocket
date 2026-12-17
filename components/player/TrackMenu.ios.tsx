@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import { Button, Divider, Image, Menu } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel as accessibilityLabelModifier,
@@ -13,6 +12,7 @@ import {
   type TrackMenuActionId,
   type TrackMenuProps,
 } from "@/components/player/track-menu-types";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { sfSymbol } from "@/constants/icons";
 
 export function TrackMenu({
@@ -25,7 +25,7 @@ export function TrackMenu({
   return (
     // Without this, a Host in a row under the translucent header applies the
     // screen's safe area and draws its trigger below the row.
-    <Host matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents ignoreSafeArea="all">
       <Menu
         label={
           <Image
@@ -55,7 +55,7 @@ export function TrackMenu({
         {pluginActions.length > 0 && trailingActions.length > 0 && <Divider />}
         {trailingActions.map((action) => actionButton(action, onAction))}
       </Menu>
-    </Host>
+    </ThemedHost>
   );
 }
 

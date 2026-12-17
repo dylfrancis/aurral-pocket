@@ -16,8 +16,10 @@ import { useLiveSocketFollowsSession } from "@/hooks/live/use-live-socket-follow
 import { useSavedLibraryFollowsSession } from "@/hooks/offline/use-saved-library-follows-session";
 import { usePluginActionResults } from "@/hooks/plugins/use-plugin-actions";
 import { useCastFailureToast } from "@/hooks/player/use-cast-failure-toast";
+import { useThemeFollowsAccount } from "@/hooks/me/use-theme-follows-account";
 import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure-toast";
 import { useMissingFileToast } from "@/hooks/player/use-missing-file-toast";
+import { useImmersiveArtwork } from "@/hooks/player/use-immersive-artwork";
 import { usePreviewWatch } from "@/hooks/player/use-preview-watch";
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
 import { usePlayerConnect } from "@/hooks/player/use-player-connect";
@@ -51,6 +53,8 @@ export default function AppLayout() {
     [activeId, syncsSettings],
   );
 
+  useThemeFollowsAccount();
+  useImmersiveArtwork();
   useQueueFollowsSession();
   useConversionFailureToast();
   useMissingFileToast();

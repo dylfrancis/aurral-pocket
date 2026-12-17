@@ -9,14 +9,15 @@ import {
 } from "@/lib/accounts";
 import { createListeners } from "@/lib/listeners";
 import { AppStorage } from "@/lib/storage";
+import { choicesOf } from "@/lib/theme/document";
 
 /**
  * Copies one account's settings to the others on the phone: once, when asked,
  * or after every change with Sync Settings on. Each account keeps its own
  * copy, so turning sync off leaves them all as they are.
  *
- * Aurral keeps the Discover layout itself, so another account only owes it to
- * its server, and sends it when it's next open.
+ * Aurral keeps the Discover layout and the theme itself, so another account
+ * only owes them to its server, and sends them when it's next open.
  */
 export const LAYOUT_KEYS = {
   tabBar: "tabBar",
@@ -106,9 +107,13 @@ async function copyChoices(
     AppStorage.getAccountTheme(source.id),
     AppStorage.getAccountPlayback(source.id),
   ]);
+  const owedTheme = theme && {
+    ...theme,
+    unsent: theme.syncs ? choicesOf(theme.document) : {},
+  };
   await Promise.all(
     targets.flatMap(({ id }) => [
-      theme ? AppStorage.setAccountTheme(theme, id) : undefined,
+      owedTheme ? AppStorage.setAccountTheme(owedTheme, id) : undefined,
       playback ? AppStorage.setAccountPlayback(playback, id) : undefined,
     ]),
   );

@@ -51,7 +51,7 @@ import {
 import { StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TrendingChartScreen } from "@/components/discover/TrendingChartScreen";
-import { Colors } from "@/constants/theme";
+import { Colors } from "@/test-support/colors";
 import { ApiError } from "@/lib/api/client";
 import {
   getActiveLibraryDownloads,
