@@ -1,7 +1,11 @@
 import type { ImageColorsResult } from "react-native-image-colors";
 import { PLAYER_FOREGROUND } from "@/components/player/player-colors";
 import { Colors } from "@/test-support/colors";
-import { pickCoverColor, tintForScheme } from "@/lib/player/artwork-tint";
+import {
+  pickCoverAccent,
+  pickCoverColor,
+  tintForScheme,
+} from "@/lib/player/artwork-tint";
 
 type IOSImageColors = Extract<ImageColorsResult, { platform: "ios" }>;
 type AndroidImageColors = Extract<ImageColorsResult, { platform: "android" }>;
@@ -76,6 +80,30 @@ describe("pickCoverColor", () => {
     expect(
       pickCoverColor(android({ dominant: "#1f5fd0", vibrant: "#e0402a" })),
     ).toBe("#1f5fd0");
+  });
+});
+
+describe("pickCoverAccent", () => {
+  it("looks past a muted main color for a vivid one", () => {
+    const colors = ios({ background: "#3b2f2a", primary: "#e0402a" });
+
+    expect(pickCoverAccent(colors)).toBe("#e0402a");
+    // The player's backdrop keeps the cover's main color.
+    expect(pickCoverColor(colors)).toBe("#3b2f2a");
+  });
+
+  it("matches the backdrop when its color is vivid enough", () => {
+    expect(
+      pickCoverAccent(ios({ background: "#e8c4c4", primary: "#1f5fd0" })),
+    ).toBe("#1f5fd0");
+  });
+
+  it("gives none for a gray cover", () => {
+    expect(
+      pickCoverAccent(
+        android({ dominant: "#8a8c8a", vibrant: "#222222", muted: "#dddddd" }),
+      ),
+    ).toBeNull();
   });
 });
 

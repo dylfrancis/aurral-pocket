@@ -19,7 +19,7 @@ import { useCastFailureToast } from "@/hooks/player/use-cast-failure-toast";
 import { useThemeFollowsAccount } from "@/hooks/me/use-theme-follows-account";
 import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure-toast";
 import { useMissingFileToast } from "@/hooks/player/use-missing-file-toast";
-import { useImmersiveArtwork } from "@/hooks/player/use-immersive-artwork";
+import { useFollowPlayingCover } from "@/hooks/player/use-playing-cover";
 import { usePreviewWatch } from "@/hooks/player/use-preview-watch";
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
 import { usePlayerConnect } from "@/hooks/player/use-player-connect";
@@ -54,7 +54,7 @@ export default function AppLayout() {
   );
 
   useThemeFollowsAccount();
-  useImmersiveArtwork();
+  useFollowPlayingCover();
   useQueueFollowsSession();
   useConversionFailureToast();
   useMissingFileToast();

@@ -86,7 +86,7 @@ import {
   useToggleFavorite,
 } from "@/hooks/library/use-library-favorites";
 import { useSongSave } from "@/hooks/offline/use-song-save";
-import { useCoverTint } from "@/hooks/player/use-cover-color";
+import { usePlayingTint } from "@/hooks/player/use-playing-cover";
 import { useDragToClose } from "@/hooks/player/use-drag-to-close";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
 import { useLyricsKeepAwake } from "@/hooks/player/use-lyrics-keep-awake";
@@ -165,7 +165,7 @@ export function NowPlayingScreen() {
   const state = usePlaybackState();
   const modes = usePlayerModes();
   const colors = usePlayerColors();
-  const tint = useCoverTint(track);
+  const { tint, fadesWithApp } = usePlayingTint();
   const [showQueue, setShowQueue] = useState(false);
   // Opening the queue turns lyrics off, so the two are never both open.
   const [lyricsOpen, setLyricsOpen] = useLyricsOpen();
@@ -455,7 +455,11 @@ export function NowPlayingScreen() {
         style={[styles.sheet, drag.sheetStyle]}
         onAccessibilityEscape={close}
       >
-        <CoverTintBackdrop tint={tint} fadeStops={TINT_FADE_STOPS} />
+        <CoverTintBackdrop
+          tint={tint}
+          fadeStops={TINT_FADE_STOPS}
+          animated={!fadesWithApp}
+        />
         <LayoutAnimationConfig skipEntering>
           <GestureDetector gesture={topPan}>
             <View

@@ -133,6 +133,7 @@ import {
   setRepeatMode,
   setShuffle,
   useCurrentTrack,
+  useNextTrack,
   usePlayerModes,
   useQueue,
 } from "@/lib/player/player";
@@ -2037,6 +2038,21 @@ describe("playback events", () => {
         unmount,
       };
     }
+
+    it("names the new next song, going around only on repeat all", async () => {
+      await setRepeatMode("off");
+      await playFrom(albumTracks, 1, "playing");
+      const { result, unmount } = await renderHook(() => useNextTrack());
+      expect(result.current?.id).toBe("73");
+
+      await act(() => removeLibraryTrackFromQueue("73"));
+      expect(result.current).toBeNull();
+
+      await act(() => setRepeatMode("all"));
+      expect(result.current?.id).toBe("71");
+      await act(() => setRepeatMode("off"));
+      await unmount();
+    });
 
     it("takes a queued song out and leaves playback alone", async () => {
       await playFrom(albumTracks, 0, "playing");

@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Stack } from "expo-router";
 import { LayoutSearchBarContext } from "./HeaderSearchBar";
+import { PageColors } from "./PageColors";
 import {
   stackScreenOptions,
   type LayoutSearchBar,
@@ -15,7 +16,7 @@ const screenLayout: ComponentProps<typeof Stack>["screenLayout"] = ({
   const { searchBar } = options as { searchBar?: LayoutSearchBar };
   return (
     <LayoutSearchBarContext value={searchBar ?? null}>
-      {children}
+      <PageColors>{children}</PageColors>
     </LayoutSearchBarContext>
   );
 };

@@ -3,7 +3,13 @@ import { getColors } from "react-native-image-colors";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
 import { imageSource, serverImageSource } from "@/lib/api/client";
-import { pickCoverColor, tintForScheme } from "@/lib/player/artwork-tint";
+import {
+  NO_COVER_COLORS,
+  pickCoverAccent,
+  pickCoverColor,
+  tintForScheme,
+  type CoverColors,
+} from "@/lib/player/artwork-tint";
 import { playerKeys } from "@/lib/query-keys";
 
 type ImageSource = { uri: string; headers?: Record<string, string> };
@@ -14,17 +20,21 @@ export type CoverSources = {
   artwork?: string | null;
 };
 
-export function useCoverColorQuery(cover: CoverSources | null) {
-  // The same order the artwork loads in: the server's cover, then the URL.
-  const sources = [
+/** In the order the artwork loads in: the server's cover, then the URL. */
+export function coverSources(cover: CoverSources | null): ImageSource[] {
+  return [
     serverImageSource(cover?.coverPath),
     cover?.artwork ? imageSource(cover.artwork) : null,
   ].filter((source): source is ImageSource => source !== null);
+}
+
+export function useCoverColorQuery(cover: CoverSources | null) {
+  const sources = coverSources(cover);
   const key = sources[0]?.uri ?? null;
 
   return useQuery({
     queryKey: playerKeys.coverColor(key ?? ""),
-    queryFn: () => loadCoverColor(sources),
+    queryFn: () => loadCoverColors(sources),
     enabled: key !== null,
     // A cover's colors never change.
     staleTime: Infinity,
@@ -32,33 +42,31 @@ export function useCoverColorQuery(cover: CoverSources | null) {
   });
 }
 
-/** Null while the cover loads, or when there is none. */
-export function useCoverColor(cover: CoverSources | null): string | null {
-  return useCoverColorQuery(cover).data ?? null;
-}
-
 /**
- * The cover's color, shifted so the scheme's text reads on it. The scheme's
+ * A page's own cover's color, shifted so the scheme's text reads on it. The
  * background stands in while the cover loads, or when there is none.
  */
 export function useCoverTint(cover: CoverSources | null): string {
   const scheme = useColorScheme();
   const { background } = useColors();
-  const color = useCoverColor(cover);
+  const color = useCoverColorQuery(cover).data?.color;
   return color ? tintForScheme(color, scheme) : background;
 }
 
-async function loadCoverColor(sources: ImageSource[]): Promise<string | null> {
+async function loadCoverColors(sources: ImageSource[]): Promise<CoverColors> {
   for (const source of sources) {
     try {
       const colors = await getColors(source.uri, {
         headers: source.headers,
         quality: "low",
       });
-      return pickCoverColor(colors);
+      return {
+        color: pickCoverColor(colors),
+        accent: pickCoverAccent(colors),
+      };
     } catch {
       // Try the next source.
     }
   }
-  return null;
+  return NO_COVER_COLORS;
 }

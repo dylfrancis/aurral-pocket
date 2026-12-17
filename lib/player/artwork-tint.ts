@@ -40,9 +40,17 @@ const MIN_VALUE = 0.2;
 const MIN_CHROMA = 0.04;
 const VIVID_LIGHTNESS = { min: 0.2, max: 0.95 };
 
-export function pickCoverColor(colors: ImageColorsResult): HexColor | null {
-  // iOS puts the cover's most common color first. On a dark sleeve that is
-  // black, so the lively accents behind it are the fallback.
+export type CoverColors = {
+  /** For behind the cover. */
+  color: HexColor | null;
+  /** For the app's accent in Immersive mode. Null for a gray cover. */
+  accent: HexColor | null;
+};
+
+export const NO_COVER_COLORS: CoverColors = { color: null, accent: null };
+
+/** The cover's colors, the most common first. */
+function candidatesOf(colors: ImageColorsResult): HexColor[] {
   const candidates =
     colors.platform === "ios"
       ? [colors.background, colors.primary, colors.secondary, colors.detail]
@@ -53,20 +61,27 @@ export function pickCoverColor(colors: ImageColorsResult): HexColor | null {
           colors.muted,
           colors.darkMuted,
         ];
-  const parsed = candidates
+  return candidates
     .map(parseHex)
     .filter((hex): hex is HexColor => hex !== null);
-  return parsed.find(isLively) ?? parsed[0] ?? null;
 }
 
-/** The cover's color as an accent, or null when it has none to speak of. */
-export function coverAccent(color: string | null): HexColor | null {
-  const hex = color && parseHex(color);
-  if (!hex) return null;
-  const { l, c } = hexToOklch(hex);
-  const isVivid =
-    c >= MIN_CHROMA && l >= VIVID_LIGHTNESS.min && l <= VIVID_LIGHTNESS.max;
-  return isVivid ? hex : null;
+/** The color behind the cover in the player and on its pages. */
+export function pickCoverColor(colors: ImageColorsResult): HexColor | null {
+  // On a dark sleeve the most common color is black, so the lively accents
+  // behind it are the fallback.
+  const candidates = candidatesOf(colors);
+  return candidates.find(isLively) ?? candidates[0] ?? null;
+}
+
+/**
+ * The cover's color as the app's accent: the one behind the cover where that's
+ * vivid enough, or else the first that is. Null for a gray cover.
+ */
+export function pickCoverAccent(colors: ImageColorsResult): HexColor | null {
+  const picked = pickCoverColor(colors);
+  if (picked && isVivid(picked)) return picked;
+  return candidatesOf(colors).find(isVivid) ?? null;
 }
 
 /** Darkens or lightens the cover color, keeping its hue, so the scheme's text reads on it. */
@@ -106,6 +121,13 @@ function lightenTo(hex: HexColor, minLuminance: number): HexColor {
     else low = mid;
   }
   return linearToHex(at(high), Math.ceil);
+}
+
+function isVivid(hex: HexColor): boolean {
+  const { l, c } = hexToOklch(hex);
+  return (
+    c >= MIN_CHROMA && l >= VIVID_LIGHTNESS.min && l <= VIVID_LIGHTNESS.max
+  );
 }
 
 function isLively(hex: HexColor): boolean {

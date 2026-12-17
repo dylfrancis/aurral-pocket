@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { NativeTabs } from "expo-router/native-tabs";
 import type { AndroidSymbol, SFSymbol } from "expo-symbols";
+import { TabColors } from "@/components/navigation/PageColors";
 import { MiniPlayerAccessory } from "@/components/player/MiniPlayerAccessory";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { HAS_LIQUID_GLASS, TAB_BAR_BACKGROUND } from "@/constants/navigation";
@@ -81,6 +82,13 @@ const TAB_TRIGGERS: Record<TabId, Trigger> = {
   },
 };
 
+// Every navigator takes this, but NativeTabs' types leave it out.
+const TAB_LAYOUT = {
+  screenLayout: ({ children }: { children: ReactNode }) => (
+    <TabColors>{children}</TabColors>
+  ),
+};
+
 export default function TabsLayout() {
   const { isUserResolved } = useAuth();
   const hasPermission = useHasPermission();
@@ -113,6 +121,7 @@ export default function TabsLayout() {
       indicatorColor={colors.brandMuted}
       labelStyle={{ ...Fonts.medium, color: colors.tabIconDefault }}
       {...TAB_BAR_BACKGROUND}
+      {...TAB_LAYOUT}
     >
       {/* iOS 26+ hosts the mini player in the tab bar's liquid glass
           accessory slot. Other platforms dock it per tab (MiniPlayerHost);

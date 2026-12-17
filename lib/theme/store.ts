@@ -1,27 +1,37 @@
-import { useSyncExternalStore } from "react";
-import { Appearance } from "react-native";
+import { createContext, use, useSyncExternalStore } from "react";
+import { Appearance, AppState } from "react-native";
 import { activeAccountId } from "@/lib/account-scope";
 import type { HexColor } from "@/lib/color";
 import { createListeners } from "@/lib/listeners";
+import { NO_COVER_COLORS, type CoverColors } from "@/lib/player/artwork-tint";
 import { createSerialQueue } from "@/lib/serial-queue";
 import { settingsChanged } from "@/lib/settings-sync";
 import { AppStorage } from "@/lib/storage";
 import { DEFAULT_THEME_SETTINGS, findTheme } from "@/lib/theme/document";
+import { fadeColors } from "@/lib/theme/fade";
 import { themePalette, type Palette } from "@/lib/theme/palette";
 import { BUILT_IN_THEMES } from "@/lib/theme/presets";
 import type { Theme, ThemeMode, ThemeSettings } from "@/lib/types/theme";
 
 /** What the palette comes from. Replaced only when one of them changes. */
-type Look = {
+export type Look = {
   theme: Theme;
   accent: HexColor | null;
   artwork: HexColor | null;
 };
 
+/**
+ * How long a new song has the app to itself before its colors follow. Songs
+ * skipped through within it never show theirs.
+ */
+const SONG_SETTLES_MS = 500;
+
 let settings = DEFAULT_THEME_SETTINGS;
-/** The playing song's color, for Immersive mode. */
-let artwork: HexColor | null = null;
+let playingCover = NO_COVER_COLORS;
 let look = currentLook();
+/** The color behind the playing song's cover, changed along with the look. */
+let glow: HexColor | null = null;
+let songSettling: ReturnType<typeof setTimeout> | undefined;
 const listeners = createListeners();
 const inOrder = createSerialQueue();
 let lastWrite: Promise<void> = Promise.resolve();
@@ -31,19 +41,22 @@ function currentLook(): Look {
   return {
     theme: selectedTheme(settings),
     accent,
-    artwork: document.matchArtwork ? artwork : null,
+    artwork: document.matchArtwork ? playingCover.accent : null,
   };
 }
 
-function show(): void {
+function isLookStale(): boolean {
   const next = currentLook();
-  if (
+  return (
     next.theme !== look.theme ||
     next.accent !== look.accent ||
     next.artwork !== look.artwork
-  ) {
-    look = next;
-  }
+  );
+}
+
+function redraw(): void {
+  if (isLookStale()) look = currentLook();
+  glow = playingCover.color;
   listeners.emit();
 }
 
@@ -76,7 +89,7 @@ export async function openAccountTheme(): Promise<void> {
   if (activeAccountId() !== account) return;
   settings = opened;
   applyAppearance(opened);
-  show();
+  redraw();
   await Promise.all([
     AppStorage.setLastTheme(opened),
     own ? undefined : AppStorage.setAccountTheme(opened, account),
@@ -109,8 +122,18 @@ export function updateThemeSettings(
   const next = { ...settings, ...change };
   const { appearance } = settings.document;
   settings = next;
-  if (next.document.appearance !== appearance) applyAppearance(next);
-  show();
+  const turnsLightOrDark = next.document.appearance !== appearance;
+  if (turnsLightOrDark || isLookStale()) {
+    void fadeColors(
+      () => {
+        if (turnsLightOrDark) applyAppearance(settings);
+        redraw();
+      },
+      { turnsLightOrDark },
+    );
+  }
+  // The colors can wait a moment for the fade. Settings' rows don't.
+  listeners.emit();
   lastWrite = inOrder(async () => {
     await Promise.all([
       AppStorage.setLastTheme(next),
@@ -124,11 +147,25 @@ export function setAccent(accent: HexColor | null): void {
   if (accent !== settings.accent) updateThemeSettings({ accent });
 }
 
-/** Null while no song is loaded, or its artwork has no color to speak of. */
-export function setArtworkColor(color: HexColor | null): void {
-  if (color === artwork) return;
-  artwork = color;
-  show();
+/** The playing song's colors, or none while no song is loaded. */
+export function setPlayingCover(colors: CoverColors): void {
+  clearTimeout(songSettling);
+  playingCover = colors;
+  // With Immersive mode off only the player changes, and eases its glow in
+  // itself. In the background there's nothing to hold up, and Android stops
+  // timers there.
+  if (!settings.document.matchArtwork || AppState.currentState !== "active") {
+    if (isBehindSong()) redraw();
+    return;
+  }
+  // The whole app redraws, which would hold up the new song's title and cover.
+  songSettling = setTimeout(() => {
+    if (isBehindSong()) void fadeColors(redraw);
+  }, SONG_SETTLES_MS);
+}
+
+function isBehindSong(): boolean {
+  return isLookStale() || glow !== playingCover.color;
 }
 
 export function selectedTheme({ document }: ThemeSettings): Theme {
@@ -145,8 +182,38 @@ function paletteOf(from: Look, mode: ThemeMode): Palette {
 
 const getLook = () => look;
 
+/** The look the app has now, whatever the page this is read from still has. */
+export function useLook(): Look {
+  return useSyncExternalStore(listeners.add, getLook);
+}
+
+/**
+ * A tab's and a page's own look, which can be behind the app's. Two contexts,
+ * as React redraws whatever reads one that changed further up, even from a
+ * nearer provider that didn't: one would redraw the pages under the top one.
+ */
+export const TabLook = createContext<Look | null>(null);
+export const PageLook = createContext<Look | null>(null);
+
+const neverChanges = () => () => {};
+const getNoLook = () => null;
+
 export function usePalette(mode: ThemeMode): Palette {
-  return paletteOf(useSyncExternalStore(listeners.add, getLook), mode);
+  const own = use(PageLook) ?? use(TabLook);
+  // React can't pause what a store redraws, so what's in a tab or a page
+  // doesn't listen to this one.
+  const app = useSyncExternalStore(
+    own ? neverChanges : listeners.add,
+    own ? getNoLook : getLook,
+  );
+  return paletteOf(own ?? app ?? look, mode);
+}
+
+const getGlow = () => glow;
+
+/** Null for no song, or one whose cover can't be read. */
+export function usePlayingGlow(): HexColor | null {
+  return useSyncExternalStore(listeners.add, getGlow);
 }
 
 export function useThemeSettings(): ThemeSettings {
