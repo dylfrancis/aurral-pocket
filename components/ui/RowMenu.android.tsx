@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -10,8 +9,8 @@ import {
 import { Fragment, useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { drawable } from "@/constants/icons";
 import type { RowMenuProps } from "./row-menu";
 
@@ -31,7 +30,6 @@ export function RowMenu({
   ready = true,
   onPressBeforeReady,
 }: RowMenuProps) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
   const color = triggerColor ?? colors.subtle;
@@ -53,7 +51,7 @@ export function RowMenu({
     );
   }
   return (
-    <Host matchContents colorScheme={scheme}>
+    <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
         onDismissRequest={() => setExpanded(false)}
@@ -98,7 +96,7 @@ export function RowMenu({
           })}
         </DropdownMenu.Items>
       </DropdownMenu>
-    </Host>
+    </ThemedHost>
   );
 }
 

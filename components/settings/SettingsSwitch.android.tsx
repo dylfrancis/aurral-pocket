@@ -5,7 +5,8 @@ import { useColors } from "@/hooks/use-colors";
 
 /**
  * Compose's switch, since the universal one draws a label it's given; TalkBack
- * gets the label alone. Compose's default colors ignore the app's theme.
+ * gets the label alone. Its track isn't always the accent, which is what
+ * Compose would draw.
  */
 export function SettingsSwitch({
   value,
@@ -20,8 +21,8 @@ export function SettingsSwitch({
       onCheckedChange={onChange}
       enabled={!disabled}
       colors={{
-        checkedTrackColor: colors.brand,
-        checkedBorderColor: colors.brand,
+        checkedTrackColor: colors.switchOn,
+        checkedBorderColor: colors.switchOn,
         checkedThumbColor: colors.switchThumb,
       }}
       modifiers={

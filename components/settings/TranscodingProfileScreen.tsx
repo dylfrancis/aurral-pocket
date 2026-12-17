@@ -1,5 +1,6 @@
-import { FieldGroup, Host } from "@expo/ui";
+import { FieldGroup } from "@expo/ui";
 import { Alert } from "react-native";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   bitrateChoices,
   formatAt,
@@ -59,81 +60,77 @@ export function TranscodingProfileScreen({
   };
 
   return (
-    <Host style={{ flex: 1 }}>
-      <FieldGroup>
-        <FieldGroup.Section>
+    <SettingsForm>
+      <FieldGroup.Section>
+        {row({
+          label: "Transcode Format",
+          trailing: (
+            <SettingsPicker
+              accessibilityLabel="Transcode Format"
+              options={offline ? SAVE_FORMAT_CHOICES : TRANSCODE_FORMAT_CHOICES}
+              value={formatValue(profile.format)}
+              onChange={(value) => update({ format: formatAt(value) })}
+            />
+          ),
+        })}
+        {row({
+          label: "Bitrate",
+          trailing: (
+            <SettingsPicker
+              accessibilityLabel="Bitrate"
+              options={bitrateChoices(profile.format)}
+              value={transcodeKbps(profile.format, profile.kbps)}
+              onChange={(kbps) => update({ kbps })}
+            />
+          ),
+        })}
+        {row({
+          label: "Only Transcode Lossless Files",
+          trailing: (
+            <SettingsSwitch
+              value={profile.losslessOnly}
+              onChange={(losslessOnly) => update({ losslessOnly })}
+            />
+          ),
+        })}
+        <FieldGroup.SectionFooter>
+          <SettingsNote>
+            {offline
+              ? "Songs you save from now on are kept at this quality. Songs already on your phone stay as they are unless you save them again. If Aurral can’t convert a song, it isn’t saved."
+              : profileName === "cellular"
+                ? `${CELLULAR_NETWORKS} ${STREAMING_NOTE}`
+                : STREAMING_NOTE}
+          </SettingsNote>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+      {offline ? (
+        <FieldGroup.Section key="saved-copies">
           {row({
-            label: "Transcode Format",
-            trailing: (
-              <SettingsPicker
-                accessibilityLabel="Transcode Format"
-                options={
-                  offline ? SAVE_FORMAT_CHOICES : TRANSCODE_FORMAT_CHOICES
-                }
-                value={formatValue(profile.format)}
-                onChange={(value) => update({ format: formatAt(value) })}
-              />
-            ),
-          })}
-          {row({
-            label: "Bitrate",
-            trailing: (
-              <SettingsPicker
-                accessibilityLabel="Bitrate"
-                options={bitrateChoices(profile.format)}
-                value={transcodeKbps(profile.format, profile.kbps)}
-                onChange={(kbps) => update({ kbps })}
-              />
-            ),
-          })}
-          {row({
-            label: "Only Transcode Lossless Files",
+            label: "Always Play Saved Copies",
             trailing: (
               <SettingsSwitch
-                value={profile.losslessOnly}
-                onChange={(losslessOnly) => update({ losslessOnly })}
+                value={transcoding.playSavedCopies}
+                onChange={(playSavedCopies) =>
+                  setPlaybackSettings({
+                    transcoding: {
+                      ...getPlaybackSettings().transcoding,
+                      playSavedCopies,
+                    },
+                  })
+                }
               />
             ),
           })}
           <FieldGroup.SectionFooter>
             <SettingsNote>
-              {offline
-                ? "Songs you save from now on are kept at this quality. Songs already on your phone stay as they are unless you save them again. If Aurral can’t convert a song, it isn’t saved."
-                : profileName === "cellular"
-                  ? `${CELLULAR_NETWORKS} ${STREAMING_NOTE}`
-                  : STREAMING_NOTE}
+              A saved song plays from your phone, even online. With this off, a
+              song saved at a lower quality streams when your Cellular or Wi-Fi
+              setting asks for more.
             </SettingsNote>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
-        {offline ? (
-          <FieldGroup.Section key="saved-copies">
-            {row({
-              label: "Always Play Saved Copies",
-              trailing: (
-                <SettingsSwitch
-                  value={transcoding.playSavedCopies}
-                  onChange={(playSavedCopies) =>
-                    setPlaybackSettings({
-                      transcoding: {
-                        ...getPlaybackSettings().transcoding,
-                        playSavedCopies,
-                      },
-                    })
-                  }
-                />
-              ),
-            })}
-            <FieldGroup.SectionFooter>
-              <SettingsNote>
-                A saved song plays from your phone, even online. With this off,
-                a song saved at a lower quality streams when your Cellular or
-                Wi-Fi setting asks for more.
-              </SettingsNote>
-            </FieldGroup.SectionFooter>
-          </FieldGroup.Section>
-        ) : null}
-      </FieldGroup>
-    </Host>
+      ) : null}
+    </SettingsForm>
   );
 }
 

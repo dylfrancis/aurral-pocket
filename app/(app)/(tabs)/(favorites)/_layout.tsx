@@ -6,7 +6,7 @@ import {
   favoritesScreens,
 } from "@/components/navigation/tab-screens";
 import { SEARCH_PLACEHOLDERS, layoutSearchBar } from "@/constants/navigation";
-import { useColors } from "@/hooks/use-colors";
+import { useHeaderColors } from "@/hooks/use-colors";
 
 // A link that opens one of this tab's pages keeps the tab's home beneath it.
 export const unstable_settings = {
@@ -14,7 +14,7 @@ export const unstable_settings = {
 };
 
 export default function FavoritesLayout() {
-  const colors = useColors();
+  const colors = useHeaderColors();
 
   return (
     <MiniPlayerHost>

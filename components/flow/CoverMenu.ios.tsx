@@ -1,5 +1,4 @@
 import { Fragment } from "react";
-import { Host } from "@expo/ui";
 import { Button, Divider, Menu, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel as accessibilityLabelModifier,
@@ -10,8 +9,8 @@ import {
   frame,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { sfSymbol } from "@/constants/icons";
 import type { CoverMenuProps } from "./cover-menu";
 
@@ -20,10 +19,9 @@ import type { CoverMenuProps } from "./cover-menu";
  * empty: the art is drawn over it and lets touches through.
  */
 export function CoverMenu({ size, label, actions, disabled }: CoverMenuProps) {
-  const scheme = useColorScheme();
   const colors = useColors();
   return (
-    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
+    <ThemedHost matchContents>
       <Menu
         label={
           <VStack
@@ -59,6 +57,6 @@ export function CoverMenu({ size, label, actions, disabled }: CoverMenuProps) {
           </Fragment>
         ))}
       </Menu>
-    </Host>
+    </ThemedHost>
   );
 }

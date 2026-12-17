@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { AppIcon } from "@/components/ui/AppIcon";
 import {
@@ -7,7 +7,7 @@ import {
   AppSheetScrollView,
   useSheet,
 } from "@/components/ui/AppSheet";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { NewPlaylistSheet } from "./NewPlaylistSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
@@ -18,7 +18,6 @@ import { notifyDone, notifyError } from "@/lib/feedback";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
 import { usePlaylistsContaining } from "@/hooks/flow/use-playlists-containing";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { Fonts } from "@/constants/theme";
 import type { SharedPlaylist, SharedPlaylistTrack } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -86,7 +85,6 @@ function AddToPlaylistSheetContent({
   onClose: () => void;
 }) {
   const colors = useColors();
-  const colorScheme = useColorScheme();
   const sheet = useSheet({ presented: true, onClosed: onClose });
   const closeSheet = sheet.close;
   const [isNaming, setIsNaming] = useState(false);
@@ -151,14 +149,10 @@ function AddToPlaylistSheetContent({
         >
           {subtitle}
         </Text>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme)]}
+        <Input
           placeholder="Find a playlist"
-          placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
           clearButtonMode="while-editing"
           returnKeyType="search"
           accessibilityLabel="Find a playlist"

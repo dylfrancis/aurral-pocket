@@ -15,6 +15,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { useColorHold } from "@/hooks/player/use-color-hold";
 import { next, previous } from "@/lib/player/player";
 
 /** 1 plays the next track, -1 the previous one. */
@@ -81,6 +82,9 @@ export function useSwipeToSkip(
   // A second swipe waits until the content is back.
   const isOffScreen = useSharedValue(false);
   const pending = useRef<PendingSkip | null>(null);
+  // Immersive mode's colors come with the new cover, so they'd fade while it
+  // slides in. They wait until it has.
+  const { hold, release, releaseAfter } = useColorHold();
 
   useEffect(() => {
     sharedTravel.set(travel);
@@ -99,7 +103,8 @@ export function useSwipeToSkip(
       ),
     );
     isOffScreen.set(false);
-  }, [isOffScreen, sharedTravel, offset]);
+    releaseAfter(ENTER.duration);
+  }, [isOffScreen, releaseAfter, sharedTravel, offset]);
 
   const comeBackAfter = useCallback(
     (swipe: PendingSkip, delayMs: number) => {
@@ -113,8 +118,9 @@ export function useSwipeToSkip(
     (direction: SkipDirection) => {
       clearTimeout(pending.current?.timer);
       pending.current = { direction, fromCover: cover };
+      hold();
     },
-    [cover],
+    [cover, hold],
   );
 
   const skipOffScreen = useCallback(
@@ -157,7 +163,8 @@ export function useSwipeToSkip(
     pending.current = null;
     offset.set(0);
     isOffScreen.set(false);
-  }, [active, isOffScreen, offset]);
+    release();
+  }, [active, isOffScreen, offset, release]);
 
   useEffect(
     () => () => {

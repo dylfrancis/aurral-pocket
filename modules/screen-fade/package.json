@@ -1,0 +1,9 @@
+{
+  "name": "screen-fade",
+  "version": "0.1.0",
+  "description": "Local Expo module that fades the whole screen from how it looked to how it looks after a redraw.",
+  "main": "index.ts",
+  "author": "Dylan Francis",
+  "license": "MIT",
+  "homepage": "https://github.com/dylfrancis/aurral-pocket"
+}

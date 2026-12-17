@@ -1,11 +1,12 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Stack } from "expo-router";
 import { LayoutSearchBarContext } from "./HeaderSearchBar";
+import { PageColors } from "./PageColors";
 import {
   stackScreenOptions,
   type LayoutSearchBar,
 } from "@/constants/navigation";
-import { useColors } from "@/hooks/use-colors";
+import { useHeaderColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
 const screenLayout: ComponentProps<typeof Stack>["screenLayout"] = ({
@@ -15,14 +16,14 @@ const screenLayout: ComponentProps<typeof Stack>["screenLayout"] = ({
   const { searchBar } = options as { searchBar?: LayoutSearchBar };
   return (
     <LayoutSearchBarContext value={searchBar ?? null}>
-      {children}
+      <PageColors>{children}</PageColors>
     </LayoutSearchBarContext>
   );
 };
 
 /** A tab's stack. Its screens' `HeaderSearchBar` reads what the layout declares. */
 export function TabStack({ children }: { children: ReactNode }) {
-  const colors = useColors();
+  const colors = useHeaderColors();
   const sidePadding = useSidePadding();
 
   return (

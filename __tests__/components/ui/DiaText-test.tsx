@@ -24,7 +24,7 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { DiaText } from "@/components/ui/DiaText";
-import { Colors } from "@/constants/theme";
+import { pickLimeAccent } from "@/test-support/accent";
 
 const WORDS = ["Discover", "Collect", "Stream"];
 
@@ -33,12 +33,13 @@ beforeEach(() => {
 });
 
 describe("DiaText", () => {
-  it("shows the first word still, in the brand green, with reduced motion", async () => {
+  it("shows the first word still, in the accent, with reduced motion", async () => {
     mockReducedMotion = true;
+    const { brand } = pickLimeAccent("dark");
     await render(<DiaText words={WORDS} />);
 
     const word = screen.getByText("Discover");
-    expect(StyleSheet.flatten(word.props.style).color).toBe(Colors.dark.brand);
+    expect(StyleSheet.flatten(word.props.style).color).toBe(brand);
     for (const other of WORDS.slice(1)) {
       expect(
         screen.queryByText(other, { includeHiddenElements: true }),

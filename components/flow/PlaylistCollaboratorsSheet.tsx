@@ -1,24 +1,17 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import {
   AppSheet,
   AppSheetScrollView,
   useSheet,
 } from "@/components/ui/AppSheet";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import {
   useEditPlaylistMembers,
   usePlaylistPeople,
 } from "@/hooks/flow/use-playlist-settings";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
 import type { SharedPlaylist } from "@/lib/types/flow";
 
@@ -33,7 +26,6 @@ type Props = {
  */
 export function PlaylistCollaboratorsSheet({ playlist, onDismiss }: Props) {
   const colors = useColors();
-  const colorScheme = useColorScheme();
   const sheet = useSheet({ presented: true, onClosed: onDismiss });
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -94,10 +86,8 @@ export function PlaylistCollaboratorsSheet({ playlist, onDismiss }: Props) {
         >
           {playlist.name}
         </Text>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme)]}
+        <Input
           placeholder="Find people on this server"
-          placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={(next) => {
             setQuery(next);
@@ -106,8 +96,6 @@ export function PlaylistCollaboratorsSheet({ playlist, onDismiss }: Props) {
           onSubmitEditing={() => {
             if (typed && suggestions[0]) run({ add: suggestions[0].username });
           }}
-          autoCapitalize="none"
-          autoCorrect={false}
           clearButtonMode="while-editing"
           returnKeyType="done"
           accessibilityLabel="Find people on this server"

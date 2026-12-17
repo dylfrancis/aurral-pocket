@@ -1,15 +1,14 @@
 import { StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Host } from "@expo/ui";
 import { FilterChip, Icon, Row, Text } from "@expo/ui/jetpack-compose";
 import {
   height,
   horizontalScroll,
   padding,
 } from "@expo/ui/jetpack-compose/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { drawable } from "@/constants/icons";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useColors } from "@/hooks/use-colors";
 import { isPillSelected, type PillRowProps } from "./pill-row";
 
 export function PillRow<Id extends string>({
@@ -18,15 +17,10 @@ export function PillRow<Id extends string>({
   onSelect,
   size = "regular",
 }: PillRowProps<Id>) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme];
+  const colors = useColors();
 
   return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={scheme}
-      style={styles.host}
-    >
+    <ThemedHost matchContents={{ vertical: true }} style={styles.host}>
       <Row
         horizontalArrangement={{ spacedBy: 8 }}
         modifiers={[horizontalScroll(), padding(16, 4, 16, 4)]}
@@ -84,7 +78,7 @@ export function PillRow<Id extends string>({
           );
         })}
       </Row>
-    </Host>
+    </ThemedHost>
   );
 }
 

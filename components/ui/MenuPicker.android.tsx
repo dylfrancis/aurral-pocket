@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import {
   Column,
   DropdownMenu,
@@ -15,8 +14,8 @@ import {
   verticalScroll,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { useState } from "react";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import type { MenuPickerProps } from "./menu-picker";
 import { drawable } from "@/constants/icons";
 
@@ -37,7 +36,6 @@ export function MenuPicker<Value extends string>({
   options,
   onChange,
 }: MenuPickerProps<Value>) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
   const selected = options.find((option) => option.value === value);
@@ -62,7 +60,7 @@ export function MenuPicker<Value extends string>({
   ));
 
   return (
-    <Host matchContents colorScheme={scheme}>
+    <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
         onDismissRequest={() => setExpanded(false)}
@@ -79,7 +77,6 @@ export function MenuPicker<Value extends string>({
               }),
             ]}
           >
-            {/* Android's text doesn't follow the app's light or dark choice. */}
             <Text color={colors.brand}>{selected?.label ?? ""}</Text>
             <Icon source={drawable("dropdown")} size={24} tint={colors.brand} />
           </Row>
@@ -99,6 +96,6 @@ export function MenuPicker<Value extends string>({
           )}
         </DropdownMenu.Items>
       </DropdownMenu>
-    </Host>
+    </ThemedHost>
   );
 }

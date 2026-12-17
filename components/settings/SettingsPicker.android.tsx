@@ -48,7 +48,6 @@ export function SettingsPicker({
             semantics({ contentDescription: accessibilityLabel }),
           ]}
         >
-          {/* Android's text doesn't follow the app's light or dark choice. */}
           <Text color={colors.subtle}>{selected?.label ?? ""}</Text>
           <Icon source={drawable("dropdown")} size={24} tint={colors.subtle} />
         </Row>
