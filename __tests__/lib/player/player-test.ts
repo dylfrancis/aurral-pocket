@@ -1843,12 +1843,16 @@ describe("playback events", () => {
       }
     }
 
-    /** 71 plays on into 72, whose file at `url` the engine fails to open. */
-    async function failsToOpen72(url: string, before = () => {}) {
+    /**
+     * 71 plays on into 72, whose file at `url` the engine fails to open, `at`
+     * seconds in.
+     */
+    async function failsToOpen72(url: string, before = () => {}, at = 0) {
       engine.trackChange({ ...clip, id: "72", url }, "end");
       player.getState.mockResolvedValue(
         playerState({
           currentTrack: { ...clip, id: "72", url },
+          currentPosition: at,
           currentState: "stopped",
         }),
       );
@@ -1912,10 +1916,11 @@ describe("playback events", () => {
       },
     );
 
-    it("picks up where it was when a seek finds the file gone", async () => {
-      await failsToOpen72(fetched, () => engine.progress(42, 240, true));
+    it("picks up at the place a seek asked for when the seek finds the file gone", async () => {
+      // The engine fails the seek to 110 before it reports any progress there.
+      await failsToOpen72(fetched, () => engine.progress(2, 240, false), 110);
 
-      expect(player.seek).toHaveBeenLastCalledWith(42);
+      expect(player.seek).toHaveBeenLastCalledWith(110);
     });
 
     it("leaves a file that's still there as it was", async () => {

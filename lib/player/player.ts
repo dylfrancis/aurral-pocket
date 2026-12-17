@@ -836,7 +836,6 @@ function recoverLostFile(wasPlaying: boolean): void {
   const key = `${playlist}:${entry}`;
   if (lostFileEntries.has(key)) return;
   lostFileEntries.add(key);
-  const position = currentPosition();
   const duration = player.progressSnapshot.duration;
   const moves = player.lastTrackChange.count;
   // The engine reports the track again as its source changes.
@@ -845,7 +844,11 @@ function recoverLostFile(wasPlaying: boolean): void {
     (player.lastTrackChange.count === moves ||
       player.lastTrackChange.entryId === entry);
   const run = async () => {
-    const onEngine = (await TrackPlayer.getState()).currentTrack;
+    const engine = await TrackPlayer.getState();
+    const onEngine = engine.currentTrack;
+    // The engine's, as a seek it failed to open the file for never reports
+    // progress here.
+    const position = engine.currentPosition;
     const item = player.queueOrder[entryIndex(entry)];
     // A file's path starts with "/"; a stream's failure is another matter.
     if (!item || onEngine?.id !== entry || !onEngine.url.startsWith("/")) {
