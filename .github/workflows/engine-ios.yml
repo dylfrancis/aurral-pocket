@@ -1,0 +1,55 @@
+name: Engine iOS
+
+# The audio engine's iOS tests (modules/react-native-nitro-player/ios/Tests), in
+# the generated iOS project. A macOS run is slow, so only the engine's iOS code
+# starts it. For a React Native or Nitro bump, start it from the Actions tab.
+on:
+  push:
+    branches: [main, "release/**"]
+    paths:
+      - "modules/react-native-nitro-player/ios/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/ios/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/shared/**"
+      - "modules/react-native-nitro-player/NitroPlayer.podspec"
+      - "scripts/engine-ios-tests.sh"
+      - ".github/workflows/engine-ios.yml"
+  pull_request:
+    paths:
+      - "modules/react-native-nitro-player/ios/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/ios/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/shared/**"
+      - "modules/react-native-nitro-player/NitroPlayer.podspec"
+      - "scripts/engine-ios-tests.sh"
+      - ".github/workflows/engine-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Xcode the store builds use
+      - name: Use Xcode 27.1
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Generate the iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Run the engine's tests
+        run: scripts/engine-ios-tests.sh
