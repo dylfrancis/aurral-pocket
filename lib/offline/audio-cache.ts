@@ -154,6 +154,13 @@ const gaveUp = new Set<string>();
  * again only to go back out.
  */
 const knownBytes = new Map<string, number>();
+/**
+ * Tracks whose files went missing, as when Android clears the cache folder
+ * for room while the app runs. Kept until the player has said so once, or the
+ * track is fetched again.
+ */
+const lostFiles = new Set<string>();
+let lostCheckQueued = false;
 const listeners = createListeners();
 const changeListeners = createListeners<[trackIds: string[]]>();
 const refusedListeners = createListeners();
@@ -250,15 +257,73 @@ export function audioCacheReady(): Promise<void> {
   return load().catch(() => {});
 }
 
-/** The path of a fetched track's file, for the player to use in place of its stream. */
+/**
+ * The path of a fetched track's file, for the player to use in place of its
+ * stream. Null once the file is gone, and the record then forgets it.
+ */
 export function cachedFilePath(
   trackId: string,
   quality?: TranscodeRequest,
 ): string | null {
   const file = snapshot.files[trackId];
-  return file && (isOffline() || matchesQuality(file, quality))
-    ? enginePath(fileFor(file.name))
-    : null;
+  if (!file || !(isOffline() || matchesQuality(file, quality))) return null;
+  const onDisk = fileFor(file.name);
+  if (!isOnDisk(onDisk)) {
+    lostFiles.add(trackId);
+    forgetLostFilesSoon();
+    return null;
+  }
+  return enginePath(onDisk);
+}
+
+/** A check that fails counts the file as there: only one surely gone is forgotten. */
+function isOnDisk(file: File): boolean {
+  try {
+    return file.exists;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Not at once: a screen can ask while it draws, and the change would redraw
+ * others mid-draw.
+ */
+function forgetLostFilesSoon(): void {
+  if (lostCheckQueued) return;
+  lostCheckQueued = true;
+  queueMicrotask(() => {
+    lostCheckQueued = false;
+    forgetLostFiles();
+  });
+}
+
+/**
+ * Forget the files that are gone, as Android clears the cache folder for room
+ * while the app runs. Their tracks stream instead, and the ones up next are
+ * fetched again.
+ */
+function forgetLostFiles(): void {
+  const files: Record<string, CachedFile> = {};
+  const lost: string[] = [];
+  for (const [id, file] of Object.entries(snapshot.files)) {
+    if (isOnDisk(fileFor(file.name))) files[id] = file;
+    else lost.push(id);
+  }
+  if (lost.length === 0) return;
+  notePlayer(`cached files gone, forgotten: count=${lost.length}`);
+  lost.forEach((id) => lostFiles.add(id));
+  commit({ files });
+  announce(lost);
+  void fetchWanted();
+}
+
+/**
+ * Whether the track's file went missing since the player last said so. True
+ * once per loss: passed over again, it goes silently, like any other track.
+ */
+export function takeLostFile(trackId: string): boolean {
+  return lostFiles.delete(trackId);
 }
 
 export function cachedTranscode(
@@ -436,6 +501,7 @@ function storeFile(id: string, file: CachedFile): void {
   if (previous && previous.name !== file.name) {
     deleteQuietly(fileFor(previous.name));
   }
+  lostFiles.delete(id);
   commit({ files: { ...snapshot.files, [id]: file } });
   fitInCap();
   if (snapshot.files[id]) announce([id]);
@@ -468,8 +534,12 @@ export function setPrefetchWindow(
     return;
   }
   wanted = upcoming;
-  if (current !== playingId) waitForNextTrack = false;
+  const moved = current !== playingId;
+  if (moved) waitForNextTrack = false;
   playingId = current;
+  // On each new track, so the tracks ahead stream rather than fail on files
+  // that went since the last.
+  if (moved) forgetLostFiles();
   gaveUp.clear();
   if (
     partFetched &&
@@ -612,6 +682,7 @@ export function forgetAudioCache(): Promise<void> {
       gaveUp.clear();
       knownBytes.clear();
       oversized.clear();
+      lostFiles.clear();
       const removed = Object.keys(snapshot.files);
       try {
         const directory = cacheDirectory();

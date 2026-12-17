@@ -45,6 +45,7 @@ import {
   conversionFailedListeners,
   currentQueueRevision,
   listenerPauseListeners,
+  missingFileListeners,
   playbackFailedListeners,
   publishSeekHere,
   playbackStateChangeListeners,
@@ -114,7 +115,9 @@ import {
   onCachedFilesChange,
   sessionRefused,
   setStreamAheadReader,
+  takeLostFile,
 } from "@/lib/offline/audio-cache";
+import { enginePathExists } from "@/lib/offline/download";
 import {
   isOffline,
   networkKnown,
@@ -123,6 +126,7 @@ import {
 } from "@/lib/offline/network";
 import {
   canPlayNow,
+  forgetLostSave,
   onSavedFilesChange,
   savedFilePath,
   savedLibraryReady,
@@ -194,6 +198,7 @@ export {
   type RemotePlayer,
   onConversionFailed,
   onListenerPause,
+  onMissingFile,
   onPlaybackFailed,
   onPlaybackStateChange,
   onProgress,
@@ -209,6 +214,7 @@ export {
   useProgress,
   useQueue,
   type ConversionFailure,
+  type MissingFile,
   type PlayerModes,
   type PlayerStatus,
   type QueueSaved,
@@ -267,6 +273,8 @@ const PLAYLIST_NAME = "Aurral";
 const resolvingEntries = new Set<string>();
 /** Failed conversion streams waiting on Aurral, by playlist and queue entry. */
 const recoveringEntries = new Set<string>();
+/** Files found gone that the player is finding another source for, likewise. */
+const lostFileEntries = new Set<string>();
 /**
  * Seconds a track plays on from where it started, restarted or was moved to
  * before it counts as playing, which ends a run of failures.
@@ -810,6 +818,75 @@ function recoverConversion(wasPlaying: boolean): void {
   void run()
     .catch(() => {})
     .finally(release);
+}
+
+/**
+ * The engine stopped on a file that's gone, as when Android clears the cache
+ * folder for room while the app runs. The track plays on from its stream, or
+ * offline the nearest track on the phone plays, with a word on why. With no
+ * other source, the player moves on. A file that's still there failed for
+ * another reason, and is left as it was.
+ */
+function recoverLostFile(wasPlaying: boolean): void {
+  const playlist = player.currentPlaylistId;
+  const failed = player.currentEventTrack;
+  if (player.casting || !playlist || !failed) return;
+  const entry = queueEntryId(failed);
+  // The engine can report one failure more than once.
+  const key = `${playlist}:${entry}`;
+  if (lostFileEntries.has(key)) return;
+  lostFileEntries.add(key);
+  const duration = player.progressSnapshot.duration;
+  const moves = player.lastTrackChange.count;
+  // The engine reports the track again as its source changes.
+  const wanted = () =>
+    playlist === player.currentPlaylistId &&
+    (player.lastTrackChange.count === moves ||
+      player.lastTrackChange.entryId === entry);
+  const run = async () => {
+    const engine = await TrackPlayer.getState();
+    const onEngine = engine.currentTrack;
+    // The engine's, as a seek it failed to open the file for never reports
+    // progress here.
+    const position = engine.currentPosition;
+    const item = player.queueOrder[entryIndex(entry)];
+    // A file's path starts with "/"; a stream's failure is another matter.
+    if (!item || onEngine?.id !== entry || !onEngine.url.startsWith("/")) {
+      return;
+    }
+    if (!wanted() || enginePathExists(onEngine.url)) return;
+    const lostSave = forgetLostSave(item.id);
+    if (isUnplayableNow(entry)) {
+      skipUnplayable(entry, 1, wasPlaying, lostSave);
+      return;
+    }
+    const source = toEngineTrack(item);
+    if (source.url === onEngine.url) {
+      // Nothing names another source yet, as for a file being saved again.
+      notePlayer(`file gone with no other source, moving on entry=${entry}`);
+      skipUnplayable(entry, 1, wasPlaying, true);
+      return;
+    }
+    notePlayer(
+      `file gone, playing on from the stream entry=${entry} at=${Math.floor(position)}s`,
+    );
+    // Partway in, as after a seek, it picks up there, as a rebuilt queue does.
+    if (position >= 1) {
+      player.pendingRestoreSeek = {
+        trackId: entry,
+        position,
+        duration,
+        ...(wasPlaying ? { resumesPlaying: true } : {}),
+      };
+    }
+    await resolveEngineTracks([source]);
+    if (!wanted()) return;
+    if (position >= 1) await TrackPlayer.seek(position);
+    if (wasPlaying) await TrackPlayer.play();
+  };
+  void run()
+    .catch(() => {})
+    .finally(() => lostFileEntries.delete(key));
 }
 
 /**
@@ -2806,11 +2883,12 @@ function wireEngineEvents(): void {
           player.currentEventTrack &&
           isUnplayableNow(queueEntryId(player.currentEventTrack))
         ) {
-          skipUnplayable(queueEntryId(player.currentEventTrack), 1, true);
+          skipUnplayable(queueEntryId(player.currentEventTrack), 1, wasPlaying);
           return;
         }
         playbackFailedListeners.emit();
         recoverConversion(wasPlaying);
+        recoverLostFile(wasPlaying);
       }
       if (!ended) return;
       if (standsIn(ended)) void putQueueBack(queueEntryId(ended), false);
@@ -3094,20 +3172,28 @@ async function previousHere(): Promise<void> {
 }
 
 /**
- * Move from a track that can't play offline to the nearest saved one in the
- * given direction, around the queue when it repeats. With none, the player
- * pauses where it is. `play` keeps a paused player paused. Chained on the
- * play queue, like a jump.
+ * Move from a track that can't play, offline or with its file gone, to the
+ * nearest one that can in the given direction, around the queue when it
+ * repeats. With none, the player pauses where it is. `play` keeps a paused
+ * player paused. Chained on the play queue, like a jump. A track whose saved
+ * or fetched file went missing is named once; `lost` says the player just
+ * found its file gone.
  */
 function skipUnplayable(
   fromId: string,
   direction: 1 | -1,
   play: boolean,
+  lost = false,
 ): void {
   void inTurn(async () => {
     const playlistId = player.currentPlaylistId;
     if (!playlistId) return;
     const target = nearestPlayable(fromId, direction);
+    const from = player.queueOrder[entryIndex(fromId)];
+    if (from && (takeLostFile(from.id) || lost)) {
+      notePlayer(`file gone, passed over entry=${fromId} paused=${!target}`);
+      missingFileListeners.emit({ track: from, paused: !target });
+    }
     if (!target) {
       await TrackPlayer.pause();
       return;

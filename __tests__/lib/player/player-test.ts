@@ -18,10 +18,17 @@ const mockSavedTranscodes = new Map<string, unknown>();
 const mockSavedListeners: ((trackIds: string[]) => void)[] = [];
 const mockSetPlayingTrack = jest.fn();
 const mockSavedLoudness = new Map<string, number>();
+/** Saved files that are gone, which the player finds out on a failure. */
+const mockLostSaves = new Set<string>();
 let mockOffline = false;
 let mockSessionRefused = false;
 jest.mock("@/lib/offline/saved-library", () => ({
   savedFilePath: (id: string) => mockSavedFiles.get(id) ?? null,
+  forgetLostSave: (id: string) => {
+    if (!mockLostSaves.delete(id)) return false;
+    mockSavedFiles.delete(id);
+    return true;
+  },
   savedLoudness: (id: string) => mockSavedLoudness.get(id),
   canPlayNow: (id: string) =>
     !mockOffline || mockSavedFiles.has(id) || mockCachedFiles.has(id),
@@ -49,10 +56,13 @@ const mockConversionEndsBefore = jest.fn<Promise<boolean>, unknown[]>(() =>
   Promise.resolve(false),
 );
 const mockSetPrefetchWindow = jest.fn();
+/** Fetched files that went missing, until the player has said so. */
+const mockLostFiles = new Set<string>();
 const mockCacheListeners: ((trackIds: string[]) => void)[] = [];
 jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => mockSessionRefused,
   cachedFilePath: (id: string) => mockCachedFiles.get(id) ?? null,
+  takeLostFile: (id: string) => mockLostFiles.delete(id),
   conversionEndsBefore: (...args: unknown[]) =>
     mockConversionEndsBefore(...args),
   checkConversion: (streamPath: string, request: unknown) =>
@@ -98,6 +108,7 @@ import {
   moveInQueue,
   next,
   onConversionFailed,
+  onMissingFile,
   onPlaybackStateChange,
   onProgress,
   onTrackStarted,
@@ -130,6 +141,10 @@ import {
   setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import type { Track } from "@/lib/types/library";
+import {
+  resetFileSystem,
+  writeFakeFile,
+} from "@/test-support/expo-file-system";
 import {
   collectionPlayerContext,
   type PlayerTrack,
@@ -1810,6 +1825,180 @@ describe("playback events", () => {
       expect(player.updateTracks).toHaveBeenCalledWith([
         expect.objectContaining({ id: "73", url: "/files/73.flac" }),
       ]);
+    });
+  });
+
+  describe("when a song's file on the phone is gone", () => {
+    const albumTracks = ["71", "72", "73"].map((id, index) =>
+      track({ id, trackNumber: index + 1, streamPath: `/stream/12/${id}` }),
+    );
+    const fetched = "/caches/prefetch/72.flac";
+    const saved = "/files/72.flac";
+    const missing = jest.fn();
+    let stopMissing = () => {};
+
+    async function settle() {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+
+    /**
+     * 71 plays on into 72, whose file at `url` the engine fails to open, `at`
+     * seconds in.
+     */
+    async function failsToOpen72(url: string, before = () => {}, at = 0) {
+      engine.trackChange({ ...clip, id: "72", url }, "end");
+      player.getState.mockResolvedValue(
+        playerState({
+          currentTrack: { ...clip, id: "72", url },
+          currentPosition: at,
+          currentState: "stopped",
+        }),
+      );
+      before();
+      jest.clearAllMocks();
+      engine.stateChange("stopped", "error");
+      await settle();
+    }
+
+    const losses = [
+      {
+        file: "fetched",
+        url: fetched,
+        // The cache found it gone, so it no longer names it.
+        lose: () => mockLostFiles.add("72"),
+      },
+      {
+        file: "saved",
+        url: saved,
+        lose: () => {
+          mockSavedFiles.set("72", saved);
+          mockLostSaves.add("72");
+        },
+      },
+    ];
+
+    beforeEach(async () => {
+      stopMissing = onMissingFile(missing);
+      await forgetQueue();
+      await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+      engine.trackChange({ ...clip, id: "71" }, "user_action");
+      engine.stateChange("playing", undefined);
+    });
+
+    afterEach(async () => {
+      stopMissing();
+      resetFileSystem();
+      mockOffline = false;
+      mockCachedFiles.clear();
+      mockSavedFiles.clear();
+      mockLostFiles.clear();
+      mockLostSaves.clear();
+      await forgetQueue();
+    });
+
+    it.each(losses)(
+      "plays the song on from its stream when its $file file is gone",
+      async ({ url, lose }) => {
+        lose();
+        await failsToOpen72(url);
+
+        expect(player.updateTracks).toHaveBeenCalledWith([
+          expect.objectContaining({
+            id: "72",
+            url: expect.stringContaining("/api/stream/12/72?"),
+          }),
+        ]);
+        expect(player.play).toHaveBeenCalled();
+        expect(player.skipToNext).not.toHaveBeenCalled();
+        expect(missing).not.toHaveBeenCalled();
+      },
+    );
+
+    it("picks up at the place a seek asked for when the seek finds the file gone", async () => {
+      // The engine fails the seek to 110 before it reports any progress there.
+      await failsToOpen72(fetched, () => engine.progress(2, 240, false), 110);
+
+      expect(player.seek).toHaveBeenLastCalledWith(110);
+    });
+
+    it("leaves a file that's still there as it was", async () => {
+      mockCachedFiles.set("72", fetched);
+      writeFakeFile(`file://${fetched}`, 1);
+      await failsToOpen72(fetched);
+
+      expect(player.updateTracks).not.toHaveBeenCalled();
+      expect(player.playSong).not.toHaveBeenCalled();
+      expect(player.play).not.toHaveBeenCalled();
+    });
+
+    it("passes over a song once when the engine reports its failure twice", async () => {
+      losses[1].lose();
+      await failsToOpen72(saved, () => {
+        mockOffline = true;
+        mockSavedFiles.set("73", "/files/73.flac");
+        engine.stateChange("stopped", "error");
+      });
+
+      expect(player.playSong).toHaveBeenCalledTimes(1);
+      expect(missing).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves on, saying why, from a file that's gone when nothing names another source yet", async () => {
+      // As for a saved file being saved again.
+      mockSavedFiles.set("72", saved);
+      await failsToOpen72(saved);
+
+      expect(player.updateTracks).not.toHaveBeenCalled();
+      expect(player.playSong).toHaveBeenCalledWith("73", "playlist-1");
+      expect(missing).toHaveBeenCalledWith({
+        track: expect.objectContaining({ id: "72" }),
+        paused: false,
+      });
+    });
+
+    it.each(losses)(
+      "offline, passes over a song whose $file file is gone for the next one on the phone, and says why",
+      async ({ url, lose }) => {
+        lose();
+        await failsToOpen72(url, () => {
+          mockOffline = true;
+          mockSavedFiles.set("73", "/files/73.flac");
+        });
+
+        expect(player.playSong).toHaveBeenCalledWith("73", "playlist-1");
+        expect(missing).toHaveBeenCalledWith({
+          track: expect.objectContaining({ id: "72" }),
+          paused: false,
+        });
+      },
+    );
+
+    it("offline and paused, passes over a song whose file is gone without playing", async () => {
+      mockLostFiles.add("72");
+      await failsToOpen72(fetched, () => {
+        engine.stateChange("paused", undefined);
+        mockOffline = true;
+        mockSavedFiles.set("73", "/files/73.flac");
+      });
+
+      expect(player.playSong).toHaveBeenCalledWith("73", "playlist-1");
+      expect(player.play).not.toHaveBeenCalled();
+    });
+
+    it("offline, pauses on a song whose file is gone when nothing after it is on the phone", async () => {
+      losses[1].lose();
+      await failsToOpen72(saved, () => {
+        mockOffline = true;
+      });
+
+      expect(player.pause).toHaveBeenCalled();
+      expect(player.playSong).not.toHaveBeenCalled();
+      expect(missing).toHaveBeenCalledWith({
+        track: expect.objectContaining({ id: "72" }),
+        paused: true,
+      });
     });
   });
 

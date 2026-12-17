@@ -830,6 +830,44 @@ describe("sign-out", () => {
   });
 });
 
+describe("when Android clears the cache while the app runs", () => {
+  function systemDeletes(...names: string[]) {
+    names.forEach((name) => new fs.File(`${DIRECTORY}/${name}`).delete());
+  }
+
+  it("streams a track whose file is gone, tells the player, names the loss once, and fetches it again", async () => {
+    start();
+    const changed = jest.fn();
+    cache.onCachedFilesChange(changed);
+    await want(["1", "2"]);
+    await finishAll(MB);
+
+    systemDeletes("1.flac");
+
+    expect(cache.cachedFilePath("1")).toBeNull();
+    await settle();
+    expect(changed).toHaveBeenLastCalledWith(["1"]);
+    expect(onDisk()).toEqual(["2"]);
+    expect(cache.takeLostFile("1")).toBe(true);
+    expect(cache.takeLostFile("1")).toBe(false);
+    expect(fs.downloads.at(-1)?.destination).toBe(`${DIRECTORY}/1.flac`);
+  });
+
+  it("looks over its files on each new track, so the tracks ahead stream rather than fail", async () => {
+    start();
+    const changed = jest.fn();
+    cache.onCachedFilesChange(changed);
+    await want(["1", "2", "3"]);
+    await finishAll(MB);
+
+    systemDeletes("2.flac", "3.flac");
+    await want(["2", "3"], { playing: "1" });
+
+    expect(changed).toHaveBeenCalledWith(["2", "3"]);
+    expect(fs.downloads.at(-1)?.destination).toBe(`${DIRECTORY}/2.flac`);
+  });
+});
+
 describe("at launch", () => {
   it("plays files still on the phone, forgets ones that are gone, and deletes strays", async () => {
     const file = (id: string) => ({ name: `${id}.flac`, bytes: MB, usedAt: 1 });
