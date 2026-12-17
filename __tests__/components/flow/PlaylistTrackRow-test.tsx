@@ -27,7 +27,7 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { PlaylistTrackRow } from "@/components/flow/PlaylistTrackRow";
-import { Colors } from "@/constants/theme";
+import { pickLimeAccent } from "@/test-support/accent";
 import type { FlowJob } from "@/lib/types/flow";
 
 const job: FlowJob = {
@@ -44,12 +44,13 @@ const job: FlowJob = {
 };
 
 describe("PlaylistTrackRow", () => {
-  // The lighter brand green falls below 4.5:1 on the light background.
-  it("tints the playing song's title in the green that reads as text", async () => {
+  // The accent itself can fall below 4.5:1 on the light background.
+  it("tints the playing song's title in the accent's shade that reads as text", async () => {
+    const { brandStrong } = pickLimeAccent("light");
     await render(<PlaylistTrackRow job={job} position={1} highestNumber={1} />);
 
     expect(StyleSheet.flatten(screen.getByText("Airbag").props.style)).toEqual(
-      expect.objectContaining({ color: Colors.light.brandStrong }),
+      expect.objectContaining({ color: brandStrong }),
     );
   });
 });

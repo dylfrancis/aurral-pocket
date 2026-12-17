@@ -63,7 +63,7 @@ import {
 import { StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TrendingChartScreen } from "@/components/discover/TrendingChartScreen";
-import { Colors } from "@/constants/theme";
+import { pickLimeAccent } from "@/test-support/accent";
 import { ApiError } from "@/lib/api/client";
 import {
   getActiveLibraryDownloads,
@@ -227,7 +227,7 @@ describe("a genre chart", () => {
   });
 
   // The player knows a Library song by its own id, not the chart row's. Its
-  // title stays green while paused, as album rows keep it.
+  // title keeps the accent while paused, as album rows keep it.
   it.each([
     ["playing", { isPlaying: true }, "Pause Song 2"],
     ["paused", { isPaused: true }, "Play Song 2"],
@@ -245,13 +245,14 @@ describe("a genre chart", () => {
         ],
       });
       mockPlayerStatus = { ...status, currentId: "42" };
+      const { brandStrong } = pickLimeAccent("light");
 
       await renderScreen({ chart: "132", name: "Pop" });
 
       expect(await screen.findByLabelText(buttonLabel)).toBeTruthy();
       expect(
         StyleSheet.flatten(screen.getByText("Song 2").props.style),
-      ).toEqual(expect.objectContaining({ color: Colors.light.brandStrong }));
+      ).toEqual(expect.objectContaining({ color: brandStrong }));
     },
   );
 

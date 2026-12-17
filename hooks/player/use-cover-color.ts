@@ -1,12 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { getColors } from "react-native-image-colors";
-import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { imageSource, serverImageSource } from "@/lib/api/client";
-import { pickCoverColor, tintForScheme } from "@/lib/player/artwork-tint";
+import { useColors } from "@/hooks/use-colors";
+import {
+  imageSource,
+  serverImageSource,
+  type ServerImageSource,
+} from "@/lib/api/client";
+import type { HexColor } from "@/lib/color";
+import {
+  NO_COVER_COLORS,
+  pickCoverColors,
+  tintForScheme,
+  type CoverColors,
+} from "@/lib/player/artwork-tint";
 import { playerKeys } from "@/lib/query-keys";
-
-type ImageSource = { uri: string; headers?: Record<string, string> };
 
 /** Where a cover loads from: the server's path first, then the URL. */
 export type CoverSources = {
@@ -14,47 +22,57 @@ export type CoverSources = {
   artwork?: string | null;
 };
 
-/** Null while the cover loads, or when there is none. */
-export function useCoverColor(cover: CoverSources | null): string | null {
-  // The same order the artwork loads in: the server's cover, then the URL.
-  const sources = [
+/** In the order the artwork loads in: the server's cover, then the URL. */
+export function coverSources(cover: CoverSources | null): ServerImageSource[] {
+  return [
     serverImageSource(cover?.coverPath),
     cover?.artwork ? imageSource(cover.artwork) : null,
-  ].filter((source): source is ImageSource => source !== null);
+  ].filter((source): source is ServerImageSource => source !== null);
+}
+
+export function useCoverColorQuery(cover: CoverSources | null) {
+  const sources = coverSources(cover);
   const key = sources[0]?.uri ?? null;
 
-  const { data } = useQuery({
+  return useQuery({
     queryKey: playerKeys.coverColor(key ?? ""),
-    queryFn: () => loadCoverColor(sources),
+    queryFn: () => loadCoverColors(sources),
     enabled: key !== null,
     // A cover's colors never change.
     staleTime: Infinity,
     retry: false,
   });
-  return key === null ? null : (data ?? null);
 }
 
 /**
- * The cover's color, shifted so the scheme's text reads on it. The scheme's
- * background stands in while the cover loads, or when there is none.
+ * A cover's color, shifted so the scheme's text reads on it. The background
+ * stands in while the cover loads, or when there is none.
  */
-export function useCoverTint(cover: CoverSources | null): string {
+export function useSchemeTint(color: HexColor | null | undefined): HexColor {
   const scheme = useColorScheme();
-  const color = useCoverColor(cover);
-  return color ? tintForScheme(color, scheme) : Colors[scheme].background;
+  const { background } = useColors();
+  return color ? tintForScheme(color, scheme) : background;
 }
 
-async function loadCoverColor(sources: ImageSource[]): Promise<string | null> {
+/** The tint of a page's own cover. */
+export function useCoverTint(cover: CoverSources | null): HexColor {
+  return useSchemeTint(useCoverColorQuery(cover).data?.color);
+}
+
+async function loadCoverColors(
+  sources: ServerImageSource[],
+): Promise<CoverColors> {
   for (const source of sources) {
     try {
-      const colors = await getColors(source.uri, {
-        headers: source.headers,
-        quality: "low",
-      });
-      return pickCoverColor(colors);
+      return pickCoverColors(
+        await getColors(source.uri, {
+          headers: source.headers,
+          quality: "low",
+        }),
+      );
     } catch {
       // Try the next source.
     }
   }
-  return null;
+  return NO_COVER_COLORS;
 }

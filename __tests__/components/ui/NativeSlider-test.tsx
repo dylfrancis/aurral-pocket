@@ -9,6 +9,7 @@ jest.mock("@expo/ui/swift-ui", () => ({
   Slider: (props: any) => mockNativeSlider(props),
 }));
 jest.mock("@expo/ui/jetpack-compose", () => ({
+  Host: require("@/test-support/expo-ui").Host,
   Slider: (props: any) => mockNativeSlider(props),
 }));
 

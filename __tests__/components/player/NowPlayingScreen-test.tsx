@@ -238,20 +238,9 @@ jest.mock("@/lib/api/radio", () => ({
   getLibraryRadio: (...args: unknown[]) => mockGetLibraryRadio(...args),
 }));
 
-// The switch is SwiftUI or Compose; it stands in as a pressable switch.
-jest.mock("@/components/settings/SettingsSwitch", () => {
-  const React = require("react");
-  const { Pressable } = require("react-native");
-  return {
-    SettingsSwitch: ({ value, onChange, accessibilityLabel }: any) =>
-      React.createElement(Pressable, {
-        accessibilityRole: "switch",
-        accessibilityLabel,
-        accessibilityState: { checked: value },
-        onPress: () => onChange(!value),
-      }),
-  };
-});
+jest.mock("@/components/settings/SettingsSwitch", () =>
+  require("@/test-support/settings-switch"),
+);
 
 jest.mock("@/lib/api/library", () => ({
   ...jest.requireActual("@/lib/api/library"),

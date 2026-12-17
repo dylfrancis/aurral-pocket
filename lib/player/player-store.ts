@@ -14,7 +14,11 @@ import {
   type TrackProgress,
 } from "@/lib/player/player-state";
 import type { SavedQueue } from "@/lib/player/saved-queue";
-import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import {
+  queueEntryId,
+  type PlayerAlbumContext,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 import type { ConnectDeviceKind } from "@/lib/types/player-connect";
 
 /**
@@ -532,6 +536,27 @@ export function useQueue(): QueueSnapshot {
     getQueueSnapshot,
     getQueueSnapshot,
   );
+}
+
+function subscribeNextTrack(listener: () => void): () => void {
+  const unsubscribers = [
+    subscribeQueueChanged(listener),
+    subscribeModesChanged(listener),
+  ];
+  return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+}
+
+function getNextTrack(): PlayerTrack | null {
+  const { items, currentId } = getQueueSnapshot();
+  const at = items.findIndex((item) => queueEntryId(item) === currentId);
+  if (at < 0) return null;
+  const wraps = getModesSnapshot().repeat === "all";
+  return items[at + 1] ?? (wraps ? items[0] : null);
+}
+
+/** The track ⏭ goes to, or null at the end of the queue. */
+export function useNextTrack(): PlayerTrack | null {
+  return useSyncExternalStore(subscribeNextTrack, getNextTrack, getNextTrack);
 }
 
 /** True while anything is queued. Drives the player bar's visibility. */

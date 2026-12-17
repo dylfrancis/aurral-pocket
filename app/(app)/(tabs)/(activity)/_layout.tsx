@@ -2,7 +2,7 @@ import { Stack } from "expo-router";
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
 import { TabStack } from "@/components/navigation/TabStack";
 import { artistScreens } from "@/components/navigation/tab-screens";
-import { useColors } from "@/hooks/use-colors";
+import { useHeaderColors } from "@/hooks/use-colors";
 
 // Queue is the tab's landing route.
 export const unstable_settings = {
@@ -10,7 +10,7 @@ export const unstable_settings = {
 };
 
 export default function ActivityLayout() {
-  const colors = useColors();
+  const colors = useHeaderColors();
 
   // The three views are siblings in *this* Stack rather than screens of a
   // nested navigator. iOS only collapses a large title when it can reach the

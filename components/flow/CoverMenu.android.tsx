@@ -1,5 +1,4 @@
 import { Fragment, useState } from "react";
-import { Host } from "@expo/ui";
 import {
   Box,
   Column,
@@ -14,8 +13,8 @@ import {
   semantics,
   size as sizeModifier,
 } from "@expo/ui/jetpack-compose/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { drawable } from "@/constants/icons";
 import type { CoverMenuProps } from "./cover-menu";
 
@@ -28,12 +27,11 @@ const POPUP_PROPERTIES = { clippingEnabled: false };
  * square is empty: the art is drawn over it and lets touches through.
  */
 export function CoverMenu({ size, label, actions, disabled }: CoverMenuProps) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <Host matchContents colorScheme={scheme}>
+    <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
         onDismissRequest={() => setExpanded(false)}
@@ -85,6 +83,6 @@ export function CoverMenu({ size, label, actions, disabled }: CoverMenuProps) {
           })}
         </DropdownMenu.Items>
       </DropdownMenu>
-    </Host>
+    </ThemedHost>
   );
 }

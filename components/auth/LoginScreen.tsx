@@ -4,8 +4,8 @@ import { OidcSignInModal } from "@/components/auth/OidcSignInModal";
 import { WaitingLinkNote } from "@/components/links/WaitingLinkNote";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
-import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/auth-context";
 import {
   authenticateWithBiometrics,
@@ -14,7 +14,7 @@ import {
 import { useLogin } from "@/hooks/auth/use-login";
 import { useOidcSignIn } from "@/hooks/auth/use-oidc-sign-in";
 import { useServerHealth } from "@/hooks/auth/use-server-health";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useColors } from "@/hooks/use-colors";
 import { ApiError, type CertificateProblem } from "@/lib/api/client";
 import { areClientCertificatesAvailable } from "@/lib/client-certificates";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,7 +26,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -73,8 +72,7 @@ function getErrorMessage(error: Error | null): string | null {
 }
 
 export function LoginScreen() {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const {
     serverUrl,
     serverHealth,
@@ -222,8 +220,6 @@ export function LoginScreen() {
                   <Switch
                     value={rememberCredentials}
                     onValueChange={handleToggleRemember}
-                    trackColor={{ false: colors.separator, true: colors.brand }}
-                    thumbColor="#ffffff"
                     style={styles.switch}
                   />
                   <Text variant="body" style={{ flex: 1 }}>
@@ -245,11 +241,6 @@ export function LoginScreen() {
                         value={useBiometrics && !rememberCredentials}
                         onValueChange={handleToggleBiometrics}
                         disabled={rememberCredentials}
-                        trackColor={{
-                          false: colors.separator,
-                          true: colors.brand,
-                        }}
-                        thumbColor="#ffffff"
                         style={styles.switch}
                       />
                       <Text variant="body" style={{ flex: 1 }}>

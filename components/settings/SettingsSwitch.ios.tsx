@@ -22,7 +22,7 @@ export function SettingsSwitch({
         // stretches.
         labelsHidden(),
         // Without it, the toggle is the system green rather than the brand's.
-        tint(colors.brand),
+        tint(colors.switchOn),
       ]}
     />
   );

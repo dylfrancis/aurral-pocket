@@ -5,7 +5,7 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 import { Text } from "react-native";
 import { render } from "@testing-library/react-native";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
-import { Colors } from "@/constants/theme";
+import { Colors } from "@/test-support/colors";
 
 beforeEach(() => {
   jest.clearAllMocks();

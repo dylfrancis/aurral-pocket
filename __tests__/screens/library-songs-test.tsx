@@ -38,12 +38,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import LibrarySongsScreen from "@/app/(app)/(tabs)/(library)/songs";
-import { Colors } from "@/constants/theme";
 import { LIBRARY_SONGS } from "@/hooks/library/use-play-songs";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
 import { playQueueFrom } from "@/lib/player/player";
 import type { Album, Artist, CanonicalPage, Track } from "@/lib/types/library";
+import { pickLimeAccent } from "@/test-support/accent";
 
 const mockGetCanonicalLibraryPage = getCanonicalLibraryPage as jest.Mock;
 const mockPlayQueueFrom = playQueueFrom as jest.Mock;
@@ -185,13 +185,12 @@ describe("Library › Songs", () => {
     async (_when, current, state) => {
       mockCurrentTrack = current;
       mockPlaybackState = state;
+      const { brandStrong, text } = pickLimeAccent("light");
 
       await openSongs();
 
-      expect(titleColor("Song One")).toBe(Colors.light.brandStrong);
-      expect(titleColor("Everything in Its Right Place")).toBe(
-        Colors.light.text,
-      );
+      expect(titleColor("Song One")).toBe(brandStrong);
+      expect(titleColor("Everything in Its Right Place")).toBe(text);
     },
   );
 });

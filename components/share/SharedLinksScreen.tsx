@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { FieldGroup, Host } from "@expo/ui";
+import { FieldGroup } from "@expo/ui";
 import { EmptyState } from "@/components/library/EmptyState";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import { SettingsNote } from "@/components/settings/SettingsRows";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import {
@@ -82,51 +83,49 @@ export function SharedLinksScreen() {
   };
 
   return (
-    <Host style={{ flex: 1 }}>
-      <FieldGroup>
-        <FieldGroup.Section>
-          {tunnelNote ? (
-            <FieldGroup.SectionHeader>
-              <SettingsNote tone="warning">{tunnelNote}</SettingsNote>
-            </FieldGroup.SectionHeader>
-          ) : null}
-          {items.map((link) =>
-            row({
-              key: link.id,
-              title: link.title,
-              subtitle:
-                stoppingId === link.id
-                  ? "Stopping…"
-                  : describeSharedLink(link, now),
-              disabled: stoppingId === link.id,
-              actions: [
-                {
-                  key: "share",
-                  label: "Share Link…",
-                  icon: "share",
-                  onPress: () => void shareLinkUrl(link.url, link.title),
-                },
-                {
-                  key: "copy",
-                  label: "Copy Link",
-                  icon: "copyLink",
-                  onPress: () => void copyLinkUrl(link.url),
-                },
-                {
-                  key: "stop",
-                  label: stopWording(link).action,
-                  icon: "stopSharing",
-                  destructive: true,
-                  onPress: () => confirmStop(link),
-                },
-              ],
-            }),
-          )}
-          <FieldGroup.SectionFooter>
-            <SettingsNote>{STOP_NOTE}</SettingsNote>
-          </FieldGroup.SectionFooter>
-        </FieldGroup.Section>
-      </FieldGroup>
-    </Host>
+    <SettingsForm>
+      <FieldGroup.Section>
+        {tunnelNote ? (
+          <FieldGroup.SectionHeader>
+            <SettingsNote tone="warning">{tunnelNote}</SettingsNote>
+          </FieldGroup.SectionHeader>
+        ) : null}
+        {items.map((link) =>
+          row({
+            key: link.id,
+            title: link.title,
+            subtitle:
+              stoppingId === link.id
+                ? "Stopping…"
+                : describeSharedLink(link, now),
+            disabled: stoppingId === link.id,
+            actions: [
+              {
+                key: "share",
+                label: "Share Link…",
+                icon: "share",
+                onPress: () => void shareLinkUrl(link.url, link.title),
+              },
+              {
+                key: "copy",
+                label: "Copy Link",
+                icon: "copyLink",
+                onPress: () => void copyLinkUrl(link.url),
+              },
+              {
+                key: "stop",
+                label: stopWording(link).action,
+                icon: "stopSharing",
+                destructive: true,
+                onPress: () => confirmStop(link),
+              },
+            ],
+          }),
+        )}
+        <FieldGroup.SectionFooter>
+          <SettingsNote>{STOP_NOTE}</SettingsNote>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+    </SettingsForm>
   );
 }

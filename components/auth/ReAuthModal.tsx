@@ -13,14 +13,13 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/contexts/auth-context";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import {
   useBiometricAvailability,
   authenticateWithBiometrics,
 } from "@/hooks/auth/use-biometric-availability";
 import { useLogout } from "@/hooks/auth/use-logout";
 import { useOidcSignIn } from "@/hooks/auth/use-oidc-sign-in";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { login } from "@/lib/api/auth";
 import type { OidcSession } from "@/lib/types/auth";
 import { ApiError, currentSession, notifyReAuthResult } from "@/lib/api/client";
@@ -104,8 +103,7 @@ export function ReAuthModal() {
   const queryClient = useQueryClient();
   const applyOidcSession = useOidcSignIn();
   const [oidcVisible, setOidcVisible] = useState(false);
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const biometricLabel = useBiometricAvailability();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);

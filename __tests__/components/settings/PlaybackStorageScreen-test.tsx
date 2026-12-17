@@ -29,18 +29,9 @@ jest.mock("@/components/settings/SettingsPicker", () => {
       ),
   };
 });
-jest.mock("@/components/settings/SettingsSwitch", () => {
-  const React = require("react");
-  const { Pressable } = require("react-native");
-  return {
-    SettingsSwitch: ({ value, onChange }: any) =>
-      React.createElement(Pressable, {
-        accessibilityRole: "switch",
-        accessibilityState: { checked: value },
-        onPress: () => onChange(!value),
-      }),
-  };
-});
+jest.mock("@/components/settings/SettingsSwitch", () =>
+  require("@/test-support/settings-switch"),
+);
 
 const mockClearAudioCache = jest.fn(() => Promise.resolve());
 const mockPush = jest.fn();

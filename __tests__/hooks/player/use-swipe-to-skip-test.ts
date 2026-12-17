@@ -42,6 +42,14 @@ jest.mock("@/lib/player/player", () => ({
   previous: () => mockPrevious(),
 }));
 
+let mockColorHolds = 0;
+jest.mock("@/lib/theme/fade", () => ({
+  holdColorChanges: () => {
+    mockColorHolds += 1;
+    return () => (mockColorHolds -= 1);
+  },
+}));
+
 import { act, renderHook } from "@testing-library/react-native";
 import { useSwipeToSkip } from "@/hooks/player/use-swipe-to-skip";
 
@@ -95,6 +103,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockLandings.length = 0;
   mockReducedMotion = false;
+  mockColorHolds = 0;
 });
 
 describe("useSwipeToSkip", () => {
@@ -175,6 +184,19 @@ describe("useSwipeToSkip", () => {
       expect(offset()).toBe(0);
     });
 
+    it("has the new cover's colors wait until it has slid in", async () => {
+      const { result, swipe, showTrack } = await renderSwipe();
+
+      await swipe({ translationX: -150 });
+      await showTrack({ id: "track-2", ...AMNESIAC });
+      await act(async () => result.current.onCoverLoad());
+      await act(() => jest.advanceTimersByTime(350));
+      expect(mockColorHolds).toBe(1);
+
+      await act(() => jest.advanceTimersByTime(100));
+      expect(mockColorHolds).toBe(0);
+    });
+
     it("comes back when the skip leaves the same track playing", async () => {
       // ⏮ 3 s into a track only starts it over.
       const { swipe, offset } = await renderSwipe();
@@ -212,6 +234,16 @@ describe("useSwipeToSkip", () => {
 
     await act(async () => result.current.onCoverLoad());
     expect(offset()).toBe(0);
+  });
+
+  it("lets colors change when the player closes mid-swipe", async () => {
+    const { swipe, unmount } = await renderSwipe();
+
+    await swipe({ translationX: -150 }, { land: false });
+    expect(mockColorHolds).toBe(1);
+    await unmount();
+
+    expect(mockColorHolds).toBe(0);
   });
 
   it("with reduced motion, skips in place", async () => {

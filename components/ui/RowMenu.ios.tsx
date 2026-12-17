@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import { Button, Divider, Image, Menu } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel as accessibilityLabelModifier,
@@ -10,8 +9,8 @@ import {
 import { Fragment } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { sfSymbol } from "@/constants/icons";
 import type { RowMenuProps } from "./row-menu";
 
@@ -31,7 +30,6 @@ export function RowMenu({
   ready = true,
   onPressBeforeReady,
 }: RowMenuProps) {
-  const scheme = useColorScheme();
   const colors = useColors();
   const color = triggerColor ?? colors.subtle;
   if (!ready) {
@@ -47,7 +45,7 @@ export function RowMenu({
     );
   }
   return (
-    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
+    <ThemedHost matchContents>
       <Menu
         label={
           <Image
@@ -75,7 +73,7 @@ export function RowMenu({
           </Fragment>
         ))}
       </Menu>
-    </Host>
+    </ThemedHost>
   );
 }
 

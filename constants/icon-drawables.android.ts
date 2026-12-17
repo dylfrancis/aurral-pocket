@@ -70,6 +70,7 @@ import MoreVert from "@expo/material-symbols/more_vert.xml";
 import MusicNote from "@expo/material-symbols/music_note.xml";
 import Notifications from "@expo/material-symbols/notifications.xml";
 import OpenInNew from "@expo/material-symbols/open_in_new.xml";
+import PaletteSymbol from "@expo/material-symbols/palette.xml";
 import Pause from "@expo/material-symbols/pause.xml";
 import PauseCircle from "@expo/material-symbols/pause_circle.xml";
 import Person from "@expo/material-symbols/person.xml";
@@ -130,6 +131,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   close: Close,
   collaborators: Group,
   convertToStatic: Bookmark,
+  customColor: PaletteSymbol,
   customFlow: Tune,
   delete: Delete,
   download: CloudDownload,

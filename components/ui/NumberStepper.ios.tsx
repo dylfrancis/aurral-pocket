@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import { Button, HStack, Image } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel as accessibilityLabelModifier,
@@ -8,9 +7,9 @@ import {
   disabled,
   frame,
 } from "@expo/ui/swift-ui/modifiers";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { HAS_LIQUID_GLASS } from "@/constants/navigation";
 import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { steppedValues, type NumberStepperProps } from "./number-stepper";
 
 /**
@@ -26,7 +25,6 @@ export function NumberStepper({
   step: stepSize,
 }: NumberStepperProps) {
   const { fewer, more } = steppedValues({ value, min, max, step: stepSize });
-  const scheme = useColorScheme();
   const colors = useColors();
 
   const step = (
@@ -57,11 +55,11 @@ export function NumberStepper({
   );
 
   return (
-    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
+    <ThemedHost matchContents>
       <HStack spacing={8}>
         {step("minus", "fewer", fewer, value > min)}
         {step("plus", "more", more, value < max)}
       </HStack>
-    </Host>
+    </ThemedHost>
   );
 }

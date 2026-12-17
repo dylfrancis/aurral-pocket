@@ -29,6 +29,7 @@ export const ICONS = {
   close: { ios: "xmark", android: "close" },
   collaborators: { ios: "person.2", android: "group" },
   convertToStatic: { ios: "bookmark", android: "bookmark" },
+  customColor: { ios: "paintpalette", android: "palette" },
   customFlow: { ios: "slider.horizontal.3", android: "tune" },
   delete: { ios: "trash", android: "delete" },
   download: { ios: "icloud.and.arrow.down", android: "cloud_download" },

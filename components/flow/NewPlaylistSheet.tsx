@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { Button } from "@/components/ui/Button";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useCreateSharedPlaylist } from "@/hooks/flow/use-flow-mutations";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
+import { Fonts } from "@/constants/theme";
 import type { SharedPlaylistTrack } from "@/lib/types/flow";
 
 type Props = {
@@ -37,8 +37,7 @@ export function NewPlaylistSheet({
   onFailed,
   onDismiss,
 }: Props) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const sheet = useSheet({ presented: true, onClosed: onDismiss });
   const [name, setName] = useState("");
   const createPlaylist = useCreateSharedPlaylist();
@@ -73,15 +72,13 @@ export function NewPlaylistSheet({
         ) : (
           <View style={styles.subtitle} />
         )}
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+        <Input
+          style={styles.input}
           placeholder="Playlist name"
-          placeholderTextColor={colors.placeholder}
           value={name}
           onChangeText={setName}
           autoFocus
           autoCapitalize="words"
-          autoCorrect={false}
           returnKeyType="done"
           onSubmitEditing={handleCreate}
         />
