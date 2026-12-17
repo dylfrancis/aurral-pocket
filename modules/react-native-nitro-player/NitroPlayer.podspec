@@ -21,6 +21,11 @@ Pod::Spec.new do |s|
     # Implementation (C++ objects)
     "cpp/**/*.{hpp,cpp}",
   ]
+  # Pocket's engine tests, a test spec (see POCKET.md)
+  s.exclude_files = "ios/Tests/**/*"
+  s.test_spec "Tests" do |test|
+    test.source_files = "ios/Tests/**/*.swift"
+  end
 
   load 'nitrogen/generated/ios/NitroPlayer+autolinking.rb'
   add_nitrogen_files(s)
