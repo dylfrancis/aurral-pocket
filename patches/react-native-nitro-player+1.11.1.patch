@@ -1066,10 +1066,10 @@ index e0639e4..a9aff26 100644
          .build()
  }
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
-index ea646a3..c49557f 100644
+index ea646a3..92c4cf7 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerRecovery.kt
-@@ -18,21 +18,33 @@ internal const val MAX_CONSECUTIVE_SOURCE_ERRORS = 3
+@@ -18,21 +18,40 @@ internal const val MAX_CONSECUTIVE_SOURCE_ERRORS = 3
  internal fun TrackPlayerCore.handlePlayerError(error: PlaybackException) {
      NitroPlayerLogger.log("TrackPlayer") { "Player error: ${error.errorCodeName} - ${error.message}" }
      // Still waiting for its URL: updateTracks re-prepares it, skipping would cascade through the window
@@ -1087,6 +1087,13 @@ index ea646a3..c49557f 100644
 +    // The app retries a converted stream itself, or moves on with a word on why. Before the wait for the network
 +    // below: it was just told, and a retry from here too would ask for the stream twice.
 +    if (stream) return
++    // A file that's gone, as when the system clears the cache folder for room, isn't skipped: the app puts the
++    // track's stream in its place, or offline moves on to a track that's on the phone. Skipped here, a queue of them
++    // would stop after three.
++    if (error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) {
++        NitroPlayerLogger.note("file gone, left to the app: id=${current?.id}")
++        return
++    }
      if (error.isConnectivityError() && !isNetworkValidated()) {
 +        NitroPlayerLogger.note("no network, waiting for it to retry: id=${current?.id}")
          awaitNetworkThenRetry()
@@ -1105,7 +1112,7 @@ index ea646a3..c49557f 100644
          exo.seekToNext()
          exo.prepare()
      }
-@@ -94,5 +106,6 @@ private fun TrackPlayerCore.retryAfterNetwork(callback: ConnectivityManager.Netw
+@@ -94,5 +113,6 @@ private fun TrackPlayerCore.retryAfterNetwork(callback: ConnectivityManager.Netw
      }
      // URLs the app could not fetch offline are asked for again; a failed item is retried only if nothing replaced it
      checkUpcomingTracksForUrls(lookaheadCount, force = true)
@@ -1479,10 +1486,10 @@ index 0000000..183ea84
 +    if (!restartStreamAt(0, "track start")) exo.seekTo(0)
 +}
 diff --git a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt
-index f6271e4..9af82b4 100644
+index f6271e4..096aeaa 100644
 --- a/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt
 +++ b/node_modules/react-native-nitro-player/android/src/main/java/com/margelo/nitro/nitroplayer/core/TrackPlayerUrlLoader.kt
-@@ -17,6 +17,7 @@ suspend fun TrackPlayerCore.updateTracks(tracks: List<TrackItem>) = withPlayerCo
+@@ -17,21 +17,29 @@ suspend fun TrackPlayerCore.updateTracks(tracks: List<TrackItem>) = withPlayerCo
  
  internal fun TrackPlayerCore.updateTracksOnQueue(tracks: List<TrackItem>) {
      run {
@@ -1490,7 +1497,9 @@ index f6271e4..9af82b4 100644
          val currentTrack = getCurrentTrack()
          val currentTrackId = currentTrack?.id
          val currentTrackIsEmpty = currentTrack?.url.isNullOrEmpty()
-@@ -24,9 +25,14 @@ internal fun TrackPlayerCore.updateTracksOnQueue(tracks: List<TrackItem>) {
++        // A playing track that failed, as on a file that's gone, has nothing left to keep gapless: it takes a new source
++        val currentFailed = !currentTrackIsEmpty && exo.playbackState == Player.STATE_IDLE && exo.player.playerError != null
+ 
          val applicableTracks =
              tracks.filter { track ->
                  when {
@@ -1508,7 +1517,13 @@ index f6271e4..9af82b4 100644
  
                      // Same URL is a metadata-only edit (a title or artwork refresh): it reaches
                      // the session without touching the media, so gapless is unaffected.
-@@ -47,6 +53,9 @@ internal fun TrackPlayerCore.updateTracksOnQueue(tracks: List<TrackItem>) {
+                     // A URL change for the playing track is skipped to preserve gapless.
+-                    track.id == currentTrackId && !currentTrackIsEmpty -> track.url == currentTrack?.url
++                    track.id == currentTrackId && !currentTrackIsEmpty -> track.url == currentTrack?.url || currentFailed
+ 
+                     else -> true
+                 }
+@@ -47,6 +55,9 @@ internal fun TrackPlayerCore.updateTracksOnQueue(tracks: List<TrackItem>) {
          if (safeTracks.isEmpty()) return@run
          val currentTrackUpdate = currentTrackId?.let { id -> safeTracks.find { it.id == id } }
          safeTracks.forEach { urlRequestedAt.remove(it.id) }
@@ -1518,14 +1533,28 @@ index f6271e4..9af82b4 100644
  
          val affectedPlaylists: Map<String, Int> = playlistManager.updateTracks(safeTracks)
  
-@@ -60,7 +69,10 @@ internal fun TrackPlayerCore.updateTracksOnQueue(tracks: List<TrackItem>) {
+@@ -54,13 +65,23 @@ internal fun TrackPlayerCore.updateTracksOnQueue(tracks: List<TrackItem>) {
+         val currentTrackResolvedNow = currentTrackUpdate != null && currentTrackIsEmpty && currentTrackUpdate.url.isNotEmpty()
+         val currentMetadataChanged =
+             currentTrackUpdate != null && !currentTrackIsEmpty && currentTrackUpdate.url == currentTrack?.url
+-        if (!isCastingField && (currentTrackResolvedNow || currentMetadataChanged)) {
++        val currentSourceReplaced = currentTrackUpdate != null && currentFailed && currentTrackUpdate.url != currentTrack?.url
++        if (!isCastingField && (currentTrackResolvedNow || currentMetadataChanged || currentSourceReplaced)) {
+             val exoIndex = exo.currentMediaItemIndex
+             if (exoIndex >= 0) {
                  val playlistId = currentPlaylistId ?: ""
                  val mediaId = if (playlistId.isNotEmpty()) "$playlistId:${currentTrackUpdate!!.id}" else currentTrackUpdate!!.id
                  exo.replaceMediaItem(exoIndex, makeMediaItem(currentTrackUpdate, mediaId))
 -                if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
 +                if (exo.playbackState == Player.STATE_IDLE) {
++                    val reason =
++                        when {
++                            currentTrackResolvedNow -> "address arrived"
++                            currentSourceReplaced -> "source replaced after an error"
++                            else -> "update while idle"
++                        }
 +                    // Only a track that already had its address can be partway through a stream
-+                    prepareAgain(if (currentTrackResolvedNow) "address arrived" else "update while idle", currentTrackUpdate.takeIf { currentMetadataChanged })
++                    prepareAgain(reason, currentTrackUpdate.takeIf { currentMetadataChanged || currentSourceReplaced })
 +                }
              }
          }

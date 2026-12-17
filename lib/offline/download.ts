@@ -1,4 +1,4 @@
-import type { File } from "expo-file-system";
+import { File } from "expo-file-system";
 import {
   isMetered,
   isOffline,
@@ -76,6 +76,15 @@ export function httpStatusOf(error: unknown): number | null {
 /** The path the engine plays a file from: it reads a leading "/" as local. */
 export function enginePath(file: File): string {
   return decodeURI(file.uri.replace(/^file:\/\//, ""));
+}
+
+/** Whether the file at a path enginePath gave is there. A check that fails counts it gone. */
+export function enginePathExists(path: string): boolean {
+  try {
+    return new File(`file://${encodeURI(path)}`).exists;
+  } catch {
+    return false;
+  }
 }
 
 /** Why downloads wait: no connection, or cellular with Wi-Fi Only on. */

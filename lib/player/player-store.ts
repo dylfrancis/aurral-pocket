@@ -44,6 +44,9 @@ export const listenerPauseListeners = createListeners();
 /** A track moved past, or paused on, because its conversion never came. */
 export type ConversionFailure = { track: PlayerTrack; paused: boolean };
 export const conversionFailedListeners = createListeners<[ConversionFailure]>();
+/** A track passed over, or paused on, because its file is gone. */
+export type MissingFile = { track: PlayerTrack; paused: boolean };
+export const missingFileListeners = createListeners<[MissingFile]>();
 
 /** A save of the queue, for keeping the server's copy in step. */
 export type QueueSaved = {
@@ -111,6 +114,14 @@ export function onConversionFailed(
   listener: Listener<ConversionFailure>,
 ): () => void {
   return conversionFailedListeners.add(listener);
+}
+
+/**
+ * Hear about a track passed over, offline or with no other source, because
+ * its saved or fetched file went missing. Once per loss. Returns unsubscribe.
+ */
+export function onMissingFile(listener: Listener<MissingFile>): () => void {
+  return missingFileListeners.add(listener);
 }
 
 export const castFailedListeners = createListeners<[string]>();

@@ -766,6 +766,27 @@ export function savedFilePath(trackId: string): string | null {
   return onDisk ? enginePath(onDisk) : null;
 }
 
+/**
+ * For a player that failed on a saved file: one that's gone is saved again,
+ * as at a start, and the track streams meanwhile. True when it was gone.
+ */
+export function forgetLostSave(trackId: string): boolean {
+  const file = snapshot.files[trackId];
+  if (!file || !savedTrackIds.has(trackId) || inFlight.has(trackId)) {
+    return false;
+  }
+  const onDisk = fileAt(file);
+  if (!onDisk) return false;
+  try {
+    if (onDisk.exists) return false;
+  } catch {
+    return false;
+  }
+  commit({ files: { ...snapshot.files, [trackId]: { ...file, bytes: null } } });
+  void saveWaitingFiles();
+  return true;
+}
+
 /** Whether the signed-in account has this item saved, in any state. */
 export function hasSaved(kind: SavedKind, id: string): boolean {
   return itemsOf(snapshot).some((item) => item.kind === kind && item.id === id);
