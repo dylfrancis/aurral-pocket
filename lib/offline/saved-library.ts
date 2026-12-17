@@ -8,7 +8,7 @@ import {
 } from "@/lib/account-scope";
 import { accountsReady } from "@/lib/accounts";
 import { ApiError, customHeadersFor } from "@/lib/api/client";
-import { getFlowStreamPath } from "@/lib/api/flow";
+import { getFlowStreamPath, getPlaylistJobs } from "@/lib/api/flow";
 import { getStreamLoudness } from "@/lib/api/loudness";
 import { getLyrics } from "@/lib/api/lyrics";
 import { createListeners } from "@/lib/listeners";
@@ -88,7 +88,12 @@ import {
   type TranscodeRequest,
 } from "@/lib/player/transcoding";
 import { toSavedTrack, type SavedTrack } from "@/lib/player/saved-queue";
-import { libraryTrackFields, type PlayerTrack } from "@/lib/player/track-item";
+import {
+  libraryIdsOf,
+  librarySongField,
+  libraryTrackFields,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 import { AppStorage } from "@/lib/storage";
 import { isGatewayRunning } from "@/lib/tailscale";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
@@ -268,9 +273,11 @@ const attempts = new Map<string, number>();
 const unseenFavorites = new Set<string>();
 /** Tracks whose lyrics are being asked for or written. */
 const lyricsInFlight = new Set<string>();
-/** Lyrics lookups the server refused this run, by track id. */
+/** Lyrics lookups the server refused this run, by track or playlist id. */
 const lyricsAttempts = new Map<string, number>();
 const pendingLyricsMarks = new Map<string, LyricsMark>();
+/** When each playlist was last read for its songs' Library ids, this run. */
+const libraryIdReads = new Map<string, number>();
 let lyricsPumping = false;
 /** Bumped when saved lyrics are deleted, so a lookup already out is dropped. */
 let lyricsGeneration = 0;
@@ -1830,14 +1837,15 @@ function lyricsLookupOf(item: SavedItem, trackId: string): LyricsLookup | null {
   }
   if (item.kind === "playlist") {
     const job = item.jobs.find((entry) => entry.id === trackId);
-    return job
-      ? lyricsLookupFor({
-          streamPath: getFlowStreamPath(job.id),
-          artist: job.artistName,
-          title: job.trackName,
-          album: job.albumName ?? "",
-        })
-      : null;
+    if (!job) return null;
+    const streamPath = getFlowStreamPath(job.id);
+    return lyricsLookupFor({
+      streamPath,
+      artist: job.artistName,
+      title: job.trackName,
+      album: job.albumName ?? "",
+      ...librarySongField(streamPath, job),
+    });
   }
   return lyricsLookupFor(item.track);
 }
@@ -1848,11 +1856,17 @@ function lyricsMarkOf(trackId: string): LyricsMark | undefined {
 }
 
 /**
- * Whether a song's lyrics are due to be asked for: never asked, or Aurral
- * had none and the wait for that many misses in a row has passed.
+ * Whether a song's lyrics are due to be asked for: never asked, asked without
+ * its Library ids, or Aurral had none and the wait for that many misses in a
+ * row has passed.
  */
-function lyricsDue(mark: LyricsMark | undefined, now: number): boolean {
+function lyricsDue(
+  mark: LyricsMark | undefined,
+  streamPath: string,
+  now: number,
+): boolean {
   if (!mark) return true;
+  if (!mark.idAware && libraryIdsOf(streamPath) === null) return true;
   if (mark.found) return false;
   const waits = LYRICS_RECHECK_DAYS;
   const days = waits[Math.min(mark.missesInARow, waits.length) - 1];
@@ -1860,19 +1874,68 @@ function lyricsDue(mark: LyricsMark | undefined, now: number): boolean {
 }
 
 /** A saved file whose lyrics are due, with what to ask for them. */
-function nextLyricsToSave(): [string, LyricsLookup] | null {
+function nextLyricsToSave(): {
+  item: SavedItem;
+  trackId: string;
+  lookup: LyricsLookup;
+} | null {
   const now = Date.now();
   for (const item of itemsOf(snapshot)) {
     for (const id of trackIdsOf(item)) {
       const file = snapshot.files[id];
       if (!file || file.bytes === null || lyricsInFlight.has(id)) continue;
-      if (!lyricsDue(lyricsMarkOf(id), now)) continue;
+      if (!lyricsDue(lyricsMarkOf(id), file.streamPath, now)) continue;
       if ((lyricsAttempts.get(id) ?? 0) >= MAX_ATTEMPTS) continue;
       const lookup = lyricsLookupOf(item, id);
-      if (lookup) return [id, lookup];
+      if (lookup) return { item, trackId: id, lookup };
     }
   }
   return null;
+}
+
+/** Whether to read a playlist again before asking for a song with no ids. */
+function libraryIdsDue(playlistId: string): boolean {
+  const readAt = libraryIdReads.get(playlistId);
+  return (
+    (readAt === undefined || Date.now() - readAt >= DAY_MS) &&
+    (lyricsAttempts.get(playlistId) ?? 0) < MAX_ATTEMPTS
+  );
+}
+
+/**
+ * Gives a saved playlist's songs their Library ids, for lyrics that are in
+ * the files. One saved before Aurral sent the ids, or before the Library had
+ * a song, has none.
+ */
+async function readLibraryIds(playlistId: string): Promise<void> {
+  const generation = libraryGeneration;
+  let rows: FlowJob[] = [];
+  try {
+    rows = await getPlaylistJobs(playlistId);
+  } catch (error) {
+    if (generation !== libraryGeneration) return;
+    // The playlist is gone from the server, so its songs go by name.
+    if (!(error instanceof ApiError && error.status === 404)) {
+      lyricsLookupFailed(playlistId, error);
+      return;
+    }
+  }
+  if (generation !== libraryGeneration) return;
+  libraryIdReads.set(playlistId, Date.now());
+  const rowsById = new Map(rows.map((row) => [row.id, row]));
+  const withIds = (job: FlowJob): FlowJob => {
+    const { libraryAlbumId, libraryTrackId } = rowsById.get(job.id) ?? {};
+    return libraryAlbumId && libraryTrackId
+      ? { ...job, libraryAlbumId, libraryTrackId }
+      : job;
+  };
+  commit({
+    items: snapshot.items.map((item) =>
+      item.kind === "playlist" && item.id === playlistId
+        ? { ...item, jobs: item.jobs.map(withIds) }
+        : item,
+    ),
+  });
 }
 
 /**
@@ -1895,7 +1958,16 @@ async function saveWaitingLyrics(): Promise<void> {
     ) {
       const next = nextLyricsToSave();
       if (!next) break;
-      void saveLyrics(...next);
+      const { item, trackId, lookup } = next;
+      if (
+        item.kind === "playlist" &&
+        !lookup.libraryTrackId &&
+        libraryIdsDue(item.id)
+      ) {
+        await readLibraryIds(item.id);
+        continue;
+      }
+      void saveLyrics(trackId, lookup);
     }
   } catch {
   } finally {
@@ -1933,6 +2005,16 @@ function waitAfterLyricsFailure(): void {
   }, wait);
 }
 
+/**
+ * `id` is the song's, or its playlist's. A lost connection says nothing about
+ * either, so it costs no try.
+ */
+function lyricsLookupFailed(id: string, error: unknown): void {
+  const status = error instanceof ApiError ? error.status : 0;
+  if (status !== 0) lyricsAttempts.set(id, (lyricsAttempts.get(id) ?? 0) + 1);
+  waitAfterLyricsFailure();
+}
+
 function stopLyricsRetry(): void {
   if (lyricsRetry !== null) clearTimeout(lyricsRetry);
   lyricsRetry = null;
@@ -1957,12 +2039,7 @@ async function saveLyrics(
       if (first) writeLyricsMarks();
     }
   } catch (error) {
-    // A lost connection says nothing about the song, so it costs no try.
-    const status = error instanceof ApiError ? error.status : 0;
-    if (status !== 0) {
-      lyricsAttempts.set(trackId, (lyricsAttempts.get(trackId) ?? 0) + 1);
-    }
-    waitAfterLyricsFailure();
+    lyricsLookupFailed(trackId, error);
   } finally {
     lyricsInFlight.delete(trackId);
     // The rest wait together, unless there are plenty or nothing will run
@@ -1989,10 +2066,13 @@ async function keepLyrics(
   const current = () =>
     generation === lyricsGeneration && snapshot.files[trackId] !== undefined;
   if (!current()) return null;
+  const checkedAt = Date.now();
   if (!lyrics) {
     const before = lyricsMarkOf(trackId);
-    const missesInARow = before && !before.found ? before.missesInARow + 1 : 1;
-    return { found: false, checkedAt: Date.now(), missesInARow };
+    // Asked again with its Library ids: a miss now doesn't undo the copy.
+    if (before?.found) return { found: true, checkedAt, idAware: true };
+    const missesInARow = (before?.missesInARow ?? 0) + 1;
+    return { found: false, checkedAt, missesInARow, idAware: true };
   }
   const startGeneration = libraryGeneration;
   await writeLyricsFile(trackId, lyrics);
@@ -2002,7 +2082,7 @@ async function keepLyrics(
     if (startGeneration === libraryGeneration) deleteLyricsFile(trackId);
     return null;
   }
-  return { found: true, checkedAt: Date.now() };
+  return { found: true, checkedAt, idAware: true };
 }
 
 /**
@@ -2051,6 +2131,7 @@ function forgetLyrics(): void {
 function dropLyricsWork(): void {
   lyricsGeneration += 1;
   lyricsAttempts.clear();
+  libraryIdReads.clear();
   pendingLyricsMarks.clear();
   stopLyricsRetry();
 }
