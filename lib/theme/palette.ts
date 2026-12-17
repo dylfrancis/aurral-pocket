@@ -24,7 +24,7 @@ const STATUS_DEFAULTS = {
 /** Body text's contrast, and the accent's where it draws text. */
 const TEXT_CONTRAST = 4.5;
 
-/** The accent's on the background, as an icon or a fill. */
+/** The accent's contrast on the background, as an icon or a fill. */
 const ACCENT_CONTRAST = 3;
 
 /** Keeps a switch's white thumb visible on a near-white accent. */

@@ -120,7 +120,7 @@ class ScreenFadeModule : Module() {
 
   private fun reveal() {
     val fading = picture?.takeUnless { it.isFading } ?: return
-    // Let go of after, as its bitmap is the size of the screen.
+    // Dropped once faded: its bitmap is the size of the screen.
     fading.fadeOut { if (picture === fading) picture = null }
   }
 }

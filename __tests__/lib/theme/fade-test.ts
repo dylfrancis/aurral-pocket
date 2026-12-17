@@ -7,7 +7,6 @@ jest.mock("@/modules/screen-fade", () => ({
 import { AppState } from "react-native";
 import { fadeColors, holdColorChanges } from "@/lib/theme/fade";
 
-/** What happened, in order. */
 let events: string[];
 const change = () => events.push("change");
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
