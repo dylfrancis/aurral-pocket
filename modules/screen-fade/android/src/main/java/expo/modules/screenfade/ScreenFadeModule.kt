@@ -39,7 +39,7 @@ class ScreenFadeModule : Module() {
       view.overlay.add(drawable)
     }
 
-    fun fadeOut() {
+    fun fadeOut(onEnd: () -> Unit) {
       fade =
         ValueAnimator.ofInt(255, 0).apply {
           duration = DURATION_MS
@@ -47,7 +47,10 @@ class ScreenFadeModule : Module() {
           addUpdateListener { drawable.alpha = it.animatedValue as Int }
           addListener(
             object : AnimatorListenerAdapter() {
-              override fun onAnimationEnd(animation: Animator) = view.overlay.remove(drawable)
+              override fun onAnimationEnd(animation: Animator) {
+                view.overlay.remove(drawable)
+                onEnd()
+              }
             }
           )
           start()
@@ -116,6 +119,8 @@ class ScreenFadeModule : Module() {
   }
 
   private fun reveal() {
-    picture?.takeUnless { it.isFading }?.fadeOut()
+    val fading = picture?.takeUnless { it.isFading } ?: return
+    // Let go of after, as its bitmap is the size of the screen.
+    fading.fadeOut { if (picture === fading) picture = null }
   }
 }

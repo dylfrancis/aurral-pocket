@@ -37,7 +37,7 @@ export function ArtistLibraryCapsule({
   const canSelect = !!onSelect && choice !== null;
 
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Menu
         label={
           <HStack spacing={4}>

@@ -21,7 +21,7 @@ import type { CoverMenuProps } from "./cover-menu";
 export function CoverMenu({ size, label, actions, disabled }: CoverMenuProps) {
   const colors = useColors();
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Menu
         label={
           <VStack

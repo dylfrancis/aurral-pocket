@@ -1,5 +1,6 @@
 import type { ImageColorsResult } from "react-native-image-colors";
 import {
+  bisect,
   hexChannels,
   hexToLinear,
   hexToOklch,
@@ -9,6 +10,7 @@ import {
   type HexColor,
   type Triple,
 } from "@/lib/color";
+import type { ThemeMode } from "@/lib/types/theme";
 
 // Relative luminance limits that keep the player's secondary text at 4.5:1:
 // white at 70% needs 8:1 for full white, and the light player's gray needs
@@ -25,9 +27,6 @@ export const STRONGEST_TINT = {
   dark: gray(MAX_DARK_TINT_LUMINANCE),
   light: gray(MIN_LIGHT_TINT_LUMINANCE),
 } as const;
-
-/** Halvings per search, far finer than an 8-bit channel. */
-const SEARCH_STEPS = 20;
 
 /** Below these, a color reads as gray or black rather than as the cover's color. */
 const MIN_SATURATION = 0.25;
@@ -66,28 +65,21 @@ function candidatesOf(colors: ImageColorsResult): HexColor[] {
     .filter((hex): hex is HexColor => hex !== null);
 }
 
-/** The color behind the cover in the player and on its pages. */
-export function pickCoverColor(colors: ImageColorsResult): HexColor | null {
+/**
+ * The accent is the color behind the cover where that's vivid enough, or else
+ * the first that is.
+ */
+export function pickCoverColors(colors: ImageColorsResult): CoverColors {
   // On a dark sleeve the most common color is black, so the lively accents
   // behind it are the fallback.
   const candidates = candidatesOf(colors);
-  return candidates.find(isLively) ?? candidates[0] ?? null;
-}
-
-/**
- * The cover's color as the app's accent: the one behind the cover where that's
- * vivid enough, or else the first that is. Null for a gray cover.
- */
-export function pickCoverAccent(colors: ImageColorsResult): HexColor | null {
-  const picked = pickCoverColor(colors);
-  if (picked && isVivid(picked)) return picked;
-  return candidatesOf(colors).find(isVivid) ?? null;
+  const color = candidates.find(isLively) ?? candidates[0] ?? null;
+  const accent = color && isVivid(color) ? color : candidates.find(isVivid);
+  return { color, accent: accent ?? null };
 }
 
 /** Darkens or lightens the cover color, keeping its hue, so the scheme's text reads on it. */
-export function tintForScheme(color: string, scheme: "light" | "dark"): string {
-  const hex = parseHex(color);
-  if (!hex) return color;
+export function tintForScheme(hex: HexColor, scheme: ThemeMode): HexColor {
   const linear = hexToLinear(hex);
   const luminance = linearLuminance(linear);
 
@@ -113,14 +105,12 @@ function lightenTo(hex: HexColor, minLuminance: number): HexColor {
   const { l, c, h } = hexToOklch(hex);
   const at = (lightness: number): Triple =>
     oklchToLinear({ l: lightness, c, h });
-  let low = l;
-  let high = 1;
-  for (let step = 0; step < SEARCH_STEPS; step++) {
-    const mid = (low + high) / 2;
-    if (linearLuminance(at(mid)) >= minLuminance) high = mid;
-    else low = mid;
-  }
-  return linearToHex(at(high), Math.ceil);
+  const lightness = bisect(
+    l,
+    1,
+    (value) => linearLuminance(at(value)) >= minLuminance,
+  );
+  return linearToHex(at(lightness), Math.ceil);
 }
 
 function isVivid(hex: HexColor): boolean {

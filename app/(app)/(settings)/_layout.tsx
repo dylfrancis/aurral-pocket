@@ -9,7 +9,7 @@ import {
   stackScreenOptions,
 } from "@/constants/navigation";
 import { IS_IOS } from "@/constants/platform";
-import { useColors } from "@/hooks/use-colors";
+import { useHeaderColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
 export const unstable_settings = {
@@ -23,7 +23,7 @@ const PROFILE_TITLES: Record<string, string> = {
 };
 
 export default function SettingsLayout() {
-  const colors = useColors();
+  const colors = useHeaderColors();
   const sidePadding = useSidePadding();
 
   const stack = (

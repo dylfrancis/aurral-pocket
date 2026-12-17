@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/Button";
+import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { IS_IOS } from "@/constants/platform";
 import { Fonts } from "@/constants/theme";
@@ -9,7 +10,6 @@ import {
   Alert,
   Pressable,
   StyleSheet,
-  Switch,
   View,
   type ListRenderItemInfo,
 } from "react-native";
@@ -129,21 +129,9 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
         textColor={colors.text}
         subtleColor={colors.subtle}
         separatorColor={colors.separator}
-        switchTrackOff={colors.separator}
-        switchTrackOn={colors.switchOn}
-        switchThumb={colors.switchThumb}
       />
     ),
-    [
-      atMin,
-      atMax,
-      colors.separator,
-      colors.subtle,
-      colors.switchOn,
-      colors.switchThumb,
-      colors.text,
-      handleToggle,
-    ],
+    [atMin, atMax, colors.separator, colors.subtle, colors.text, handleToggle],
   );
 
   return (
@@ -199,9 +187,6 @@ type RowProps = {
   textColor: string;
   subtleColor: string;
   separatorColor: string;
-  switchTrackOff: string;
-  switchTrackOn: string;
-  switchThumb: string;
 };
 
 const Row = memo(function Row({
@@ -211,9 +196,6 @@ const Row = memo(function Row({
   textColor,
   subtleColor,
   separatorColor,
-  switchTrackOff,
-  switchTrackOn,
-  switchThumb,
 }: RowProps) {
   const drag = useReorderableDrag();
 
@@ -238,9 +220,6 @@ const Row = memo(function Row({
         value={section.enabled}
         disabled={switchDisabled}
         onValueChange={() => onToggle(section.id)}
-        trackColor={{ false: switchTrackOff, true: switchTrackOn }}
-        thumbColor={switchThumb}
-        ios_backgroundColor={switchTrackOff}
       />
     </Pressable>
   );

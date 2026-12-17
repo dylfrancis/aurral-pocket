@@ -1,10 +1,10 @@
 import { Fragment } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { FieldErrors } from "react-hook-form";
 import { Text } from "@/components/ui/Text";
 import { Separator } from "@/components/ui/Separator";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 import { newHeaderRow, type HeaderRow } from "@/lib/custom-headers";
@@ -36,7 +36,6 @@ export function CustomHeadersEditor({
   editable = true,
 }: Props) {
   const colors = useColors();
-  const inputStyle = [inputBaseStyle, inputThemedStyle(colors)];
 
   const updateRow = (id: string, patch: Partial<HeaderRow>) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -48,29 +47,21 @@ export function CustomHeadersEditor({
           {index > 0 ? <Separator style={styles.separator} /> : null}
           <View style={styles.row}>
             <View style={styles.fields}>
-              <TextInput
-                style={inputStyle}
+              <Input
                 placeholder="Header name"
-                placeholderTextColor={colors.placeholder}
                 value={row.name}
                 onChangeText={(name) => updateRow(row.id, { name })}
-                autoCapitalize="none"
-                autoCorrect={false}
                 editable={editable}
                 accessibilityLabel="Header name"
               />
-              <TextInput
-                style={inputStyle}
+              <Input
                 placeholder="Value"
-                placeholderTextColor={colors.placeholder}
                 value={row.value}
                 onChangeText={(value) => updateRow(row.id, { value })}
                 secureTextEntry
                 // A secure field would otherwise offer to save a password.
                 textContentType="none"
                 autoComplete="off"
-                autoCapitalize="none"
-                autoCorrect={false}
                 editable={editable}
                 accessibilityLabel={
                   row.name.trim() ? `Value for ${row.name.trim()}` : "Value"

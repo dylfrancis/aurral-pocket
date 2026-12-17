@@ -27,13 +27,7 @@ export function PillRow<Id extends string>({
   const colors = useColors();
 
   return (
-    // Inside a scroll view the row passes under the header, and a host that
-    // kept the bars' safe area would hold its pills below them instead.
-    <ThemedHost
-      matchContents={{ vertical: true }}
-      ignoreSafeArea="all"
-      style={styles.host}
-    >
+    <ThemedHost matchContents={{ vertical: true }} style={styles.host}>
       <ScrollView
         axes="horizontal"
         showsIndicators={false}

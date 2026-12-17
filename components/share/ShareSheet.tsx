@@ -246,13 +246,7 @@ function OptionRow({
       <Text variant="body" style={styles.rowLabel}>
         {label}
       </Text>
-      {hosted ? (
-        <ThemedHost matchContents ignoreSafeArea="all">
-          {children}
-        </ThemedHost>
-      ) : (
-        children
-      )}
+      {hosted ? <ThemedHost matchContents>{children}</ThemedHost> : children}
     </View>
   );
 }

@@ -6,7 +6,7 @@ import {
   stackScreenOptions,
   type LayoutSearchBar,
 } from "@/constants/navigation";
-import { useColors } from "@/hooks/use-colors";
+import { useHeaderColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
 const screenLayout: ComponentProps<typeof Stack>["screenLayout"] = ({
@@ -23,7 +23,7 @@ const screenLayout: ComponentProps<typeof Stack>["screenLayout"] = ({
 
 /** A tab's stack. Its screens' `HeaderSearchBar` reads what the layout declares. */
 export function TabStack({ children }: { children: ReactNode }) {
-  const colors = useColors();
+  const colors = useHeaderColors();
   const sidePadding = useSidePadding();
 
   return (

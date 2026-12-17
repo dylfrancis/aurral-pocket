@@ -25,7 +25,7 @@ export function EditionPicker({
   const label = editionLabel(selected.name);
 
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Menu
         label={
           <HStack spacing={4}>

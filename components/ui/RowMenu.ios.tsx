@@ -45,7 +45,7 @@ export function RowMenu({
     );
   }
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Menu
         label={
           <Image

@@ -15,8 +15,7 @@ import { OidcLogoutWebView } from "@/components/auth/OidcLogoutWebView";
 import { ReAuthModal } from "@/components/auth/ReAuthModal";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useReloadWhenBackOnTailnet } from "@/hooks/tailscale/use-reload-when-back-on-tailnet";
-import { useColors } from "@/hooks/use-colors";
-import { navigationTheme } from "@/constants/navigation-theme";
+import { useNavigationTheme } from "@/hooks/use-navigation-theme";
 import { queryClient, syncQueryFocus } from "@/lib/query-client";
 import { tabHomeHref } from "@/lib/tab-bar";
 
@@ -25,7 +24,7 @@ SplashScreen.preventAutoHideAsync();
 function RootLayoutNav() {
   const { serverUrl, token, isRestoring, isSwitching } = useAuth();
   const colorScheme = useColorScheme();
-  const colors = useColors();
+  const theme = useNavigationTheme();
   useReloadWhenBackOnTailnet();
 
   const isAuthenticated = !!serverUrl && !!token && !isSwitching;
@@ -38,7 +37,7 @@ function RootLayoutNav() {
   if (isRestoring) return null;
 
   return (
-    <ThemeProvider value={navigationTheme(colors, colorScheme)}>
+    <ThemeProvider value={theme}>
       {/* On iOS the status bar style comes either from <StatusBar> or from
           react-native-screens, depending on which view controllers are
           mounted. A screen with no style of its own uses "auto", which

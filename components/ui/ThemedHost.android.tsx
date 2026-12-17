@@ -7,10 +7,7 @@ import type { ThemedHostProps } from "./themed-host";
  * Holds Compose content in the theme's colors. Left alone, Compose takes its
  * menus, rows and text from the phone's wallpaper.
  */
-export function ThemedHost({
-  ignoreSafeArea: _ignoreSafeArea,
-  ...props
-}: ThemedHostProps) {
+export function ThemedHost(props: ThemedHostProps) {
   const colors = useColors();
   return (
     <Host

@@ -29,7 +29,7 @@ public final class ScreenFadeModule: Module {
     guard
       UIApplication.shared.applicationState == .active,
       !UIAccessibility.isReduceMotionEnabled,
-      let window = Self.keyWindow(),
+      let window = SceneGeometry.keyWindow(),
       let picture = Self.picture(of: window)
     else {
       return false
@@ -68,12 +68,5 @@ public final class ScreenFadeModule: Module {
     window.bounds.size == window.screen.bounds.size
       ? window.screen.snapshotView(afterScreenUpdates: false)
       : window.snapshotView(afterScreenUpdates: false)
-  }
-
-  private static func keyWindow() -> UIWindow? {
-    UIApplication.shared.connectedScenes
-      .compactMap { $0 as? UIWindowScene }
-      .flatMap(\.windows)
-      .first(where: \.isKeyWindow)
   }
 }

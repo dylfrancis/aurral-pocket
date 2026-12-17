@@ -29,9 +29,7 @@ export function NativeSlider({
   const latestValue = useRef(value);
 
   return (
-    // Inside a scroll view the slider passes under the header, and a host
-    // that kept the bars' safe area would hold it below them instead.
-    <ThemedHost matchContents={{ vertical: true }} ignoreSafeArea="all">
+    <ThemedHost matchContents={{ vertical: true }}>
       <Slider
         value={value}
         min={min}

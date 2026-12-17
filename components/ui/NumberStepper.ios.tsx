@@ -55,7 +55,7 @@ export function NumberStepper({
   );
 
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <HStack spacing={8}>
         {step("minus", "fewer", fewer, value > min)}
         {step("plus", "more", more, value < max)}

@@ -9,7 +9,7 @@ import {
 } from "@/lib/accounts";
 import { createListeners } from "@/lib/listeners";
 import { AppStorage } from "@/lib/storage";
-import { choicesOf } from "@/lib/theme/document";
+import { choicesOf, forAnotherAccount } from "@/lib/theme/document";
 
 /**
  * Copies one account's settings to the others on the phone: once, when asked,
@@ -108,7 +108,7 @@ async function copyChoices(
     AppStorage.getAccountPlayback(source.id),
   ]);
   const owedTheme = theme && {
-    ...theme,
+    ...forAnotherAccount(theme),
     unsent: theme.syncs ? choicesOf(theme.document) : {},
   };
   await Promise.all(

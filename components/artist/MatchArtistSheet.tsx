@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import {
   AppSheet,
@@ -7,7 +7,7 @@ import {
   useSheet,
 } from "@/components/ui/AppSheet";
 import { Button } from "@/components/ui/Button";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -175,15 +175,11 @@ export function MatchArtistSheet({
         >
           {artistName}
         </Text>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colors)]}
+        <Input
           placeholder="Search or paste a MusicBrainz link"
-          placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={setQuery}
           editable={!save.isPending}
-          autoCapitalize="none"
-          autoCorrect={false}
           clearButtonMode="while-editing"
           returnKeyType="search"
         />

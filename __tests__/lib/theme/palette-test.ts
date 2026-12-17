@@ -49,8 +49,7 @@ describe("matches what Aurral web 3.4.0 works out from the same theme", () => {
       palette.subtle,
       palette.tertiary,
       palette.error,
-      palette.complete,
-    ]).toEqual(["#47413d", "#625c57", "#7b7470", "#9d0006", "#306948"]);
+    ]).toEqual(["#47413d", "#625c57", "#7b7470", "#9d0006"]);
   });
 });
 

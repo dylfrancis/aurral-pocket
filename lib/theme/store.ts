@@ -1,4 +1,4 @@
-import { createContext, use, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { Appearance, AppState } from "react-native";
 import { activeAccountId } from "@/lib/account-scope";
 import type { HexColor } from "@/lib/color";
@@ -7,11 +7,14 @@ import { NO_COVER_COLORS, type CoverColors } from "@/lib/player/artwork-tint";
 import { createSerialQueue } from "@/lib/serial-queue";
 import { settingsChanged } from "@/lib/settings-sync";
 import { AppStorage } from "@/lib/storage";
-import { DEFAULT_THEME_SETTINGS, findTheme } from "@/lib/theme/document";
+import {
+  DEFAULT_THEME_SETTINGS,
+  findTheme,
+  forAnotherAccount,
+} from "@/lib/theme/document";
 import { fadeColors } from "@/lib/theme/fade";
-import { themePalette, type Palette } from "@/lib/theme/palette";
 import { BUILT_IN_THEMES } from "@/lib/theme/presets";
-import type { Theme, ThemeMode, ThemeSettings } from "@/lib/types/theme";
+import type { Theme, ThemeSettings } from "@/lib/types/theme";
 
 /** What the palette comes from. Replaced only when one of them changes. */
 export type Look = {
@@ -84,8 +87,9 @@ export function themeSettingsWritten(): Promise<void> {
 export async function openAccountTheme(): Promise<void> {
   const account = activeAccountId();
   const own = await AppStorage.getAccountTheme(account);
+  const last = own ? null : await AppStorage.getLastTheme();
   const opened =
-    own ?? inherit(await AppStorage.getLastTheme()) ?? DEFAULT_THEME_SETTINGS;
+    own ?? (last ? forAnotherAccount(last) : DEFAULT_THEME_SETTINGS);
   if (activeAccountId() !== account) return;
   settings = opened;
   applyAppearance(opened);
@@ -94,20 +98,6 @@ export async function openAccountTheme(): Promise<void> {
     AppStorage.setLastTheme(opened),
     own ? undefined : AppStorage.setAccountTheme(opened, account),
   ]);
-}
-
-/** Another account's theme, without the rest of its custom ones. */
-function inherit(last: ThemeSettings | null): ThemeSettings | null {
-  if (!last) return null;
-  const { document } = last;
-  return {
-    ...last,
-    unsent: {},
-    document: {
-      ...document,
-      themes: document.themes.filter(({ id }) => id === document.themeId),
-    },
-  };
 }
 
 /**
@@ -172,41 +162,18 @@ export function selectedTheme({ document }: ThemeSettings): Theme {
   return findTheme(document.themeId, document.themes) ?? BUILT_IN_THEMES[0];
 }
 
-const palettes = new WeakMap<Look, Partial<Record<ThemeMode, Palette>>>();
-
-function paletteOf(from: Look, mode: ThemeMode): Palette {
-  const known = palettes.get(from) ?? {};
-  palettes.set(from, known);
-  return (known[mode] ??= themePalette(from.theme, mode, from));
+export function getLook(): Look {
+  return look;
 }
 
-const getLook = () => look;
+/** Hear the look, the glow or the settings change. Returns unsubscribe. */
+export function onThemeChanged(listener: () => void): () => void {
+  return listeners.add(listener);
+}
 
 /** The look the app has now, whatever the page this is read from still has. */
 export function useLook(): Look {
   return useSyncExternalStore(listeners.add, getLook);
-}
-
-/**
- * A tab's and a page's own look, which can be behind the app's. Two contexts,
- * as React redraws whatever reads one that changed further up, even from a
- * nearer provider that didn't: one would redraw the pages under the top one.
- */
-export const TabLook = createContext<Look | null>(null);
-export const PageLook = createContext<Look | null>(null);
-
-const neverChanges = () => () => {};
-const getNoLook = () => null;
-
-export function usePalette(mode: ThemeMode): Palette {
-  const own = use(PageLook) ?? use(TabLook);
-  // React can't pause what a store redraws, so what's in a tab or a page
-  // doesn't listen to this one.
-  const app = useSyncExternalStore(
-    own ? neverChanges : listeners.add,
-    own ? getNoLook : getLook,
-  );
-  return paletteOf(own ?? app ?? look, mode);
 }
 
 const getGlow = () => glow;

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { FieldGroup, Text, TextInput } from "@expo/ui";
+import { FieldGroup, Text } from "@expo/ui";
 import { useLocalSearchParams } from "expo-router";
+import { SettingsField } from "@/components/settings/SettingsField";
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   connectedLabel,
@@ -10,7 +11,6 @@ import {
 } from "@/components/settings/listening";
 import {
   SettingsNote,
-  useFieldColors,
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -60,7 +60,6 @@ function TokenServicePage({ service }: { service: ScrobbleProvider }) {
 
 function useHistorySection(service: ScrobbleProvider) {
   const row = useSettingsRow();
-  const fieldColors = useFieldColors();
   const history = useListeningHistory();
   const update = useUpdateListeningHistory();
   const savedValue = historyValue(history.data, service);
@@ -96,8 +95,7 @@ function useHistorySection(service: ScrobbleProvider) {
       title={isKoito ? "History · Koito URL" : "History · Username"}
     >
       {history.data ? (
-        <TextInput
-          {...fieldColors}
+        <SettingsField
           // Remounts when the saved value changes: the server normalizes the
           // Koito URL, and a link can fill a username in.
           key={savedValue}
@@ -107,8 +105,6 @@ function useHistorySection(service: ScrobbleProvider) {
             isKoito ? "Koito URL" : `${SERVICE_LABELS[service]} username`
           }
           keyboardType={isKoito ? "url" : undefined}
-          autoCapitalize="none"
-          autoCorrect={false}
           returnKeyType="done"
           editable={!update.isPending}
           onChangeText={(text) => setDraft({ base: savedValue, text })}
@@ -190,7 +186,6 @@ function useTokenScrobbling(
   status: ScrobbleStatus | undefined,
 ) {
   const row = useSettingsRow();
-  const fieldColors = useFieldColors();
   const hasPermission = useHasPermission();
   const link = useLinkScrobbler(service);
   const { disconnect, disconnecting } = useDisconnect(service);
@@ -243,16 +238,13 @@ function useTokenScrobbling(
           : "Not connected",
       })}
       {canLink ? (
-        <TextInput
-          {...fieldColors}
+        <SettingsField
           key={fieldKey}
           placeholder={isKoito ? "API key" : "User token"}
           accessibilityLabel={isKoito ? "Koito API key" : "ListenBrainz token"}
           // Plain text: iOS offers to save any secure SwiftUI field as a
           // password.
           autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect={false}
           editable={!busy}
           onChangeText={setToken}
           onSubmitEditing={connect}

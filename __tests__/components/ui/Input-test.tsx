@@ -3,9 +3,9 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 }));
 
 import { render, fireEvent } from "@testing-library/react-native";
-import { Input } from "@/components/ui/Input";
+import { Input, inputThemedStyle } from "@/components/ui/Input";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Fonts, Radius } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { Colors } from "@/test-support/colors";
 
 const mockUseColorScheme = useColorScheme as jest.Mock;
@@ -93,14 +93,9 @@ describe("Input", () => {
     expect(flatStyle.marginBottom).toBe(20);
   });
 
-  it("exports inputBaseStyle and inputThemedStyle for composition", () => {
-    const {
-      inputBaseStyle,
-      inputThemedStyle,
-    } = require("@/components/ui/Input");
-    expect(inputBaseStyle).toBeDefined();
-    expect(inputBaseStyle.borderRadius).toBe(Radius.compact);
+  it("shares its colors with fields of another shape", () => {
     const themed = inputThemedStyle(Colors.dark);
+
     expect(themed.backgroundColor).toBe(Colors.dark.inputBackground);
     expect(themed).toMatchObject(Fonts.regular);
   });

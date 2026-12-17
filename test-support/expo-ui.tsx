@@ -81,9 +81,14 @@ export function Column({ children }: Children) {
   return <View>{children}</View>;
 }
 
-export const Icon = Object.assign(() => null, {
-  select: (spec: { ios: string }) => spec.ios,
-});
+/** Only a labeled icon says anything, such as a row's check. */
+export const Icon = Object.assign(
+  ({ accessibilityLabel }: { accessibilityLabel?: string }) =>
+    accessibilityLabel ? (
+      <View accessibilityLabel={accessibilityLabel} />
+    ) : null,
+  { select: (spec: { ios: string }) => spec.ios },
+);
 
 type ListItemProps = Children & {
   onPress?: () => void;

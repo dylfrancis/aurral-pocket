@@ -1,12 +1,6 @@
 import type { HexColor } from "@/lib/color";
 import type { ThemeAppearance } from "@/lib/types/theme";
 
-export const APPEARANCE_OPTIONS: ThemeAppearance[] = [
-  "system",
-  "light",
-  "dark",
-];
-
 export const APPEARANCE_LABELS: Record<ThemeAppearance, string> = {
   system: "System",
   light: "Light",

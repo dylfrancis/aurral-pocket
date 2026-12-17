@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { AppIcon } from "@/components/ui/AppIcon";
 import {
@@ -7,7 +7,7 @@ import {
   AppSheetScrollView,
   useSheet,
 } from "@/components/ui/AppSheet";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { NewPlaylistSheet } from "./NewPlaylistSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
@@ -149,14 +149,10 @@ function AddToPlaylistSheetContent({
         >
           {subtitle}
         </Text>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colors)]}
+        <Input
           placeholder="Find a playlist"
-          placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
           clearButtonMode="while-editing"
           returnKeyType="search"
           accessibilityLabel="Find a playlist"

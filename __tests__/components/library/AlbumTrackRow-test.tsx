@@ -5,15 +5,16 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import { AlbumTrackRow } from "@/components/library/AlbumTrackRow";
-import { Colors } from "@/test-support/colors";
+import { pickLimeAccent } from "@/test-support/accent";
 
 describe("AlbumTrackRow", () => {
-  // The lighter brand green falls below 4.5:1 on the light background.
-  it("tints the playing song's title in the green that reads as text", async () => {
+  // The accent itself can fall below 4.5:1 on the light background.
+  it("tints the playing song's title in the accent's shade that reads as text", async () => {
+    const { brandStrong } = pickLimeAccent("light");
     await render(<AlbumTrackRow leading={null} title="Airbag" active />);
 
     expect(StyleSheet.flatten(screen.getByText("Airbag").props.style)).toEqual(
-      expect.objectContaining({ color: Colors.light.brandStrong }),
+      expect.objectContaining({ color: brandStrong }),
     );
   });
 });

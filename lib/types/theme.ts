@@ -1,6 +1,7 @@
 import type { HexColor } from "@/lib/color";
 
-export type ThemeAppearance = "system" | "light" | "dark";
+export const THEME_APPEARANCES = ["system", "light", "dark"] as const;
+export type ThemeAppearance = (typeof THEME_APPEARANCES)[number];
 export type ThemeMode = "light" | "dark";
 
 /** The few colors a theme is made from. `lib/theme/palette.ts` derives the rest. */

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ColorPicker } from "@expo/ui/swift-ui";
 import { labelsHidden } from "@expo/ui/swift-ui/modifiers";
 import { normalizeHex } from "@/lib/color";
@@ -12,20 +12,14 @@ export function AccentWell({ color, onPick }: AccentWellProps) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pending = useRef<(() => void) | null>(null);
 
-  const settle = () => {
+  const settle = useCallback(() => {
     clearTimeout(timer.current);
     pending.current?.();
     pending.current = null;
-  };
+  }, []);
 
   // Leaving the page keeps the last color rather than dropping it.
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      pending.current?.();
-    },
-    [],
-  );
+  useEffect(() => settle, [settle]);
 
   return (
     <ColorPicker

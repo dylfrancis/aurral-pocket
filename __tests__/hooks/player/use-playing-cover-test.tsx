@@ -25,6 +25,7 @@ import {
   usePlayingTint,
 } from "@/hooks/player/use-playing-cover";
 import { useColors } from "@/hooks/use-colors";
+import type { HexColor } from "@/lib/color";
 import { tintForScheme } from "@/lib/player/artwork-tint";
 import { openAccountTheme } from "@/lib/theme/store";
 import { chooseTheme } from "@/lib/theme/sync";
@@ -33,7 +34,7 @@ import { Colors } from "@/test-support/colors";
 const RED = "https://covers.example/red.jpg";
 const BLUE = "https://covers.example/blue.jpg";
 const GRAY = "https://covers.example/gray.jpg";
-const COVERS: Record<string, string> = {
+const COVERS: Record<string, HexColor> = {
   [RED]: "#e0402a",
   [BLUE]: "#58a6ff",
   [GRAY]: "#8a8c8a",

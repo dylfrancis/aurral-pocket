@@ -78,7 +78,7 @@ export function MonitoringRulesFields({
       <Hint>{CATALOG_HINTS[rules.catalog]}</Hint>
 
       <FieldRow label="New Releases">
-        <ThemedHost matchContents ignoreSafeArea="all">
+        <ThemedHost matchContents>
           <SettingsSwitch
             value={rules.newReleases}
             accessibilityLabel="New Releases"

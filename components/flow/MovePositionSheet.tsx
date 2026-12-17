@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { Button } from "@/components/ui/Button";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -50,10 +50,9 @@ export function MovePositionSheet({
         >
           {`"${songName}" is number ${position} of ${count}`}
         </Text>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
+        <Input
+          style={styles.input}
           placeholder={`1–${count}`}
-          placeholderTextColor={colors.placeholder}
           value={text}
           onChangeText={(next) => setText(next.trim())}
           autoFocus

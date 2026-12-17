@@ -36,7 +36,15 @@ it("still changes them where the screen can't be pictured", async () => {
   mockCover.mockRejectedValueOnce(new Error("no window"));
   await fadeColors(change);
 
-  expect(events).toEqual(["change", "change"]);
+  expect(events.filter((event) => event === "change")).toHaveLength(2);
+});
+
+it("clears an earlier change's picture when the latest gets none of its own", async () => {
+  const first = fadeColors(change);
+  mockCover.mockResolvedValueOnce(false);
+  await Promise.all([first, fadeColors(change)]);
+
+  expect(events).toEqual(["cover", "change", "change", "reveal"]);
 });
 
 it("changes them at once in the background", () => {

@@ -1,21 +1,21 @@
 import { isDarkColor, normalizeHex, type HexColor } from "@/lib/color";
 import { isRecord } from "@/lib/is-record";
 import { BUILT_IN_THEMES, DEFAULT_THEME_ID } from "@/lib/theme/presets";
-import type {
-  Theme,
-  ThemeAppearance,
-  ThemeChoices,
-  ThemeDocument,
-  ThemeMode,
-  ThemeSeed,
-  ThemeSettings,
+import {
+  THEME_APPEARANCES,
+  type Theme,
+  type ThemeAppearance,
+  type ThemeChoices,
+  type ThemeDocument,
+  type ThemeMode,
+  type ThemeSeed,
+  type ThemeSettings,
 } from "@/lib/types/theme";
 
 // Aurral's own limits, from its `backend/services/userTheme.ts`.
 const DOCUMENT_VERSION = 2;
 const MAX_CUSTOM_THEMES = 50;
 
-const APPEARANCES: readonly ThemeAppearance[] = ["system", "light", "dark"];
 const SEED_ROLES = [
   "background",
   "text",
@@ -41,7 +41,7 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
 };
 
 function findAppearance(value: unknown): ThemeAppearance | undefined {
-  return APPEARANCES.find((appearance) => appearance === value);
+  return THEME_APPEARANCES.find((appearance) => appearance === value);
 }
 
 export function findTheme(id: string, custom: readonly Theme[]): Theme | null {
@@ -118,8 +118,9 @@ export function parseThemeSettings(raw: string | null): ThemeSettings | null {
   } catch {
     return null;
   }
-  const document = isRecord(value) ? parseThemeDocument(value.document) : null;
-  if (!isRecord(value) || !document) return null;
+  if (!isRecord(value)) return null;
+  const document = parseThemeDocument(value.document);
+  if (!document) return null;
   return {
     document,
     accent: normalizeHex(value.accent),
@@ -146,6 +147,22 @@ export function choicesOf({
   matchArtwork,
 }: ThemeDocument): ThemeChoices {
   return { themeId, appearance, matchArtwork };
+}
+
+/**
+ * One account's theme to start another from. Custom themes are each account's
+ * own, so only the one in use comes along.
+ */
+export function forAnotherAccount(settings: ThemeSettings): ThemeSettings {
+  const { document } = settings;
+  return {
+    ...settings,
+    unsent: {},
+    document: {
+      ...document,
+      themes: document.themes.filter(({ id }) => id === document.themeId),
+    },
+  };
 }
 
 /**

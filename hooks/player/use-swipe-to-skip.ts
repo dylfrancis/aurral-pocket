@@ -15,8 +15,8 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { useColorHold } from "@/hooks/player/use-color-hold";
 import { next, previous } from "@/lib/player/player";
-import { holdColorChanges } from "@/lib/theme/fade";
 
 /** 1 plays the next track, -1 the previous one. */
 type SkipDirection = 1 | -1;
@@ -82,25 +82,13 @@ export function useSwipeToSkip(
   // A second swipe waits until the content is back.
   const isOffScreen = useSharedValue(false);
   const pending = useRef<PendingSkip | null>(null);
-  const releaseColors = useRef<(() => void) | null>(null);
-  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Immersive mode's colors come with the new cover, so they'd fade while it
+  // slides in. They wait until it has.
+  const { hold, release, releaseAfter } = useColorHold();
 
   useEffect(() => {
     sharedTravel.set(travel);
   }, [sharedTravel, travel]);
-
-  // Immersive mode's colors come with the new cover, so they'd fade while it
-  // slides in. They wait until it has.
-  const holdColors = useCallback(() => {
-    clearTimeout(restTimer.current);
-    releaseColors.current ??= holdColorChanges();
-  }, []);
-
-  const letColorsChange = useCallback(() => {
-    clearTimeout(restTimer.current);
-    releaseColors.current?.();
-    releaseColors.current = null;
-  }, []);
 
   const comeBack = useCallback(() => {
     const swipe = pending.current;
@@ -115,8 +103,8 @@ export function useSwipeToSkip(
       ),
     );
     isOffScreen.set(false);
-    restTimer.current = setTimeout(letColorsChange, ENTER.duration);
-  }, [isOffScreen, letColorsChange, sharedTravel, offset]);
+    releaseAfter(ENTER.duration);
+  }, [isOffScreen, releaseAfter, sharedTravel, offset]);
 
   const comeBackAfter = useCallback(
     (swipe: PendingSkip, delayMs: number) => {
@@ -130,9 +118,9 @@ export function useSwipeToSkip(
     (direction: SkipDirection) => {
       clearTimeout(pending.current?.timer);
       pending.current = { direction, fromCover: cover };
-      holdColors();
+      hold();
     },
-    [cover, holdColors],
+    [cover, hold],
   );
 
   const skipOffScreen = useCallback(
@@ -175,16 +163,15 @@ export function useSwipeToSkip(
     pending.current = null;
     offset.set(0);
     isOffScreen.set(false);
-    letColorsChange();
-  }, [active, isOffScreen, letColorsChange, offset]);
+    release();
+  }, [active, isOffScreen, offset, release]);
 
   useEffect(
     () => () => {
       clearTimeout(pending.current?.timer);
       pending.current = null;
-      letColorsChange();
     },
-    [letColorsChange],
+    [],
   );
 
   const panConfig = useMemo<PanGestureConfig>(

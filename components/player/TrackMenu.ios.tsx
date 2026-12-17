@@ -25,7 +25,7 @@ export function TrackMenu({
   return (
     // Without this, a Host in a row under the translucent header applies the
     // screen's safe area and draws its trigger below the row.
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Menu
         label={
           <Image

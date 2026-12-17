@@ -474,7 +474,7 @@ function AutoplayHeading() {
       >
         Autoplay
       </Text>
-      <ThemedHost matchContents ignoreSafeArea="all">
+      <ThemedHost matchContents>
         <SettingsSwitch
           value={autoplay}
           accessibilityLabel="Autoplay"

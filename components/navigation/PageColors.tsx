@@ -1,6 +1,7 @@
 import { useDeferredValue, type ReactNode } from "react";
 import { useIsFocused } from "expo-router/react-navigation";
-import { PageLook, TabLook, useLook } from "@/lib/theme/store";
+import { PageLook, TabLook } from "@/hooks/use-colors";
+import { useLook } from "@/lib/theme/store";
 
 // Every tab stays mounted, so each song in Immersive mode would redraw them
 // all before the new colors show. What's on screen changes at once. The rest

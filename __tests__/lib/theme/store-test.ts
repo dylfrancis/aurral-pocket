@@ -4,18 +4,12 @@ import { FIRST_ACCOUNT_ID, setActiveScope } from "@/lib/account-scope";
 import { AppStorage } from "@/lib/storage";
 import { DEFAULT_THEME_SETTINGS } from "@/lib/theme/document";
 import { getThemeSettings, openAccountTheme } from "@/lib/theme/store";
-import type { Theme, ThemeSettings } from "@/lib/types/theme";
+import type { ThemeSettings } from "@/lib/types/theme";
+import { dawn, dusk } from "@/test-support/custom-themes";
 
 const setColorScheme = jest
   .spyOn(Appearance, "setColorScheme")
   .mockImplementation(() => {});
-
-const dusk: Theme = {
-  id: "custom-dusk",
-  name: "Dusk",
-  dark: { background: "#1b1d2a", accent: "#c3a6ff" },
-};
-const dawn: Theme = { ...dusk, id: "custom-dawn", name: "Dawn" };
 
 const withTheme = (
   document: Partial<ThemeSettings["document"]>,

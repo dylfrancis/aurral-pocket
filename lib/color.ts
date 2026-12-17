@@ -1,13 +1,35 @@
 /** Color math shared by the themes and the cover tints, after Aurral's `themeColor.ts`. */
 export type HexColor = `#${string}`;
 export type Triple = readonly [number, number, number];
-export type Oklch = { l: number; c: number; h: number };
+type Oklch = { l: number; c: number; h: number };
 
 /** Halvings per search, far finer than an 8-bit channel. */
 const SEARCH_STEPS = 24;
 
 export function clamp(value: number, min = 0, max = 1): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/** One channel, 0 to 255, as the two digits hex writes it in. */
+function hexPair(channel: number): string {
+  return channel.toString(16).padStart(2, "0");
+}
+
+/**
+ * The value nearest `near` that `holds`, searching toward `far`, which is taken
+ * to hold without asking.
+ */
+export function bisect(
+  near: number,
+  far: number,
+  holds: (value: number) => boolean,
+): number {
+  for (let step = 0; step < SEARCH_STEPS; step++) {
+    const mid = (near + far) / 2;
+    if (holds(mid)) far = mid;
+    else near = mid;
+  }
+  return far;
 }
 
 function each([a, b, c]: Triple, map: (value: number) => number): Triple {
@@ -30,13 +52,13 @@ export function hexChannels(hex: string): Triple {
   return [channel(1), channel(3), channel(5)];
 }
 
-export function toLinear(channel: number): number {
+function toLinear(channel: number): number {
   return channel <= 0.04045
     ? channel / 12.92
     : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
-export function fromLinear(channel: number): number {
+function fromLinear(channel: number): number {
   return channel <= 0.0031308
     ? channel * 12.92
     : 1.055 * channel ** (1 / 2.4) - 0.055;
@@ -52,12 +74,12 @@ export function linearToHex(
   round: (channel: number) => number = Math.round,
 ): HexColor {
   return `#${each(linear, (c) => round(clamp(fromLinear(clamp(c))) * 255))
-    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .map(hexPair)
     .join("")}`;
 }
 
 // Björn Ottosson's OKLab, to and from linear sRGB.
-export function linearToOklab([r, g, b]: Triple): Triple {
+function linearToOklab([r, g, b]: Triple): Triple {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -68,7 +90,7 @@ export function linearToOklab([r, g, b]: Triple): Triple {
   ];
 }
 
-export function oklabToLinear([lightness, a, b]: Triple): Triple {
+function oklabToLinear([lightness, a, b]: Triple): Triple {
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
@@ -99,15 +121,10 @@ export function oklchToLinear({ l, c, h }: Oklch): Triple {
       chroma * Math.cos(radians),
       chroma * Math.sin(radians),
     ]);
-  if (isInGamut(at(c))) return each(at(c), (channel) => clamp(channel));
-  let low = 0;
-  let high = c;
-  for (let step = 0; step < SEARCH_STEPS; step++) {
-    const mid = (low + high) / 2;
-    if (isInGamut(at(mid))) low = mid;
-    else high = mid;
-  }
-  return each(at(low), (channel) => clamp(channel));
+  const fits = (chroma: number) => isInGamut(at(chroma));
+  return each(at(fits(c) ? c : bisect(c, 0, fits)), (channel) =>
+    clamp(channel),
+  );
 }
 
 export function oklchToHex(color: Oklch): HexColor {
@@ -145,16 +162,13 @@ export function overlay(
   const under = hexChannels(background);
   return `#${hexChannels(hex)
     .map((channel, at) =>
-      Math.round(under[at] + (channel - under[at]) * alpha)
-        .toString(16)
-        .padStart(2, "0"),
+      hexPair(Math.round(under[at] + (channel - under[at]) * alpha)),
     )
     .join("")}`;
 }
 
 export function withAlpha(hex: HexColor, alpha: number): HexColor {
-  const channel = Math.round(clamp(alpha) * 255);
-  return `${hex}${channel.toString(16).padStart(2, "0")}`;
+  return `${hex}${hexPair(Math.round(clamp(alpha) * 255))}`;
 }
 
 /**
@@ -170,13 +184,7 @@ function lightnessAtContrast(
 ): number {
   const holds = (l: number) =>
     contrastRatio(oklchToHex({ ...color, l }), background) >= target;
-  if (!holds(far)) return far;
-  for (let step = 0; step < SEARCH_STEPS; step++) {
-    const mid = (near + far) / 2;
-    if (holds(mid)) far = mid;
-    else near = mid;
-  }
-  return far;
+  return holds(far) ? bisect(near, far, holds) : far;
 }
 
 /** The color itself when it already holds `target`, or else lightened or darkened until it does. */
@@ -238,9 +246,7 @@ export function hsvToHex({ h, s, v }: Hsv): HexColor {
   const channel = (offset: number) => {
     const at = (offset + h / 60) % 6;
     const value = v - v * s * Math.max(0, Math.min(at, 4 - at, 1));
-    return Math.round(value * 255)
-      .toString(16)
-      .padStart(2, "0");
+    return hexPair(Math.round(value * 255));
   };
   return `#${channel(5)}${channel(3)}${channel(1)}`;
 }

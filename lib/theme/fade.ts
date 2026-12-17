@@ -51,11 +51,13 @@ export async function fadeColors(
   const isCovered = await ScreenFade.cover().catch(() => false);
   const reported = turnsLightOrDark ? schemeReported() : null;
   change();
-  if (!isCovered) return;
-  await reported;
-  await nextFrame();
-  await nextFrame();
-  // A later change has laid a picture of its own, and reveals it itself.
+  if (isCovered) {
+    await reported;
+    await nextFrame();
+    await nextFrame();
+  }
+  // A later change reveals for this one too. An earlier one's picture can still
+  // be up when this one got none.
   if (turn === latest) await ScreenFade.reveal().catch(() => {});
 }
 

@@ -1,15 +1,15 @@
 import { useState } from "react";
-import { FieldGroup, TextInput } from "@expo/ui";
+import { FieldGroup } from "@expo/ui";
 import {
   CERTIFICATE_NOTE,
   PICK_CERTIFICATE_LABEL,
   certificateExpiry,
 } from "@/components/auth/ClientCertificatePicker";
 import { SettingsActionMenu } from "@/components/settings/SettingsActionMenu";
+import { SettingsField } from "@/components/settings/SettingsField";
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import {
   SettingsNote,
-  useFieldColors,
   useSettingsRow,
 } from "@/components/settings/SettingsRows";
 import { useAuth } from "@/contexts/auth-context";
@@ -137,7 +137,6 @@ export function ServerScreen() {
  */
 function useTailscaleSection() {
   const row = useSettingsRow();
-  const fieldColors = useFieldColors();
   const { tailscale } = useAuth();
   const status = useTailscaleStatus();
   const rejoin = useRejoinTailnet();
@@ -208,12 +207,9 @@ function useTailscaleSection() {
       </FieldGroup.Section>
       {authKey !== null ? (
         <FieldGroup.Section key="tailscale-auth-key" title="New Auth Key">
-          <TextInput
-            {...fieldColors}
+          <SettingsField
             placeholder="Auth key"
             accessibilityLabel="Tailscale auth key"
-            autoCapitalize="none"
-            autoCorrect={false}
             autoComplete="off"
             autoFocus
             editable={!joining}
@@ -361,7 +357,6 @@ function useCertificateSection() {
  */
 function useCastSection() {
   const row = useSettingsRow();
-  const fieldColors = useFieldColors();
   const { googleCast } = usePlaybackSettings();
   const saved = useCastLocalAddress();
   const [draft, setDraft] = useState<string | null>(null);
@@ -394,14 +389,11 @@ function useCastSection() {
           })
         : null}
       {draft !== null ? (
-        <TextInput
-          {...fieldColors}
+        <SettingsField
           defaultValue={saved}
           placeholder="http://192.168.1.20:3001"
           accessibilityLabel="Local address"
           keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
           autoFocus
           onChangeText={setDraft}
           onSubmitEditing={save}
@@ -440,7 +432,6 @@ function useCastSection() {
  */
 function useHeadersSections() {
   const row = useSettingsRow();
-  const fieldColors = useFieldColors();
   const { customHeaders } = useAuth();
   const saveHeaders = useSaveCustomHeaders();
   const [draft, setDraft] = useState<{ name: string; value: string } | null>(
@@ -541,24 +532,18 @@ function useHeadersSections() {
       ) : null}
       {draft ? (
         <FieldGroup.Section key="new-header" title="New Header">
-          <TextInput
-            {...fieldColors}
+          <SettingsField
             placeholder="Header name"
             accessibilityLabel="Header name"
-            autoCapitalize="none"
-            autoCorrect={false}
             autoFocus
             editable={!busy}
             onChangeText={(name) =>
               setDraft((current) => current && { ...current, name })
             }
           />
-          <TextInput
-            {...fieldColors}
+          <SettingsField
             placeholder="Value"
             accessibilityLabel="Header value"
-            autoCapitalize="none"
-            autoCorrect={false}
             autoComplete="off"
             editable={!busy}
             onChangeText={(value) =>

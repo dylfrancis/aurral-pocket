@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { Button } from "@/components/ui/Button";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useCreateSharedPlaylist } from "@/hooks/flow/use-flow-mutations";
 import { useColors } from "@/hooks/use-colors";
@@ -72,15 +72,13 @@ export function NewPlaylistSheet({
         ) : (
           <View style={styles.subtitle} />
         )}
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
+        <Input
+          style={styles.input}
           placeholder="Playlist name"
-          placeholderTextColor={colors.placeholder}
           value={name}
           onChangeText={setName}
           autoFocus
           autoCapitalize="words"
-          autoCorrect={false}
           returnKeyType="done"
           onSubmitEditing={handleCreate}
         />

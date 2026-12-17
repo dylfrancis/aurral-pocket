@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
 import { Button } from "@/components/ui/Button";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { NativeSlider } from "@/components/ui/NativeSlider";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useAccentPreview } from "@/hooks/use-accent-preview";
 import { useColors } from "@/hooks/use-colors";
 import {
   hexToHsv,
@@ -15,8 +15,6 @@ import {
   type HexColor,
   type Hsv,
 } from "@/lib/color";
-import { themePalette } from "@/lib/theme/palette";
-import { selectedTheme, useThemeSettings } from "@/lib/theme/store";
 
 const SLIDERS = [
   { key: "h", label: "Hue", max: 360 },
@@ -34,14 +32,12 @@ type Props = {
 /** Picks any accent on Android. Mounts only while open. */
 export function AccentSheet({ color, onPick, onDismiss }: Props) {
   const colors = useColors();
-  const scheme = useColorScheme();
-  const theme = selectedTheme(useThemeSettings());
+  const preview = useAccentPreview();
   const sheet = useSheet({ presented: true, onClosed: onDismiss });
   const [hsv, setHsv] = useState(() => hexToHsv(color));
   const [text, setText] = useState<string>(color);
   const picked = normalizeHex(text);
-  // As the theme will draw it, which can be lighter or darker than picked.
-  const preview = picked && themePalette(theme, scheme, { accent: picked });
+  const shown = picked && preview(picked);
 
   const slide = (key: keyof Hsv, value: number) => {
     const next = { ...hsv, [key]: value };
@@ -66,7 +62,7 @@ export function AccentSheet({ color, onPick, onDismiss }: Props) {
           <View
             style={[
               styles.preview,
-              { backgroundColor: preview?.brand ?? colors.inputBackground },
+              { backgroundColor: shown ?? colors.inputBackground },
             ]}
           />
           <Text variant="title" style={styles.title}>
@@ -82,23 +78,20 @@ export function AccentSheet({ color, onPick, onDismiss }: Props) {
               value={hsv[key]}
               min={0}
               max={max}
-              filledTrackColor={preview?.brand ?? colors.brand}
+              filledTrackColor={shown ?? colors.brand}
               unfilledTrackColor={colors.separator}
-              thumbColor={preview?.brand ?? colors.brand}
+              thumbColor={shown ?? colors.brand}
               accessibilityLabel={label}
               onValueChange={(value) => slide(key, value)}
             />
           </View>
         ))}
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
+        <Input
+          style={styles.input}
           value={text}
           onChangeText={type}
-          autoCapitalize="none"
-          autoCorrect={false}
           maxLength={7}
           placeholder="#3b82f6"
-          placeholderTextColor={colors.placeholder}
           returnKeyType="done"
           onSubmitEditing={use}
           accessibilityLabel="Hex code"

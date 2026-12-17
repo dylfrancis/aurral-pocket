@@ -2,6 +2,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useColors } from "@/hooks/use-colors";
 import { adjustForContrast } from "@/lib/color";
 import { STRONGEST_TINT } from "@/lib/player/artwork-tint";
+import type { Palette } from "@/lib/theme/palette";
+import type { ThemeMode } from "@/lib/types/theme";
 
 /**
  * What the full player and the cover tints draw on top of artwork colors. The
@@ -47,9 +49,7 @@ const ICON_CONTRAST = 3;
  */
 export const ARTWORK_SHADOW = "0px 10px 18px rgba(0, 0, 0, 0.3)";
 
-export function usePlayerColors() {
-  const scheme = useColorScheme();
-  const { background, brand } = useColors();
+function playerColors({ background, brand }: Palette, scheme: ThemeMode) {
   return {
     ...PLAYER_FOREGROUND[scheme],
     /** What the tint fades into. */
@@ -58,4 +58,16 @@ export function usePlayerColors() {
     // can need a lighter or darker shade to show on it.
     brand: adjustForContrast(brand, STRONGEST_TINT[scheme], ICON_CONTRAST),
   };
+}
+
+// Every row of the queue asks for these, and the accent's shade takes a search.
+// A palette is for one scheme, and is replaced when a color changes.
+const known = new WeakMap<Palette, ReturnType<typeof playerColors>>();
+
+export function usePlayerColors() {
+  const scheme = useColorScheme();
+  const palette = useColors();
+  const colors = known.get(palette) ?? playerColors(palette, scheme);
+  known.set(palette, colors);
+  return colors;
 }

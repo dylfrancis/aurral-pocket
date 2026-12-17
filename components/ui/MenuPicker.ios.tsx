@@ -18,7 +18,7 @@ export function MenuPicker<Value extends string>({
 }: MenuPickerProps<Value>) {
   const colors = useColors();
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Picker<string>
         selection={value}
         onSelectionChange={(next) => {

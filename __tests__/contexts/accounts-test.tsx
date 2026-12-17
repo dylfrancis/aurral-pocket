@@ -40,9 +40,11 @@ import {
 import { AppStorage } from "@/lib/storage";
 import type { ClientCertificate } from "@/lib/client-certificates";
 import { forgetGateway, startGateway } from "@/lib/tailscale";
+import { DEFAULT_THEME_SETTINGS } from "@/lib/theme/document";
 import { getThemeSettings, themeSettingsWritten } from "@/lib/theme/store";
 import { chooseTheme } from "@/lib/theme/sync";
 import type { HealthResponse, User } from "@/lib/types/auth";
+import { dawn, dusk } from "@/test-support/custom-themes";
 
 const HOME = "https://home.example";
 const FRIEND = "https://friend.example";
@@ -427,6 +429,28 @@ describe("settings", () => {
 
     expect(chosen()).toEqual(["light", 25]);
     expect(await AsyncStorage.getItem(ADA_TABS)).toBe("bob's tabs");
+  });
+
+  it("leave an account's custom themes with it, but for the one in use", async () => {
+    await AppStorage.setAccountTheme(
+      {
+        ...DEFAULT_THEME_SETTINGS,
+        document: {
+          ...DEFAULT_THEME_SETTINGS.document,
+          themeId: dusk.id,
+          themes: [dusk, dawn],
+        },
+      },
+      "2",
+    );
+
+    await act(() => copySettings());
+
+    const copied = await AppStorage.getAccountTheme("1");
+    expect(copied?.document).toMatchObject({
+      themeId: dusk.id,
+      themes: [dusk],
+    });
   });
 
   it("follow a change in any account while synced, and stay put once it's off", async () => {

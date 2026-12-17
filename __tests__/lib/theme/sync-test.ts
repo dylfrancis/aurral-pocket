@@ -30,14 +30,10 @@ import {
   stopThemeSync,
   syncTheme,
 } from "@/lib/theme/sync";
-import type { Theme, ThemeDocument } from "@/lib/types/theme";
+import type { ThemeDocument } from "@/lib/types/theme";
+import { dusk } from "@/test-support/custom-themes";
 
 const DEFAULTS = DEFAULT_THEME_SETTINGS.document;
-const dusk: Theme = {
-  id: "custom-dusk",
-  name: "Dusk",
-  dark: { background: "#1b1d2a", accent: "#c3a6ff" },
-};
 
 const shown = () => getThemeSettings().document;
 

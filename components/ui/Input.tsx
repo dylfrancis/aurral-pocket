@@ -18,7 +18,7 @@ export const inputThemedStyle = (
     ...Fonts.regular,
   }) as const;
 
-export const inputBaseStyle = StyleSheet.create({
+const inputBaseStyle = StyleSheet.create({
   input: {
     width: "100%",
     height: 50,

@@ -29,7 +29,7 @@ export function NearbyLocationMenu({
   const saved = savedLocationSubtitle(appliedZip, appliedCountry);
 
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Menu
         label={
           <HStack spacing={4}>

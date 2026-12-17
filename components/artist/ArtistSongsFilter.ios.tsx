@@ -18,7 +18,7 @@ export function ArtistSongsFilter({ value, onChange }: ArtistSongsFilterProps) {
   const active = value !== "everything";
 
   return (
-    <ThemedHost matchContents ignoreSafeArea="all">
+    <ThemedHost matchContents>
       <Menu
         label={
           <Image

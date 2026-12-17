@@ -1,11 +1,8 @@
 import type { ImageColorsResult } from "react-native-image-colors";
 import { PLAYER_FOREGROUND } from "@/components/player/player-colors";
 import { Colors } from "@/test-support/colors";
-import {
-  pickCoverAccent,
-  pickCoverColor,
-  tintForScheme,
-} from "@/lib/player/artwork-tint";
+import { pickCoverColors, tintForScheme } from "@/lib/player/artwork-tint";
+import type { HexColor } from "@/lib/color";
 
 type IOSImageColors = Extract<ImageColorsResult, { platform: "ios" }>;
 type AndroidImageColors = Extract<ImageColorsResult, { platform: "android" }>;
@@ -62,53 +59,35 @@ function saturation(hex: string): number {
   return max === 0 ? 0 : (max - Math.min(...values)) / max;
 }
 
-describe("pickCoverColor", () => {
+describe("pickCoverColors", () => {
   it("takes the cover's accent over a black background", () => {
     // A red sun on a black sleeve should tint the player red, not black.
     expect(
-      pickCoverColor(ios({ background: "#050505", primary: "#e0402a" })),
-    ).toBe("#e0402a");
+      pickCoverColors(ios({ background: "#050505", primary: "#e0402a" })),
+    ).toEqual({ color: "#e0402a", accent: "#e0402a" });
   });
 
-  it("falls back to the most common color when nothing is lively", () => {
+  it("falls back to the most common color, and no accent, when nothing is lively", () => {
     expect(
-      pickCoverColor(ios({ background: "#f2f2f2", primary: "#d0d0d0" })),
-    ).toBe("#f2f2f2");
+      pickCoverColors(ios({ background: "#f2f2f2", primary: "#d0d0d0" })),
+    ).toEqual({ color: "#f2f2f2", accent: null });
   });
 
   it("reads Android's dominant color first", () => {
     expect(
-      pickCoverColor(android({ dominant: "#1f5fd0", vibrant: "#e0402a" })),
-    ).toBe("#1f5fd0");
-  });
-});
-
-describe("pickCoverAccent", () => {
-  it("looks past a muted main color for a vivid one", () => {
-    const colors = ios({ background: "#3b2f2a", primary: "#e0402a" });
-
-    expect(pickCoverAccent(colors)).toBe("#e0402a");
-    // The player's backdrop keeps the cover's main color.
-    expect(pickCoverColor(colors)).toBe("#3b2f2a");
+      pickCoverColors(android({ dominant: "#1f5fd0", vibrant: "#e0402a" })),
+    ).toEqual({ color: "#1f5fd0", accent: "#1f5fd0" });
   });
 
-  it("matches the backdrop when its color is vivid enough", () => {
+  it("looks past a muted main color for a vivid accent", () => {
     expect(
-      pickCoverAccent(ios({ background: "#e8c4c4", primary: "#1f5fd0" })),
-    ).toBe("#1f5fd0");
-  });
-
-  it("gives none for a gray cover", () => {
-    expect(
-      pickCoverAccent(
-        android({ dominant: "#8a8c8a", vibrant: "#222222", muted: "#dddddd" }),
-      ),
-    ).toBeNull();
+      pickCoverColors(ios({ background: "#3b2f2a", primary: "#e0402a" })),
+    ).toEqual({ color: "#3b2f2a", accent: "#e0402a" });
   });
 });
 
 describe("tintForScheme", () => {
-  const covers = [
+  const covers: [name: string, color: HexColor][] = [
     ["bright yellow", "#ffe600"],
     ["mid red", "#e0402a"],
     ["navy", "#0a1a5c"],
@@ -138,7 +117,7 @@ describe("tintForScheme", () => {
     },
   );
 
-  it.each([
+  it.each<[string, HexColor]>([
     ["red", "#c0392b"],
     ["orange", "#e67e22"],
     ["teal", "#16a085"],

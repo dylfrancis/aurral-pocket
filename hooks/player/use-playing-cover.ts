@@ -3,10 +3,9 @@ import { Image } from "expo-image";
 import {
   coverSources,
   useCoverColorQuery,
+  useSchemeTint,
 } from "@/hooks/player/use-cover-color";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { useColors } from "@/hooks/use-colors";
-import { NO_COVER_COLORS, tintForScheme } from "@/lib/player/artwork-tint";
+import { NO_COVER_COLORS } from "@/lib/player/artwork-tint";
 import { useCurrentTrack, useNextTrack } from "@/lib/player/player";
 import {
   setPlayingCover,
@@ -45,12 +44,8 @@ export function useFollowPlayingCover(): void {
  * the same step as the app's colors, so it mustn't ease in on its own.
  */
 export function usePlayingTint(): { tint: string; fadesWithApp: boolean } {
-  const scheme = useColorScheme();
-  const { background } = useColors();
-  const glow = usePlayingGlow();
-  const { matchArtwork } = useThemeSettings().document;
   return {
-    tint: glow ? tintForScheme(glow, scheme) : background,
-    fadesWithApp: matchArtwork,
+    tint: useSchemeTint(usePlayingGlow()),
+    fadesWithApp: useThemeSettings().document.matchArtwork,
   };
 }

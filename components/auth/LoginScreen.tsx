@@ -4,6 +4,7 @@ import { OidcSignInModal } from "@/components/auth/OidcSignInModal";
 import { WaitingLinkNote } from "@/components/links/WaitingLinkNote";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { useAuth } from "@/contexts/auth-context";
 import {
@@ -25,7 +26,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -220,11 +220,6 @@ export function LoginScreen() {
                   <Switch
                     value={rememberCredentials}
                     onValueChange={handleToggleRemember}
-                    trackColor={{
-                      false: colors.separator,
-                      true: colors.switchOn,
-                    }}
-                    thumbColor="#ffffff"
                     style={styles.switch}
                   />
                   <Text variant="body" style={{ flex: 1 }}>
@@ -246,11 +241,6 @@ export function LoginScreen() {
                         value={useBiometrics && !rememberCredentials}
                         onValueChange={handleToggleBiometrics}
                         disabled={rememberCredentials}
-                        trackColor={{
-                          false: colors.separator,
-                          true: colors.switchOn,
-                        }}
-                        thumbColor="#ffffff"
                         style={styles.switch}
                       />
                       <Text variant="body" style={{ flex: 1 }}>

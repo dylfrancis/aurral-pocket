@@ -4,20 +4,9 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 
 jest.mock("@expo/ui", () => require("@/test-support/expo-ui"));
 
-// SwiftUI or Compose. It stands in as one button.
-jest.mock("@/components/settings/SettingsSwitch", () => {
-  const React = require("react");
-  const { Pressable } = require("react-native");
-  return {
-    SettingsSwitch: ({ value, onChange, accessibilityLabel }: any) =>
-      React.createElement(Pressable, {
-        accessibilityRole: "switch",
-        accessibilityLabel,
-        accessibilityState: { checked: value },
-        onPress: () => onChange(!value),
-      }),
-  };
-});
+jest.mock("@/components/settings/SettingsSwitch", () =>
+  require("@/test-support/settings-switch"),
+);
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -46,6 +35,7 @@ import { AppStorage } from "@/lib/storage";
 import { DEFAULT_THEME_SETTINGS } from "@/lib/theme/document";
 import { getThemeSettings, openAccountTheme } from "@/lib/theme/store";
 import type { ThemeSettings } from "@/lib/types/theme";
+import { dusk } from "@/test-support/custom-themes";
 
 const renderScreen = (screenElement: ReactElement) =>
   render(
@@ -112,19 +102,14 @@ describe("Theme", () => {
     await openWith({
       document: {
         ...DEFAULT_THEME_SETTINGS.document,
-        themes: [
-          {
-            id: "custom-dusk",
-            name: "Dusk",
-            dark: { background: "#1b1d2a", accent: "#c3a6ff" },
-          },
-        ],
+        themes: [dusk],
       },
     });
     await renderScreen(<ThemeScreen />);
 
     await fireEvent.press(screen.getByText("Nord"));
     expect(getThemeSettings().document.themeId).toBe("nord");
+    expect(screen.getAllByLabelText("Selected")).toHaveLength(1);
 
     await fireEvent.press(screen.getByText("Dusk"));
     expect(getThemeSettings().document.themeId).toBe("custom-dusk");

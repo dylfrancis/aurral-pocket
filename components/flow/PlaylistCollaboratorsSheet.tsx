@@ -1,17 +1,11 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import {
   AppSheet,
   AppSheetScrollView,
   useSheet,
 } from "@/components/ui/AppSheet";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import {
@@ -92,10 +86,8 @@ export function PlaylistCollaboratorsSheet({ playlist, onDismiss }: Props) {
         >
           {playlist.name}
         </Text>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colors)]}
+        <Input
           placeholder="Find people on this server"
-          placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={(next) => {
             setQuery(next);
@@ -104,8 +96,6 @@ export function PlaylistCollaboratorsSheet({ playlist, onDismiss }: Props) {
           onSubmitEditing={() => {
             if (typed && suggestions[0]) run({ add: suggestions[0].username });
           }}
-          autoCapitalize="none"
-          autoCorrect={false}
           clearButtonMode="while-editing"
           returnKeyType="done"
           accessibilityLabel="Find people on this server"

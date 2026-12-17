@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
@@ -52,17 +52,14 @@ export function FocusEditor({
         </Text>
       )}
       <View style={styles.inputRow}>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
+        <Input
+          style={styles.input}
           placeholder={placeholder}
-          placeholderTextColor={colors.placeholder}
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={submit}
           accessibilityLabel={label}
           returnKeyType="done"
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         <Pressable
           onPress={submit}

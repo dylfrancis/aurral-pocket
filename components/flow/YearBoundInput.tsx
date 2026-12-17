@@ -1,6 +1,6 @@
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/ui/Text";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 import { FLOW_YEAR_MAX } from "@/lib/types/flow";
@@ -48,13 +48,12 @@ export function YearBoundInput({
           {label}
         </Text>
       )}
-      <TextInput
+      <Input
         testID={testID}
-        style={[inputBaseStyle, inputThemedStyle(colors), styles.input]}
+        style={styles.input}
         value={value == null ? "" : String(value)}
         onChangeText={handleChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.placeholder}
         keyboardType="number-pad"
         maxLength={YEAR_DIGITS}
         returnKeyType="done"

@@ -17,12 +17,15 @@ import type { Theme, ThemeMode, ThemeSeed } from "@/lib/types/theme";
 // its `theme.ts`, so a theme's colors match between the two.
 
 const STATUS_DEFAULTS = {
-  light: { danger: "#dc2626", warning: "#b45309", info: "#2563eb" },
-  dark: { danger: "#ef4444", warning: "#f59e0b", info: "#60a5fa" },
+  light: { danger: "#dc2626", warning: "#b45309" },
+  dark: { danger: "#ef4444", warning: "#f59e0b" },
 } as const satisfies Record<ThemeMode, object>;
 
 /** Body text's contrast, and the accent's where it draws text. */
 const TEXT_CONTRAST = 4.5;
+
+/** The accent's on the background, as an icon or a fill. */
+const ACCENT_CONTRAST = 3;
 
 /** Keeps a switch's white thumb visible on a near-white accent. */
 const SWITCH_THUMB = "#ffffff";
@@ -31,16 +34,16 @@ const SWITCH_CONTRAST = 1.6;
 const BRAND_MUTED_ALPHA = 0.16;
 
 function readableOn(background: HexColor, candidates: HexColor[]): HexColor {
-  const contrast = (color: HexColor) => contrastRatio(color, background);
+  // Where white doesn't hold it, black always does.
   return (
-    [...candidates, "#ffffff" as const, "#000000" as const].find(
-      (color) => contrast(color) >= TEXT_CONTRAST,
-    ) ?? (contrast("#ffffff") >= contrast("#000000") ? "#ffffff" : "#000000")
+    [...candidates, "#ffffff" as const].find(
+      (color) => contrastRatio(color, background) >= TEXT_CONTRAST,
+    ) ?? "#000000"
   );
 }
 
 /** The app's colors, worked out from a theme's few. */
-export function createPalette(seed: ThemeSeed) {
+function createPalette(seed: ThemeSeed) {
   const { background } = seed;
   const dark = isDarkColor(background);
   const base = hexToOklch(background);
@@ -68,7 +71,7 @@ export function createPalette(seed: ThemeSeed) {
   const muted = colorAtContrast(textColor, mid, mutedContrast, dark);
   const subtle = colorAtContrast(textColor, mid, subtleContrast, dark);
 
-  const accent = adjustForContrast(seed.accent, background, 3);
+  const accent = drawnAccent(seed);
   const accentContrast = readableOn(accent, [text, background]);
   const defaults = STATUS_DEFAULTS[dark ? "dark" : "light"];
   const status = (role: keyof typeof defaults) =>
@@ -81,7 +84,6 @@ export function createPalette(seed: ThemeSeed) {
     card: raised,
     surfaceMid: mid,
     brand: accent,
-    tint: accent,
     icon: muted,
     tabIconDefault: muted,
     tabIconSelected: accent,
@@ -91,7 +93,6 @@ export function createPalette(seed: ThemeSeed) {
     tertiary: subtle,
     separator: mid,
     inputBackground: mid,
-    inputBorder: "transparent",
     inputText: text,
     placeholder: subtle,
     // Text in the accent, which the accent itself is too faint for. Measured
@@ -106,7 +107,6 @@ export function createPalette(seed: ThemeSeed) {
     tagFillPressed: withAlpha(text, 0.16),
     buttonPrimary: accent,
     buttonPrimaryText: accentContrast,
-    complete: status("info"),
     switchOn: adjustForContrast(
       seed.control ?? accent,
       SWITCH_THUMB,
@@ -140,11 +140,32 @@ function mirrorSeed(seed: ThemeSeed, mode: ThemeMode): ThemeSeed {
   };
 }
 
-export function themeSeed(theme: Theme, mode: ThemeMode): ThemeSeed {
+function themeSeed(theme: Theme, mode: ThemeMode): ThemeSeed {
   const direct = theme[mode];
   if (direct) return direct;
   const other = theme[mode === "dark" ? "light" : "dark"];
   return other ? mirrorSeed(other, mode) : BUILT_IN_THEMES[0][mode];
+}
+
+/** An accent as it's drawn, which can be lighter or darker than it was picked. */
+function drawnAccent({ accent, background }: ThemeSeed): HexColor {
+  return adjustForContrast(accent, background, ACCENT_CONTRAST);
+}
+
+/**
+ * The two colors that tell a theme apart, without working out the rest: its
+ * background, and its own or a picked accent.
+ */
+export function themePreview(
+  theme: Theme,
+  mode: ThemeMode,
+  picked?: HexColor | null,
+): { background: HexColor; accent: HexColor } {
+  const seed = themeSeed(theme, mode);
+  return {
+    background: seed.background,
+    accent: drawnAccent(picked ? { ...seed, accent: picked } : seed),
+  };
 }
 
 /** The theme's background, taking a faint tint of the artwork's hue. */
