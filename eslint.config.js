@@ -6,7 +6,15 @@ module.exports = defineConfig([
   expoConfig,
   eslintPluginPrettierRecommended,
   {
-    ignores: ["dist/*", ".expo/**", "ios/**", "android/**", "node_modules/**"],
+    ignores: [
+      "dist/*",
+      ".expo/**",
+      "ios/**",
+      "android/**",
+      "node_modules/**",
+      // Upstream's code in upstream's style, so its updates merge cleanly
+      "modules/react-native-nitro-player/**",
+    ],
   },
   {
     files: ["app/**/*", "components/**/*", "hooks/**/*"],

@@ -1,0 +1,2 @@
+# Upstream code in upstream style, so its updates merge cleanly (see its POCKET.md)
+modules/react-native-nitro-player/
