@@ -11,6 +11,7 @@ import { asQueueEntries } from "@/lib/player/queue-edits";
 import type { RadioStation } from "@/lib/player/radio";
 import {
   libraryIdsOf,
+  librarySongField,
   queueEntryId,
   secondsOf,
   type PlayerAlbumContext,
@@ -125,12 +126,13 @@ export function toConnectTrack(
   const src = item.streamPath ? `/api${item.streamPath}` : shareable(item.url);
   if (!src || src.length > MAX_PATH || entryId.length > MAX_ID) return null;
   if (item.id.length > MAX_ID) return null;
-  const ids = libraryIdsOf(
-    item.streamPath?.replace(
-      "/library/canonical-stream/",
-      "/library/stream/",
-    ) ?? null,
-  );
+  const ids =
+    libraryIdsOf(
+      item.streamPath?.replace(
+        "/library/canonical-stream/",
+        "/library/stream/",
+      ) ?? null,
+    ) ?? item.librarySong;
   const artwork = shareable(item.coverPath) ?? shareable(item.artwork);
   return {
     entryId,
@@ -174,6 +176,7 @@ function sharedFields(track: ConnectTrack) {
     artistMbid: track.artistMbid ?? null,
     albumMbid: track.albumMbid ?? null,
     favorite: trackFavoriteOf(track.favoriteId),
+    ...librarySongField(apiPathOf(track.src), track),
     albumRef:
       track.libraryAlbumId == null ? null : String(track.libraryAlbumId),
     audioFormat: audioFormatLabel(null, track.streamFormat ?? null),

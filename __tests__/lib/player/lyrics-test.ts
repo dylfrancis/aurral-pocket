@@ -1,5 +1,16 @@
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import {
+  playableConnectTrack,
+  shownConnectTrack,
+  toConnectTrack,
+} from "@/lib/player/connect-tracks";
 import { activeLineIndex, lyricsLookupFor } from "@/lib/player/lyrics";
-import type { PlayerTrack } from "@/lib/player/track-item";
+import {
+  jobToPlayerTrack,
+  queueTrackToPlayerTrack,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
+import type { FlowJob } from "@/lib/types/flow";
 
 const libraryTrack: PlayerTrack = {
   id: "7",
@@ -28,7 +39,78 @@ describe("lyricsLookupFor", () => {
     });
   });
 
-  it("asks by name alone for a playlist download, and leaves off an empty album", () => {
+  describe("a playlist song whose file is in the Library", () => {
+    const onPlaylistPage = () =>
+      jobToPlayerTrack(
+        {
+          id: "job-1",
+          playlistType: "pl-1",
+          artistName: "Radiohead",
+          trackName: "Kid A",
+          albumName: "Kid A",
+          artistMbid: null,
+          albumMbid: null,
+          trackMbid: null,
+          status: "done",
+          libraryOwned: true,
+          libraryTrackId: 7,
+          libraryAlbumId: 4,
+        } satisfies FlowJob,
+        { kind: "shared", id: "pl-1", name: "Road Trip" },
+      )!;
+
+    beforeEach(() => {
+      setBaseUrl("https://test.example");
+      setAuthToken("token-1");
+    });
+
+    it.each<[string, () => PlayerTrack]>([
+      ["its playlist's page", onPlaylistPage],
+      [
+        "the queue another device saved to Aurral",
+        () =>
+          queueTrackToPlayerTrack(
+            {
+              id: "job-1",
+              title: "Kid A",
+              artist: "Radiohead",
+              album: "Kid A",
+              streamPath: "/playlists/stream/job-1",
+              streamFormat: "mp3",
+              quality: null,
+              durationMs: null,
+              artistMbid: null,
+              albumMbid: null,
+              trackMbid: null,
+              libraryTrackId: 7,
+              libraryAlbumId: 4,
+              libraryArtistId: 2,
+              artworkUrl: null,
+              artworkSource: null,
+            },
+            null,
+          )!,
+      ],
+      [
+        "a queue handed over by another device",
+        () => playableConnectTrack(toConnectTrack(onPlaylistPage())!)!,
+      ],
+      [
+        "another device this phone controls",
+        () => shownConnectTrack(toConnectTrack(onPlaylistPage())!),
+      ],
+    ])("sends the Library song's ids from %s", (_, build) => {
+      expect(lyricsLookupFor(build())).toEqual({
+        artist: "Radiohead",
+        title: "Kid A",
+        album: "Kid A",
+        libraryAlbumId: "4",
+        libraryTrackId: "7",
+      });
+    });
+  });
+
+  it("asks by name alone for a playlist song the Library doesn't have, and leaves off an empty album", () => {
     expect(
       lyricsLookupFor({
         ...libraryTrack,
