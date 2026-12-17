@@ -172,3 +172,34 @@ dependencies {
   implementation "androidx.work:work-runtime-ktx:2.10.5" // Latest version of 2.10
 }
 
+
+// Pocket's JVM tests: the engine's own Kotlin on Robolectric, see POCKET.md.
+// `./gradlew :react-native-nitro-player:testDebugUnitTest` from the app's android/ folder.
+android {
+  testOptions {
+    unitTests {
+      includeAndroidResources = true
+      all {
+        testLogging {
+          events "passed", "skipped", "failed"
+          exceptionFormat "full"
+        }
+      }
+    }
+  }
+  sourceSets {
+    // Tests that need the Cast SDK build only with it
+    test.java.srcDirs += isCastEnabled() ? ["src/test/cast"] : []
+  }
+}
+
+dependencies {
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.robolectric:robolectric:4.18.1"
+  testImplementation "androidx.test:core:1.6.1"
+  testImplementation "org.mockito:mockito-core:5.25.0"
+  testImplementation "org.mockito.kotlin:mockito-kotlin:6.4.0"
+  testImplementation "androidx.media3:media3-test-utils:$media3_version"
+  testImplementation "androidx.media3:media3-test-utils-robolectric:$media3_version"
+  testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
+}
