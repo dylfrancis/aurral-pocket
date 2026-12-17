@@ -1,5 +1,4 @@
 import { AppIcon } from "@/components/ui/AppIcon";
-import { Host } from "@expo/ui";
 import {
   memo,
   useCallback,
@@ -49,6 +48,7 @@ import {
 } from "@/components/ui/row-menu-gate";
 import type { RowMenuAction } from "@/components/ui/row-menu";
 import { Text } from "@/components/ui/Text";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { Fonts } from "@/constants/theme";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
 import { useSwipeToRemove } from "@/hooks/player/use-swipe-to-remove";
@@ -474,13 +474,13 @@ function AutoplayHeading() {
       >
         Autoplay
       </Text>
-      <Host matchContents ignoreSafeArea="all">
+      <ThemedHost matchContents>
         <SettingsSwitch
           value={autoplay}
           accessibilityLabel="Autoplay"
           onChange={(next) => void setAutoplay(next)}
         />
-      </Host>
+      </ThemedHost>
     </View>
   );
 }

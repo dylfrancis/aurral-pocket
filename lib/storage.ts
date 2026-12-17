@@ -11,17 +11,12 @@ import {
 } from "@/lib/cast-local-address";
 import { forgetPlaylistPlays, PLAYLIST_PLAYS_KEY } from "@/lib/playlist-plays";
 import { forgetShazamHistory, SHAZAM_HISTORY_KEY } from "@/lib/shazam/history";
-import type { ThemePreference } from "@/lib/types/theme";
+import { parseThemeSettings } from "@/lib/theme/document";
+import type { ThemeSettings } from "@/lib/types/theme";
 import { DATE_TIME_FORMATS } from "@/lib/types/date-time";
 import type { DateTimeFormat } from "@/lib/types/date-time";
 import type { TailscaleSettings } from "@/lib/types/tailscale";
 import type { ClientCertificate } from "@/modules/tailscale/client-certificates";
-
-const THEME_PREFERENCES: readonly ThemePreference[] = [
-  "system",
-  "light",
-  "dark",
-];
 
 /** Readable in the background once unlocked, and never moved to another phone. */
 const THIS_DEVICE: SecureStore.SecureStoreOptions = {
@@ -47,7 +42,7 @@ export const INACTIVITY_RESET_MS = 30 * 24 * 60 * 60 * 1000;
 
 const KEYS = {
   SERVER_URL: "server_url",
-  THEME_PREFERENCE: "theme_preference",
+  LAST_THEME: "theme_preference",
   AUTH_TOKEN: "auth_token",
   USER: "user_json",
   SAVED_USERNAME: "saved_username",
@@ -130,13 +125,18 @@ const APP_ACCOUNT_KEYS = [
   KEYS.DATE_TIME_FORMAT,
 ];
 
-async function readTheme(key: string): Promise<ThemePreference | null> {
+async function readTheme(key: string): Promise<ThemeSettings | null> {
   try {
-    const value = await AsyncStorage.getItem(key);
-    return THEME_PREFERENCES.find((preference) => preference === value) ?? null;
+    return parseThemeSettings(await AsyncStorage.getItem(key));
   } catch {
     return null;
   }
+}
+
+async function writeTheme(key: string, settings: ThemeSettings): Promise<void> {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(settings));
+  } catch {}
 }
 
 async function deleteSecureKeys(
@@ -604,39 +604,26 @@ export const AppStorage = {
     } catch {}
   },
 
-  /** The theme the phone last showed, for the first frame of a launch. */
-  async getThemePreference(): Promise<ThemePreference | null> {
-    return readTheme(KEYS.THEME_PREFERENCE);
+  /** The theme the phone last showed, for an account without its own. */
+  async getLastTheme(): Promise<ThemeSettings | null> {
+    return readTheme(KEYS.LAST_THEME);
+  },
+
+  async setLastTheme(settings: ThemeSettings): Promise<void> {
+    await writeTheme(KEYS.LAST_THEME, settings);
   },
 
   async getAccountTheme(
     account = activeAccountId(),
-  ): Promise<ThemePreference | null> {
+  ): Promise<ThemeSettings | null> {
     return readTheme(accountKey(KEYS.ACCOUNT_THEME, account));
   },
 
   async setAccountTheme(
-    preference: ThemePreference,
+    settings: ThemeSettings,
     account = activeAccountId(),
   ): Promise<void> {
-    try {
-      await AsyncStorage.setItem(
-        accountKey(KEYS.ACCOUNT_THEME, account),
-        preference,
-      );
-    } catch {}
-  },
-
-  async setThemePreference(preference: ThemePreference): Promise<void> {
-    try {
-      await AsyncStorage.setItem(KEYS.THEME_PREFERENCE, preference);
-    } catch {}
-  },
-
-  async deleteThemePreference(): Promise<void> {
-    try {
-      await AsyncStorage.removeItem(KEYS.THEME_PREFERENCE);
-    } catch {}
+    await writeTheme(accountKey(KEYS.ACCOUNT_THEME, account), settings);
   },
 
   async getDateTimeFormat(): Promise<DateTimeFormat | null> {

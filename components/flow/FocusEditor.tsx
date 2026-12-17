@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
-import { inputBaseStyle, inputThemedStyle } from "@/components/ui/Input";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts } from "@/constants/theme";
+import { Input } from "@/components/ui/Input";
+import { Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 
 type Props = {
   /** Read aloud, and shown above the field unless `hideLabel`. */
@@ -24,8 +24,7 @@ export function FocusEditor({
   value,
   onChange,
 }: Props) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+  const colors = useColors();
   const [draft, setDraft] = useState("");
 
   const submit = () => {
@@ -53,17 +52,14 @@ export function FocusEditor({
         </Text>
       )}
       <View style={styles.inputRow}>
-        <TextInput
-          style={[inputBaseStyle, inputThemedStyle(colorScheme), styles.input]}
+        <Input
+          style={styles.input}
           placeholder={placeholder}
-          placeholderTextColor={colors.placeholder}
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={submit}
           accessibilityLabel={label}
           returnKeyType="done"
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         <Pressable
           onPress={submit}

@@ -1,11 +1,10 @@
 import { useRef } from "react";
-import { Host } from "@expo/ui";
 import { Slider } from "@expo/ui/jetpack-compose";
 import {
   semantics,
   testID as testIDModifier,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import type { NativeSliderProps } from "./native-slider";
 
 // A tick at every stop dots the track when steps are fine.
@@ -27,7 +26,6 @@ export function NativeSlider({
   onSlidingStart,
   onSlidingComplete,
 }: NativeSliderProps) {
-  const scheme = useColorScheme();
   const sliding = useRef(false);
   const latestValue = useRef(value);
   const modifiers = [semantics({ contentDescription: accessibilityLabel })];
@@ -36,7 +34,7 @@ export function NativeSlider({
   const stopCount = step ? Math.max(0, Math.round((max - min) / step) - 1) : 0;
 
   return (
-    <Host matchContents={{ vertical: true }} colorScheme={scheme}>
+    <ThemedHost matchContents={{ vertical: true }}>
       <Slider
         value={value}
         min={min}
@@ -68,6 +66,6 @@ export function NativeSlider({
         }}
         modifiers={modifiers}
       />
-    </Host>
+    </ThemedHost>
   );
 }

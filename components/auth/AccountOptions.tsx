@@ -1,12 +1,11 @@
 import { StyleSheet, View } from "react-native";
-import { Host } from "@expo/ui";
 import { confirmRemoveAccount } from "@/components/auth/confirm-remove-account";
 import { SettingsActionMenu } from "@/components/settings/SettingsActionMenu";
 import { Button } from "@/components/ui/Button";
+import { ThemedHost } from "@/components/ui/ThemedHost";
 import { useAuth } from "@/contexts/auth-context";
 import { useLeavesTailnet } from "@/hooks/auth/use-leaves-tailnet";
 import { useSwitchAccount } from "@/hooks/auth/use-switch-account";
-import { useColorScheme } from "@/hooks/use-color-scheme";
 import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
 
 /**
@@ -14,7 +13,6 @@ import { accountSubtitle, accountName, useAccounts } from "@/lib/accounts";
  * without asking: any other can have downloads.
  */
 export function AccountOptions() {
-  const scheme = useColorScheme();
   const { addAccount, removeAccount } = useAuth();
   const switchAccount = useSwitchAccount();
   const { accounts, activeId } = useAccounts();
@@ -44,7 +42,7 @@ export function AccountOptions() {
   return (
     <View style={styles.container}>
       {others.length > 0 ? (
-        <Host matchContents colorScheme={scheme}>
+        <ThemedHost matchContents>
           <SettingsActionMenu
             triggerLabel="Switch Account"
             accessibilityLabel="Switch Account"
@@ -61,7 +59,7 @@ export function AccountOptions() {
               },
             ]}
           />
-        </Host>
+        </ThemedHost>
       ) : (
         <Button
           title="Change Server"

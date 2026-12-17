@@ -13,7 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 
 type SkeletonProps = {
   width: number | "100%";
@@ -32,7 +32,7 @@ export function Skeleton({
   style,
 }: SkeletonProps) {
   const scheme = useColorScheme();
-  const colors = Colors[scheme];
+  const colors = useColors();
   const progress = useSharedValue(0);
   const [measured, setMeasured] = useState<number>(
     typeof width === "number" ? width : 0,

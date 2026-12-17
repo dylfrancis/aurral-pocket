@@ -6,6 +6,7 @@ import {
   disabled as disabledModifier,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
+import { formModifiers } from "@/components/settings/form-modifiers";
 import { nativeIcon, sfSymbol } from "@/constants/icons";
 import { useColors } from "@/hooks/use-colors";
 import type { SharedLinkRowBuilder } from "./shared-link-row";
@@ -43,7 +44,10 @@ export function useSharedLinkRow(): SharedLinkRowBuilder {
             <Icon name={MORE} size={17} color={colors.tertiary} />
           </Row>
         }
-        modifiers={disabled ? [disabledModifier(true)] : undefined}
+        modifiers={[
+          ...(formModifiers(colors).row ?? []),
+          ...(disabled ? [disabledModifier(true)] : []),
+        ]}
       >
         {actions.map((action) => (
           <Fragment key={action.key}>

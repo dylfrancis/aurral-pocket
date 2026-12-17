@@ -1,10 +1,10 @@
-import { FieldGroup, Host } from "@expo/ui";
+import { FieldGroup } from "@expo/ui";
 import * as Haptics from "expo-haptics";
 import { Stack, useRouter } from "expo-router";
+import { SettingsForm } from "@/components/settings/SettingsForm";
 import { useSettingsRow } from "@/components/settings/SettingsRows";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { useAuth } from "@/contexts/auth-context";
-import { useThemePreference } from "@/contexts/theme-context";
 import { useLogout } from "@/hooks/auth/use-logout";
 import { useSession } from "@/hooks/auth/use-session";
 import {
@@ -18,6 +18,7 @@ import { useAccounts } from "@/lib/accounts";
 import { setAuthToken } from "@/lib/api/client";
 import { confirmDestructive } from "@/lib/feedback";
 import { useShazamHistory } from "@/lib/shazam/history";
+import { useThemeSettings } from "@/lib/theme/store";
 import { isShazamAvailable } from "@/modules/shazam";
 import { hostOf } from "@/lib/url";
 import { APPEARANCE_LABELS } from "@/components/settings/appearance";
@@ -44,7 +45,7 @@ const ICONS = {
 export function SettingsScreen() {
   const router = useRouter();
   const { user, serverUrl } = useAuth();
-  const { preference } = useThemePreference();
+  const { appearance } = useThemeSettings().document;
   const logout = useLogout();
   const signedInCount = useAccounts().accounts.filter(
     (account) => account.signedIn,
@@ -93,155 +94,153 @@ export function SettingsScreen() {
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
       )}
-      <Host style={{ flex: 1 }}>
-        <FieldGroup>
+      <SettingsForm>
+        <FieldGroup.Section>
+          {row({
+            icon: ICONS.account,
+            label: "Account",
+            value: user?.username,
+            opensPage: true,
+            onPress: () => router.push("/settings/account"),
+          })}
+          {row({
+            icon: ICONS.listening,
+            label: "Listening",
+            opensPage: true,
+            onPress: () => router.push("/settings/listening"),
+          })}
+          {row({
+            icon: ICONS.playback,
+            label: "Playback and Storage",
+            opensPage: true,
+            onPress: () => router.push("/settings/playback"),
+          })}
+          {row({
+            icon: ICONS.appearance,
+            label: "Appearance",
+            value: APPEARANCE_LABELS[appearance],
+            opensPage: true,
+            onPress: () => router.push("/settings/appearance"),
+          })}
+          {row({
+            icon: ICONS.tabBar,
+            label: "Tab Bar",
+            opensPage: true,
+            onPress: () => router.push("/settings/tab-bar"),
+          })}
+          {row({
+            icon: ICONS.discover,
+            label: "Discover",
+            value: discoverLayout.hydrated
+              ? `${sectionsOn} of ${discoverLayout.sections.length}`
+              : null,
+            opensPage: true,
+            onPress: () => router.push("/settings/discover"),
+          })}
+          {row({
+            icon: ICONS.search,
+            label: "Search",
+            value: searchLayout.hydrated
+              ? `${searchSectionsOn} of ${searchLayout.sections.length}`
+              : null,
+            opensPage: true,
+            onPress: () => router.push("/settings/search"),
+          })}
+          {row({
+            icon: ICONS.artistPage,
+            label: "Artist Page",
+            value: artistPageLayout.hydrated
+              ? `${artistSectionsOn} of ${artistPageLayout.sections.length}`
+              : null,
+            opensPage: true,
+            onPress: () => router.push("/settings/artist-page"),
+          })}
+          {/* Aurral lets only admins read or change the download worker. */}
+          {user?.role === "admin"
+            ? row({
+                icon: ICONS.flows,
+                label: "Flows",
+                opensPage: true,
+                onPress: () => router.push("/settings/flows"),
+              })
+            : null}
+        </FieldGroup.Section>
+        {hasAccount || isShazamAvailable || IS_ANDROID ? (
           <FieldGroup.Section>
-            {row({
-              icon: ICONS.account,
-              label: "Account",
-              value: user?.username,
-              opensPage: true,
-              onPress: () => router.push("/settings/account"),
-            })}
-            {row({
-              icon: ICONS.listening,
-              label: "Listening",
-              opensPage: true,
-              onPress: () => router.push("/settings/listening"),
-            })}
-            {row({
-              icon: ICONS.playback,
-              label: "Playback and Storage",
-              opensPage: true,
-              onPress: () => router.push("/settings/playback"),
-            })}
-            {row({
-              icon: ICONS.appearance,
-              label: "Appearance",
-              value: APPEARANCE_LABELS[preference],
-              opensPage: true,
-              onPress: () => router.push("/settings/appearance"),
-            })}
-            {row({
-              icon: ICONS.tabBar,
-              label: "Tab Bar",
-              opensPage: true,
-              onPress: () => router.push("/settings/tab-bar"),
-            })}
-            {row({
-              icon: ICONS.discover,
-              label: "Discover",
-              value: discoverLayout.hydrated
-                ? `${sectionsOn} of ${discoverLayout.sections.length}`
-                : null,
-              opensPage: true,
-              onPress: () => router.push("/settings/discover"),
-            })}
-            {row({
-              icon: ICONS.search,
-              label: "Search",
-              value: searchLayout.hydrated
-                ? `${searchSectionsOn} of ${searchLayout.sections.length}`
-                : null,
-              opensPage: true,
-              onPress: () => router.push("/settings/search"),
-            })}
-            {row({
-              icon: ICONS.artistPage,
-              label: "Artist Page",
-              value: artistPageLayout.hydrated
-                ? `${artistSectionsOn} of ${artistPageLayout.sections.length}`
-                : null,
-              opensPage: true,
-              onPress: () => router.push("/settings/artist-page"),
-            })}
-            {/* Aurral lets only admins read or change the download worker. */}
-            {user?.role === "admin"
+            {hasAccount
               ? row({
-                  icon: ICONS.flows,
-                  label: "Flows",
+                  icon: ICONS.sharedLinks,
+                  label: "Shared Links",
+                  value: sharedLinks?.length
+                    ? String(sharedLinks.length)
+                    : null,
                   opensPage: true,
-                  onPress: () => router.push("/settings/flows"),
+                  onPress: () => router.push("/settings/shared-links"),
                 })
               : null}
-          </FieldGroup.Section>
-          {hasAccount || isShazamAvailable || IS_ANDROID ? (
-            <FieldGroup.Section>
-              {hasAccount
-                ? row({
-                    icon: ICONS.sharedLinks,
-                    label: "Shared Links",
-                    value: sharedLinks?.length
-                      ? String(sharedLinks.length)
+            {isShazamAvailable
+              ? row({
+                  icon: ICONS.shazamHistory,
+                  label: "Shazam History",
+                  value:
+                    shazamHistory.entries.length > 0
+                      ? String(shazamHistory.entries.length)
                       : null,
-                    opensPage: true,
-                    onPress: () => router.push("/settings/shared-links"),
-                  })
-                : null}
-              {isShazamAvailable
-                ? row({
-                    icon: ICONS.shazamHistory,
-                    label: "Shazam History",
-                    value:
-                      shazamHistory.entries.length > 0
-                        ? String(shazamHistory.entries.length)
-                        : null,
-                    opensPage: true,
-                    onPress: () => router.push("/settings/shazam-history"),
-                  })
-                : null}
-              {/* iPhone opens another company's links only in its own app,
+                  opensPage: true,
+                  onPress: () => router.push("/settings/shazam-history"),
+                })
+              : null}
+            {/* iPhone opens another company's links only in its own app,
                   so there's nothing to turn on there. */}
-              {IS_ANDROID
-                ? row({
-                    icon: ICONS.openLinks,
-                    label: "Open Links",
-                    opensPage: true,
-                    onPress: () => router.push("/settings/open-links"),
-                  })
-                : null}
-            </FieldGroup.Section>
-          ) : null}
-          <FieldGroup.Section>
-            {row({
-              icon: ICONS.server,
-              label: "Server",
-              value: serverUrl ? hostOf(serverUrl) : null,
-              opensPage: true,
-              onPress: () => router.push("/settings/server"),
-            })}
-            {row({
-              icon: ICONS.about,
-              label: "About",
-              opensPage: true,
-              onPress: () => router.push("/settings/about"),
-            })}
-          </FieldGroup.Section>
-          <FieldGroup.Section>
-            {row({
-              icon: ICONS.signOut,
-              label: logout.isPending ? "Signing Out…" : "Sign Out",
-              destructive: true,
-              disabled: logout.isPending,
-              onPress: () => signOut(),
-            })}
-            {signedInCount > 1
+            {IS_ANDROID
               ? row({
-                  label: "Sign Out of All Accounts",
-                  action: true,
-                  disabled: logout.isPending,
-                  onPress: confirmSignOutOfAll,
-                })
-              : null}
-            {__DEV__
-              ? row({
-                  label: "Invalidate Session (debug)",
-                  onPress: () => setAuthToken("invalid-token-for-testing"),
+                  icon: ICONS.openLinks,
+                  label: "Open Links",
+                  opensPage: true,
+                  onPress: () => router.push("/settings/open-links"),
                 })
               : null}
           </FieldGroup.Section>
-        </FieldGroup>
-      </Host>
+        ) : null}
+        <FieldGroup.Section>
+          {row({
+            icon: ICONS.server,
+            label: "Server",
+            value: serverUrl ? hostOf(serverUrl) : null,
+            opensPage: true,
+            onPress: () => router.push("/settings/server"),
+          })}
+          {row({
+            icon: ICONS.about,
+            label: "About",
+            opensPage: true,
+            onPress: () => router.push("/settings/about"),
+          })}
+        </FieldGroup.Section>
+        <FieldGroup.Section>
+          {row({
+            icon: ICONS.signOut,
+            label: logout.isPending ? "Signing Out…" : "Sign Out",
+            destructive: true,
+            disabled: logout.isPending,
+            onPress: () => signOut(),
+          })}
+          {signedInCount > 1
+            ? row({
+                label: "Sign Out of All Accounts",
+                action: true,
+                disabled: logout.isPending,
+                onPress: confirmSignOutOfAll,
+              })
+            : null}
+          {__DEV__
+            ? row({
+                label: "Invalidate Session (debug)",
+                onPress: () => setAuthToken("invalid-token-for-testing"),
+              })
+            : null}
+        </FieldGroup.Section>
+      </SettingsForm>
     </>
   );
 }

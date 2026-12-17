@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import {
   AssistChip,
   Column,
@@ -9,8 +8,8 @@ import {
   Text,
 } from "@expo/ui/jetpack-compose";
 import { useState } from "react";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { ThemedHost } from "@/components/ui/ThemedHost";
+import { useColors } from "@/hooks/use-colors";
 import type { MonitoringChoice } from "@/lib/monitoring-rules";
 import {
   NO_CUSTOM_RULES_SUBTITLE,
@@ -34,8 +33,7 @@ export function ArtistLibraryCapsule({
   onRemove,
   triggerColor,
 }: ArtistLibraryCapsuleProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme];
+  const colors = useColors();
   const [expanded, setExpanded] = useState(false);
   const canSelect = !!onSelect && choice !== null;
 
@@ -62,7 +60,7 @@ export function ArtistLibraryCapsule({
   const hasMenu = items.length > 0 || !!onRemove;
 
   return (
-    <Host matchContents colorScheme={scheme}>
+    <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
         onDismissRequest={() => setExpanded(false)}
@@ -155,6 +153,6 @@ export function ArtistLibraryCapsule({
           ) : null}
         </DropdownMenu.Items>
       </DropdownMenu>
-    </Host>
+    </ThemedHost>
   );
 }

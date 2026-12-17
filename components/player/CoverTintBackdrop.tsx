@@ -10,7 +10,7 @@ const TINT_TRANSITION = {
 } as const;
 
 type CoverTintBackdropProps = {
-  /** From useCoverTint. */
+  /** From useCoverTint or usePlayingTint. */
   tint: string;
   /** Where the fade into the background starts and ends, as fractions of the backdrop's height. */
   fadeStops: readonly [number, number];

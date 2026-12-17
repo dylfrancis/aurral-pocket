@@ -208,6 +208,7 @@ export {
   useCastDeviceName,
   useCurrentTrack,
   useHasQueue,
+  useNextTrack,
   usePlaybackState,
   usePlayerModes,
   usePlayerStatus,

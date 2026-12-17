@@ -51,7 +51,7 @@ import {
 import { StyleSheet } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TrendingChartScreen } from "@/components/discover/TrendingChartScreen";
-import { Colors } from "@/constants/theme";
+import { pickLimeAccent } from "@/test-support/accent";
 import { ApiError } from "@/lib/api/client";
 import {
   getActiveLibraryDownloads,
@@ -227,12 +227,13 @@ describe("a genre chart", () => {
       ],
     });
     mockPlayerStatus = { isPlaying: true, currentId: "42" };
+    const { brandStrong } = pickLimeAccent("light");
 
     await renderScreen({ chart: "132", name: "Pop" });
 
     expect(await screen.findByLabelText("Pause Song 2")).toBeTruthy();
     expect(StyleSheet.flatten(screen.getByText("Song 2").props.style)).toEqual(
-      expect.objectContaining({ color: Colors.light.brandStrong }),
+      expect.objectContaining({ color: brandStrong }),
     );
   });
 

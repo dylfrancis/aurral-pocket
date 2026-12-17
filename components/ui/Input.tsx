@@ -5,19 +5,20 @@ import {
   StyleSheet,
 } from "react-native";
 import { forwardRef } from "react";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { Colors, Fonts, Radius } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
+import type { Palette } from "@/lib/theme/palette";
 
-export const inputThemedStyle = (colorScheme: "light" | "dark") => {
-  const colors = Colors[colorScheme];
-  return {
+export const inputThemedStyle = (
+  colors: Pick<Palette, "inputBackground" | "inputText">,
+) =>
+  ({
     backgroundColor: colors.inputBackground,
     color: colors.inputText,
     ...Fonts.regular,
-  } as const;
-};
+  }) as const;
 
-export const inputBaseStyle = StyleSheet.create({
+const inputBaseStyle = StyleSheet.create({
   input: {
     width: "100%",
     height: 50,
@@ -29,13 +30,12 @@ export const inputBaseStyle = StyleSheet.create({
 
 export const Input = forwardRef<TextInputInstance, TextInputProps>(
   function Input({ style, ...rest }, ref) {
-    const colorScheme = useColorScheme();
-    const colors = Colors[colorScheme];
+    const colors = useColors();
 
     return (
       <TextInput
         ref={ref}
-        style={[inputBaseStyle, inputThemedStyle(colorScheme), style]}
+        style={[inputBaseStyle, inputThemedStyle(colors), style]}
         placeholderTextColor={colors.placeholder}
         autoCapitalize="none"
         autoCorrect={false}
