@@ -1,0 +1,60 @@
+name: Engine Android
+
+# The audio engine's Android tests (modules/react-native-nitro-player), in the
+# generated Android project. Only the engine's Android code starts it. For a
+# React Native or Nitro bump, start it from the Actions tab.
+on:
+  push:
+    branches: [main, "release/**"]
+    paths:
+      - "modules/react-native-nitro-player/android/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/android/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/shared/**"
+      - ".github/workflows/engine-android.yml"
+  pull_request:
+    paths:
+      - "modules/react-native-nitro-player/android/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/android/**"
+      - "modules/react-native-nitro-player/nitrogen/generated/shared/**"
+      - ".github/workflows/engine-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: npm ci
+
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Run the engine's tests
+        working-directory: android
+        run: ./gradlew :react-native-nitro-player:testDebugUnitTest
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-android-tests
+          path: modules/react-native-nitro-player/android/build/reports/tests/
+

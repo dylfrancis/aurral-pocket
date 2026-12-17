@@ -84,7 +84,7 @@ export function onAurralConnect(url: string): boolean {
   return /(^|\.)aurral\.dev(:\d+)?$/i.test(hostOf(url));
 }
 
-/** What the engine patch holds at most on iOS. Android's holds fewer. */
+/** What the engine holds at most on iOS. Android's holds fewer. */
 const CAST_QUEUE_SIZE = 50;
 const CAST_QUEUE_AHEAD = 40;
 

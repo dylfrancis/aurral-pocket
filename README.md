@@ -156,17 +156,18 @@ lib/              API client, player, offline saves, and domain logic
 modules/shazam/   Local Expo module wrapping ShazamKit on iOS and Android
 modules/link-settings/ Local Expo module reading Android's Open by default state
 modules/tailscale/ Local Expo module wrapping the gateway and client certificates
+modules/react-native-nitro-player/ The audio engine, Pocket's copy of react-native-nitro-player (see its POCKET.md)
 gateway/          Go: the in-app Tailscale node, client certificates, and the loopback proxy
 plugins/          Expo config plugins (background audio)
 patches/          patch-package fixes for dependencies
-scripts/          API contract check, Shazam setup and the gateway build
+scripts/          API contract check, Shazam setup, the gateway build and the engine's update and iOS tests
 docs/             Privacy policy and the Docker test stack
 assets/           Images and fonts
 __tests__/        Jest tests
 test-support/     Shared Jest mocks
 ```
 
-Built with Expo SDK 58 (React Native 0.88, React 19.3), Expo Router, TanStack Query, Reanimated and `react-native-nitro-player`.
+Built with Expo SDK 58 (React Native 0.88, React 19.3), Expo Router, TanStack Query, Reanimated and a copy of `react-native-nitro-player`.
 
 ## Contributing
 

@@ -1,0 +1,92 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["nitroplayer"],
+  "ios": {
+    "iosModuleName": "NitroPlayer"
+  },
+  "android": {
+    "androidNamespace": ["nitroplayer"],
+    "androidCxxLibName": "NitroPlayer"
+  },
+  "autolinking": {
+    "PlayerQueue": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridPlayerQueue"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridPlayerQueue"
+      }
+    },
+    "TrackPlayer": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridTrackPlayer"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridTrackPlayer"
+      }
+    },
+    "AndroidAutoMediaLibrary": {
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridAndroidAutoMediaLibrary"
+      }
+    },
+    "AudioDevices": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridAudioDevices"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridAudioDevices"
+      }
+    },
+    "AudioRoutePicker": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridAudioRoutePicker"
+      }
+    },
+    "CarPlay": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridCarPlay"
+      }
+    },
+    "Cast": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridCast"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridCast"
+      }
+    },
+    "DownloadManager": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridDownloadManager"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridDownloadManager"
+      }
+    },
+    "Equalizer": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridEqualizer"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridEqualizer"
+      }
+    }
+  },
+  "ignorePaths": ["**/node_modules"]
+}
