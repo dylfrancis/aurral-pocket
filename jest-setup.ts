@@ -345,6 +345,13 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
 
+// keyboard-controller has no native module under Jest, and it throws at
+// import time. Install the mock the library ships.
+jest.mock("react-native-keyboard-controller", () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("react-native-keyboard-controller/jest"),
+);
+
 // The native ShazamKit module isn't linked under Jest; default to "unavailable"
 // so importers are safe. The hook test overrides this with a controllable mock.
 jest.mock("@/modules/shazam", () => ({

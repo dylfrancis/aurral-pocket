@@ -17,6 +17,22 @@ import {
 
 type ScreenColors = { background: string; text: string; subtle: string };
 
+/** Library › Albums, which Discover's Recently Added row also opens. */
+export function albumsScreen(colors: ScreenColors) {
+  return (
+    <Stack.Screen
+      key="albums"
+      name="albums"
+      options={{
+        title: "Albums",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.albums, colors),
+      }}
+    />
+  );
+}
+
 /** An album, an artist and every page the artist page opens. */
 export function artistScreens(colors: ScreenColors) {
   return [
@@ -181,12 +197,41 @@ export function discoverScreens(colors: ScreenColors) {
     />,
     editorialPlaylistScreen(),
     <Stack.Screen
-      key="browse/[group]"
-      name="browse/[group]"
+      key="explore/[category]"
+      name="explore/[category]"
+      options={({ route }) => ({
+        title: (route.params as { name?: string })?.name ?? "Explore",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+      })}
+    />,
+    <Stack.Screen
+      key="explore/genres"
+      name="explore/genres"
+      options={{
+        title: "Genres",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.exploreGenres, colors),
+      }}
+    />,
+    <Stack.Screen
+      key="keep-exploring"
+      name="keep-exploring"
+      options={{
+        title: "Keep Exploring",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+      }}
+    />,
+    <Stack.Screen
+      key="explore-playlists"
+      name="explore-playlists"
       options={({ route }) => ({
         title: (route.params as { name?: string })?.name ?? "Playlists",
-        headerLargeTitleEnabled: false,
+        headerLargeTitleEnabled: true,
         headerBackButtonDisplayMode: "minimal",
+        ...layoutSearchBar(SEARCH_PLACEHOLDERS.explorePlaylists, colors),
       })}
     />,
     <Stack.Screen
@@ -211,15 +256,6 @@ export function discoverScreens(colors: ScreenColors) {
         title: (route.params as { q?: string })?.q ?? "Results",
         headerBackButtonDisplayMode: "minimal",
       })}
-    />,
-    <Stack.Screen
-      key="releases"
-      name="releases"
-      options={{
-        title: "Releases",
-        headerLargeTitleEnabled: false,
-        headerBackButtonDisplayMode: "minimal",
-      }}
     />,
     <Stack.Screen
       key="nearby-shows"

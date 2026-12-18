@@ -2,10 +2,6 @@ jest.mock("@/hooks/discover", () => ({
   useNearbyShows: jest.fn(),
 }));
 
-jest.mock("@/hooks/auth/use-has-permission", () => ({
-  useHasPermission: jest.fn(),
-}));
-
 // A bottom sheet, which needs Reanimated's native side.
 jest.mock("@/components/discover/NearbyZipEditorSheet", () => ({
   NearbyZipEditorSheet: () => null,
@@ -32,11 +28,9 @@ jest.mock("@/components/ui/Skeleton", () => {
 import { render, fireEvent } from "@testing-library/react-native";
 import { ShowsNearYouSection } from "@/components/discover/ShowsNearYouSection";
 import { useNearbyShows } from "@/hooks/discover";
-import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import type { ConcertEvent } from "@/lib/types/search";
 
 const mockUseNearbyShows = useNearbyShows as unknown as jest.Mock;
-const mockUseHasPermission = useHasPermission as unknown as jest.Mock;
 
 const baseProps = {
   onShowPress: jest.fn(),
@@ -58,17 +52,27 @@ const show = (
   ...overrides,
 });
 
+const CINCINNATI = {
+  source: "ip",
+  resolved: true,
+  city: "Cincinnati",
+  label: "Cincinnati, OH, US",
+};
+
+const mockChooseYourLocation = jest.fn();
+
 function nearby(overrides: Record<string, unknown> = {}) {
   mockUseNearbyShows.mockReturnValue({
     data: undefined,
+    location: CINCINNATI,
     isLoading: false,
     errorMessage: null,
     mode: "ip",
     appliedZip: "",
     appliedCountry: "",
-    hydrated: true,
-    setMode: jest.fn(),
-    setAppliedZip: jest.fn(),
+    saving: false,
+    chooseYourLocation: mockChooseYourLocation,
+    saveZip: jest.fn(),
     locationLabel: "Cincinnati, OH, US",
     ...overrides,
   });
@@ -76,17 +80,16 @@ function nearby(overrides: Record<string, unknown> = {}) {
 
 const located = (shows: ConcertEvent[]) => ({
   configured: true,
-  location: { resolved: true, city: "Cincinnati", label: "Cincinnati, OH, US" },
+  location: CINCINNATI,
   shows,
 });
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockUseHasPermission.mockReturnValue(() => false);
 });
 
 describe("ShowsNearYouSection", () => {
-  it("shows loading rows in the rail's style", async () => {
+  it("shows loading tiles", async () => {
     nearby({ isLoading: true });
 
     const { getByTestId } = await render(
@@ -96,53 +99,41 @@ describe("ShowsNearYouSection", () => {
     expect(getByTestId("shows-near-you-skeleton")).toBeTruthy();
   });
 
-  it.each([
-    [
-      true,
-      "Add a Ticketmaster key in Aurral's web Settings → Discovery to find nearby shows.",
-    ],
-    [false, "An admin needs to add a Ticketmaster key to find nearby shows."],
-  ])(
-    "explains a missing Ticketmaster key (can manage the server: %s)",
-    async (canManage, message) => {
-      mockUseHasPermission.mockReturnValue(
-        (permission: string) => canManage && permission === "accessSettings",
-      );
-      nearby({ data: { configured: false, location: null, shows: [] } });
+  it("asks for a location until one is saved, and saves Your Location", async () => {
+    nearby({ location: null, mode: null });
 
-      const { getByText, queryByLabelText } = await render(
-        <ShowsNearYouSection {...baseProps} />,
-      );
+    const { getByText, queryByLabelText } = await render(
+      <ShowsNearYouSection {...baseProps} />,
+    );
+    await fireEvent.press(getByText("Your Location"));
 
-      expect(getByText("Ticketmaster not configured")).toBeTruthy();
-      expect(getByText(message)).toBeTruthy();
-      expect(queryByLabelText(/^Location,/)).toBeNull();
-    },
-  );
+    expect(getByText("Find concerts by artists you listen to.")).toBeTruthy();
+    expect(queryByLabelText(/^Location,/)).toBeNull();
+    expect(mockChooseYourLocation).toHaveBeenCalled();
+  });
 
   it("says why the shows couldn't load, with the location menu to fix it", async () => {
-    nearby({
-      mode: "zip",
-      appliedZip: "00000",
-      data: { configured: true, location: { resolved: false }, shows: [] },
-      errorMessage: "ZIP or postal code not found.",
-    });
+    nearby({ errorMessage: "Network request failed" });
 
     const { getByText, getByLabelText } = await render(
       <ShowsNearYouSection {...baseProps} />,
     );
 
     expect(getByText("Could not load nearby shows.")).toBeTruthy();
-    expect(getByText("ZIP or postal code not found.")).toBeTruthy();
-    expect(getByLabelText("Location, Location")).toBeTruthy();
+    expect(getByText("Network request failed")).toBeTruthy();
+    expect(getByLabelText("Location, Cincinnati")).toBeTruthy();
   });
 
-  it("asks for a location when ZIP is picked but not entered", async () => {
-    nearby({ mode: "zip", appliedZip: "" });
+  it("says when the saved ZIP couldn't be placed", async () => {
+    nearby({
+      location: { source: "zip", resolved: false, postalCode: "00000" },
+      mode: "zip",
+      appliedZip: "00000",
+    });
 
     const { getByText } = await render(<ShowsNearYouSection {...baseProps} />);
 
-    expect(getByText("Location not set")).toBeTruthy();
+    expect(getByText("ZIP or postal code not found.")).toBeTruthy();
   });
 
   it("says when nothing nearby matched", async () => {
@@ -153,26 +144,6 @@ describe("ShowsNearYouSection", () => {
     expect(
       getByText("No matching shows near Cincinnati, OH, US."),
     ).toBeTruthy();
-  });
-
-  it.each([
-    ["list", 4],
-    ["square", 6],
-    ["wide", 6],
-  ] as const)("draws the %s style with %i shows", async (feedStyle, count) => {
-    nearby({
-      data: located(
-        Array.from({ length: 6 }, (_, i) =>
-          show({ id: `s${i}`, artistNames: [`Artist ${i}`] }),
-        ),
-      ),
-    });
-
-    const { getAllByText } = await render(
-      <ShowsNearYouSection {...baseProps} feedStyle={feedStyle} />,
-    );
-
-    expect(getAllByText(/^Artist \d$/)).toHaveLength(count);
   });
 
   it("opens a show's tickets", async () => {

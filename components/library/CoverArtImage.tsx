@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { PixelRatio, StyleSheet, View } from "react-native";
 import { Image, type ImageStyle } from "expo-image";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { useCoversNear } from "@/components/ui/LazyCovers";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import {
@@ -63,6 +64,7 @@ export function CoverArtImage({
   // too.
   const borderRadius =
     borderRadiusProp ?? (type === "artist" ? CIRCLE_RADIUS : 8);
+  const near = useCoversNear();
   // Kept per record, because list cells are recycled for other records.
   const recordKey = `${type}:${coverUrl ?? ""}:${mbid}`;
   const [failures, setFailures] = useState({ recordKey, uris: [] as string[] });
@@ -88,7 +90,7 @@ export function CoverArtImage({
   // with the photo the lookup would find.
   const mbidLookup = useCoverArtUrl({
     type,
-    mbid: listed || coverPending || artistImage ? undefined : mbid,
+    mbid: !near || listed || coverPending || artistImage ? undefined : mbid,
     hints,
   });
   const source =
@@ -105,6 +107,18 @@ export function CoverArtImage({
     size === "fill"
       ? { width: "100%" as const, aspectRatio: 1 }
       : { width: size, height: size };
+
+  if (!near) {
+    return (
+      <View
+        style={[
+          sizeStyle,
+          { borderRadius, backgroundColor: colors.card },
+          style,
+        ]}
+      />
+    );
+  }
 
   if (!isLoading && !source) {
     if (fallback) return fallback;

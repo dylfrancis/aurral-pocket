@@ -1,3 +1,7 @@
+jest.mock("expo-localization", () => ({
+  getCalendars: () => [{ timeZone: "America/New_York" }],
+}));
+
 jest.mock("@/lib/api/client", () => ({
   api: {
     get: jest.fn(),
@@ -22,7 +26,6 @@ import {
   addArtist,
   getSimilarArtists,
   getDiscovery,
-  getRecentlyAdded,
   getRecentReleases,
   getReleaseFeed,
   getNearbyShows,
@@ -311,29 +314,6 @@ describe("getDiscovery", () => {
   });
 });
 
-describe("getRecentlyAdded", () => {
-  it("calls GET /library/recent and returns the array", async () => {
-    const response = [
-      {
-        id: "1",
-        mbid: "mbid-1",
-        artistName: "Radiohead",
-        addedAt: "2026-04-01T00:00:00Z",
-      },
-    ];
-    mockApi.get.mockResolvedValue(response);
-
-    const result = await getRecentlyAdded();
-    expect(mockApi.get).toHaveBeenCalledWith("/library/recent");
-    expect(result).toEqual(response);
-  });
-
-  it("propagates errors", async () => {
-    mockApi.get.mockRejectedValue(new Error("401"));
-    await expect(getRecentlyAdded()).rejects.toThrow("401");
-  });
-});
-
 describe("getRecentReleases", () => {
   it("calls GET /library/recent-releases and returns the array", async () => {
     const response = [
@@ -373,40 +353,16 @@ describe("getReleaseFeed", () => {
 });
 
 describe("getNearbyShows", () => {
-  const emptyResponse = {
-    configured: true,
-    location: null,
-    shows: [],
-  };
-
-  it("calls GET /discover/nearby-shows without params when nothing is provided", async () => {
-    mockApi.get.mockResolvedValue(emptyResponse);
+  it("asks for the shows near the location saved with Aurral", async () => {
+    mockApi.get.mockResolvedValue({
+      configured: true,
+      location: null,
+      shows: [],
+    });
 
     await getNearbyShows();
-    expect(mockApi.get).toHaveBeenCalledWith("/discover/nearby-shows", {
-      params: undefined,
-    });
-  });
 
-  it.each([
-    [{ zip: "10001" }, { zip: "10001" }],
-    [
-      { zip: "75001", country: "FR" },
-      { zip: "75001", country: "FR" },
-    ],
-    [{ zip: "", country: "" }, undefined],
-  ])("sends the location %o as %o", async (location, params) => {
-    mockApi.get.mockResolvedValue(emptyResponse);
-
-    await getNearbyShows(location);
-    expect(mockApi.get).toHaveBeenCalledWith("/discover/nearby-shows", {
-      params,
-    });
-  });
-
-  it("propagates errors", async () => {
-    mockApi.get.mockRejectedValue(new Error("503"));
-    await expect(getNearbyShows()).rejects.toThrow("503");
+    expect(mockApi.get).toHaveBeenCalledWith("/discover/nearby-shows");
   });
 });
 
@@ -422,7 +378,10 @@ describe("Browse playlists", () => {
     expect(mockApi.get.mock.calls).toEqual([
       ["/discover/playlists", { params: undefined }],
       ["/discover/playlists", { params: { scope: "featured" } }],
-      ["/discover/playlists/made-for-you"],
+      [
+        "/discover/playlists/made-for-you",
+        { params: { timeZone: "America/New_York" } },
+      ],
       ["/discover/playlists/deezer/878989033"],
     ]);
   });

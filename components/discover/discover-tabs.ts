@@ -1,4 +1,4 @@
-export type DiscoverTab = "forYou" | "recommended" | "playlists" | "trending";
+export type DiscoverTab = "forYou" | "explore" | "newReleases" | "trending";
 
 export type DiscoverTabsProps = {
   selected: DiscoverTab;
@@ -7,7 +7,7 @@ export type DiscoverTabsProps = {
 
 export const DISCOVER_TABS: readonly { id: DiscoverTab; label: string }[] = [
   { id: "forYou", label: "For You" },
-  { id: "recommended", label: "Recommended" },
-  { id: "playlists", label: "Playlists" },
+  { id: "explore", label: "Explore" },
+  { id: "newReleases", label: "New Releases" },
   { id: "trending", label: "Trending" },
 ];

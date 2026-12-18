@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { deviceTimeZone } from "./explore";
 import type {
   SearchArtistsResponse,
   SearchArtistsWire,
@@ -20,7 +21,6 @@ import type {
   EditorialShelfResponse,
   EditorialShelfScope,
   MadeForYouResponse,
-  RecentlyAddedResponse,
   RecentReleasesResponse,
   ReleaseFeedResponse,
   ReleaseWindow,
@@ -162,10 +162,6 @@ export async function getDiscovery() {
   return api.get<DiscoveryResponse>("/discover");
 }
 
-export async function getRecentlyAdded() {
-  return api.get<RecentlyAddedResponse>("/library/recent");
-}
-
 export async function getRecentReleases() {
   return api.get<RecentReleasesResponse>("/library/recent-releases");
 }
@@ -188,7 +184,9 @@ export async function getEditorialShelf(scope?: EditorialShelfScope) {
 }
 
 export async function getMadeForYou() {
-  return api.get<MadeForYouResponse>("/discover/playlists/made-for-you");
+  return api.get<MadeForYouResponse>("/discover/playlists/made-for-you", {
+    params: { timeZone: deviceTimeZone() },
+  });
 }
 
 export async function getEditorialPlaylist(
@@ -229,17 +227,7 @@ export async function getTrendingGenreChart(genreId: string) {
   );
 }
 
-export async function getNearbyShows({
-  zip,
-  country,
-}: {
-  zip?: string;
-  country?: string;
-} = {}): Promise<NearbyShowsResponse> {
-  const params: Record<string, string> = {};
-  if (zip) params.zip = zip;
-  if (country) params.country = country;
-  return api.get<NearbyShowsResponse>("/discover/nearby-shows", {
-    params: Object.keys(params).length > 0 ? params : undefined,
-  });
+/** Shows near the location saved with Aurral; none until one is saved. */
+export async function getNearbyShows(): Promise<NearbyShowsResponse> {
+  return api.get<NearbyShowsResponse>("/discover/nearby-shows");
 }

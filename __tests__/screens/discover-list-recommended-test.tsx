@@ -37,6 +37,10 @@ jest.mock("@/hooks/discover", () => ({
   useRecentlyAdded: () => ({ data: undefined, isLoading: false }),
 }));
 
+jest.mock("@/lib/api/discovery-feedback", () => ({
+  getDiscoveryFeedback: jest.fn(),
+}));
+
 jest.mock("@/hooks/search/use-library-lookup", () => ({
   useLibraryLookup: () => ({ isInLibrary: () => false }),
 }));
@@ -79,8 +83,10 @@ jest.mock("@/components/artist/AlbumCategorySkeleton", () => ({
 }));
 
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import DiscoverListScreen from "@/app/(app)/(tabs)/(discover,library)/list/[kind]";
 import { useDiscovery } from "@/hooks/discover";
+import { getDiscoveryFeedback } from "@/lib/api/discovery-feedback";
 import type { DiscoveryArtist } from "@/lib/types/search";
 
 const artist = (
@@ -100,8 +106,20 @@ const artist = (
   ...overrides,
 });
 
+function renderList() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <DiscoverListScreen />
+    </QueryClientProvider>,
+  );
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
+  (getDiscoveryFeedback as jest.Mock).mockResolvedValue([]);
   (useDiscovery as jest.Mock).mockReturnValue({
     data: {
       recommendations: [
@@ -129,7 +147,7 @@ const names = () =>
 describe("Recommended list", () => {
   it("opens on a rail's filter and switches filters from the pills", async () => {
     mockParams = { kind: "recommended", filter: "seed", value: "Slowdive" };
-    await render(<DiscoverListScreen />);
+    await renderList();
 
     expect(mockSetOptions).toHaveBeenCalledWith({ title: "Recommended" });
     expect(
@@ -146,11 +164,28 @@ describe("Recommended list", () => {
 
   it("sorts from the toolbar menu", async () => {
     mockParams = { kind: "recommended", filter: "all" };
-    await render(<DiscoverListScreen />);
+    await renderList();
     expect(names()).toEqual(["Ride", "Codeine", "Lush"]);
 
     await fireEvent.press(screen.getByText("Name A-Z"));
 
     expect(names()).toEqual(["Codeine", "Lush", "Ride"]);
+  });
+
+  it("leaves out an artist blocked from Discover, as For You's rows do", async () => {
+    (getDiscoveryFeedback as jest.Mock).mockResolvedValue([
+      {
+        id: "1",
+        artistId: "lush",
+        artistName: "Lush",
+        action: "block_artist",
+        sourceContext: null,
+      },
+    ]);
+    mockParams = { kind: "recommended", filter: "all" };
+    await renderList();
+
+    expect(await screen.findByText("Close to home 2")).toBeTruthy();
+    expect(names()).toEqual(["Ride", "Codeine"]);
   });
 });
