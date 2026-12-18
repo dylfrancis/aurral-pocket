@@ -350,9 +350,6 @@
       "links": [],
       "tunnel": "string"
     },
-    "GET /users/me/discover-layout": {
-      "layout": "null"
-    },
     "GET /users/me/listening-history": {
       "koito": "null",
       "listenbrainz": "null"
