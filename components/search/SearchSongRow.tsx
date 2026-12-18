@@ -1,6 +1,7 @@
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { MediaRow } from "@/components/ui/MediaRow";
+import { useCurrentTrack } from "@/lib/player/player-store";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import type { LibrarySearchTrack } from "@/lib/types/search";
 
@@ -17,6 +18,11 @@ export function SearchSongRow({
   /** From a swipe on the row. Omitted, the row doesn't swipe. */
   onQueue?: (place: QueuePlace) => void;
 }) {
+  // `useTrackPlayback`'s `isCurrent`: the displayed track carries the song's
+  // own id, so a queued copy ("72#2") still lights the row.
+  const currentId = useCurrentTrack()?.id ?? null;
+  const isCurrent = currentId !== null && currentId === String(track.id);
+
   return (
     <SwipeToQueue
       rowKey={track.id}
@@ -27,6 +33,7 @@ export function SearchSongRow({
         mbid={track.albumMbid}
         coverUrl={track.coverUrl ?? undefined}
         title={track.title}
+        active={isCurrent}
         subtitle={[track.artistName, track.albumTitle]
           .filter(Boolean)
           .join(" · ")}

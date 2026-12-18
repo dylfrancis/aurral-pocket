@@ -3,6 +3,7 @@ import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { MediaRow } from "@/components/ui/MediaRow";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { albumTrackArtist } from "@/hooks/library/album-track-context";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import type { AlbumTrack } from "@/lib/types/library";
@@ -27,6 +28,7 @@ export function SongRow({
   markSaved?: boolean;
 }) {
   const trackId = String(track.id);
+  const { isCurrent } = useTrackPlayback(trackId);
   const song = useMemo(
     () =>
       markFavorite
@@ -54,6 +56,7 @@ export function SongRow({
         mbid={track.album?.mbid}
         coverUrl={track.album?.coverUrl}
         title={track.trackName}
+        active={isCurrent}
         subtitle={[albumTrackArtist(track), track.album?.albumName]
           .filter(Boolean)
           .join(" · ")}

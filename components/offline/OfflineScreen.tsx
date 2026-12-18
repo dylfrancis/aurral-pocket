@@ -31,6 +31,7 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { useStartQueue } from "@/hooks/player/use-start-queue";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { ListPlayRow } from "@/components/library/ListPlayRow";
 import { albumCoverHints } from "@/hooks/player/queue-covers";
 import { toPlayableTrack, type SavedTrack } from "@/lib/player/saved-queue";
@@ -135,25 +136,13 @@ export function OfflineScreen() {
       case "song": {
         const { save, song } = row;
         return (
-          <SwipeToQueue
-            rowKey={song.id}
+          <SavedSongRow
+            save={save}
+            song={song}
+            onPress={() => void playSongs(savedSongs, song.id)}
+            onOpenActions={() => openSongActions(song.track)}
             onQueue={(place) => queueSavedSong(song.track, place)}
-          >
-            <MediaRow
-              image={<SongArtwork track={song.track} />}
-              title={song.track.title}
-              subtitle={subtitleOf(save, song.track.artist)}
-              showChevron={false}
-              trailing={
-                <TrackMenuButton
-                  trackName={song.track.title}
-                  onPress={() => openSongActions(song.track)}
-                />
-              }
-              onPress={() => void playSongs(savedSongs, song.id)}
-              onLongPress={() => openSongActions(song.track)}
-            />
-          </SwipeToQueue>
+          />
         );
       }
     }
@@ -203,6 +192,43 @@ export function OfflineScreen() {
         onClose={trackActions.close}
       />
     </>
+  );
+}
+
+/** A song saved on its own: lit while the player is on it, playing or paused. */
+function SavedSongRow({
+  save,
+  song,
+  onPress,
+  onOpenActions,
+  onQueue,
+}: {
+  save: SaveStatus;
+  song: SavedSong;
+  onPress: () => void;
+  onOpenActions: () => void;
+  onQueue: (place: QueuePlace) => void;
+}) {
+  const { isCurrent } = useTrackPlayback(song.id);
+
+  return (
+    <SwipeToQueue rowKey={song.id} onQueue={onQueue}>
+      <MediaRow
+        image={<SongArtwork track={song.track} />}
+        title={song.track.title}
+        active={isCurrent}
+        subtitle={subtitleOf(save, song.track.artist)}
+        showChevron={false}
+        trailing={
+          <TrackMenuButton
+            trackName={song.track.title}
+            onPress={onOpenActions}
+          />
+        }
+        onPress={onPress}
+        onLongPress={onOpenActions}
+      />
+    </SwipeToQueue>
   );
 }
 

@@ -15,6 +15,8 @@ jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   playNextInQueue: jest.fn(),
   addToQueue: jest.fn(),
+  useCurrentTrack: jest.fn(() => null),
+  usePlaybackState: jest.fn(() => "stopped"),
 }));
 
 jest.mock("@/hooks/library/use-library-view", () =>

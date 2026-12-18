@@ -4,6 +4,12 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
+jest.mock("@/lib/player/player", () => ({
+  ...jest.requireActual("@/lib/player/player"),
+  useCurrentTrack: jest.fn(() => null),
+  usePlaybackState: jest.fn(() => "stopped"),
+}));
+
 jest.mock("@shopify/flash-list", () => {
   const { FlatList } = require("react-native");
   return { FlashList: FlatList };
@@ -47,6 +53,7 @@ jest.mock("@/lib/api/library", () => ({
   getAlbumCover: jest.fn(() => Promise.resolve({ images: [] })),
 }));
 
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getAlbumCover } from "@/lib/api/library";
@@ -59,7 +66,12 @@ import {
   saveSong,
   setSavedLibraryUser,
 } from "@/lib/offline/saved-library";
-import { forgetQueue } from "@/lib/player/player";
+import { Colors } from "@/constants/theme";
+import {
+  forgetQueue,
+  useCurrentTrack,
+  usePlaybackState,
+} from "@/lib/player/player";
 import { PlayerQueue } from "react-native-nitro-player";
 import { downloads } from "@/test-support/expo-file-system";
 import type { FlowJob } from "@/lib/types/flow";
@@ -297,4 +309,38 @@ it("opens a saved song's ⋯ on an album song's sheet, to queue it or take it of
     await settle();
   });
   expect(screen.queryByText("Teardrop")).toBeNull();
+});
+
+it("tints the current saved song, even while paused, and leaves the other songs plain", async () => {
+  const song = (id: string, title: string) => ({
+    id,
+    title,
+    artist: "Massive Attack",
+    album: "Mezzanine",
+    duration: 0,
+    url: "https://music.example/stream",
+    artwork: null,
+    streamPath: `/library/canonical-stream/30/${id}`,
+    coverPath: null,
+    trackMbid: null,
+    artistMbid: null,
+    albumMbid: null,
+    favorite: null,
+    audioFormat: "FLAC",
+  });
+  saveSong(song("s1", "Angel"));
+  saveSong(song("s2", "Teardrop"));
+  await settle();
+  await finishDownloads(40_000_000);
+  (useCurrentTrack as jest.Mock).mockReturnValue({ id: "s2" });
+  (usePlaybackState as jest.Mock).mockReturnValue("paused");
+
+  await renderScreen();
+
+  expect(StyleSheet.flatten(screen.getByText("Teardrop").props.style)).toEqual(
+    expect.objectContaining({ color: Colors.light.brandStrong }),
+  );
+  expect(StyleSheet.flatten(screen.getByText("Angel").props.style)).toEqual(
+    expect.objectContaining({ color: Colors.light.text }),
+  );
 });

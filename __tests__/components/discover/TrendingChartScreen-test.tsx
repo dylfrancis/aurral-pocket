@@ -28,6 +28,9 @@ jest.mock("@/lib/player/player", () => ({
   pauseClip: jest.fn(),
   playItem: jest.fn(() => Promise.resolve()),
   resume: jest.fn(),
+  useCurrentTrack: () =>
+    mockPlayerStatus.currentId ? { id: mockPlayerStatus.currentId } : null,
+  usePlaybackState: () => (mockPlayerStatus.isPlaying ? "playing" : "stopped"),
   usePlayerStatus: () => mockPlayerStatus,
 }));
 
@@ -233,6 +236,30 @@ describe("a genre chart", () => {
     expect(await screen.findByLabelText("Pause Song 2")).toBeTruthy();
     expect(StyleSheet.flatten(screen.getByText("Song 2").props.style)).toEqual(
       expect.objectContaining({ color: Colors.light.brandStrong }),
+    );
+  });
+
+  it("keeps a paused Library song's title tinted, as album rows do", async () => {
+    mockGetGenre.mockResolvedValue({
+      id: 132,
+      name: "Pop",
+      region: "US",
+      updatedAt: 1794180681766,
+      items: [
+        song(1),
+        { ...song(2), owned: { id: "42" } as LibraryQueueTrack },
+      ],
+    });
+    mockPlayerStatus = { isPlaying: false, currentId: "42" };
+
+    await renderScreen({ chart: "132", name: "Pop" });
+
+    expect(await screen.findByText("Song 2")).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByText("Song 2").props.style)).toEqual(
+      expect.objectContaining({ color: Colors.light.brandStrong }),
+    );
+    expect(StyleSheet.flatten(screen.getByText("Song 1").props.style)).toEqual(
+      expect.objectContaining({ color: Colors.light.text }),
     );
   });
 

@@ -7,6 +7,7 @@ import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Text } from "@/components/ui/Text";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { editorialTrackRequest } from "@/lib/library-downloads";
 import type { EditorialTrack, TrendingMovement } from "@/lib/types/search";
@@ -56,6 +57,8 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
 }: Props) {
   const colors = useColors();
   const { track } = item;
+  // The id the player holds the song under, as `rowPlayerId` maps chart rows.
+  const { isCurrent } = useTrackPlayback(track.owned?.id ?? item.id);
   const libraryRequest = useMemo(
     () =>
       offerLibraryAdd && !track.owned
@@ -120,7 +123,7 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
           <Text
             variant="body"
             numberOfLines={1}
-            style={isPlaying ? { color: colors.brandStrong } : undefined}
+            style={isCurrent ? { color: colors.brandStrong } : undefined}
           >
             {track.trackName}
           </Text>

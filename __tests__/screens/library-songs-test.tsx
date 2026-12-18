@@ -8,6 +8,8 @@ jest.mock("@/lib/api/library", () => ({
 }));
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
+  useCurrentTrack: jest.fn(() => null),
+  usePlaybackState: jest.fn(() => "stopped"),
 }));
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({ serverUrl: "https://music.example", token: "token" }),
