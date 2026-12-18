@@ -1067,6 +1067,24 @@ describe("loudness", () => {
     const record = JSON.parse((await storage.getItem("saved_offline"))!);
     expect(record.files["71"].loudness).toBe(-7);
   });
+
+  it("measures a file Aurral replaced again, though the player heard the old one", async () => {
+    start();
+    serveLoudness("-9.5");
+    lib.setSavedLibraryUser(1);
+    require("@/lib/player/loudness").askLoudness(["/library/stream/12/71"]);
+    await saveAndFinish("12", [track("71", { bitrateKbps: 900 })]);
+    expect(lib.savedLoudness("71")).toBe(-9.5);
+
+    serveLoudness("-6");
+    const { albumFiles } = require("@/lib/offline/saved-versions");
+    await lib.followServerFiles(
+      albumFiles([track("71", { bitrateKbps: 2_100 })]),
+    );
+    await finishAll();
+
+    expect(lib.savedLoudness("71")).toBe(-6);
+  });
 });
 
 /** Lets every file waiting to save finish, one at a time. */
@@ -1362,6 +1380,9 @@ describe("the Offline Saves quality", () => {
     expect(lib.isSavedFilePath("71", "/documents/saved-offline/71.flac")).toBe(
       true,
     );
+    expect(
+      lib.savedCopyQuality("71", "/documents/saved-offline/71.flac"),
+    ).toEqual({ audioFormat: "FLAC", bitrateKbps: 900 });
     const changed: string[][] = [];
     lib.onSavedFilesChange((ids) => changed.push(ids));
 
@@ -1514,6 +1535,207 @@ describe("the Offline Saves quality", () => {
     expect(await lib.countSavedAtOtherQuality()).toBe(0);
     saveAt("aac");
     expect(await lib.countSavedAtOtherQuality()).toBe(1);
+  });
+});
+
+describe("a song whose file Aurral replaced", () => {
+  const mp3: Partial<Track> = {
+    quality: "MPEG 1 Layer 3",
+    streamFormat: "mp3",
+    bitrateKbps: 320,
+  };
+  const flacFile: Partial<Track> = { bitrateKbps: 900, size: 30_000 };
+  const aacCopy = (kbps: number) => `${DIRECTORY}/71_r1_aac-${kbps}.aac`;
+
+  /** Lossless files are saved as AAC, and lossy ones as they are. */
+  function saveLosslessAsAac(kbps = 192) {
+    const settings = require("@/lib/player/playback-settings");
+    const { transcoding } = settings.getPlaybackSettings();
+    settings.setPlaybackSettings({
+      transcoding: {
+        ...transcoding,
+        offline: { format: "aac", kbps, losslessOnly: true },
+      },
+    });
+  }
+
+  /** Favorites saves 71 as an MP3, as it reads the song. */
+  async function savedMp3Favorite() {
+    start();
+    lib.setSavedLibraryUser(1);
+    saveLosslessAsAac();
+    const { libraryTrackFields } = require("@/lib/player/track-item");
+    const { toSavedTrack } = require("@/lib/player/saved-queue");
+    const row = track("71", mp3);
+    const fields = libraryTrackFields(row, {
+      albumTitle: "Kid A",
+      artistName: "Radiohead",
+      coverPath: null,
+      artworkUrl: null,
+      albumMbid: null,
+      artistMbid: null,
+    });
+    await lib.setFavoritesSave("songs");
+    await lib.applyFavorites({
+      songs: [{ track: toSavedTrack(fields), row }],
+      albums: [],
+    });
+    await finishAll();
+  }
+
+  /** A fresh read that lists `tracks` as Aurral has them now. */
+  async function read(...tracks: Track[]) {
+    const { albumFiles } = require("@/lib/offline/saved-versions");
+    await lib.followServerFiles(albumFiles(tracks));
+    await settle();
+  }
+
+  it("saves it again from the new file, playing the old copy as itself until the new one is whole", async () => {
+    await savedMp3Favorite();
+    const old = "/documents/saved-offline/71.mp3";
+    expect(lib.savedFilePath("71")).toBe(old);
+
+    await read(track("71", flacFile));
+
+    const resave = fs.downloads.at(-1)!;
+    expect(resave).toMatchObject({
+      url: `${SERVER}/api/library/stream/12/71?format=aac&maxBitRate=192&token=token-1`,
+      destination: aacCopy(192),
+    });
+    expect(lib.savedFilePath("71")).toBe(old);
+    expect(lib.savedCopyQuality("71", old)).toEqual({
+      audioFormat: "MP3",
+      bitrateKbps: 320,
+    });
+
+    resave.finish(200);
+    await settle();
+    const copy = "/documents/saved-offline/71_r1_aac-192.aac";
+    expect(lib.savedFilePath("71")).toBe(copy);
+    expect(lib.savedCopyQuality("71", copy)).toEqual({
+      audioFormat: "AAC",
+      bitrateKbps: 192,
+    });
+    expect(fs.fakeFileExists(`${DIRECTORY}/71.mp3`)).toBe(false);
+  });
+
+  it("tries again at the next read when the new file can't be saved", async () => {
+    await savedMp3Favorite();
+    await read(track("71", flacFile));
+    fs.downloads.at(-1)!.fail("HTTP 404");
+    await settle();
+    const old = "/documents/saved-offline/71.mp3";
+    expect(lib.savedFilePath("71")).toBe(old);
+    expect(lib.savedCopyQuality("71", old)).toEqual({
+      audioFormat: "MP3",
+      bitrateKbps: 320,
+    });
+    const tried = fs.downloads.length;
+
+    await read(track("71", flacFile));
+
+    expect(fs.downloads).toHaveLength(tried + 1);
+    expect(fs.downloads.at(-1)!.destination).toBe(aacCopy(192));
+  });
+
+  it.each([
+    {
+      case: "a tag edit, which changes only its size",
+      row: track("71", { ...mp3, size: 1_200 }),
+    },
+    {
+      case: "the song's file on another album",
+      row: track("71", { ...flacFile, streamPath: "/library/stream/13/71" }),
+    },
+  ])("saves nothing again for $case", async ({ row }) => {
+    await savedMp3Favorite();
+
+    await read(row);
+
+    expect(fs.downloads).toHaveLength(0);
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.mp3");
+  });
+
+  it("keeps the playing song's old copy beside a new one at the same quality, until the player moves on", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    await saveAndFinish("12", [track("71", { bitrateKbps: 900 })]);
+    lib.setPlayingTrack("71");
+
+    await read(track("71", { bitrateKbps: 2_100, size: 60_000 }));
+    const resave = fs.downloads.at(-1)!;
+    expect(resave.destination).toBe(`${DIRECTORY}/71_r1.flac`);
+    resave.finish(60_000);
+    await settle();
+
+    const old = "/documents/saved-offline/71.flac";
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71_r1.flac");
+    expect(lib.savedCopyQuality("71", old)).toEqual({
+      audioFormat: "FLAC",
+      bitrateKbps: 900,
+    });
+    lib.setPlayingTrack("72");
+    expect(fs.fakeFileExists(`${DIRECTORY}/71.flac`)).toBe(false);
+  });
+
+  it("starts a song still saving over from the new file", async () => {
+    start();
+    lib.setSavedLibraryUser(1);
+    lib.saveAlbum({ ref: "12", route, tracks: [track("71", mp3)] });
+    await settle();
+    const first = fs.downloads[0];
+    expect(first.destination).toBe(`${DIRECTORY}/71.mp3`);
+
+    await read(track("71", flacFile));
+
+    expect(first.cancelled).toBe(true);
+    const again = fs.downloads.at(-1)!;
+    expect(again.destination).toBe(`${DIRECTORY}/71_r1.flac`);
+    again.finish(30_000);
+    await settle();
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71_r1.flac");
+  });
+
+  it("still saves it again after a restart", async () => {
+    await savedMp3Favorite();
+    await read(track("71", flacFile));
+    const record = await storage.getItem("saved_offline");
+    // No download outlives the run, so only the record says what's left.
+    require("@/test-support/system-downloads").resetFakeSystemDownloads();
+
+    start({ record: JSON.parse(record!), files: { "71.mp3": 1_000 } });
+    await storage.setItem(
+      "playback_settings",
+      JSON.stringify({
+        transcoding: {
+          offline: { format: "aac", kbps: 192, losslessOnly: true },
+        },
+      }),
+    );
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(fs.downloads.map((download) => download.destination)).toEqual([
+      aacCopy(192),
+    ]);
+    expect(
+      lib.savedCopyQuality("71", "/documents/saved-offline/71.mp3"),
+    ).toEqual({ audioFormat: "MP3", bitrateKbps: 320 });
+  });
+
+  it("saves it again at a quality chosen meanwhile, without asking about it", async () => {
+    await savedMp3Favorite();
+    await read(track("71", flacFile));
+
+    saveLosslessAsAac(256);
+    await settle();
+
+    expect(await lib.countSavedAtOtherQuality()).toBe(0);
+    expect(
+      fs.downloads
+        .filter((download) => !download.cancelled)
+        .map((download) => download.destination),
+    ).toEqual([aacCopy(256)]);
   });
 });
 

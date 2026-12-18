@@ -102,3 +102,10 @@ export function forgetLoudness(): void {
   asking.clear();
   measured.clear();
 }
+
+/** Aurral replaced the path's file, so it's asked again. */
+export function forgetLoudnessOf(streamPath: string): void {
+  asking.get(streamPath)?.abort();
+  asking.delete(streamPath);
+  measured.delete(streamPath);
+}

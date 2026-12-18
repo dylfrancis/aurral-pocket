@@ -22,6 +22,7 @@ import {
 import { isMetered, isOffline } from "@/lib/offline/network";
 import {
   isSavedFilePath,
+  savedCopyQuality,
   savedFilePath,
   savedTranscode,
 } from "@/lib/offline/saved-library";
@@ -282,8 +283,9 @@ export function withCurrentToken(item: PlayerTrack): PlayerTrack {
 
 /**
  * A queued track as it plays from `engineUrl`, or from its file without one:
- * a converted file or stream shows its own format, and a track still waiting
- * for its conversion is marked so, rather than show the original's.
+ * a converted file or stream shows its own format, a saved copy that of the
+ * file it was made from, and a track still waiting for its conversion is
+ * marked so, rather than show the original's.
  */
 export function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
   if (player.casting) {
@@ -297,10 +299,9 @@ export function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
       : queued;
   }
   const url = engineUrl || localFilePath(queued);
+  const saved = url ? savedCopyQuality(queued.id, url) : undefined;
   const converted = url
-    ? (cachedTranscode(queued.id, url) ??
-      savedTranscode(queued.id, url) ??
-      conversionOfUrl(url))
+    ? (cachedTranscode(queued.id, url) ?? conversionOfUrl(url))
     : undefined;
   // Online, Always Play Saved Copies off can pass a saved copy over. One
   // the engine already has stays named until the track ends.
@@ -310,6 +311,14 @@ export function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
     !(url && isSavedFilePath(queued.id, url))
       ? { ...queued, savedCopyUnused: true as const }
       : queued;
+  if (saved) {
+    // A save from a read that had no bitrate takes the queue's, for the same
+    // format.
+    const bitrateKbps =
+      saved.bitrateKbps ??
+      (saved.audioFormat === queued.audioFormat ? queued.bitrateKbps : null);
+    return { ...shown, ...saved, bitrateKbps };
+  }
   if (converted) {
     return {
       ...shown,

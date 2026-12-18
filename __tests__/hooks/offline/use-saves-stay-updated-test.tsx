@@ -20,11 +20,16 @@ const mockApplyFavorites = jest.fn((_input: unknown) => Promise.resolve());
 const mockRefreshSavedPlaylist = jest.fn((_input: unknown) =>
   Promise.resolve(),
 );
+const mockFollowServerFiles = jest.fn((_files: Record<string, unknown>) =>
+  Promise.resolve(),
+);
 jest.mock("@/lib/offline/saved-library", () => ({
   useFavoritesSave: () => mockFavoritesSave,
   useKeptPlaylistIds: () => mockKeptPlaylistIds,
   applyFavorites: (input: unknown) => mockApplyFavorites(input),
   refreshSavedPlaylist: (input: unknown) => mockRefreshSavedPlaylist(input),
+  followServerFiles: (files: Record<string, unknown>) =>
+    mockFollowServerFiles(files),
 }));
 
 import React from "react";
@@ -37,7 +42,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { useSavesStayUpdated } from "@/hooks/offline/use-saves-stay-updated";
 import { getPlaylistJobs } from "@/lib/api/flow";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
-import { libraryKeys } from "@/lib/query-keys";
+import { flowKeys, libraryKeys } from "@/lib/query-keys";
 import type { FlowJob } from "@/lib/types/flow";
 import type { CanonicalPage, Track } from "@/lib/types/library";
 
@@ -170,6 +175,37 @@ describe("useSavesStayUpdated", () => {
     await act(async () => finishToggle());
     await settle();
     expect(mockApplyFavorites).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the saved files each fresh read of Favorites, an album or a playlist's finished songs, but not a heart's guess", async () => {
+    mockFavoritesSave = "songs";
+    serveFavorites([song("1")]);
+    await renderHook(() => useSavesStayUpdated(), { wrapper });
+    await settle();
+
+    await act(() =>
+      client.fetchQuery({
+        queryKey: libraryKeys.tracks("4"),
+        queryFn: () => [song("2")],
+      }),
+    );
+    await act(() =>
+      client.fetchQuery({
+        queryKey: flowKeys.jobs("pl-1"),
+        queryFn: () =>
+          [
+            { id: "a", status: "done" },
+            { id: "b", status: "downloading" },
+          ] as FlowJob[],
+      }),
+    );
+    await act(async () => {
+      client.setQueryData(libraryKeys.tracks("5"), [song("3")]);
+    });
+
+    expect(
+      mockFollowServerFiles.mock.calls.map(([files]) => Object.keys(files)),
+    ).toEqual([["1"], ["2"], ["a"]]);
   });
 
   it("brings each Keep Updated playlist in line with its read", async () => {

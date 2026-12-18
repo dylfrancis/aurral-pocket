@@ -1611,6 +1611,15 @@ function bringAddedAfterEngineJump(id: string, waiting: PlayerTrack[]): void {
 }
 
 /**
+ * The queue's own item behind a track the player shows. The shown track names
+ * the format it plays in, such as a conversion's, and the queue's names the
+ * file's. The track itself when the queue doesn't hold it.
+ */
+export function queuedTrack(shown: PlayerTrack): PlayerTrack {
+  return player.queueOrder[entryIndex(entryIdOf(shown))] ?? shown;
+}
+
+/**
  * Add tracks to the end of the listener's own queue, which plays before the
  * rest of the album or playlist. Returns how many were queued; zero means no
  * track was playable. A song already queued, the playing one included, goes in

@@ -93,6 +93,12 @@ export type FileSource = {
   /** As the player names it, such as "FLAC". */
   format: string | null;
   kbps: number | null;
+  /**
+   * How many times Aurral's file for the song has been replaced while it was
+   * saved. It names the copies, so a new file's copy can sit beside the old
+   * file's at the same quality. Absent for the first file.
+   */
+  revision?: number;
 };
 
 /**
@@ -124,6 +130,11 @@ export type SavedFile = FileVersion & {
    * until the new one is whole.
    */
   resave?: true;
+  /**
+   * The file Aurral has now, when it replaced the one the copy on the phone
+   * came from. The copy saved again comes from this one.
+   */
+  newSource?: FileSource;
   /** Aurral's measurement in LUFS, for levelling the file offline. */
   loudness?: number;
   /**
@@ -196,6 +207,7 @@ export function parseRecord(raw: string | null): SavedRecord {
             loudness,
             lyrics,
             source,
+            newSource,
             transcode,
             resave,
             volume,
@@ -207,6 +219,7 @@ export function parseRecord(raw: string | null): SavedRecord {
             ...(Number.isFinite(loudness) ? { loudness } : {}),
             ...(isLyricsMark(lyrics) ? { lyrics } : {}),
             ...(isFileSource(source) ? { source } : {}),
+            ...(isFileSource(newSource) ? { newSource } : {}),
             ...(isTranscode(transcode) ? { transcode } : {}),
             ...(resave === true ? { resave } : {}),
             ...(typeof volume === "string" && volume ? { volume } : {}),
@@ -301,7 +314,9 @@ function isFileSource(value: unknown): value is FileSource {
     typeof value.name === "string" &&
     typeof value.bytes === "number" &&
     (value.format === null || typeof value.format === "string") &&
-    (value.kbps === null || typeof value.kbps === "number")
+    (value.kbps === null || typeof value.kbps === "number") &&
+    (value.revision === undefined ||
+      (Number.isInteger(value.revision) && Number(value.revision) > 0))
   );
 }
 

@@ -45,6 +45,7 @@ import {
   parseRecord,
   stringifyRecord,
   type FavoritesSaveMode,
+  type FileSource,
   type FileVersion,
   type LyricsMark,
   type SavedAlbum,
@@ -56,11 +57,15 @@ import {
 import {
   albumFiles,
   jobFiles,
+  latestSource,
+  sameSource,
   songFile,
+  unsaved,
   urlFor,
   wantedVersion,
   withFlacCopies,
   withoutResave,
+  withServerSource,
   withSources,
   withVersion,
 } from "@/lib/offline/saved-versions";
@@ -72,6 +77,7 @@ import {
   takeSystemDownloads,
 } from "@/lib/offline/system-downloads";
 import {
+  forgetLoudnessOf,
   knownLoudness,
   levelingChoice,
   onLoudnessMeasured,
@@ -84,6 +90,7 @@ import {
 } from "@/lib/player/playback-settings";
 import {
   saveQualityKey,
+  TRANSCODE_OUTPUT,
   type TranscodeProfile,
   type TranscodeRequest,
 } from "@/lib/player/transcoding";
@@ -134,6 +141,10 @@ import type { Lyrics, LyricsLookup } from "@/lib/types/lyrics";
  * original, or a smaller copy Aurral converts. A change of quality leaves the
  * files already on the phone as they are, unless they're saved again; each
  * then plays from its old copy until the new one is whole.
+ *
+ * Aurral keeps a song's id when it replaces the song's file. A read that
+ * lists a saved song with another format or bitrate saves it again, and the
+ * old copy plays, as itself, until the new one is whole.
  *
  * On Android a file can go to an SD card instead, chosen in Settings when it
  * starts. Changing the choice moves nothing. While a card is out, its songs
@@ -291,8 +302,10 @@ let lyricsSettingOn: boolean | null = null;
 let followedSaveQuality: TranscodeProfile | null = null;
 /** The player's current track, whose file stays until it moves on. */
 let playingTrackId: string | null = null;
+/** A copy on the phone, and the server's file it came from. */
+type Copy = FileVersion & { source: FileSource };
 /** Copies a new one replaced while the player was on them, by track id. */
-const retired = new Map<string, FileVersion>();
+const retired = new Map<string, Copy>();
 const listeners = createListeners();
 const refusedListeners = createListeners();
 const fileListeners = createListeners<[trackIds: string[]]>();
@@ -574,7 +587,7 @@ function reconcile(
         if (inFlight.has(id)) continue;
         const onDisk = new File(directory, file.name);
         if (file.bytes !== null) {
-          result[id] = onDisk.exists ? file : { ...file, bytes: null };
+          result[id] = onDisk.exists ? file : unsaved(file);
         } else if (
           onDisk.exists &&
           file.expectedBytes > 0 &&
@@ -789,7 +802,7 @@ export function forgetLostSave(trackId: string): boolean {
   } catch {
     return false;
   }
-  commit({ files: { ...snapshot.files, [trackId]: { ...file, bytes: null } } });
+  commit({ files: { ...snapshot.files, [trackId]: unsaved(file) } });
   void saveWaitingFiles();
   return true;
 }
@@ -1121,6 +1134,35 @@ export function refreshSavedPlaylist(input: {
 
 function sameIds(a: { id: string }[], b: { id: string }[]): boolean {
   return a.length === b.length && a.every((entry, i) => entry.id === b[i].id);
+}
+
+/**
+ * Follows Aurral's files as a fresh read lists them. A saved file whose song
+ * now has another file is saved again from it, and one not yet on the phone
+ * starts over with it. Files the record doesn't know are left out.
+ */
+export function followServerFiles(
+  read: Record<string, SavedFile>,
+): Promise<void> {
+  return load().then(() => {
+    let files = snapshot.files;
+    for (const [id, seen] of Object.entries(read)) {
+      const file = files[id];
+      // Another album's copy of the track can have a file of its own.
+      if (!file || file.streamPath !== seen.streamPath) continue;
+      const next = withServerSource(id, file, seen.source);
+      if (next === file) continue;
+      if (files === snapshot.files) files = { ...files };
+      files[id] = next;
+      // A download going, and a measurement heard, are of the file it replaced.
+      cancelSave(id);
+      attempts.delete(id);
+      forgetLoudnessOf(seen.streamPath);
+    }
+    if (files === snapshot.files) return;
+    commit({ files });
+    void saveWaitingFiles();
+  });
 }
 
 /**
@@ -1531,6 +1573,7 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
   }
 
   const startGeneration = libraryGeneration;
+  const from = latestSource(file);
   const download = {
     cancel: () => {},
     cancelled: false,
@@ -1553,13 +1596,29 @@ async function saveFile(trackId: string, file: SavedFile): Promise<void> {
     // with the phone locked. The file goes only if no save still wants it.
     const current = snapshot.files[trackId];
     const replaces = current?.bytes != null && !samePlace(current, version);
-    if (!current || (current.bytes !== null && !(current.resave && replaces))) {
-      if (!current || !samePlace(current, version)) deleteQuietly(destination);
+    // Aurral replaced the file while it came.
+    const outdated = !!current && !sameSource(latestSource(current), from);
+    if (
+      !current ||
+      outdated ||
+      (current.bytes !== null && !(current.resave && replaces))
+    ) {
+      if (
+        !current ||
+        !samePlace(current, version) ||
+        (outdated && current.bytes === null)
+      ) {
+        deleteQuietly(destination);
+      }
       return;
     }
     attempts.delete(trackId);
+    // Aurral measured the file this one replaced.
+    const { newSource, loudness, ...kept } = current;
     replaceFile(trackId, {
-      ...withVersion(current, version),
+      ...withVersion(kept, version),
+      source: newSource ?? current.source,
+      ...(newSource || loudness === undefined ? {} : { loudness }),
       bytes: saved.size || version.expectedBytes,
       failed: false,
     });
@@ -1651,20 +1710,26 @@ async function afterFailure(
     return;
   }
   // A copy that can't be saved again leaves the one on the phone as it is.
+  // One from a file Aurral replaced is tried again at the next read.
   attempts.delete(trackId);
-  if (file.resave) replaceFile(trackId, withoutResave(file));
+  if (file.resave || file.newSource) {
+    const { newSource: _newSource, ...kept } = withoutResave(file);
+    replaceFile(trackId, kept);
+  }
 }
 
 /**
  * The copy a new one replaced. The player's current track keeps it until the
  * player moves on: deleting a file mid-play breaks a seek.
  */
-function retire(trackId: string, old: FileVersion): void {
+function retire(trackId: string, old: Copy): void {
   deleteRetired(trackId);
   if (trackId === playingTrackId) {
     retired.set(trackId, {
       name: old.name,
       expectedBytes: old.expectedBytes,
+      source: old.source,
+      ...(old.flacCopy ? { flacCopy: old.flacCopy } : {}),
       ...(old.transcode ? { transcode: old.transcode } : {}),
       ...(old.volume ? { volume: old.volume } : {}),
     });
@@ -1704,18 +1769,42 @@ export function onSavedFilesChange(
 }
 
 /**
- * The quality a saved copy was converted to, for the file the player is on.
- * Undefined for the original, the FLAC copy, or a path that isn't saved.
+ * The quality a saved copy was converted to. Undefined for the original, the
+ * FLAC copy, or a track that isn't saved.
  */
-export function savedTranscode(
-  trackId: string,
-  path?: string,
-): TranscodeRequest | undefined {
+export function savedTranscode(trackId: string): TranscodeRequest | undefined {
   const file = snapshot.files[trackId];
   if (!file || !savedTrackIds.has(trackId)) return undefined;
-  if (path === undefined || isPathOf(file, path)) return file.transcode;
+  return file.transcode;
+}
+
+/**
+ * The format and bitrate to show for the saved copy at `path`: a
+ * conversion's own, or those of the server's file it came from, which can
+ * differ from the server's file now. Undefined for a path that isn't saved,
+ * or a file the server never named a format for.
+ */
+export function savedCopyQuality(
+  trackId: string,
+  path: string,
+): { audioFormat: string; bitrateKbps: number | null } | undefined {
+  const file = snapshot.files[trackId];
+  if (!file || !savedTrackIds.has(trackId)) return undefined;
   const old = retired.get(trackId);
-  return old && isPathOf(old, path) ? old.transcode : undefined;
+  const copy = isPathOf(file, path)
+    ? file
+    : old && isPathOf(old, path)
+      ? old
+      : undefined;
+  if (copy?.transcode) {
+    return {
+      audioFormat: TRANSCODE_OUTPUT[copy.transcode.format].label,
+      bitrateKbps: copy.transcode.kbps,
+    };
+  }
+  return copy?.source.format
+    ? { audioFormat: copy.source.format, bitrateKbps: copy.source.kbps }
+    : undefined;
 }
 
 function isPathOf(version: FileVersion, path: string): boolean {
@@ -1731,14 +1820,20 @@ export function isSavedFilePath(trackId: string, path: string): boolean {
   return isPathOf(file, path) || (old !== undefined && isPathOf(old, path));
 }
 
-/** Follows a change of Offline Saves: nothing is saved again until asked. */
+/**
+ * Follows a change of Offline Saves: nothing is saved again until asked,
+ * except a file Aurral replaced, which is saved at the new quality.
+ */
 function followSaveQuality(quality: TranscodeProfile): void {
   const was = followedSaveQuality;
   if (was === null || saveQualityKey(was) === saveQualityKey(quality)) return;
   followedSaveQuality = quality;
-  const files = mapFiles(snapshot.files, (file) =>
-    file.resave ? withoutResave(file) : file,
-  );
+  const files = mapFiles(snapshot.files, (file) => {
+    if (file.newSource && file.bytes !== null) {
+      return file.resave ? file : { ...file, resave: true };
+    }
+    return file.resave ? withoutResave(file) : file;
+  });
   if (files !== snapshot.files) commit({ files });
   // A file saving again stops with the rest. One not yet on the phone starts
   // again at the new quality.
@@ -1754,11 +1849,16 @@ function followSaveQuality(quality: TranscodeProfile): void {
   }
 }
 
+/** A file Aurral replaced isn't counted: it's saved again either way. */
 function savedAtOtherQuality(): string[] {
   const ids = new Set(itemsOf(snapshot).flatMap(trackIdsOf));
   return [...ids].filter((id) => {
     const file = snapshot.files[id];
-    return file?.bytes != null && wantedVersion(id, file).name !== file.name;
+    return (
+      file?.bytes != null &&
+      !file.newSource &&
+      wantedVersion(id, file).name !== file.name
+    );
   });
 }
 

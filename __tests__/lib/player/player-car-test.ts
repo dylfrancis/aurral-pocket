@@ -18,6 +18,7 @@ jest.mock("@/lib/offline/saved-library", () => ({
   canPlayNow: () => true,
   savedLibraryReady: () => Promise.resolve(),
   savedTranscode: () => undefined,
+  savedCopyQuality: () => undefined,
   isSavedFilePath: () => false,
   onSavedFilesChange: () => () => {},
   setPlayingTrack: () => {},
