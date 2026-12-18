@@ -20,6 +20,9 @@
   <a href="https://github.com/sponsors/dylfrancis">
     <img src="https://img.shields.io/badge/sponsor-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor" />
   </a>
+  <a href="https://buymeacoffee.com/dylfrancis">
+    <img src="https://img.shields.io/badge/buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee" />
+  </a>
 </p>
 
 A mobile app for [Aurral](https://github.com/lklynet/aurral). Discover music, manage your library, and play it from your own server, online or offline.
@@ -175,7 +178,7 @@ Contributions are welcome. [CONTRIBUTING.md](./CONTRIBUTING.md) covers how to pr
 
 ## Sponsor
 
-If Pocket is useful to you, you can support its development through [GitHub Sponsors](https://github.com/sponsors/dylfrancis).
+If Pocket is useful to you, you can support its development through [GitHub Sponsors](https://github.com/sponsors/dylfrancis) or [Buy Me a Coffee](https://buymeacoffee.com/dylfrancis).
 
 ## AI disclosure
 
