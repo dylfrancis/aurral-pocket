@@ -47,7 +47,7 @@ export function useMatchArtist(libraryArtistId: string) {
         (old) => (old ? { ...old, mbid: result.mbid ?? "" } : old),
       );
       void invalidateLibraryIndex(queryClient);
-      invalidateOwnership(queryClient);
+      void invalidateOwnership(queryClient);
     },
   });
 }

@@ -17,19 +17,22 @@ import {
 import {
   getActiveLibraryDownloads,
   requestTrackDownload,
-  type ActiveLibraryDownloads,
   type TrackDownloadRequest,
   type TrackDownloadResult,
 } from "@/lib/api/library";
 import { notifyDone, notifyError } from "@/lib/feedback";
 import {
-  downloadsFinished,
+  goneDownloads,
   hasActiveDownloads,
   indexActiveDownloads,
   isSongDownloading,
+  onTheirWay,
   songRequestKey,
   withActiveSong,
+  withLandingSongs,
+  withSongsNotedSince,
   type ActiveDownloadIndex,
+  type ActiveDownloads,
   type SongDownloadState,
 } from "@/lib/library-downloads";
 import { useIsOffline } from "@/lib/offline/network";
@@ -44,6 +47,13 @@ type AddTrack = {
 
 /** As often as the web asks. */
 const ACTIVE_POLL_MS = 5_000;
+
+/**
+ * How long a download that left Aurral's list still shows on its way, for the
+ * scan that brings a finished one into the Library. One that hasn't landed by
+ * then is taken to have failed, and its row offers it again.
+ */
+const LANDING_MS = 15_000;
 
 /** Android shows only a toast's title, so the song goes there. */
 function resultTitle(trackName: string, result: TrackDownloadResult) {
@@ -78,26 +88,40 @@ let ownershipStaleUntilScan = false;
 export function rereadOwnershipAfterScan(queryClient: QueryClient) {
   if (!ownershipStaleUntilScan) return;
   ownershipStaleUntilScan = false;
-  invalidateOwnership(queryClient);
+  void invalidateOwnership(queryClient);
 }
 
 function activeDownloadsOptions(queryClient: QueryClient) {
   return queryOptions({
     queryKey: libraryKeys.activeDownloads(),
-    queryFn: async () => {
-      const before = queryClient.getQueryData<ActiveLibraryDownloads>(
-        libraryKeys.activeDownloads(),
-      );
-      const after = await getActiveLibraryDownloads();
-      // Gone from the list means finished or failed; only a new read of the
-      // Library says which. The scan that follows refreshes the Library index
-      // too, unless the socket is down.
-      if (downloadsFinished(before, after)) {
+    queryFn: async (): Promise<ActiveDownloads> => {
+      const key = libraryKeys.activeDownloads();
+      const before = queryClient.getQueryData<ActiveDownloads>(key);
+      const answer = await getActiveLibraryDownloads();
+      const current = queryClient.getQueryData<ActiveDownloads>(key);
+      const after = withSongsNotedSince(answer, before, current);
+      const now = Date.now();
+      const waiting = current?.landing ?? [];
+      const landing = waiting.filter(({ until }) => until > now);
+      const gone = goneDownloads(before, after);
+      if (gone) {
+        // Finished or failed; only a new read of the Library says which. The
+        // scan that follows refreshes the Library index too, unless the
+        // socket is down.
         ownershipStaleUntilScan = true;
         void invalidateLibraryIndex(queryClient);
-        invalidateOwnership(queryClient);
+        void invalidateOwnership(queryClient);
+        landing.push({ ...gone, until: now + LANDING_MS });
       }
-      return after;
+      if (landing.length < waiting.length) {
+        // The scan's report never reaches a phone whose live connection is
+        // down, so the Library is read again before a wait ends.
+        await Promise.all([
+          invalidateLibraryIndex(queryClient),
+          invalidateOwnership(queryClient),
+        ]);
+      }
+      return landing.length > 0 ? { ...after, landing } : after;
     },
     staleTime: ACTIVE_POLL_MS,
   });
@@ -113,8 +137,8 @@ export function useCanAddSongs() {
 }
 
 /**
- * Polls the Library's downloads every few seconds while any are queued or
- * running, so a row can show its song on the way. Mounted once, for the app:
+ * Polls the Library's downloads every few seconds while any are queued,
+ * running or waiting to land, so a row can show its song on the way. Mounted once, for the app:
  * each row's own read would set its own timer.
  */
 export function useActiveDownloadsPoll() {
@@ -123,19 +147,21 @@ export function useActiveDownloadsPoll() {
   useQuery({
     ...activeDownloadsOptions(queryClient),
     enabled: canAdd,
-    refetchInterval: (query) =>
-      hasActiveDownloads(query.state.data) ? ACTIVE_POLL_MS : false,
+    refetchInterval: ({ state: { data } }) =>
+      hasActiveDownloads(data) || !!data?.landing?.length
+        ? ACTIVE_POLL_MS
+        : false,
     // The layout that polls shows none of it.
     notifyOnChangeProps: [],
   });
 }
 
 // Built once per read, however many rows look a song up in it.
-const indexes = new WeakMap<ActiveLibraryDownloads, ActiveDownloadIndex>();
-function cachedIndex(active: ActiveLibraryDownloads) {
+const indexes = new WeakMap<ActiveDownloads, ActiveDownloadIndex>();
+function cachedIndex(active: ActiveDownloads) {
   let index = indexes.get(active);
   if (!index) {
-    index = indexActiveDownloads(active);
+    index = indexActiveDownloads(onTheirWay(active));
     indexes.set(active, index);
   }
   return index;
@@ -143,7 +169,8 @@ function cachedIndex(active: ActiveLibraryDownloads) {
 
 /**
  * Reads the app's downloads poll through `select`, for a row or a screen that
- * looks its songs up in it.
+ * looks its songs up in it. A song counts while Aurral lists it, and while it
+ * waits to land.
  */
 export function useActiveDownloads<T>(
   select: (index: ActiveDownloadIndex) => T,
@@ -159,41 +186,66 @@ export function useActiveDownloads<T>(
 
 export type TrackRequestOutcome = AddTrack & { result: TrackDownloadResult };
 
+const isQueued = ({ result }: TrackRequestOutcome) => !!result.queued;
+const isOwned = ({ result }: TrackRequestOutcome) =>
+  !result.queued && !!(result.alreadyOwned || result.reused);
+
+/**
+ * Shows songs the server accepted as on their way at once, before any read
+ * says so: a queued one as downloading, which starts the downloads poll, and
+ * one the Library has or a file it reused as waiting to land. Each song once,
+ * however often it's noted.
+ */
+export function noteTrackRequests(
+  queryClient: QueryClient,
+  outcomes: readonly TrackRequestOutcome[],
+) {
+  const queued = outcomes.filter(isQueued);
+  const owned = outcomes.filter(isOwned);
+  if (queued.length === 0 && owned.length === 0) return;
+  queryClient.setQueryData<ActiveDownloads>(
+    libraryKeys.activeDownloads(),
+    (active) => {
+      const listed = queued.reduce<ActiveDownloads | undefined>(
+        (list, { track }) => withActiveSong(list, track),
+        active,
+      );
+      return owned.length > 0
+        ? withLandingSongs(
+            listed,
+            owned.map(({ track }) => track),
+            Date.now() + LANDING_MS,
+          )
+        : listed;
+    },
+  );
+}
+
 /**
  * Brings the caches up to date after song requests the server accepted:
- * Activity lists them, a queued song shows as downloading at once and starts
- * the downloads poll, and a song the Library already had is reread as owned.
+ * Activity lists them, each shows on its way at once, a queued one is read
+ * again from the server, and a song the Library already had is reread as
+ * owned.
  */
 export async function afterTrackRequests(
   queryClient: QueryClient,
   outcomes: readonly TrackRequestOutcome[],
 ) {
   if (outcomes.length === 0) return;
+  noteTrackRequests(queryClient, outcomes);
   void queryClient.invalidateQueries({ queryKey: activityKeys.feedAll() });
-  const queued = outcomes.filter(({ result }) => result.queued);
-  if (queued.length > 0) {
-    // Listed as downloading now, not only once the next read says so.
-    queryClient.setQueryData<ActiveLibraryDownloads>(
-      libraryKeys.activeDownloads(),
-      (active) =>
-        queued.reduce<ActiveLibraryDownloads | undefined>(
-          (list, { track }) => withActiveSong(list, track),
-          active,
-        ),
-    );
+  if (outcomes.some(isQueued)) {
     void queryClient.invalidateQueries({
       queryKey: libraryKeys.activeDownloads(),
     });
   }
-  const owned = outcomes.filter(
-    ({ result }) => !result.queued && (result.alreadyOwned || result.reused),
-  );
+  const owned = outcomes.filter(isOwned);
   if (owned.length > 0) {
     // A moved file is indexed by the scan that follows.
     if (owned.some(({ result }) => result.reused)) {
       ownershipStaleUntilScan = true;
     }
-    invalidateOwnership(queryClient, { jobs: false });
+    void invalidateOwnership(queryClient, { jobs: false });
     await Promise.all(
       owned.map(({ requestKey }) => markJobOwned(queryClient, requestKey)),
     );

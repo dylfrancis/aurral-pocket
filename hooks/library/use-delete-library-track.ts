@@ -24,7 +24,7 @@ type DeleteTrack = { trackId: string; title: string };
 /** An album and its artist leave the Library with their last song. */
 function invalidateDeletedTrack(queryClient: QueryClient) {
   void invalidateLibraryIndex(queryClient);
-  invalidateOwnership(queryClient);
+  void invalidateOwnership(queryClient);
 }
 
 /**

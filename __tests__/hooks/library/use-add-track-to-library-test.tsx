@@ -96,13 +96,24 @@ beforeEach(() => {
   mockGetActive.mockResolvedValue(NOTHING);
 });
 
+let nowSpy: jest.SpyInstance | undefined;
+
+/** Moves Date.now on, for the poll's wait to end without fake timers. */
+function later(ms: number) {
+  const now = Date.now() + ms;
+  nowSpy?.mockRestore();
+  nowSpy = jest.spyOn(Date, "now").mockReturnValue(now);
+}
+
 afterEach(() => {
   client.clear();
   jest.useRealTimers();
+  nowSpy?.mockRestore();
+  nowSpy = undefined;
 });
 
 describe("useSongAdd", () => {
-  it("shows an added song on its way until its download leaves the list", async () => {
+  it("shows an added song on its way until its download has had time to land", async () => {
     const request = deferred<TrackDownloadResult>();
     mockRequest.mockReturnValue(request.promise);
     const { result } = await renderHook(() => useSongAdd(KARMA_POLICE), {
@@ -139,14 +150,72 @@ describe("useSongAdd", () => {
     await act(() =>
       client.refetchQueries({ queryKey: libraryKeys.activeDownloads() }),
     );
-    expect(result.current.state).toBe("idle");
+    // Aurral scans a finished song in only after it leaves the list.
+    expect(result.current.state).toBe("downloading");
     // Search, the charts and playlist pages list the song as the Library's
     // once it lands.
     expect(client.getQueryState(CATALOG)?.isInvalidated).toBe(true);
     expect(client.getQueryState(CHARTS)?.isInvalidated).toBe(true);
     expect(client.getQueryState(GENRE_CHART)?.isInvalidated).toBe(true);
     expect(client.getQueryState(NEW_RELEASES)?.isInvalidated).toBe(true);
+
+    // Not the Library's by the end of the wait: it failed.
+    later(15_000);
+    await act(() =>
+      client.refetchQueries({ queryKey: libraryKeys.activeDownloads() }),
+    );
+    expect(result.current.state).toBe("idle");
   });
+
+  it("doesn't take a song asked for during a read as finished", async () => {
+    mockRequest.mockResolvedValue({ success: true, queued: true });
+    const { result } = await renderHook(() => useSongAdd(KARMA_POLICE), {
+      wrapper,
+    });
+    await waitFor(() => expect(mockGetActive).toHaveBeenCalled());
+    const earlierRead = deferred<ActiveLibraryDownloads>();
+    mockGetActive.mockReturnValueOnce(earlierRead.promise);
+    void client.refetchQueries({ queryKey: libraryKeys.activeDownloads() });
+
+    mockGetActive.mockResolvedValue(
+      downloading([
+        {
+          mbid: "rec-karma",
+          artistName: "Radiohead",
+          trackName: "Karma Police",
+        },
+      ]),
+    );
+    await act(async () => result.current.add());
+    await act(async () => earlierRead.resolve(NOTHING));
+
+    expect(result.current.state).toBe("downloading");
+    expect(client.getQueryState(CATALOG)?.isInvalidated).toBe(false);
+  });
+
+  it.each<[string, TrackDownloadResult]>([
+    ["one the Library already has", { success: true, alreadyOwned: true }],
+    ["a file Aurral reused", { success: true, reused: true }],
+  ])(
+    "shows %s as on its way until the wait ends",
+    async (_song, requestResult) => {
+      mockRequest.mockResolvedValue(requestResult);
+      const { result } = await renderHook(() => useSongAdd(KARMA_POLICE), {
+        wrapper,
+      });
+      await waitFor(() => expect(mockGetActive).toHaveBeenCalled());
+
+      await act(async () => result.current.add());
+
+      await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+      expect(result.current.state).toBe("downloading");
+      later(15_000);
+      await act(() =>
+        client.refetchQueries({ queryKey: libraryKeys.activeDownloads() }),
+      );
+      expect(result.current.state).toBe("idle");
+    },
+  );
 
   it.each<[string, ActiveLibraryDownloads, string]>([
     [
@@ -205,7 +274,7 @@ describe("useSongAdd", () => {
 });
 
 describe("useActiveDownloadsPoll", () => {
-  it("asks every 5 s while something downloads, and stops once nothing does", async () => {
+  it("asks every 5 s while something downloads or waits to land, then stops", async () => {
     jest.useFakeTimers();
     mockGetActive.mockResolvedValue(
       downloading([{ mbid: null, artistName: "A", trackName: "B" }]),
@@ -214,10 +283,14 @@ describe("useActiveDownloadsPoll", () => {
     await waitFor(() => expect(mockGetActive).toHaveBeenCalledTimes(1));
 
     mockGetActive.mockResolvedValue(NOTHING);
-    await act(async () => jest.advanceTimersByTime(5_000));
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
     expect(mockGetActive).toHaveBeenCalledTimes(2);
 
-    await act(async () => jest.advanceTimersByTime(30_000));
-    expect(mockGetActive).toHaveBeenCalledTimes(2);
+    // The download that left waits 15 s to land.
+    await act(() => jest.advanceTimersByTimeAsync(15_000));
+    expect(mockGetActive).toHaveBeenCalledTimes(5);
+
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+    expect(mockGetActive).toHaveBeenCalledTimes(5);
   });
 });

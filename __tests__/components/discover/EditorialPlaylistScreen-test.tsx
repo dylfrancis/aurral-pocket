@@ -496,17 +496,17 @@ describe("songs the Library doesn't have", () => {
       client.refetchQueries({ queryKey: libraryKeys.activeDownloads() }),
     );
     await waitFor(() => expect(mockGetPlaylist).toHaveBeenCalledTimes(2));
-    await act(async () => jest.advanceTimersByTime(14_000));
+    await act(() => jest.advanceTimersByTimeAsync(14_000));
     expect(screen.getByLabelText("Lithium is downloading")).toBeTruthy();
 
-    await act(async () => jest.advanceTimersByTime(1_000));
+    // The downloads poll ends the wait on its next read.
+    await act(() => jest.advanceTimersByTimeAsync(6_000));
 
     expect(await screen.findByLabelText("Download Lithium")).toBeTruthy();
     expect(mockGetPlaylist).toHaveBeenCalledTimes(3);
   });
 
-  it("keeps a song's clock while Download Missing Songs is still asking for the rest", async () => {
-    jest.useFakeTimers();
+  it("shows a song as on its way once Aurral takes it, while Download Missing Songs asks for the rest", async () => {
     let acceptPolly!: (result: object) => void;
     mockRequestDownload
       .mockResolvedValueOnce({ success: true, queued: true })
@@ -519,16 +519,13 @@ describe("songs the Library doesn't have", () => {
         ],
       }),
     );
-    // The tap comes after the page's read of Aurral's downloads.
-    jest.setSystemTime(Date.now() + 1_000);
+    mockGetActive.mockResolvedValue(LITHIUM_DOWNLOADING);
 
     await fireEvent.press(
       screen.getByRole("menuitem", { name: "Download Missing Songs (2)" }),
     );
-    await screen.findByLabelText("Lithium is downloading");
-    await act(async () => jest.advanceTimersByTime(20_000));
 
-    expect(screen.getByLabelText("Lithium is downloading")).toBeTruthy();
+    expect(await screen.findByLabelText("Lithium is downloading")).toBeTruthy();
     await act(async () => acceptPolly({ success: true, queued: true }));
   });
 

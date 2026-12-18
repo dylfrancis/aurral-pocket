@@ -49,7 +49,8 @@ export function invalidateLibraryIndex(queryClient: QueryClient) {
  * index a scan refreshes: search's catalog and Library songs, the charts
  * (kept for half an hour otherwise), Made for You and Deezer playlist pages,
  * and playlist tracks. `jobs: false` leaves the playlists' tracks alone, so a
- * job just marked owned keeps its mark until the scan.
+ * job just marked owned keeps its mark until the scan. Settles once the open
+ * screens have read again.
  */
 export function invalidateOwnership(
   queryClient: QueryClient,
@@ -63,7 +64,7 @@ export function invalidateOwnership(
     discoverKeys.editorialPlaylistAll(),
   ];
   if (jobs) keys.push(flowKeys.jobsAll());
-  for (const queryKey of keys) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
+  return Promise.all(
+    keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  );
 }

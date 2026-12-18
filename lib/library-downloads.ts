@@ -1,4 +1,5 @@
 import type {
+  ActiveDownloadTrack,
   ActiveLibraryDownloads,
   ReleaseGroupTrack,
   TrackDownloadRequest,
@@ -74,41 +75,119 @@ export function hasActiveDownloads(active: ActiveLibraryDownloads | undefined) {
 }
 
 /**
- * True once a download listed before is gone, finished or failed. Only a new
- * read of the Library says which.
+ * Downloads Aurral stopped listing, still shown on their way until `until`.
+ * Aurral scans a finished file into the Library only after it marks the
+ * download done, and one that failed looks the same until then.
  */
-export function downloadsFinished(
+export type LandingDownloads = {
+  albums: string[];
+  tracks: ActiveDownloadTrack[];
+  until: number;
+};
+
+/** What the downloads poll keeps: Aurral's list, and what just left it. */
+export type ActiveDownloads = ActiveLibraryDownloads & {
+  landing?: LandingDownloads[];
+};
+
+/**
+ * Aurral's list with the downloads that just left it, for telling which songs
+ * are on their way.
+ */
+export function onTheirWay(active: ActiveDownloads): ActiveLibraryDownloads {
+  const landing = active.landing ?? [];
+  if (landing.length === 0) return active;
+  return {
+    albums: [...active.albums, ...landing.flatMap(({ albums }) => albums)],
+    artists: active.artists,
+    tracks: [...active.tracks, ...landing.flatMap(({ tracks }) => tracks)],
+  };
+}
+
+/**
+ * The downloads listed before and gone now, finished or failed: a song by
+ * neither its recording nor its artist and title, as Aurral can swap the
+ * recording. Null when nothing left.
+ */
+export function goneDownloads(
   before: ActiveLibraryDownloads | undefined,
   after: ActiveLibraryDownloads,
-): boolean {
-  if (!before) return false;
-  const was = indexActiveDownloads(before);
+): Omit<LandingDownloads, "until"> | null {
+  if (!before) return null;
   const now = indexActiveDownloads(after);
-  const gone = (from: ReadonlySet<string>, to: ReadonlySet<string>) =>
-    [...from].some((key) => !to.has(key));
-  return (
-    gone(was.albums, now.albums) ||
-    gone(was.trackMbids, now.trackMbids) ||
-    gone(was.trackNames, now.trackNames)
+  const albums = before.albums.filter((mbid) => !now.albums.has(mbid));
+  const tracks = before.tracks.filter(
+    (track) =>
+      !isSongDownloading(now, {
+        trackMbid: track.mbid,
+        artistName: track.artistName,
+        trackName: track.trackName,
+      }),
   );
+  return albums.length > 0 || tracks.length > 0 ? { albums, tracks } : null;
 }
+
+/**
+ * Aurral's answer, with the songs noted in the cache while it was on its way:
+ * the answer can predate their requests.
+ */
+export function withSongsNotedSince(
+  answer: ActiveLibraryDownloads,
+  before: ActiveLibraryDownloads | undefined,
+  current: ActiveLibraryDownloads | undefined,
+): ActiveLibraryDownloads {
+  if (!current || current === before) return answer;
+  const known = new Set(before?.tracks);
+  const listed = indexActiveDownloads(answer);
+  const noted = current.tracks.filter(
+    (track) =>
+      !known.has(track) &&
+      !isSongDownloading(listed, {
+        trackMbid: track.mbid,
+        artistName: track.artistName,
+        trackName: track.trackName,
+      }),
+  );
+  return noted.length > 0
+    ? { ...answer, tracks: [...answer.tracks, ...noted] }
+    : answer;
+}
+
+const activeTrack = (song: TrackDownloadRequest): ActiveDownloadTrack => ({
+  mbid: song.trackMbid ?? null,
+  artistName: song.artistName,
+  trackName: song.trackName,
+});
 
 /** Shows a song asked for as downloading before the next read lists it. */
 export function withActiveSong(
-  active: ActiveLibraryDownloads | undefined,
+  active: ActiveDownloads | undefined,
   song: TrackDownloadRequest,
-): ActiveLibraryDownloads {
+): ActiveDownloads {
+  const listed = active ?? { albums: [], artists: [], tracks: [] };
+  if (isSongDownloading(indexActiveDownloads(listed), song)) return listed;
+  return { ...listed, tracks: [...listed.tracks, activeTrack(song)] };
+}
+
+/**
+ * Shows songs Aurral took without a download, ones the Library has or a file
+ * it reused, as waiting to land: on their way until the reads that mark them
+ * the Library's. A song already on its way isn't added again.
+ */
+export function withLandingSongs(
+  active: ActiveDownloads | undefined,
+  songs: readonly TrackDownloadRequest[],
+  until: number,
+): ActiveDownloads {
+  const listed = active ?? { albums: [], artists: [], tracks: [] };
+  const onTheWay = indexActiveDownloads(onTheirWay(listed));
+  const tracks = songs
+    .filter((song) => !isSongDownloading(onTheWay, song))
+    .map(activeTrack);
+  if (tracks.length === 0) return listed;
   return {
-    albums: active?.albums ?? [],
-    artists: active?.artists ?? [],
-    tracks: [
-      ...(active?.tracks ?? []),
-      {
-        mbid: song.trackMbid ?? null,
-        artistName: song.artistName,
-        trackName: song.trackName,
-      },
-    ],
+    ...listed,
+    landing: [...(listed.landing ?? []), { albums: [], tracks, until }],
   };
 }
 
