@@ -25,6 +25,7 @@ jest.mock("@/lib/offline/saved-library", () => ({
   canPlayNow: (id: string) => !mockPhone.offline || mockPhone.saved.has(id),
   savedLibraryReady: () => Promise.resolve(),
   savedTranscode: () => undefined,
+  savedCopyQuality: () => undefined,
   isSavedFilePath: (id: string, path: string) =>
     mockPhone.saved.get(id) === path,
   onSavedFilesChange: () => () => {},

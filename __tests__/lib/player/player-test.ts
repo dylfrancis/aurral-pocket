@@ -15,6 +15,8 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 const mockSavedFiles = new Map<string, string>();
 /** Saved copies converted to a smaller quality, by track id. */
 const mockSavedTranscodes = new Map<string, unknown>();
+/** The format and bitrate each saved copy plays as, by track id. */
+const mockSavedQualities = new Map<string, unknown>();
 const mockSavedListeners: ((trackIds: string[]) => void)[] = [];
 const mockSetPlayingTrack = jest.fn();
 const mockSavedLoudness = new Map<string, number>();
@@ -33,10 +35,9 @@ jest.mock("@/lib/offline/saved-library", () => ({
   canPlayNow: (id: string) =>
     !mockOffline || mockSavedFiles.has(id) || mockCachedFiles.has(id),
   savedLibraryReady: () => Promise.resolve(),
-  savedTranscode: (id: string, path?: string) =>
-    path === undefined || path === mockSavedFiles.get(id)
-      ? mockSavedTranscodes.get(id)
-      : undefined,
+  savedTranscode: (id: string) => mockSavedTranscodes.get(id),
+  savedCopyQuality: (id: string, path: string) =>
+    path === mockSavedFiles.get(id) ? mockSavedQualities.get(id) : undefined,
   isSavedFilePath: (id: string, path: string) =>
     mockSavedFiles.get(id) === path,
   onSavedFilesChange: (listener: (trackIds: string[]) => void) => {
@@ -910,6 +911,7 @@ describe("playback events", () => {
     const copy = "/files/71_aac-192.aac";
     mockSavedFiles.set("71", copy);
     mockSavedTranscodes.set("71", { format: "aac", kbps: 192 });
+    mockSavedQualities.set("71", { audioFormat: "AAC", bitrateKbps: 192 });
     const { result, unmount } = await renderHook(() => useCurrentTrack());
     try {
       await act(() => playAlbumFromTrack([saved], saved, album));
@@ -934,6 +936,7 @@ describe("playback events", () => {
     } finally {
       mockSavedFiles.clear();
       mockSavedTranscodes.clear();
+      mockSavedQualities.clear();
       await act(async () => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
       await unmount();
     }
@@ -2979,7 +2982,40 @@ describe("saved tracks", () => {
   afterEach(() => {
     mockOffline = false;
     mockSavedFiles.clear();
+    mockSavedQualities.clear();
     setCustomHeaders({});
+  });
+
+  it.each([
+    {
+      case: "the file it saved, which Aurral may since have replaced",
+      saved: { audioFormat: "MP3", bitrateKbps: 320 },
+      shown: { audioFormat: "MP3", bitrateKbps: 320 },
+    },
+    {
+      case: "a save that didn't learn its bitrate, with the queue's",
+      saved: { audioFormat: "FLAC", bitrateKbps: null },
+      shown: { audioFormat: "FLAC", bitrateKbps: 900 },
+    },
+  ])("shows the format of $case", async ({ saved, shown }) => {
+    const queued = track({
+      id: "71",
+      streamPath: "/stream/12/71",
+      quality: "FLAC",
+      bitrateKbps: 900,
+    });
+    mockSavedFiles.set("71", "/files/71.saved");
+    mockSavedQualities.set("71", saved);
+    const { result, unmount } = await renderHook(() => useCurrentTrack());
+    try {
+      await act(() => playAlbumFromTrack([queued], queued, album));
+
+      expect(result.current).toEqual(
+        expect.objectContaining({ id: "71", ...shown }),
+      );
+    } finally {
+      await unmount();
+    }
   });
 
   it("hands the engine a saved track's file, with no proxy headers", async () => {
@@ -3043,6 +3079,7 @@ describe("saved tracks", () => {
     function saveCopy(id: string) {
       mockSavedFiles.set(id, copy(id));
       mockSavedTranscodes.set(id, { format: "aac", kbps: 192 });
+      mockSavedQualities.set(id, { audioFormat: "AAC", bitrateKbps: 192 });
     }
     function useProfiles(
       change: Partial<typeof DEFAULT_PLAYBACK_SETTINGS.transcoding>,

@@ -45,6 +45,7 @@ import {
   parseRecord,
   stringifyRecord,
   type FavoritesSaveMode,
+  type FileSource,
   type FileVersion,
   type LyricsMark,
   type SavedAlbum,
@@ -84,6 +85,7 @@ import {
 } from "@/lib/player/playback-settings";
 import {
   saveQualityKey,
+  TRANSCODE_OUTPUT,
   type TranscodeProfile,
   type TranscodeRequest,
 } from "@/lib/player/transcoding";
@@ -291,8 +293,10 @@ let lyricsSettingOn: boolean | null = null;
 let followedSaveQuality: TranscodeProfile | null = null;
 /** The player's current track, whose file stays until it moves on. */
 let playingTrackId: string | null = null;
+/** A copy on the phone, and the server's file it came from. */
+type Copy = FileVersion & { source: FileSource };
 /** Copies a new one replaced while the player was on them, by track id. */
-const retired = new Map<string, FileVersion>();
+const retired = new Map<string, Copy>();
 const listeners = createListeners();
 const refusedListeners = createListeners();
 const fileListeners = createListeners<[trackIds: string[]]>();
@@ -1659,12 +1663,14 @@ async function afterFailure(
  * The copy a new one replaced. The player's current track keeps it until the
  * player moves on: deleting a file mid-play breaks a seek.
  */
-function retire(trackId: string, old: FileVersion): void {
+function retire(trackId: string, old: Copy): void {
   deleteRetired(trackId);
   if (trackId === playingTrackId) {
     retired.set(trackId, {
       name: old.name,
       expectedBytes: old.expectedBytes,
+      source: old.source,
+      ...(old.flacCopy ? { flacCopy: old.flacCopy } : {}),
       ...(old.transcode ? { transcode: old.transcode } : {}),
       ...(old.volume ? { volume: old.volume } : {}),
     });
@@ -1704,18 +1710,42 @@ export function onSavedFilesChange(
 }
 
 /**
- * The quality a saved copy was converted to, for the file the player is on.
- * Undefined for the original, the FLAC copy, or a path that isn't saved.
+ * The quality a saved copy was converted to. Undefined for the original, the
+ * FLAC copy, or a track that isn't saved.
  */
-export function savedTranscode(
-  trackId: string,
-  path?: string,
-): TranscodeRequest | undefined {
+export function savedTranscode(trackId: string): TranscodeRequest | undefined {
   const file = snapshot.files[trackId];
   if (!file || !savedTrackIds.has(trackId)) return undefined;
-  if (path === undefined || isPathOf(file, path)) return file.transcode;
+  return file.transcode;
+}
+
+/**
+ * The format and bitrate to show for the saved copy at `path`: a
+ * conversion's own, or those of the server's file it came from, which can
+ * differ from the server's file now. Undefined for a path that isn't saved,
+ * or a file the server never named a format for.
+ */
+export function savedCopyQuality(
+  trackId: string,
+  path: string,
+): { audioFormat: string; bitrateKbps: number | null } | undefined {
+  const file = snapshot.files[trackId];
+  if (!file || !savedTrackIds.has(trackId)) return undefined;
   const old = retired.get(trackId);
-  return old && isPathOf(old, path) ? old.transcode : undefined;
+  const copy = isPathOf(file, path)
+    ? file
+    : old && isPathOf(old, path)
+      ? old
+      : undefined;
+  if (copy?.transcode) {
+    return {
+      audioFormat: TRANSCODE_OUTPUT[copy.transcode.format].label,
+      bitrateKbps: copy.transcode.kbps,
+    };
+  }
+  return copy?.source.format
+    ? { audioFormat: copy.source.format, bitrateKbps: copy.source.kbps }
+    : undefined;
 }
 
 function isPathOf(version: FileVersion, path: string): boolean {

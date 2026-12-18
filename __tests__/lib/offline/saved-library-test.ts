@@ -1362,6 +1362,9 @@ describe("the Offline Saves quality", () => {
     expect(lib.isSavedFilePath("71", "/documents/saved-offline/71.flac")).toBe(
       true,
     );
+    expect(
+      lib.savedCopyQuality("71", "/documents/saved-offline/71.flac"),
+    ).toEqual({ audioFormat: "FLAC", bitrateKbps: 900 });
     const changed: string[][] = [];
     lib.onSavedFilesChange((ids) => changed.push(ids));
 
