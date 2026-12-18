@@ -27,6 +27,7 @@ jest.mock("@/lib/api/search", () => ({
 jest.mock("@/lib/api/library", () => ({
   ...jest.requireActual("@/lib/api/library"),
   requestTrackDownload: jest.fn(),
+  getActiveLibraryDownloads: jest.fn(),
 }));
 
 // The track actions sheet; no test here opens it.
@@ -111,8 +112,13 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { EditorialPlaylistScreen } from "@/components/discover/EditorialPlaylistScreen";
+import { useActiveDownloadsPoll } from "@/hooks/library/use-add-track-to-library";
 import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { requestTrackDownload } from "@/lib/api/library";
+import {
+  getActiveLibraryDownloads,
+  requestTrackDownload,
+  type ActiveLibraryDownloads,
+} from "@/lib/api/library";
 import {
   addEditorialPlaylistToLibrary,
   getEditorialLinks,
@@ -128,6 +134,7 @@ const mockGetPlaylist = getEditorialPlaylist as jest.Mock;
 const mockAdd = addEditorialPlaylistToLibrary as jest.Mock;
 const mockGetLinks = getEditorialLinks as jest.Mock;
 const mockRequestDownload = requestTrackDownload as jest.Mock;
+const mockGetActive = getActiveLibraryDownloads as jest.Mock;
 const ADD = "Add 90s Hits to your Library";
 const OPEN = "Open 90s Hits in your Library";
 
@@ -159,7 +166,19 @@ function playlist(
   };
 }
 
+const NOTHING: ActiveLibraryDownloads = { albums: [], artists: [], tracks: [] };
+const LITHIUM_DOWNLOADING: ActiveLibraryDownloads = {
+  ...NOTHING,
+  tracks: [{ mbid: null, artistName: "Nirvana", trackName: "Lithium" }],
+};
+
 const clients: QueryClient[] = [];
+
+/** Mounted by the app's layout, beside every page. */
+function DownloadsPoll() {
+  useActiveDownloadsPoll();
+  return null;
+}
 
 async function renderPage() {
   const client = new QueryClient({
@@ -171,6 +190,7 @@ async function renderPage() {
   clients.push(client);
   const view = await render(
     <QueryClientProvider client={client}>
+      <DownloadsPoll />
       <EditorialPlaylistScreen />
     </QueryClientProvider>,
   );
@@ -190,6 +210,7 @@ beforeEach(() => {
   mockGetPlaylist.mockReset();
   mockAdd.mockReset();
   mockGetLinks.mockReset();
+  mockGetActive.mockResolvedValue(NOTHING);
   mockUser = {
     role: "user",
     permissions: { accessPlaylists: true, addAlbum: true },
@@ -203,6 +224,7 @@ afterEach(() => {
   cleanup();
   clients.forEach((client) => client.clear());
   clients.length = 0;
+  jest.useRealTimers();
 });
 
 describe("the page itself", () => {
@@ -363,13 +385,10 @@ describe("songs the Library doesn't have", () => {
   it("asks Aurral to find and download one from its ↓", async () => {
     mockRequestDownload.mockResolvedValue({ success: true, queued: true });
     const { client } = await openPage();
-    // Kept, as the app's downloads poll keeps it.
-    client.setQueryDefaults(libraryKeys.activeDownloads(), {
-      gcTime: Infinity,
-    });
     const feed = activityKeys.feedAll();
     client.setQueryDefaults(feed, { gcTime: Infinity });
     client.setQueryData(feed, []);
+    mockGetActive.mockResolvedValue(LITHIUM_DOWNLOADING);
 
     await fireEvent.press(await screen.findByLabelText("Download Lithium"));
 
@@ -383,7 +402,8 @@ describe("songs the Library doesn't have", () => {
     expect(Burnt.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Downloading Lithium" }),
     );
-    // Listed at once, which starts the app's downloads poll, and in Activity.
+    // Listed as downloading, which keeps the app's downloads poll going, and
+    // in Activity.
     expect(client.getQueryData(libraryKeys.activeDownloads())).toEqual({
       albums: [],
       artists: [],
@@ -407,12 +427,18 @@ describe("songs the Library doesn't have", () => {
         ],
       }),
     );
-    client.setQueryDefaults(libraryKeys.activeDownloads(), {
-      gcTime: Infinity,
-    });
+    mockGetActive.mockResolvedValue(LITHIUM_DOWNLOADING);
     await fireEvent.press(await screen.findByLabelText("Download Lithium"));
     await screen.findByLabelText("Lithium is downloading");
 
+    mockGetActive.mockResolvedValue({
+      ...NOTHING,
+      tracks: ["Lithium", "Polly", "Breed"].map((trackName) => ({
+        mbid: null,
+        artistName: "Nirvana",
+        trackName,
+      })),
+    });
     await fireEvent.press(
       screen.getByRole("menuitem", { name: "Download Missing Songs (2)" }),
     );
@@ -436,6 +462,71 @@ describe("songs the Library doesn't have", () => {
         }>(libraryKeys.activeDownloads())
         ?.tracks.map(({ trackName }) => trackName),
     ).toEqual(["Lithium", "Polly", "Breed"]);
+  });
+
+  it("shows a song Aurral is already downloading as on its way, and doesn't ask for it again", async () => {
+    mockGetActive.mockResolvedValue(LITHIUM_DOWNLOADING);
+    await openPage(
+      playlist({
+        tracks: [
+          track({ trackName: "Lithium" }),
+          track({ trackName: "Polly" }),
+        ],
+      }),
+    );
+
+    expect(await screen.findByLabelText("Lithium is downloading")).toBeTruthy();
+    expect(
+      screen.getByRole("menuitem", { name: "Download Missing Songs (1)" }),
+    ).toBeTruthy();
+  });
+
+  it("gives a song its ↓ back when its download ends without it landing", async () => {
+    jest.useFakeTimers();
+    mockRequestDownload.mockResolvedValue({ success: true, queued: true });
+    const { client } = await openPage();
+    mockGetActive.mockResolvedValue(LITHIUM_DOWNLOADING);
+    await fireEvent.press(await screen.findByLabelText("Download Lithium"));
+    await screen.findByLabelText("Lithium is downloading");
+
+    // Gone from Aurral's downloads. The scan that brings a finished one in
+    // comes after, so the page reads it again and keeps waiting.
+    mockGetActive.mockResolvedValue(NOTHING);
+    await act(() =>
+      client.refetchQueries({ queryKey: libraryKeys.activeDownloads() }),
+    );
+    await waitFor(() => expect(mockGetPlaylist).toHaveBeenCalledTimes(2));
+    await act(() => jest.advanceTimersByTimeAsync(14_000));
+    expect(screen.getByLabelText("Lithium is downloading")).toBeTruthy();
+
+    // The downloads poll ends the wait on its next read.
+    await act(() => jest.advanceTimersByTimeAsync(6_000));
+
+    expect(await screen.findByLabelText("Download Lithium")).toBeTruthy();
+    expect(mockGetPlaylist).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows a song as on its way once Aurral takes it, while Download Missing Songs asks for the rest", async () => {
+    let acceptPolly!: (result: object) => void;
+    mockRequestDownload
+      .mockResolvedValueOnce({ success: true, queued: true })
+      .mockReturnValueOnce(new Promise((resolve) => (acceptPolly = resolve)));
+    await openPage(
+      playlist({
+        tracks: [
+          track({ trackName: "Lithium" }),
+          track({ trackName: "Polly" }),
+        ],
+      }),
+    );
+    mockGetActive.mockResolvedValue(LITHIUM_DOWNLOADING);
+
+    await fireEvent.press(
+      screen.getByRole("menuitem", { name: "Download Missing Songs (2)" }),
+    );
+
+    expect(await screen.findByLabelText("Lithium is downloading")).toBeTruthy();
+    await act(async () => acceptPolly({ success: true, queued: true }));
   });
 
   it("offers no ↓ to someone who can't add music", async () => {
