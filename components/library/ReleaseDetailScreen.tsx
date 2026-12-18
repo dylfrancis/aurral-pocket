@@ -38,6 +38,7 @@ import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useAlbumEditions } from "@/hooks/library/use-album-editions";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import {
   useEditionTracks,
   type EditionTrack,
@@ -363,6 +364,7 @@ export function ReleaseDetailScreen() {
                 <DiscHeading title={headings[i]} first={i === 0} />
                 <PreviewTrackRow
                   track={track}
+                  playerId={key}
                   hasPreview={!!track.preview_url}
                   isPlaying={isPlaying}
                   isLoading={loadingId === key}
@@ -524,6 +526,7 @@ function resolveAction({
 
 const PreviewTrackRow = React.memo(function PreviewTrackRow({
   track,
+  playerId,
   hasPreview,
   isPlaying,
   isLoading,
@@ -533,6 +536,8 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
   onMenuPress,
 }: {
   track: EditionTrack;
+  /** The id the player knows the clip by. */
+  playerId: string;
   hasPreview: boolean;
   isPlaying: boolean;
   isLoading: boolean;
@@ -543,6 +548,7 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
   onMenuPress?: () => void;
 }) {
   const colors = useColors();
+  const { isCurrent } = useTrackPlayback(playerId);
   const duration = formatDuration(track.length);
 
   return (
@@ -579,7 +585,7 @@ const PreviewTrackRow = React.memo(function PreviewTrackRow({
       }
       title={track.title}
       popular={track.popular}
-      active={isPlaying}
+      active={isCurrent}
       titleStyle={styles.trackTitle}
       below={
         isPlaying ? (

@@ -22,13 +22,25 @@ jest.mock("@/lib/api/library", () => ({
   ),
 }));
 
-let mockPlayerStatus: { isPlaying?: boolean; currentId?: string };
+let mockPlayerStatus: {
+  isPlaying?: boolean;
+  isPaused?: boolean;
+  currentId?: string;
+};
 jest.mock("@/lib/player/player", () => ({
   pause: jest.fn(),
   pauseClip: jest.fn(),
   playItem: jest.fn(() => Promise.resolve()),
   resume: jest.fn(),
   usePlayerStatus: () => mockPlayerStatus,
+  useCurrentTrack: () =>
+    mockPlayerStatus.currentId ? { id: mockPlayerStatus.currentId } : null,
+  usePlaybackState: () =>
+    mockPlayerStatus.isPlaying
+      ? "playing"
+      : mockPlayerStatus.isPaused
+        ? "paused"
+        : "stopped",
 }));
 
 // The test's Reanimated stub has none of what the skeleton animates with.
@@ -214,27 +226,34 @@ describe("a genre chart", () => {
     expect(screen.queryByText("Save as Playlist")).toBeNull();
   });
 
-  // The player knows a Library song by its own id, not the chart row's.
-  it("shows a song the Library has as playing", async () => {
-    mockGetGenre.mockResolvedValue({
-      id: 132,
-      name: "Pop",
-      region: "US",
-      updatedAt: 1794180681766,
-      items: [
-        song(1),
-        { ...song(2), owned: { id: "42" } as LibraryQueueTrack },
-      ],
-    });
-    mockPlayerStatus = { isPlaying: true, currentId: "42" };
+  // The player knows a Library song by its own id, not the chart row's. Its
+  // title stays green while paused, as album rows keep it.
+  it.each([
+    ["playing", { isPlaying: true }, "Pause Song 2"],
+    ["paused", { isPaused: true }, "Play Song 2"],
+  ])(
+    "marks a song the Library has while %s",
+    async (_state, status, buttonLabel) => {
+      mockGetGenre.mockResolvedValue({
+        id: 132,
+        name: "Pop",
+        region: "US",
+        updatedAt: 1794180681766,
+        items: [
+          song(1),
+          { ...song(2), owned: { id: "42" } as LibraryQueueTrack },
+        ],
+      });
+      mockPlayerStatus = { ...status, currentId: "42" };
 
-    await renderScreen({ chart: "132", name: "Pop" });
+      await renderScreen({ chart: "132", name: "Pop" });
 
-    expect(await screen.findByLabelText("Pause Song 2")).toBeTruthy();
-    expect(StyleSheet.flatten(screen.getByText("Song 2").props.style)).toEqual(
-      expect.objectContaining({ color: Colors.light.brandStrong }),
-    );
-  });
+      expect(await screen.findByLabelText(buttonLabel)).toBeTruthy();
+      expect(
+        StyleSheet.flatten(screen.getByText("Song 2").props.style),
+      ).toEqual(expect.objectContaining({ color: Colors.light.brandStrong }));
+    },
+  );
 
   it("treats a chart the server hasn't loaded as loading, not an error", async () => {
     const pop = {

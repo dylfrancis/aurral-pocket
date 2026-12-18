@@ -515,8 +515,6 @@ export function ArtistDetailLayout({
         songs={songs.songs}
         isLoading={songs.isLoading}
         itemIds={songs.itemIds}
-        currentId={songs.currentId}
-        isPlaying={songs.isPlaying}
         onPlayFrom={songs.playFrom}
         onOpenActions={songs.openActions}
         onQueue={songs.queueAt}

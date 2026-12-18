@@ -1,8 +1,6 @@
 import { useMemo } from "react";
 import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
-import { SwipeToQueue } from "@/components/library/SwipeToQueue";
-import { TrackMenuButton } from "@/components/library/TrackMenuButton";
-import { MediaRow } from "@/components/ui/MediaRow";
+import { SongMediaRow } from "@/components/library/SongMediaRow";
 import { albumTrackArtist } from "@/hooks/library/album-track-context";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import type { AlbumTrack } from "@/lib/types/library";
@@ -44,30 +42,19 @@ export function SongRow({
   const hasMarks = marks.favorite || marks.saved;
 
   return (
-    <SwipeToQueue
-      rowKey={trackId}
+    <SongMediaRow
+      playerId={trackId}
+      mbid={track.album?.mbid}
+      coverUrl={track.album?.coverUrl}
+      title={track.trackName}
+      subtitle={[albumTrackArtist(track), track.album?.albumName]
+        .filter(Boolean)
+        .join(" · ")}
+      subtitleLeading={hasMarks ? <SongMarks {...marks} /> : undefined}
+      onPress={onPress}
+      onOpenActions={onOpenActions}
       // A song with no file has nothing to queue.
       onQueue={track.streamPath ? onQueue : null}
-    >
-      <MediaRow
-        imageType="album"
-        mbid={track.album?.mbid}
-        coverUrl={track.album?.coverUrl}
-        title={track.trackName}
-        subtitle={[albumTrackArtist(track), track.album?.albumName]
-          .filter(Boolean)
-          .join(" · ")}
-        subtitleLeading={hasMarks ? <SongMarks {...marks} /> : undefined}
-        showChevron={false}
-        trailing={
-          <TrackMenuButton
-            trackName={track.trackName}
-            onPress={onOpenActions}
-          />
-        }
-        onPress={onPress}
-        onLongPress={onOpenActions}
-      />
-    </SwipeToQueue>
+    />
   );
 }

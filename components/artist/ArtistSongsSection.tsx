@@ -25,8 +25,6 @@ type ArtistSongsSectionProps<Id extends string> = {
   isLoading?: boolean;
   /** The queue id of each row, in the same order. */
   itemIds: string[];
-  currentId: string | null;
-  isPlaying: boolean;
   onPlayFrom: (index: number) => void;
   onOpenActions: (index: number) => void;
   onQueue: (index: number, place: QueuePlace) => void;
@@ -45,8 +43,6 @@ export function ArtistSongsSection<Id extends string>({
   songs,
   isLoading,
   itemIds,
-  currentId,
-  isPlaying,
   onPlayFrom,
   onOpenActions,
   onQueue,
@@ -97,8 +93,7 @@ export function ArtistSongsSection<Id extends string>({
           song={song}
           number={index + 1}
           highestNumber={shownSongs.length}
-          isCurrent={currentId !== null && itemIds[index] === currentId}
-          isPlaying={isPlaying}
+          playerId={itemIds[index]}
           onPress={() => {
             void Haptics.selectionAsync();
             onPlayFrom(index);

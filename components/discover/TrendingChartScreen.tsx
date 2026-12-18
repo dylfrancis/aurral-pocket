@@ -146,6 +146,7 @@ function ChartList({
       return (
         <EditorialTrackRow
           item={item}
+          playerId={playerId}
           rank={item.track.position}
           movement={"movement" in item.track ? item.track.movement : undefined}
           isPlaying={playingId === playerId}

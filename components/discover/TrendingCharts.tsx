@@ -216,6 +216,7 @@ const TopSongs = memo(function TopSongs({
             <EditorialTrackRow
               key={item.id}
               item={item}
+              playerId={playerId}
               rank={item.track.position}
               movement={item.track.movement}
               isPlaying={playingId === playerId}

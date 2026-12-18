@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { TrackTitle } from "@/components/ui/TrackTitle";
 import { Fonts } from "@/constants/theme";
 import type { CoverArtType } from "@/lib/types/library";
 import { useColors } from "@/hooks/use-colors";
@@ -98,16 +99,7 @@ export const MediaRow = React.memo(function MediaRow({
 
       <View style={styles.meta}>
         <View style={styles.titleLine}>
-          <Text
-            variant="body"
-            numberOfLines={1}
-            style={[
-              styles.title,
-              { color: active ? colors.brandStrong : colors.text },
-            ]}
-          >
-            {title}
-          </Text>
+          <TrackTitle title={title} isCurrent={active} style={styles.title} />
           {titleAccessory}
         </View>
         {(!!subtitle || !!subtitleLeading) && (

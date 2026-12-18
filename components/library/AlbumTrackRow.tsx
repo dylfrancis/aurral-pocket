@@ -13,6 +13,7 @@ import {
   TRACK_MENU_BUTTON_WIDTH,
   TrackMenuButton,
 } from "@/components/library/TrackMenuButton";
+import { TrackTitle } from "@/components/ui/TrackTitle";
 import { useColors } from "@/hooks/use-colors";
 
 type AlbumTrackRowProps = {
@@ -102,17 +103,11 @@ export function AlbumTrackRow({
       {leading}
       <View style={styles.body}>
         <View style={styles.titleLine}>
-          <Text
-            variant="body"
-            numberOfLines={1}
-            style={[
-              styles.title,
-              titleStyle,
-              active && { color: colors.brandStrong },
-            ]}
-          >
-            {title}
-          </Text>
+          <TrackTitle
+            title={title}
+            isCurrent={active}
+            style={[styles.title, titleStyle]}
+          />
           {popular ? (
             <AppIcon
               name="popular"

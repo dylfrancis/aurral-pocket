@@ -11,8 +11,7 @@ import {
   TrackActionsSheet,
   useTrackActions,
 } from "@/components/library/TrackActionsSheet";
-import { SwipeToQueue } from "@/components/library/SwipeToQueue";
-import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { SongMediaRow } from "@/components/library/SongMediaRow";
 import { PlayerArtwork } from "@/components/player/PlayerArtwork";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { Text } from "@/components/ui/Text";
@@ -135,25 +134,15 @@ export function OfflineScreen() {
       case "song": {
         const { save, song } = row;
         return (
-          <SwipeToQueue
-            rowKey={song.id}
+          <SongMediaRow
+            playerId={song.track.id}
+            image={<SongArtwork track={song.track} />}
+            title={song.track.title}
+            subtitle={subtitleOf(save, song.track.artist)}
+            onPress={() => void playSongs(savedSongs, song.id)}
+            onOpenActions={() => openSongActions(song.track)}
             onQueue={(place) => queueSavedSong(song.track, place)}
-          >
-            <MediaRow
-              image={<SongArtwork track={song.track} />}
-              title={song.track.title}
-              subtitle={subtitleOf(save, song.track.artist)}
-              showChevron={false}
-              trailing={
-                <TrackMenuButton
-                  trackName={song.track.title}
-                  onPress={() => openSongActions(song.track)}
-                />
-              }
-              onPress={() => void playSongs(savedSongs, song.id)}
-              onLongPress={() => openSongActions(song.track)}
-            />
-          </SwipeToQueue>
+          />
         );
       }
     }

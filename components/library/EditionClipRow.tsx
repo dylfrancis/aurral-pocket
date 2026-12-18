@@ -12,6 +12,7 @@ import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import type { EditionTrack } from "@/hooks/library/use-edition-tracks";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { useColors } from "@/hooks/use-colors";
 import { editionTrackArtist } from "@/lib/editions";
 import {
@@ -48,6 +49,7 @@ export const EditionClipRow = React.memo(function EditionClipRow({
 }) {
   const colors = useColors();
   const { playingId, loadingId, toggle } = useAudioPreview();
+  const { isCurrent } = useTrackPlayback(track.id);
   const isPlaying = playingId === track.id;
   const isLoading = loadingId === track.id;
   const hasClip = !!track.preview_url;
@@ -89,7 +91,7 @@ export const EditionClipRow = React.memo(function EditionClipRow({
           <TrackIndexSlot
             number={track.trackNumber}
             highestNumber={highestNumber}
-            isCurrent={isPlaying || isLoading}
+            isCurrent={isCurrent}
             isPlaying={isPlaying}
           />
         }
@@ -97,7 +99,7 @@ export const EditionClipRow = React.memo(function EditionClipRow({
         // Grey, as a Library track with no file is.
         titleStyle={{ color: colors.subtle }}
         popular={track.popular}
-        active={isPlaying}
+        active={isCurrent}
         trailing={
           <>
             {isLoading ? (

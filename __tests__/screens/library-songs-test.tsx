@@ -6,8 +6,15 @@ jest.mock("@/lib/api/library", () => ({
   ...jest.requireActual("@/lib/api/library"),
   getCanonicalLibraryPage: jest.fn(),
 }));
+let mockCurrentTrack: {
+  id: string;
+  librarySong?: { libraryAlbumId: string; libraryTrackId: string };
+} | null = null;
+let mockPlaybackState = "stopped";
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
+  useCurrentTrack: () => mockCurrentTrack,
+  usePlaybackState: () => mockPlaybackState,
 }));
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({ serverUrl: "https://music.example", token: "token" }),
@@ -28,8 +35,10 @@ jest.mock("@/components/library/CoverArtImage", () => ({
 }));
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import LibrarySongsScreen from "@/app/(app)/(tabs)/(library)/songs";
+import { Colors } from "@/constants/theme";
 import { LIBRARY_SONGS } from "@/hooks/library/use-play-songs";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
@@ -116,7 +125,13 @@ beforeEach(() => {
   mockGetCanonicalLibraryPage.mockReset();
   mockGetCanonicalLibraryPage.mockResolvedValue(PAGE);
   mockPlayQueueFrom.mockClear();
+  mockCurrentTrack = null;
+  mockPlaybackState = "stopped";
 });
+
+function titleColor(title: string) {
+  return StyleSheet.flatten(screen.getByText(title).props.style).color;
+}
 
 describe("Library › Songs", () => {
   it("lists the playable songs, each with its album's artist and title", async () => {
@@ -152,4 +167,31 @@ describe("Library › Songs", () => {
     expect(startId).toBe("6");
     expect(context).toBe(LIBRARY_SONGS);
   });
+
+  it.each([
+    ["playing", { id: "6" }, "playing"],
+    ["paused", { id: "6" }, "paused"],
+    // A playlist plays it under its job's id, with the Library's ids beside.
+    [
+      "playing from a playlist",
+      {
+        id: "job-1",
+        librarySong: { libraryAlbumId: "13", libraryTrackId: "6" },
+      },
+      "playing",
+    ],
+  ])(
+    "marks the song the player is on while %s",
+    async (_when, current, state) => {
+      mockCurrentTrack = current;
+      mockPlaybackState = state;
+
+      await openSongs();
+
+      expect(titleColor("Song One")).toBe(Colors.light.brandStrong);
+      expect(titleColor("Everything in Its Right Place")).toBe(
+        Colors.light.text,
+      );
+    },
+  );
 });
