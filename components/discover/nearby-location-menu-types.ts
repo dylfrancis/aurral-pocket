@@ -1,9 +1,10 @@
-import type { NearbyLocationMode } from "@/hooks/discover/use-nearby-location-pref";
+import type { NearbyShowsLocation } from "@/lib/types/search";
 
 export type NearbyLocationMenuProps = {
   /** The short place name the trigger shows, like "Cincinnati". */
   cityLabel: string;
-  mode: NearbyLocationMode;
+  /** Null until a location is saved. */
+  mode: NearbyShowsLocation["source"] | null;
   /** The saved ZIP and country, shown under Enter a Location. */
   appliedZip: string;
   appliedCountry: string;

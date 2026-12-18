@@ -5,12 +5,8 @@ import {
 } from "@tanstack/react-query";
 import { setArtistInLibrary } from "@/hooks/search/use-library-lookup";
 import { addArtist } from "@/lib/api/search";
-import { discoverKeys, libraryKeys } from "@/lib/query-keys";
-import type {
-  AddArtistRequest,
-  AddArtistResponse,
-  RecentlyAddedArtist,
-} from "@/lib/types/search";
+import { libraryKeys } from "@/lib/query-keys";
+import type { AddArtistRequest, AddArtistResponse } from "@/lib/types/search";
 import type { Artist, CanonicalPage } from "@/lib/types/library";
 
 function toArtist(data: AddArtistResponse, mbid: string): Artist {
@@ -60,37 +56,6 @@ export function useAddArtist(
       );
       queryClient.setQueryData(libraryKeys.artist(artist.mbid), artist);
       setArtistInLibrary(queryClient, artist.mbid, true);
-
-      // A queued (202) response means the artist was newly added but isn't yet
-      // reflected in the server-computed "Recently Added" list (the backend
-      // registers it asynchronously). Optimistically prepend it so the rail
-      // updates instantly, then mark the query stale (without refetching now —
-      // an immediate refetch would race the backend and wipe this entry) so it
-      // reconciles to true server ordering on the next fetch. The existing (200)
-      // case is already in the library at its real position, so we leave it.
-      if (data.queued && !data.artist) {
-        const now = new Date().toISOString();
-        const entry: RecentlyAddedArtist = {
-          id: mbid,
-          mbid,
-          artistName: data.artistName,
-          addedAt: now,
-          added: now,
-        };
-        queryClient.setQueryData<RecentlyAddedArtist[]>(
-          discoverKeys.recentlyAdded(),
-          (old) => {
-            if (old?.some((a) => a.mbid === mbid)) {
-              return old;
-            }
-            return [entry, ...(old ?? [])];
-          },
-        );
-        queryClient.invalidateQueries({
-          queryKey: discoverKeys.recentlyAdded(),
-          refetchType: "none",
-        });
-      }
 
       onSuccess?.(data, params);
     },

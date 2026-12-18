@@ -26,7 +26,6 @@ import {
 import { ShowFeedTile } from "@/components/discover/ShowFeedTile";
 import { ShowLead } from "@/components/discover/ShowLead";
 import { useNearbyShows } from "@/hooks/discover";
-import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { HeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { Fonts } from "@/constants/theme";
 import {
@@ -35,7 +34,6 @@ import {
   nearbyCityLabel,
   SHOWS_PAGE_LIMIT,
   splitShowFeed,
-  ticketmasterSetupMessage,
 } from "@/lib/discover/nearby-shows";
 import type { ConcertEvent } from "@/lib/types/search";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
@@ -50,17 +48,17 @@ type MonthSection = { title: string; data: ConcertEvent[] };
 
 export function NearbyShowsScreen() {
   const colors = useColors();
-  const canManageServer = useHasPermission()("accessSettings");
   const {
     data,
+    location,
     isLoading,
     errorMessage,
     refetch,
     mode,
     appliedZip,
     appliedCountry,
-    setMode,
-    setAppliedZip,
+    chooseYourLocation,
+    saveZip,
     locationLabel,
   } = useNearbyShows();
 
@@ -74,15 +72,10 @@ export function NearbyShowsScreen() {
     setZipEditorVisible(true);
   };
 
-  const handleZipSave = (zip: string, country: string) => {
-    setAppliedZip(zip, country);
-    setZipEditorVisible(false);
-  };
-
   const handleSelectYourLocation = useCallback(() => {
     void Haptics.selectionAsync();
-    setMode("ip");
-  }, [setMode]);
+    chooseYourLocation();
+  }, [chooseYourLocation]);
 
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
@@ -110,8 +103,6 @@ export function NearbyShowsScreen() {
     [groups],
   );
 
-  const configured = data?.configured !== false;
-
   const emptyMessage = searchQuery.trim()
     ? `No shows match “${searchQuery.trim()}”.`
     : sourceFilter === "library"
@@ -121,15 +112,7 @@ export function NearbyShowsScreen() {
         : `No shows for Library or recommended artists near ${locationLabel}.`;
 
   let body: ReactNode;
-  if (!configured) {
-    body = (
-      <StatePanel
-        icon="location"
-        title="Ticketmaster not configured"
-        message={ticketmasterSetupMessage(canManageServer)}
-      />
-    );
-  } else if (isLoading) {
+  if (isLoading) {
     body = <FeedSkeleton />;
   } else if (errorMessage) {
     body = (
@@ -139,12 +122,22 @@ export function NearbyShowsScreen() {
         message={errorMessage}
       />
     );
-  } else if (mode === "zip" && !appliedZip.trim()) {
+  } else if (!location) {
     body = (
       <StatePanel
         icon="location"
-        title="Enter a ZIP or postal code"
-        message="Pick a place to see the shows near it."
+        title="Choose a location"
+        message="Find concerts by artists you listen to."
+        actionLabel="Use Your Location"
+        onAction={handleSelectYourLocation}
+      />
+    );
+  } else if (location.resolved === false) {
+    body = (
+      <StatePanel
+        icon="location"
+        title="ZIP or postal code not found"
+        message="Enter another one, or use your location."
         actionLabel="Enter a Location"
         onAction={openZipEditor}
       />
@@ -192,21 +185,19 @@ export function NearbyShowsScreen() {
 
   const listHeader = (
     <View style={styles.listHeader}>
-      {configured ? (
-        <View style={styles.gutter}>
-          <View style={styles.locationRow}>
-            <NearbyLocationMenu
-              cityLabel={nearbyCityLabel(data?.location)}
-              mode={mode}
-              appliedZip={appliedZip}
-              appliedCountry={appliedCountry}
-              onSelectYourLocation={handleSelectYourLocation}
-              onEnterLocation={openZipEditor}
-              triggerColor={colors.text}
-            />
-          </View>
+      <View style={styles.gutter}>
+        <View style={styles.locationRow}>
+          <NearbyLocationMenu
+            cityLabel={nearbyCityLabel(location)}
+            mode={mode}
+            appliedZip={appliedZip}
+            appliedCountry={appliedCountry}
+            onSelectYourLocation={handleSelectYourLocation}
+            onEnterLocation={openZipEditor}
+            triggerColor={colors.text}
+          />
         </View>
-      ) : null}
+      </View>
       {body}
     </View>
   );
@@ -272,7 +263,7 @@ export function NearbyShowsScreen() {
         visible={zipEditorVisible}
         currentZip={appliedZip}
         currentCountry={appliedCountry}
-        onSave={handleZipSave}
+        onSave={saveZip}
         onClose={() => setZipEditorVisible(false)}
       />
     </>

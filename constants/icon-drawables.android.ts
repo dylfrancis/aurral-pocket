@@ -40,6 +40,9 @@ import Edit from "@expo/material-symbols/edit.xml";
 import Error from "@expo/material-symbols/error.xml";
 import Event from "@expo/material-symbols/event.xml";
 import Explore from "@expo/material-symbols/explore.xml";
+import TravelExplore from "@expo/material-symbols/travel_explore.xml";
+import CalendarAddOn from "@expo/material-symbols/calendar_add_on.xml";
+import ConversionPath from "@expo/material-symbols/conversion_path.xml";
 import Extension from "@expo/material-symbols/extension.xml";
 import Favorite from "@expo/material-symbols/favorite.xml";
 import FileDownloadOff from "@expo/material-symbols/file_download_off.xml";
@@ -102,6 +105,7 @@ import Star from "@expo/material-symbols/star.xml";
 import Stars from "@expo/material-symbols/stars.xml";
 import StopCircle from "@expo/material-symbols/stop_circle.xml";
 import SwapVert from "@expo/material-symbols/swap_vert.xml";
+import SwapVerticalCircle from "@expo/material-symbols/swap_vertical_circle.xml";
 import Sync from "@expo/material-symbols/sync.xml";
 import Update from "@expo/material-symbols/update.xml";
 import BottomNavigation from "@expo/material-symbols/bottom_navigation.xml";
@@ -126,6 +130,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   addToPlaylist: PlaylistAdd,
   addToQueue: QueueMusic,
   block: Block,
+  bridge: ConversionPath,
   cancel: Cancel,
   clear: Cancel,
   close: Close,
@@ -167,6 +172,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   startRadio: Radio,
   stopDownload: StopCircle,
   turnOff: PowerSettingsNew,
+  swapSongs: SwapVerticalCircle,
   stopSharing: StopCircle,
   unblock: CheckCircle,
   next: SkipNext,
@@ -213,8 +219,10 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   artistPhoto: Person,
   bug: BugReport,
   calendar: CalendarToday,
+  community: Group,
   deeperCuts: Layers,
   discover: Explore,
+  explore: TravelExplore,
   flow: GraphicEq,
   forYou: Stars,
   genre: Sell,
@@ -222,6 +230,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   info: Info,
   location: LocationOn,
   monitoring: Notifications,
+  newReleases: CalendarAddOn,
   photo: Image,
   plainCover: TextFields,
   playlist: LibraryMusic,

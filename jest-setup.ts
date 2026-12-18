@@ -299,6 +299,23 @@ jest.mock("@/components/artist/ArtistSongsFilter", () => {
 // marks an Android menu item on gets a value of its own for tests to find.
 jest.mock("@expo/material-symbols/check.xml", () => ({ uri: "check.xml" }));
 
+// The search field in a page or sheet is UIKit's or Compose's. It stands in as
+// a text input with the same placeholder.
+jest.mock("@/components/ui/SearchField", () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const React = require("react");
+  const { TextInput } = require("react-native");
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return {
+    SearchField: ({ placeholder, onChangeText, onSubmit }: any) =>
+      React.createElement(TextInput, {
+        placeholder,
+        onChangeText,
+        onSubmitEditing: onSubmit,
+      }),
+  };
+});
+
 // The slider is SwiftUI or Compose as well. It stands in as a plain view
 // carrying its props, so fireEvent can drive "valueChange", "slidingStart" and
 // "slidingComplete" on it. NativeSlider-test unmocks it to drive the real one.
@@ -343,6 +360,13 @@ jest.mock("@/components/ui/NumberStepper", () => {
 jest.mock("@react-native-async-storage/async-storage", () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+
+// keyboard-controller has no native module under Jest, and it throws at
+// import time. Install the mock the library ships.
+jest.mock("react-native-keyboard-controller", () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("react-native-keyboard-controller/jest"),
 );
 
 // The native ShazamKit module isn't linked under Jest; default to "unavailable"

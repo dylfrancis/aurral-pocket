@@ -1,64 +1,41 @@
-import {
-  DiscoverHeaderSection,
-  EditorialPlaylistsSection,
-  GenreSectionsPanel,
-  MadeForYouSection,
-  RecentlyAddedSection,
-  RecentReleasesSection,
-  RecommendedForYouSection,
-  ShowsNearYouSection,
-  TrendingArtistsSection,
-} from "@/components/discover";
 import { DiscoverTabPanel } from "@/components/discover/DiscoverTabPanel";
-import { RecommendedTab } from "@/components/discover/RecommendedTab";
+import { LazyCoversPage, useLazyCoversPage } from "@/components/ui/LazyCovers";
 import { DiscoverTabs } from "@/components/discover/DiscoverTabs";
 import type { DiscoverTab } from "@/components/discover/discover-tabs";
-import { EditorialShelf } from "@/components/discover/EditorialShelf";
+import { ExploreTab } from "@/components/discover/ExploreTab";
+import { ForYouTab } from "@/components/discover/ForYouTab";
+import {
+  NEW_RELEASES_EDGE_PADDING,
+  NewReleasesTab,
+  RELEASE_WINDOW_OPTIONS,
+} from "@/components/discover/NewReleasesTab";
 import { TrendingCharts } from "@/components/discover/TrendingCharts";
 import { ShazamSheet } from "@/components/shazam";
 import { isShazamAvailable } from "@/modules/shazam";
 import { useSheet } from "@/components/ui/AppSheet";
-import { Card } from "@/components/ui/Card";
-import { Text } from "@/components/ui/Text";
-import { Fonts } from "@/constants/theme";
+import {
+  FILTER_MENU_ICON,
+  menuOptionSection,
+} from "@/components/ui/MenuOptions";
 import { IS_IOS } from "@/constants/platform";
 import { nativeIcon } from "@/constants/icons";
-import { useOpenSettings } from "@/hooks/use-open-settings";
 import { useYourRadio } from "@/hooks/discover/use-your-radio";
 import { useIsOffline } from "@/lib/offline/network";
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
-import {
-  useDiscovery,
-  useDiscoverLayout,
-  useRecentlyAdded,
-  useRecentReleases,
-} from "@/hooks/discover";
-import {
-  recommendedFilterParams,
-  type RecommendedFilter,
-} from "@/lib/discover/recommended";
-import { getEventUrl } from "@/lib/discover/nearby-shows";
-import { recentReleaseRouteParams } from "@/lib/discover/releases";
-import { discoverKeys } from "@/lib/query-keys";
-import { artistRouteId } from "@/lib/library-read";
-import type {
-  ConcertEvent,
-  DiscoveryArtist,
-  RecentlyAddedArtist,
-  RecentReleaseAlbum,
-  TrendingArtist,
-} from "@/lib/types/search";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { useGridListView } from "@/hooks/use-grid-list-view";
+import { discoverKeys, libraryKeys } from "@/lib/query-keys";
+import type { ReleaseWindow } from "@/lib/types/search";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { Stack, useRouter } from "expo-router";
 import { useScrollHeaderHeight } from "@/hooks/use-scroll-header-height";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Linking,
-  Pressable,
   RefreshControl,
   ScrollView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollViewInstance,
   StyleSheet,
 } from "react-native";
@@ -71,22 +48,49 @@ export function DiscoverScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const { data: discovery, refetch: refetchDiscovery } = useDiscovery();
-  const { refetch: refetchRecentlyAdded } = useRecentlyAdded();
-  const { refetch: refetchRecentReleases } = useRecentReleases();
-  const { sections, hydrated: layoutHydrated } = useDiscoverLayout();
-
   const [tab, setTab] = useState<DiscoverTab>("forYou");
   const [openedTabs, setOpenedTabs] = useState<ReadonlySet<DiscoverTab>>(
     () => new Set(["forYou"]),
   );
   const selectTab = useCallback((next: DiscoverTab) => {
+    // Explore's native search field would keep the keyboard, and its typing,
+    // under a tab that hides it.
+    void KeyboardController.dismiss();
     setOpenedTabs((opened) =>
       opened.has(next) ? opened : new Set(opened).add(next),
     );
     setTab(next);
   }, []);
   const scrollRef = useRef<ScrollViewInstance>(null);
+
+  const [releaseWindow, setReleaseWindow] = useState<ReleaseWindow>("released");
+  // Renaming this key drops every saved grid or list choice.
+  const releasesView = useGridListView(
+    "discover-recent-releases",
+    "grid",
+    NEW_RELEASES_EDGE_PADDING,
+  );
+  // New Releases loads its next page while the shared scroll view is near its
+  // end, which a short page can be before any scroll.
+  const [nearEnd, setNearEnd] = useState(false);
+  const { page: coversPage, check: checkCovers } = useLazyCoversPage();
+  const scrollMetrics = useRef({ offset: 0, height: 0, content: 0 });
+  const measureEnd = useCallback(() => {
+    const { offset, height, content } = scrollMetrics.current;
+    setNearEnd(height > 0 && offset + height * 2 >= content);
+  }, []);
+  const handleScroll = useCallback(
+    ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollMetrics.current = {
+        offset: nativeEvent.contentOffset.y,
+        height: nativeEvent.layoutMeasurement.height,
+        content: nativeEvent.contentSize.height,
+      };
+      measureEnd();
+      checkCovers();
+    },
+    [measureEnd, checkCovers],
+  );
 
   // The header shrinks as the large title collapses; the page's top is where
   // the expanded title ends.
@@ -99,109 +103,38 @@ export function DiscoverScreen() {
     );
   }, [headerHeight]);
 
-  const refreshForYou = useCallback(
-    () =>
-      Promise.all([
-        refetchDiscovery(),
-        refetchRecentlyAdded(),
-        refetchRecentReleases(),
-        queryClient.invalidateQueries({
-          queryKey: discoverKeys.nearbyShowsAll(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: discoverKeys.editorialShelf("featured"),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: discoverKeys.madeForYou(),
-        }),
-        queryClient.invalidateQueries({ queryKey: discoverKeys.trending() }),
-      ]),
-    [
-      queryClient,
-      refetchDiscovery,
-      refetchRecentlyAdded,
-      refetchRecentReleases,
-    ],
-  );
-
   const refreshTab = useCallback(async () => {
+    const invalidate = (queryKey: readonly unknown[]) =>
+      queryClient.invalidateQueries({ queryKey });
     if (tab === "forYou") {
-      await refreshForYou();
-    } else if (tab === "recommended") {
-      await refetchDiscovery();
-    } else if (tab === "playlists") {
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: discoverKeys.editorialShelf(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: discoverKeys.madeForYou(),
+        invalidate(discoverKeys.discovery()),
+        invalidate(discoverKeys.explore()),
+        invalidate(discoverKeys.madeForYou()),
+        invalidate(discoverKeys.community()),
+        invalidate(discoverKeys.recentReleases()),
+        invalidate(discoverKeys.nearbyShows()),
+        invalidate(libraryKeys.albumRail("newest")),
+        // Its query only loads on demand, so a failed page is reset, not
+        // refetched.
+        queryClient.resetQueries({
+          queryKey: discoverKeys.exploreArtistsAll(),
         }),
       ]);
+    } else if (tab === "explore") {
+      await Promise.all([
+        invalidate(discoverKeys.exploreAll()),
+        invalidate(discoverKeys.community()),
+      ]);
+    } else if (tab === "newReleases") {
+      await invalidate(discoverKeys.releaseFeed(releaseWindow));
     } else {
-      await queryClient.invalidateQueries({
-        queryKey: discoverKeys.trending(),
-      });
+      await invalidate(discoverKeys.trending());
     }
-  }, [queryClient, refetchDiscovery, refreshForYou, tab]);
+  }, [queryClient, releaseWindow, tab]);
   const { refreshing, onRefresh } = usePullToRefresh(refreshTab);
 
   const openArtist = useOpenArtist();
-
-  const handleRecentlyAddedPress = useCallback(
-    (artist: RecentlyAddedArtist) =>
-      openArtist({ mbid: artistRouteId(artist), name: artist.artistName }),
-    [openArtist],
-  );
-
-  const handleDiscoveryArtistPress = useCallback(
-    (artist: DiscoveryArtist) => {
-      openArtist({ mbid: artist.id, name: artist.name });
-    },
-    [openArtist],
-  );
-
-  const handleGenreArtistPress = useCallback(
-    (artist: DiscoveryArtist) => {
-      openArtist({ mbid: artist.id, name: artist.name });
-    },
-    [openArtist],
-  );
-
-  const handleTrendingArtistPress = useCallback(
-    (artist: TrendingArtist & { mbid: string }) => {
-      openArtist({ mbid: artist.mbid, name: artist.name });
-    },
-    [openArtist],
-  );
-
-  const handleTagPress = useCallback(
-    (tag: string) => {
-      router.push({
-        pathname: "/tag-results",
-        params: { q: `#${tag}` },
-      });
-    },
-    [router],
-  );
-
-  const handleAlbumPress = useCallback(
-    (album: RecentReleaseAlbum) => {
-      router.push({
-        pathname: "/release/[mbid]",
-        params: recentReleaseRouteParams(album),
-      });
-    },
-    [router],
-  );
-
-  const handleShowPress = useCallback((show: ConcertEvent) => {
-    const url = getEventUrl(show.url);
-    if (url) Linking.openURL(url).catch(() => {});
-  }, []);
-
-  const handleOpenSettings = useOpenSettings();
-
   const shazamSheet = useSheet();
 
   const isOffline = useIsOffline();
@@ -212,58 +145,31 @@ export function DiscoverScreen() {
     void startYourRadio();
   }, [startYourRadio]);
 
-  const handleViewAllRecentlyAdded = useCallback(() => {
-    router.push({
-      pathname: "/list/[kind]",
-      params: { kind: "recently-added" },
-    });
-  }, [router]);
-  const handleViewAllRecentReleases = useCallback(() => {
-    router.push("/releases");
-  }, [router]);
-  const handleViewAllNearbyShows = useCallback(() => {
-    router.push("/nearby-shows");
-  }, [router]);
   // The tabs share one scroll view, so a tab opened from a View All would
   // open partway down.
-  const scrollToTop = useCallback(() => {
+  const showNewReleases = useCallback(() => {
+    selectTab("newReleases");
     scrollRef.current?.scrollTo({
       y: IS_IOS ? -expandedHeaderHeight.current : 0,
       animated: false,
     });
-  }, []);
-  const handleViewAllPlaylists = useCallback(() => {
-    selectTab("playlists");
-    scrollToTop();
-  }, [scrollToTop, selectTab]);
-  const handleViewAllRecommended = useCallback(() => {
-    selectTab("recommended");
-    scrollToTop();
-  }, [scrollToTop, selectTab]);
-  const handleViewAllTrending = useCallback(() => {
-    selectTab("trending");
-    scrollToTop();
-  }, [scrollToTop, selectTab]);
-  const handleShowRecommendedList = useCallback(
-    (filter: RecommendedFilter) => {
-      router.push({
-        pathname: "/list/[kind]",
-        params: { kind: "recommended", ...recommendedFilterParams(filter) },
-      });
-    },
-    [router],
-  );
-
-  const notConfigured =
-    discovery?.configured === false &&
-    (discovery.recommendations?.length ?? 0) === 0 &&
-    (discovery.globalTop?.length ?? 0) === 0 &&
-    (discovery.topGenres?.length ?? 0) === 0;
+  }, [selectTab]);
 
   return (
     <>
       <SettingsToolbar />
       <Stack.Toolbar placement="right">
+        {tab === "newReleases" ? (
+          <Stack.Toolbar.Menu icon={FILTER_MENU_ICON} title="Filters">
+            {menuOptionSection(
+              "Show",
+              RELEASE_WINDOW_OPTIONS,
+              releaseWindow,
+              setReleaseWindow,
+            )}
+            {releasesView.viewMenuSection}
+          </Stack.Toolbar.Menu>
+        ) : null}
         <Stack.Toolbar.Button
           icon={nativeIcon("radio")}
           accessibilityLabel="Your Radio"
@@ -289,6 +195,20 @@ export function DiscoverScreen() {
         // title rests on iOS.
         scrollToOverflowEnabled
         keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        onScroll={handleScroll}
+        onScrollEndDrag={checkCovers}
+        onMomentumScrollEnd={checkCovers}
+        scrollEventThrottle={100}
+        onLayout={({ nativeEvent }) => {
+          scrollMetrics.current.height = nativeEvent.layout.height;
+          measureEnd();
+        }}
+        onContentSizeChange={(_width, height) => {
+          scrollMetrics.current.content = height;
+          measureEnd();
+          checkCovers();
+        }}
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={styles.contentContainer}
         refreshControl={
@@ -300,138 +220,31 @@ export function DiscoverScreen() {
         }
       >
         <DiscoverTabs selected={tab} onSelect={selectTab} />
-        <DiscoverTabPanel active={tab === "forYou"}>
-          {notConfigured ? (
-            <Card bordered style={styles.emptyCard}>
-              <AppIcon name="recommended" size={32} color={colors.subtle} />
-              <Text
-                variant="body"
-                style={[
-                  styles.emptyTitle,
-                  { color: colors.text, ...Fonts.semiBold },
-                ]}
-              >
-                Discovery not configured
-              </Text>
-              <Text
-                variant="caption"
-                style={[styles.emptyBody, { color: colors.subtle }]}
-              >
-                Add artists to your library or configure Last.fm in Settings to
-                see personalized recommendations.
-              </Text>
-              <Pressable
-                onPress={handleOpenSettings}
-                style={[styles.emptyButton, { backgroundColor: colors.brand }]}
-              >
-                <Text
-                  variant="caption"
-                  style={{
-                    color: colors.buttonPrimaryText,
-                    ...Fonts.semiBold,
-                  }}
-                >
-                  Open Settings
-                </Text>
-              </Pressable>
-            </Card>
-          ) : (
-            <>
-              <DiscoverHeaderSection onTagPress={handleTagPress} />
-              {layoutHydrated
-                ? sections
-                    .filter((section) => section.enabled)
-                    .map((section) => {
-                      switch (section.id) {
-                        case "recentlyAdded":
-                          return (
-                            <RecentlyAddedSection
-                              key={section.id}
-                              onArtistPress={handleRecentlyAddedPress}
-                              onViewAll={handleViewAllRecentlyAdded}
-                            />
-                          );
-                        case "madeForYou":
-                          return (
-                            <MadeForYouSection
-                              key={section.id}
-                              onViewAll={handleViewAllPlaylists}
-                            />
-                          );
-                        case "playlists":
-                          return (
-                            <EditorialPlaylistsSection
-                              key={section.id}
-                              onViewAll={handleViewAllPlaylists}
-                            />
-                          );
-                        case "recommendedShows":
-                          return (
-                            <ShowsNearYouSection
-                              key={section.id}
-                              feedStyle={section.style}
-                              onShowPress={handleShowPress}
-                              onViewAll={handleViewAllNearbyShows}
-                            />
-                          );
-                        case "recentReleases":
-                          return (
-                            <RecentReleasesSection
-                              key={section.id}
-                              onAlbumPress={handleAlbumPress}
-                              onViewAll={handleViewAllRecentReleases}
-                            />
-                          );
-                        case "recommended":
-                          return (
-                            <RecommendedForYouSection
-                              key={section.id}
-                              onArtistPress={handleDiscoveryArtistPress}
-                              onViewAll={handleViewAllRecommended}
-                            />
-                          );
-                        case "globalTop":
-                          return (
-                            <TrendingArtistsSection
-                              key={section.id}
-                              onOpenArtist={handleTrendingArtistPress}
-                              onViewAll={handleViewAllTrending}
-                            />
-                          );
-                        case "genreSections":
-                          return (
-                            <GenreSectionsPanel
-                              key={section.id}
-                              onArtistPress={handleGenreArtistPress}
-                              onViewAllGenre={handleTagPress}
-                            />
-                          );
-                        default:
-                          return null;
-                      }
-                    })
-                : null}
-            </>
-          )}
-        </DiscoverTabPanel>
-        {openedTabs.has("recommended") ? (
-          <DiscoverTabPanel active={tab === "recommended"}>
-            <RecommendedTab
-              onArtistPress={handleDiscoveryArtistPress}
-              onShowList={handleShowRecommendedList}
-            />
+        <LazyCoversPage page={coversPage}>
+          <DiscoverTabPanel active={tab === "forYou"}>
+            <ForYouTab onShowNewReleases={showNewReleases} />
           </DiscoverTabPanel>
-        ) : null}
-        {openedTabs.has("playlists") ? (
-          <DiscoverTabPanel active={tab === "playlists"}>
-            <EditorialShelf />
-          </DiscoverTabPanel>
-        ) : null}
-        {openedTabs.has("trending") ? (
-          <DiscoverTabPanel active={tab === "trending"}>
-            <TrendingCharts active={tab === "trending"} />
-          </DiscoverTabPanel>
-        ) : null}
+          {openedTabs.has("explore") ? (
+            <DiscoverTabPanel active={tab === "explore"}>
+              <ExploreTab />
+            </DiscoverTabPanel>
+          ) : null}
+          {openedTabs.has("newReleases") ? (
+            <DiscoverTabPanel active={tab === "newReleases"}>
+              <NewReleasesTab
+                when={releaseWindow}
+                isGrid={releasesView.isGrid}
+                numColumns={releasesView.numColumns}
+                nearEnd={nearEnd && tab === "newReleases"}
+              />
+            </DiscoverTabPanel>
+          ) : null}
+          {openedTabs.has("trending") ? (
+            <DiscoverTabPanel active={tab === "trending"}>
+              <TrendingCharts active={tab === "trending"} />
+            </DiscoverTabPanel>
+          ) : null}
+        </LazyCoversPage>
       </ScrollView>
       <ShazamSheet
         sheet={shazamSheet}
@@ -454,23 +267,5 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 32,
     gap: 12,
-  },
-  emptyCard: {
-    margin: 16,
-    padding: 20,
-    gap: 10,
-    alignItems: "flex-start",
-  },
-  emptyTitle: {
-    fontSize: 16,
-  },
-  emptyBody: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  emptyButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 8,
   },
 });
