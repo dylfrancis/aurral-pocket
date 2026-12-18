@@ -47,9 +47,9 @@ export function invalidateLibraryIndex(queryClient: QueryClient) {
 /**
  * Rereads what tells a row its song is in the Library, beyond the Library
  * index a scan refreshes: search's catalog and Library songs, the charts
- * (kept for half an hour otherwise), and playlist tracks. `jobs: false` leaves
- * the playlists' tracks alone, so a job just marked owned keeps its mark
- * until the scan.
+ * (kept for half an hour otherwise), Made for You and Deezer playlist pages,
+ * and playlist tracks. `jobs: false` leaves the playlists' tracks alone, so a
+ * job just marked owned keeps its mark until the scan.
  */
 export function invalidateOwnership(
   queryClient: QueryClient,
@@ -60,6 +60,7 @@ export function invalidateOwnership(
     searchKeys.librarySearchAll(),
     // The genre charts too, which sit under this key.
     discoverKeys.trending(),
+    discoverKeys.editorialPlaylistAll(),
   ];
   if (jobs) keys.push(flowKeys.jobsAll());
   for (const queryKey of keys) {
