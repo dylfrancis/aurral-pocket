@@ -1183,6 +1183,46 @@ describe("NowPlayingScreen", () => {
     }
   });
 
+  it("saves the playing track as its own file while it plays as a conversion", async () => {
+    setSavedLibraryUser(1);
+    const flac = {
+      ...track("1", "Airbag"),
+      streamPath: "/library/stream/12/1",
+    };
+    try {
+      const { getByLabelText, findByText } = await renderScreen();
+      await act(async () =>
+        setPlaybackSettings({
+          transcoding: {
+            ...DEFAULT_PLAYBACK_SETTINGS.transcoding,
+            wifi: { format: "aac", kbps: 192, losslessOnly: false },
+          },
+        }),
+      );
+      await act(() => playAlbumFromTrack([flac], flac, album));
+      expect(await findByText("AAC · 192 kbps")).toBeTruthy();
+      const earlier = downloads.length;
+
+      await act(async () => {
+        fireEvent.press(getByLabelText("Save Offline"));
+        for (let i = 0; i < 5; i++) {
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+      });
+
+      const saves = downloads
+        .slice(earlier)
+        .filter((download) => download.destination.includes("/saved-offline/"));
+      expect(saves.map((download) => download.destination)).toEqual([
+        expect.stringMatching(/\/saved-offline\/1\.flac$/),
+      ]);
+    } finally {
+      await act(async () => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+      await forgetSavedLibrary();
+      setSavedLibraryUser(null);
+    }
+  });
+
   it("offline, shows an unsaved up-next track as unavailable and stays put on a tap", async () => {
     const { getByLabelText } = await renderPlaying();
     mockOffline = true;

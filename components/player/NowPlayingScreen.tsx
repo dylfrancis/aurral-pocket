@@ -99,6 +99,7 @@ import type { TrackFavorite } from "@/lib/api/library";
 import {
   next,
   previous,
+  queuedTrack,
   setRepeatMode,
   setShuffle,
   togglePlayback,
@@ -394,7 +395,8 @@ export function NowPlayingScreen() {
 
   const onMenuAction = (id: TrackMenuActionId) => {
     if (!track) return;
-    if (songSave.run(id, track)) return;
+    // Saved as the file it is, not the conversion it may be playing as.
+    if (songSave.run(id, queuedTrack(track))) return;
     if (id === "delete") {
       if (deletableId) deleteTrack.confirmDelete(deletableId, track.title);
     } else if (id === "library") {
