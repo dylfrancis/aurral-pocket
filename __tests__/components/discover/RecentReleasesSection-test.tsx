@@ -85,7 +85,7 @@ describe("RecentReleasesSection", () => {
       <RecentReleasesSection onAlbumPress={onPress} />,
     );
 
-    expect(getByText("Recent & Upcoming Releases")).toBeTruthy();
+    expect(getByText("New Releases from Your Artists")).toBeTruthy();
     await fireEvent.press(getByText("Album 1"));
     expect(onPress).toHaveBeenCalledWith(albums[0]);
   });

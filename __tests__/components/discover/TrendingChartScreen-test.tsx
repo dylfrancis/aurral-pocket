@@ -231,7 +231,12 @@ describe("a genre chart", () => {
 
     await renderScreen({ chart: "132", name: "Pop" });
 
-    expect(await screen.findByLabelText("Pause Song 2")).toBeTruthy();
+    expect(
+      await screen.findByRole("button", {
+        name: /^Song 2, /,
+        value: { text: "Playing" },
+      }),
+    ).toBeTruthy();
     expect(StyleSheet.flatten(screen.getByText("Song 2").props.style)).toEqual(
       expect.objectContaining({ color: brandStrong }),
     );

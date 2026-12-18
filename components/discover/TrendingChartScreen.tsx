@@ -128,16 +128,8 @@ function ChartList({
   rows: ReturnType<typeof usePreviewRows>;
 }) {
   const colors = useColors();
-  const {
-    playingId,
-    loadingId,
-    progress,
-    lookupRowId,
-    togglePreview,
-    openRowArtist,
-    openRowAlbum,
-  } = rows;
-  const { openRowActions, queueRow, actions } = useChartRowActions(title);
+  const { playingId, loadingId, lookupRowId, togglePreview } = rows;
+  const { openRowActions, queueRow, actions } = useChartRowActions(title, rows);
   useBackSwipeStrip();
 
   const renderItem = useCallback(
@@ -150,11 +142,8 @@ function ChartList({
           movement={"movement" in item.track ? item.track.movement : undefined}
           isPlaying={playingId === playerId}
           isLoading={loadingId === playerId}
-          progress={playingId === playerId ? progress : 0}
           isLookingUpLink={lookupRowId === item.id}
           onTogglePreview={togglePreview}
-          onOpenArtist={openRowArtist}
-          onOpenAlbum={openRowAlbum}
           onOpenActions={openRowActions}
           onQueue={queueRow}
           offerLibraryAdd
@@ -164,11 +153,8 @@ function ChartList({
     [
       playingId,
       loadingId,
-      progress,
       lookupRowId,
       togglePreview,
-      openRowArtist,
-      openRowAlbum,
       openRowActions,
       queueRow,
     ],

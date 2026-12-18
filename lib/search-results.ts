@@ -121,6 +121,7 @@ const SAVED_COPY_PROVIDER: Record<BrowseProvider, string> = {
   deezer: "deezer-playlist",
   mix: "aurral-mix",
   discovery: "aurral-discovery",
+  community: "aurral-community",
 };
 
 /**

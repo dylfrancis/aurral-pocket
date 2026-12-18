@@ -62,7 +62,7 @@ function Dock({ tab }: { tab: string }) {
 // The React Compiler, which Jest goes without, keeps these the same each time
 // the router runs a route.
 const DISCOVER = <Page name="Discover" />;
-const RELEASES = <Page name="Releases" />;
+const KEEP_EXPLORING = <Page name="Keep Exploring" />;
 const LIBRARY = <Page name="Library" />;
 const DISCOVER_DOCK = <Dock tab="Discover" />;
 const LIBRARY_DOCK = <Dock tab="Library" />;
@@ -87,7 +87,7 @@ async function openTabs() {
         <TabLayout dock={DISCOVER_DOCK} />
       ),
       "(app)/(tabs)/(discover)/index": () => DISCOVER,
-      "(app)/(tabs)/(discover)/releases": () => RELEASES,
+      "(app)/(tabs)/(discover)/keep-exploring": () => KEEP_EXPLORING,
       "(app)/(tabs)/(library)/_layout": () => <TabLayout dock={LIBRARY_DOCK} />,
       "(app)/(tabs)/(library)/index": () => LIBRARY,
     },
@@ -124,11 +124,11 @@ it("finishes the tab on screen before it starts on another", async () => {
 
 it("finishes a stack's top page before it starts on the ones under it", async () => {
   await openTabs();
-  await act(async () => router.push("/(app)/(tabs)/(discover)/releases"));
+  await act(async () => router.push("/(app)/(tabs)/(discover)/keep-exploring"));
 
   await changeAccent("#c3a6ff");
 
-  const top = events.indexOf("Releases done in #c3a6ff");
+  const top = events.indexOf("Keep Exploring done in #c3a6ff");
   expect(top).toBeGreaterThan(-1);
   expect(events.filter((event) => event === "Discover drawn")).toHaveLength(1);
   expect(events.indexOf("Discover drawn")).toBeGreaterThan(top);

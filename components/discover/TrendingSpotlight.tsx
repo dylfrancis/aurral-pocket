@@ -7,11 +7,12 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
-import { AppIcon } from "@/components/ui/AppIcon";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
+import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Card } from "@/components/ui/Card";
+import { PreviewTag } from "@/components/ui/PreviewTag";
 import { Text } from "@/components/ui/Text";
-import { Fonts, Radius } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import type { TrendingChartSong, TrendingSpotlight } from "@/lib/types/search";
 import { useColors } from "@/hooks/use-colors";
 
@@ -24,12 +25,14 @@ type Props = {
   spotlight: TrendingSpotlight | null;
   isPlaying: boolean;
   isLoading: boolean;
+  /** While Go to Album or Go to Artist looks the page up by name. */
   isLookingUpLink: boolean;
   onTogglePreview: () => void;
-  onOpenArtist: () => void;
-  onOpenAlbum: () => void;
+  /** Opens the song's sheet from ⋯ and from a long press. */
+  onOpenActions: () => void;
 };
 
+/** The No. 1 song. A tap plays it, as a chart row does. */
 export function TrendingSpotlightCard({
   song,
   spotlight,
@@ -37,99 +40,71 @@ export function TrendingSpotlightCard({
   isLoading,
   isLookingUpLink,
   onTogglePreview,
-  onOpenArtist,
-  onOpenAlbum,
+  onOpenActions,
 }: Props) {
   const colors = useColors();
   // As on the web: a single's album is named after it, so it says nothing new.
   const showAlbum = !!song.albumName && song.albumName !== song.trackName;
-  // The Library's song plays in full, and needs no clip.
-  const canPlay = !!song.owned || !!song.preview_url;
-  const playLabel = isPlaying ? "Pause" : song.owned ? "Play" : "Preview";
+  const isClip = !song.owned && !!song.preview_url;
+  const playable = !!song.owned || isClip;
 
   return (
     <Card bordered style={styles.card}>
       <View style={styles.top}>
-        <CoverArtImage
-          type="album"
-          mbid=""
-          coverUrl={song.largeArtworkUrl ?? song.artworkUrl}
-          size={COVER_SIZE}
-          borderRadius={10}
-        />
-        <View style={styles.body}>
-          <Text
-            variant="caption"
-            style={[styles.eyebrow, { color: colors.brand }]}
-          >
-            No. 1
-          </Text>
-          <Text variant="body" numberOfLines={2} style={styles.title}>
-            {song.trackName}
-          </Text>
-          <Pressable
-            onPress={onOpenArtist}
-            hitSlop={{ top: 6, bottom: 6 }}
-            accessibilityRole="link"
-            accessibilityLabel={`Open artist ${song.artistName}`}
-            style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
-          >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`No. 1, ${song.trackName}, ${song.artistName}${isClip ? ", preview" : ""}`}
+          accessibilityValue={isPlaying ? { text: "Playing" } : undefined}
+          onPress={playable ? onTogglePreview : undefined}
+          onLongPress={onOpenActions}
+          style={({ pressed }) => [
+            styles.lead,
+            pressed && playable ? { opacity: 0.6 } : null,
+          ]}
+        >
+          <CoverArtImage
+            type="album"
+            mbid=""
+            coverUrl={song.largeArtworkUrl ?? song.artworkUrl}
+            size={COVER_SIZE}
+            borderRadius={10}
+          />
+          <View style={styles.body}>
+            <Text
+              variant="caption"
+              style={[styles.eyebrow, { color: colors.brand }]}
+            >
+              No. 1
+            </Text>
+            <Text
+              variant="body"
+              numberOfLines={2}
+              style={[
+                styles.title,
+                isPlaying ? { color: colors.brandStrong } : null,
+              ]}
+            >
+              {song.trackName}
+            </Text>
             <Text variant="caption" numberOfLines={1}>
               {song.artistName}
             </Text>
-          </Pressable>
-          {showAlbum ? (
-            <Pressable
-              onPress={onOpenAlbum}
-              hitSlop={{ top: 6, bottom: 6 }}
-              accessibilityRole="link"
-              accessibilityLabel={`Open album ${song.albumName}`}
-              style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
-            >
+            {showAlbum ? (
               <Text variant="caption" numberOfLines={1}>
                 {song.albumName}
               </Text>
-            </Pressable>
-          ) : null}
-          <View style={styles.actions}>
-            {canPlay ? (
-              <Pressable
-                onPress={onTogglePreview}
-                accessibilityRole="button"
-                accessibilityLabel={`${playLabel} ${song.trackName}`}
-                style={({ pressed }) => [
-                  styles.previewButton,
-                  { backgroundColor: colors.brand, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                {isLoading ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={colors.buttonPrimaryText}
-                  />
-                ) : (
-                  <AppIcon
-                    name={isPlaying ? "pause" : "play"}
-                    size={14}
-                    color={colors.buttonPrimaryText}
-                  />
-                )}
-                <Text
-                  variant="caption"
-                  style={[
-                    styles.previewLabel,
-                    { color: colors.buttonPrimaryText },
-                  ]}
-                >
-                  {playLabel}
-                </Text>
-              </Pressable>
             ) : null}
-            {isLookingUpLink ? (
-              <ActivityIndicator size="small" color={colors.subtle} />
+            {isClip || isLoading || isLookingUpLink ? (
+              <View style={styles.status}>
+                {isClip ? <PreviewTag /> : null}
+                {isLoading || isLookingUpLink ? (
+                  <ActivityIndicator size="small" color={colors.subtle} />
+                ) : null}
+              </View>
             ) : null}
           </View>
-        </View>
+        </Pressable>
+        <TrackMenuButton trackName={song.trackName} onPress={onOpenActions} />
       </View>
       {spotlight ? (
         <View style={[styles.trend, { borderTopColor: colors.separator }]}>
@@ -235,6 +210,11 @@ const styles = StyleSheet.create({
   },
   top: {
     flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  lead: {
+    flex: 1,
+    flexDirection: "row",
     gap: 14,
   },
   body: {
@@ -251,22 +231,11 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 23,
   },
-  actions: {
+  status: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginTop: 8,
-  },
-  previewButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: Radius.round,
-  },
-  previewLabel: {
-    ...Fonts.semiBold,
+    gap: 8,
+    marginTop: 6,
   },
   trend: {
     borderTopWidth: StyleSheet.hairlineWidth,

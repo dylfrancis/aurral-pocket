@@ -205,14 +205,11 @@ export const activityKeys = {
 export const discoverKeys = {
   feedback: () => ["discover", "feedback"] as const,
   discovery: () => ["discover", "main"] as const,
-  recentlyAdded: () => ["discover", "recentlyAdded"] as const,
   recentReleases: () => ["discover", "recentReleases"] as const,
   // Under the rail's key, so a metadata refresh refetches both.
   releaseFeed: (when: ReleaseWindow) =>
     ["discover", "recentReleases", "feed", when] as const,
-  nearbyShowsAll: () => ["discover", "nearbyShows"] as const,
-  nearbyShows: (zip: string, country: string) =>
-    ["discover", "nearbyShows", zip, country] as const,
+  nearbyShows: () => ["discover", "nearbyShows"] as const,
   editorialShelf: (scope?: EditorialShelfScope) =>
     ["discover", "editorial", "shelf", scope ?? "all"] as const,
   madeForYou: () => ["discover", "editorial", "made-for-you"] as const,
@@ -223,6 +220,18 @@ export const discoverKeys = {
     album?: string | null,
     albumId?: string | null,
   ) => ["discover", "editorial", "links", artist, album, albumId] as const,
+  exploreAll: () => ["discover", "explore"] as const,
+  explore: (category = "home", section?: string) =>
+    ["discover", "explore", category, section ?? null] as const,
+  playlistDirectory: () => ["discover", "explore-directory"] as const,
+  catalogPlaylistSearch: (query: string) =>
+    ["discover", "explore-search", query] as const,
+  community: () => ["discover", "editorial", "community"] as const,
+  exploreArtistsAll: () => ["discover", "explore-artists"] as const,
+  /** One run's artists, so a new set of recommendations starts over. */
+  exploreArtists: (run: string | null) =>
+    ["discover", "explore-artists", run] as const,
+  bridgeSongs: (query: string) => ["discover", "bridge", query] as const,
   trending: () => ["discover", "trending"] as const,
   trendingGenre: (genreId: string) =>
     ["discover", "trending", "genre", genreId] as const,

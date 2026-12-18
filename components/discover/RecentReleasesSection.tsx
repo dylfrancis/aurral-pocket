@@ -17,7 +17,7 @@ export function RecentReleasesSection({ onAlbumPress, onViewAll }: Props) {
 
   return (
     <DiscoverRail
-      title="Recent & Upcoming Releases"
+      title="New Releases from Your Artists"
       items={data ?? []}
       keyOf={(album) => album.releaseGroupMbid}
       renderItem={(album) => (
