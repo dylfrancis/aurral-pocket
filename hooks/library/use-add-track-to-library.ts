@@ -141,6 +141,22 @@ function cachedIndex(active: ActiveLibraryDownloads) {
   return index;
 }
 
+/**
+ * Reads the app's downloads poll through `select`, for a row or a screen that
+ * looks its songs up in it.
+ */
+export function useActiveDownloads<T>(
+  select: (index: ActiveDownloadIndex) => T,
+  enabled: boolean,
+) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    ...activeDownloadsOptions(queryClient),
+    enabled,
+    select: (active) => select(cachedIndex(active)),
+  });
+}
+
 export type TrackRequestOutcome = AddTrack & { result: TrackDownloadResult };
 
 /**
@@ -241,22 +257,16 @@ export function useSongAdd(
   request: TrackDownloadRequest | null,
   { requestKey, albumMbid }: SongAddOptions = {},
 ) {
-  const queryClient = useQueryClient();
   const canAdd = useCanAddSongs();
   const { add: addTrack, isSending } = useAddTrackToLibrary();
   const key = requestKey ?? (request ? songRequestKey(request) : "");
-  const { data: downloading = false } = useQuery({
-    ...activeDownloadsOptions(queryClient),
-    enabled: canAdd && !!request,
-    select: (active) => {
-      if (!request) return false;
-      const index = cachedIndex(active);
-      return (
-        (!!albumMbid && index.albums.has(albumMbid)) ||
-        isSongDownloading(index, request)
-      );
-    },
-  });
+  const { data: downloading = false } = useActiveDownloads(
+    (index) =>
+      !!request &&
+      ((!!albumMbid && index.albums.has(albumMbid)) ||
+        isSongDownloading(index, request)),
+    canAdd && !!request,
+  );
   const state: SongDownloadState = !request
     ? "idle"
     : isSending(key)
