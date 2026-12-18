@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.19.2](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.1...v0.19.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **actions:** keep long titles inside the actions sheet header on Android ([#693](https://github.com/dylfrancis/aurral-pocket/issues/693)) ([#694](https://github.com/dylfrancis/aurral-pocket/issues/694)) ([@dylfrancis](https://github.com/dylfrancis)) ([0bc0539](https://github.com/dylfrancis/aurral-pocket/commit/0bc05390316d88eda86da01e6ca44c2fd4ac141d))
+* **cast:** play from the server's home address on Cast devices ([#695](https://github.com/dylfrancis/aurral-pocket/issues/695)) ([@dylfrancis](https://github.com/dylfrancis)) ([d562b8a](https://github.com/dylfrancis/aurral-pocket/commit/d562b8ac0845ab7612b316621f01f6a0052e9d8f))
+* **cast:** send lossless songs as MP3 320 to Cast devices through aurral.dev ([#697](https://github.com/dylfrancis/aurral-pocket/issues/697)) ([@dylfrancis](https://github.com/dylfrancis)) ([cb2d1aa](https://github.com/dylfrancis/aurral-pocket/commit/cb2d1aa6ef77c4a9c14938a4849e4d4d646c8aaf))
+* **cast:** stop removing queued songs from Cast devices on Android ([#700](https://github.com/dylfrancis/aurral-pocket/issues/700)) ([#701](https://github.com/dylfrancis/aurral-pocket/issues/701)) ([@dylfrancis](https://github.com/dylfrancis)) ([53fc0e7](https://github.com/dylfrancis/aurral-pocket/commit/53fc0e7cd64cd625576a34ff4931fc5a91f5863f))
+* **discover:** reread playlist pages once a download lands ([#710](https://github.com/dylfrancis/aurral-pocket/issues/710)) ([#711](https://github.com/dylfrancis/aurral-pocket/issues/711)) ([@dylfrancis](https://github.com/dylfrancis)) ([2452852](https://github.com/dylfrancis/aurral-pocket/commit/24528521ab9a4953f1358ac2fa8c1b0139bbc1fe))
+* **library:** mark the playing song in every song list ([#713](https://github.com/dylfrancis/aurral-pocket/issues/713)) ([#717](https://github.com/dylfrancis/aurral-pocket/issues/717)) ([@dylfrancis](https://github.com/dylfrancis)) ([a6a61e7](https://github.com/dylfrancis/aurral-pocket/commit/a6a61e7c1cadb74c70b94a47476b54f52dd19136))
+* **offline:** save songs again when Aurral replaces their file ([#707](https://github.com/dylfrancis/aurral-pocket/issues/707)) ([#712](https://github.com/dylfrancis/aurral-pocket/issues/712)) ([@dylfrancis](https://github.com/dylfrancis)) ([29ecb54](https://github.com/dylfrancis/aurral-pocket/commit/29ecb54f6a9ceb33efa5170c2c3a7cb1aef290ae))
+* **player:** keep long titles inside the Connect sheet on Android ([#690](https://github.com/dylfrancis/aurral-pocket/issues/690)) ([#691](https://github.com/dylfrancis/aurral-pocket/issues/691)) ([@dylfrancis](https://github.com/dylfrancis)) ([672c68c](https://github.com/dylfrancis/aurral-pocket/commit/672c68cff6674587cce5b90443b608acc5624d3f))
+* **player:** log the song changes a Cast device reports on Android ([#696](https://github.com/dylfrancis/aurral-pocket/issues/696)) ([@dylfrancis](https://github.com/dylfrancis)) ([e6632f7](https://github.com/dylfrancis/aurral-pocket/commit/e6632f76a646f9ad2afaafe4122a30c6abfd6efb))
+* **player:** play on from the stream when a cached file is gone ([#699](https://github.com/dylfrancis/aurral-pocket/issues/699)) ([#702](https://github.com/dylfrancis/aurral-pocket/issues/702)) ([@dylfrancis](https://github.com/dylfrancis)) ([07aa8a3](https://github.com/dylfrancis/aurral-pocket/commit/07aa8a39bbf3e3d0e6caecee4480620671167679))
+* **player:** read a playlist song's lyrics from its Library file ([#704](https://github.com/dylfrancis/aurral-pocket/issues/704)) ([#705](https://github.com/dylfrancis/aurral-pocket/issues/705)) ([@dylfrancis](https://github.com/dylfrancis)) ([5e0c24c](https://github.com/dylfrancis/aurral-pocket/commit/5e0c24c2060753e6f3791f6169bdfcd59c23ed43))
+
 ## [0.19.1](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.0...v0.19.1) (2026-12-15)
 
 
