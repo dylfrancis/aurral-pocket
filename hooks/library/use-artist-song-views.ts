@@ -285,8 +285,6 @@ export function useArtistSongViews({
     songs,
     isLoading,
     itemIds: playback.itemIds,
-    currentId: playback.currentId,
-    isPlaying: playback.isPlaying,
     playFrom: playback.playFrom,
     openActions:
       current === "top" ? topTracksPlayback.openActions : openLibraryActions,

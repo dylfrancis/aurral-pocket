@@ -1,9 +1,7 @@
 import { useMemo } from "react";
 import { ActivityIndicator } from "react-native";
 import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
-import { SwipeToQueue } from "@/components/library/SwipeToQueue";
-import { TrackMenuButton } from "@/components/library/TrackMenuButton";
-import { MediaRow } from "@/components/ui/MediaRow";
+import { SongMediaRow } from "@/components/library/SongMediaRow";
 import { PreviewTag } from "@/components/ui/PreviewTag";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
@@ -28,7 +26,7 @@ export function SearchCatalogSongRow({
   onQueue?: (place: QueuePlace) => void;
 }) {
   const colors = useColors();
-  const { playingId, loadingId, toggle } = useAudioPreview();
+  const { loadingId, toggle } = useAudioPreview();
   const id = catalogSongClipId(song);
   const loading = loadingId === id;
   const libraryRequest = useMemo(
@@ -37,37 +35,31 @@ export function SearchCatalogSongRow({
   );
 
   return (
-    <SwipeToQueue rowKey={id} onQueue={onQueue}>
-      <MediaRow
-        imageType="album"
-        mbid={song.albumMbid}
-        coverUrl={song.coverUrl ?? undefined}
-        title={song.title}
-        titleAccessory={<PreviewTag />}
-        active={playingId === id || loading}
-        subtitle={[song.artistName, song.albumTitle]
-          .filter(Boolean)
-          .join(" · ")}
-        showChevron={false}
-        trailing={
-          <>
-            {loading ? (
-              <ActivityIndicator size="small" color={colors.subtle} />
-            ) : null}
-            <AddToLibraryButton song={libraryRequest} title={song.title} />
-            <TrackMenuButton trackName={song.title} onPress={onOpenActions} />
-          </>
-        }
-        onPress={() =>
-          void toggle(id, catalogSongClipPath(song), {
-            title: song.title,
-            artist: song.artistName,
-            album: song.albumTitle ?? undefined,
-            artwork: song.coverUrl,
-          })
-        }
-        onLongPress={onOpenActions}
-      />
-    </SwipeToQueue>
+    <SongMediaRow
+      playerId={id}
+      mbid={song.albumMbid}
+      coverUrl={song.coverUrl ?? undefined}
+      title={song.title}
+      titleAccessory={<PreviewTag />}
+      subtitle={[song.artistName, song.albumTitle].filter(Boolean).join(" · ")}
+      trailing={
+        <>
+          {loading ? (
+            <ActivityIndicator size="small" color={colors.subtle} />
+          ) : null}
+          <AddToLibraryButton song={libraryRequest} title={song.title} />
+        </>
+      }
+      onPress={() =>
+        void toggle(id, catalogSongClipPath(song), {
+          title: song.title,
+          artist: song.artistName,
+          album: song.albumTitle ?? undefined,
+          artwork: song.coverUrl,
+        })
+      }
+      onOpenActions={onOpenActions}
+      onQueue={onQueue}
+    />
   );
 }

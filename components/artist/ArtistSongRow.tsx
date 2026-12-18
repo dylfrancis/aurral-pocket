@@ -8,11 +8,12 @@ import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { TrackTitle } from "@/components/ui/TrackTitle";
 import { PreviewTag } from "@/components/ui/PreviewTag";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
-import { useColors } from "@/hooks/use-colors";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { previewTrackRequest } from "@/lib/library-downloads";
 import type { TopTrack } from "@/lib/top-tracks";
 import type { AlbumTrack } from "@/lib/types/library";
@@ -69,8 +70,8 @@ type ArtistSongRowProps = {
   number: number;
   /** The list's highest number, which sets how wide the number's slot is. */
   highestNumber: number;
-  isCurrent: boolean;
-  isPlaying: boolean;
+  /** The id the player knows the row's sound by. */
+  playerId: string;
   onPress: () => void;
   onOpenActions: () => void;
   /** From a swipe on the row. Omitted, the row doesn't swipe. */
@@ -84,13 +85,12 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
   song,
   number,
   highestNumber,
-  isCurrent,
-  isPlaying,
+  playerId,
   onPress,
   onOpenActions,
   onQueue,
 }: ArtistSongRowProps) {
-  const colors = useColors();
+  const { isCurrent, isPlaying } = useTrackPlayback(playerId);
 
   return (
     <SwipeToQueue
@@ -122,16 +122,11 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
         />
         <View style={styles.meta}>
           <View style={styles.titleLine}>
-            <Text
-              variant="body"
-              numberOfLines={1}
-              style={[
-                styles.title,
-                { color: isCurrent ? colors.brandStrong : colors.text },
-              ]}
-            >
-              {song.title}
-            </Text>
+            <TrackTitle
+              title={song.title}
+              isCurrent={isCurrent}
+              style={styles.title}
+            />
             {song.isPreview ? <PreviewTag /> : null}
           </View>
           {song.album ? (

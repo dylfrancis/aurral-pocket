@@ -5,6 +5,7 @@ import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { TrackTitle } from "@/components/ui/TrackTitle";
 import { Text } from "@/components/ui/Text";
 import { StatusBadge } from "./StatusBadge";
 import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
@@ -102,13 +103,7 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
             borderRadius={6}
           />
           <View style={styles.body}>
-            <Text
-              variant="body"
-              numberOfLines={1}
-              style={isCurrent ? { color: colors.brandStrong } : undefined}
-            >
-              {job.trackName}
-            </Text>
+            <TrackTitle title={job.trackName} isCurrent={isCurrent} />
             <View style={styles.captionLine}>
               <SongMarks {...marks} />
               <Text variant="caption" numberOfLines={1} style={styles.caption}>

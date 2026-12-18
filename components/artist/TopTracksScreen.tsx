@@ -37,15 +37,8 @@ export function TopTracksScreen() {
     ARTIST_SONGS_SHOW_OPTIONS.find((option) => option.value === show)?.value ??
       "everything",
   );
-  const {
-    itemIds,
-    currentId,
-    isPlaying,
-    playFrom,
-    openActions,
-    queueAt,
-    actions,
-  } = useTopTracksPlayback(topTracks, artistName, mbid);
+  const { itemIds, playFrom, openActions, queueAt, actions } =
+    useTopTracksPlayback(topTracks, artistName, mbid);
   useBackSwipeStrip();
 
   const renderItem = useCallback(
@@ -54,8 +47,7 @@ export function TopTracksScreen() {
         song={topTrackSong(item, { name: artistName, mbid })}
         number={index + 1}
         highestNumber={topTracks.length}
-        isCurrent={currentId !== null && itemIds[index] === currentId}
-        isPlaying={isPlaying}
+        playerId={itemIds[index]}
         onPress={() => {
           void Haptics.selectionAsync();
           playFrom(index);
@@ -66,9 +58,7 @@ export function TopTracksScreen() {
     ),
     [
       topTracks.length,
-      currentId,
       itemIds,
-      isPlaying,
       playFrom,
       openActions,
       queueAt,

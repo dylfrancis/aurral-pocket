@@ -5,6 +5,7 @@ import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { TrackTitle } from "@/components/ui/TrackTitle";
 import { Text } from "@/components/ui/Text";
 import { useColors } from "@/hooks/use-colors";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
@@ -92,13 +93,7 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
             borderRadius={4}
           />
           <View style={styles.body}>
-            <Text
-              variant="body"
-              numberOfLines={1}
-              style={{ color: isCurrent ? colors.brandStrong : colors.text }}
-            >
-              {track.trackName}
-            </Text>
+            <TrackTitle title={track.trackName} isCurrent={isCurrent} />
             <View style={styles.links}>
               <TrackLink
                 label={track.artistName}

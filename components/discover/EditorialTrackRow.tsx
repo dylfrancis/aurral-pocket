@@ -5,9 +5,11 @@ import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { TrackTitle } from "@/components/ui/TrackTitle";
 import { Text } from "@/components/ui/Text";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { editorialTrackRequest } from "@/lib/library-downloads";
 import type { EditorialTrack, TrendingMovement } from "@/lib/types/search";
 import { ChartRank } from "./ChartRank";
@@ -21,6 +23,8 @@ export type EditorialTrackItem<Track extends EditorialTrack = EditorialTrack> =
 
 type Props = {
   item: EditorialTrackItem;
+  /** The id the player knows the row's sound by. */
+  playerId: string;
   isPlaying: boolean;
   isLoading: boolean;
   progress: number;
@@ -41,6 +45,7 @@ type Props = {
 /** A plain View, so a screen reader can reach each of the row's actions. */
 export const EditorialTrackRow = React.memo(function EditorialTrackRow({
   item,
+  playerId,
   isPlaying,
   isLoading,
   progress,
@@ -55,6 +60,7 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
   onQueue,
 }: Props) {
   const colors = useColors();
+  const { isCurrent } = useTrackPlayback(playerId);
   const { track } = item;
   const libraryRequest = useMemo(
     () =>
@@ -117,13 +123,7 @@ export const EditorialTrackRow = React.memo(function EditorialTrackRow({
           borderRadius={6}
         />
         <View style={styles.body}>
-          <Text
-            variant="body"
-            numberOfLines={1}
-            style={isPlaying ? { color: colors.brandStrong } : undefined}
-          >
-            {track.trackName}
-          </Text>
+          <TrackTitle title={track.trackName} isCurrent={isCurrent} />
           <View style={styles.links}>
             <TrackLink
               label={track.artistName}

@@ -5,11 +5,7 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { useStartQueue } from "@/hooks/player/use-start-queue";
-import {
-  togglePlayback,
-  useCurrentTrack,
-  usePlaybackState,
-} from "@/lib/player/player";
+import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
 import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
 import { previewTrackRequest } from "@/lib/library-downloads";
 import { topTrackClipId, topTrackItem, type TopTrack } from "@/lib/top-tracks";
@@ -25,7 +21,6 @@ export function useQueuePlayback(
 ) {
   const startQueue = useStartQueue();
   const currentTrack = useCurrentTrack();
-  const playbackState = usePlaybackState();
 
   /** The row already playing pauses or resumes instead. */
   const playFrom = useCallback(
@@ -40,12 +35,7 @@ export function useQueuePlayback(
     [itemIds, currentTrack?.id, startQueue, items, context],
   );
 
-  return {
-    itemIds,
-    currentId: currentTrack?.id ?? null,
-    isPlaying: playbackState === "playing",
-    playFrom,
-  };
+  return { itemIds, playFrom };
 }
 
 /**

@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { TrackTitle } from "@/components/ui/TrackTitle";
 import { Chip } from "@/components/ui/Chip";
 import { PreviewTag } from "@/components/ui/PreviewTag";
 import { Text } from "@/components/ui/Text";
@@ -77,16 +78,11 @@ export const RecommendedTrackRow = React.memo(function RecommendedTrackRow({
           />
           <View style={styles.body}>
             <View style={styles.titleLine}>
-              <Text
-                variant="body"
-                numberOfLines={1}
-                style={[
-                  styles.title,
-                  isCurrent ? { color: colors.brandStrong } : null,
-                ]}
-              >
-                {track.trackName}
-              </Text>
+              <TrackTitle
+                title={track.trackName}
+                isCurrent={isCurrent}
+                style={styles.title}
+              />
               {isClip ? <PreviewTag /> : null}
             </View>
             <Text variant="caption" numberOfLines={1}>

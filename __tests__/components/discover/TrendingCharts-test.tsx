@@ -33,7 +33,11 @@ jest.mock("@/lib/api/flow", () => ({
   ),
 }));
 
-let mockPlayerStatus: { isPlaying?: boolean; currentId?: string };
+let mockPlayerStatus: {
+  isPlaying?: boolean;
+  isPaused?: boolean;
+  currentId?: string;
+};
 jest.mock("@/lib/player/player", () => ({
   pause: jest.fn(),
   pauseClip: jest.fn(),
@@ -41,6 +45,14 @@ jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   resume: jest.fn(),
   usePlayerStatus: () => mockPlayerStatus,
+  useCurrentTrack: () =>
+    mockPlayerStatus.currentId ? { id: mockPlayerStatus.currentId } : null,
+  usePlaybackState: () =>
+    mockPlayerStatus.isPlaying
+      ? "playing"
+      : mockPlayerStatus.isPaused
+        ? "paused"
+        : "stopped",
 }));
 
 // The test's Reanimated stub has none of what the skeleton animates with.

@@ -83,6 +83,8 @@ jest.mock("@/lib/player/player", () => ({
   pause: jest.fn(),
   pauseClip: jest.fn(),
   resume: jest.fn(),
+  useCurrentTrack: () => null,
+  usePlaybackState: () => "stopped",
   usePlayerStatus: () => ({
     currentId: null,
     isPlaying: false,
