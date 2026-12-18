@@ -81,10 +81,6 @@ export default function SettingsLayout() {
         options={{ title: "Tab Bar", ...opaqueHeaderOptions(colors) }}
       />
       <Stack.Screen
-        name="settings/discover"
-        options={{ title: "Discover", ...opaqueHeaderOptions(colors) }}
-      />
-      <Stack.Screen
         name="settings/search"
         options={{ title: "Search", ...opaqueHeaderOptions(colors) }}
       />

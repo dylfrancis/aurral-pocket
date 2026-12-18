@@ -3,7 +3,6 @@ import { activeAccountId, userKey } from "@/lib/account-scope";
 import {
   getAccounts,
   isSyncingSettings,
-  markOwesDiscoverLayout,
   setSyncsSettings,
   type SavedAccount,
 } from "@/lib/accounts";
@@ -16,14 +15,13 @@ import { choicesOf, forAnotherAccount } from "@/lib/theme/document";
  * or after every change with Sync Settings on. Each account keeps its own
  * copy, so turning sync off leaves them all as they are.
  *
- * Aurral keeps the Discover layout and the theme itself, so another account
- * only owes them to its server, and sends them when it's next open.
+ * Aurral keeps the theme itself, so another account only owes it to its
+ * server, and sends it when it's next open.
  */
 export const LAYOUT_KEYS = {
   tabBar: "tabBar",
   search: "searchLayout",
   artistPage: "artistPageLayout",
-  discover: "discoverLayout",
 } as const;
 
 let copying: Promise<void> = Promise.resolve();
@@ -54,10 +52,7 @@ export function settingsCopied(): Promise<void> {
   return copying;
 }
 
-export function copySettings({
-  from = activeAccountId(),
-  withDiscover = true,
-} = {}): Promise<void> {
+export function copySettings({ from = activeAccountId() } = {}): Promise<void> {
   const accounts = getAccounts();
   const source = accounts.find((account) => account.id === from);
   const targets = accounts.filter((account) => account.id !== from);
@@ -65,7 +60,7 @@ export function copySettings({
     copying = copying
       .then(async () => {
         await copyChoices(source, targets);
-        await copyLayouts(source, targets, withDiscover);
+        await copyLayouts(source, targets);
       })
       .catch(() => {});
   }
@@ -73,11 +68,8 @@ export function copySettings({
 }
 
 /** Call once a changed setting is stored. Does nothing with sync off. */
-export function settingsChanged(
-  from: string,
-  { withDiscover = false } = {},
-): void {
-  if (isSyncingSettings()) void copySettings({ from, withDiscover });
+export function settingsChanged(from: string): void {
+  if (isSyncingSettings()) void copySettings({ from });
 }
 
 /** Turning it on gives the other accounts this one's settings. */
@@ -95,7 +87,7 @@ export async function copyLayoutsToNewAccount(
     (other) => other.id !== account.id && other.userId !== null && !other.isNew,
   );
   if (isSyncingSettings() && source) {
-    await copyLayouts(source, [account], true);
+    await copyLayouts(source, [account]);
   }
 }
 
@@ -122,24 +114,18 @@ async function copyChoices(
 async function copyLayouts(
   source: SavedAccount,
   targets: SavedAccount[],
-  withDiscover: boolean,
 ): Promise<void> {
   if (source.userId === null) return;
   const replaced: string[] = [];
   for (const name of Object.values(LAYOUT_KEYS)) {
-    const isDiscover = name === LAYOUT_KEYS.discover;
-    if (isDiscover && !withDiscover) continue;
     const layout = await AsyncStorage.getItem(
       userKey(name, source.userId, source.serverId),
     );
-    // Never read from the server yet, so there's nothing to give.
-    if (isDiscover && !layout) continue;
     for (const target of targets) {
       if (target.userId === null) continue;
       const key = userKey(name, target.userId, target.serverId);
       if (layout) await AsyncStorage.setItem(key, layout);
       else await AsyncStorage.removeItem(key);
-      if (isDiscover) markOwesDiscoverLayout(target.id, true);
       replaced.push(key);
     }
   }
