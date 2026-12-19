@@ -1,6 +1,7 @@
 jest.mock("@/lib/headless-session", () => ({ headlessSession: jest.fn() }));
 
 jest.mock("@/lib/api/library", () => ({
+  ...jest.requireActual("@/lib/api/library"),
   getArtistQueue: jest.fn(),
   getCanonicalArtist: jest.fn(),
   getCanonicalAlbum: jest.fn(),
@@ -56,7 +57,7 @@ import {
 } from "@/hooks/library/use-play-library-songs";
 import { startQueue } from "@/hooks/player/use-start-queue";
 import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { getFlowStatus } from "@/lib/api/flow";
+import { getFlowStatus, getPlaylistJobs } from "@/lib/api/flow";
 import {
   getArtistQueue,
   getCanonicalAlbum,
@@ -409,6 +410,28 @@ describe("loadCarList", () => {
       ],
       expect.objectContaining({ albumTitle: "Kid A", albumRef: "12" }),
       { startId: "2-1" },
+    );
+  });
+
+  it("leaves a playlist's songs that aren't downloaded out of its list and queue", async () => {
+    (getFlowStatus as jest.Mock).mockResolvedValue({
+      staticPlaylists: [{ id: "pl-1", name: "Road Trip" }],
+      flows: [],
+    });
+    (getPlaylistJobs as jest.Mock).mockResolvedValue([
+      { id: "a", trackName: "Alison", artistName: "Slowdive", status: "done" },
+      { id: "s", trackName: "Dagger", artistName: "Slowdive", status: "saved" },
+    ]);
+
+    const list = await loadCarList("playlist:pl-1");
+    await list.shuffle?.();
+
+    expect(list.rows.map(({ id }) => id)).toEqual(["a"]);
+    expect(startQueue).toHaveBeenCalledWith(
+      queryClient,
+      [expect.objectContaining({ id: "a" })],
+      expect.objectContaining({ albumTitle: "Road Trip" }),
+      { shuffled: true },
     );
   });
 

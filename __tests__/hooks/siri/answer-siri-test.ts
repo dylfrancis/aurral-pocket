@@ -13,6 +13,7 @@ jest.mock("@/lib/offline/network", () => ({
 jest.mock("@/lib/api/search", () => ({ searchLibrary: jest.fn() }));
 
 jest.mock("@/lib/api/library", () => ({
+  ...jest.requireActual("@/lib/api/library"),
   getArtistQueue: jest.fn(),
   getCanonicalAlbumTracks: jest.fn(),
   getCanonicalGenres: jest.fn(),
@@ -20,6 +21,7 @@ jest.mock("@/lib/api/library", () => ({
 }));
 
 jest.mock("@/lib/api/flow", () => ({
+  ...jest.requireActual("@/lib/api/flow"),
   getFlowStatus: jest.fn(),
   getPlaylistJobs: jest.fn(),
 }));
@@ -56,7 +58,7 @@ jest.mock("@/lib/player/player", () => ({
 import { findForSiri, playForSiri } from "@/hooks/siri/answer-siri";
 import { readShuffleSongs } from "@/hooks/library/use-play-library-songs";
 import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
-import { getFlowStatus } from "@/lib/api/flow";
+import { getFlowStatus, getPlaylistJobs } from "@/lib/api/flow";
 import {
   getArtistQueue,
   getCanonicalAlbumTracks,
@@ -258,6 +260,29 @@ describe("findForSiri", () => {
       expect.any(String),
       expect.objectContaining({ albumTitle: "Rock" }),
       { shuffle: true },
+    );
+  });
+
+  it("skips a playlist's songs that aren't downloaded", async () => {
+    (getFlowStatus as jest.Mock).mockResolvedValue({
+      staticPlaylists: [{ id: "pl-1", name: "Road Trip" }],
+      flows: [],
+    });
+    (getPlaylistJobs as jest.Mock).mockResolvedValue([
+      { id: "s", trackName: "Dagger", artistName: "Slowdive", status: "saved" },
+      { id: "a", trackName: "Alison", artistName: "Slowdive", status: "done" },
+    ]);
+
+    const answer = await findForSiri(
+      heard({ mediaType: "playlist", name: "Road Trip" }),
+    );
+    await playForSiri({ itemId: itemIdOf(answer) });
+
+    expect(playQueueFrom).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: "a" })],
+      "a",
+      expect.objectContaining({ albumTitle: "Road Trip" }),
+      expect.anything(),
     );
   });
 

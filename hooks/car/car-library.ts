@@ -36,6 +36,7 @@ import {
   artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
+  queueableJobs,
   queueTracksToPlayerTracks,
   searchTrackContext,
   searchTrackToPlayerTrack,
@@ -277,7 +278,7 @@ async function playlistList(id: string, playlistId: string): Promise<CarList> {
     seenCollections.get(id) ?? (await findCollection(playlistId));
   if (!collection) throw new Error(`No playlist ${playlistId}`);
   const jobs = await getPlaylistJobs(collection.id);
-  const songs = jobs
+  const songs = queueableJobs(jobs, collection)
     .map((job) =>
       jobToPlayerTrack(
         job,

@@ -54,6 +54,7 @@ import {
   artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
+  queueableJobs,
   queueTracksToPlayerTracks,
   searchTrackContext,
   searchTrackToPlayerTrack,
@@ -558,7 +559,7 @@ async function playCollection(
   jobs: FlowJob[],
   shuffle: boolean,
 ): Promise<boolean> {
-  const items = jobs
+  const items = queueableJobs(jobs, collection)
     .map((job) =>
       jobToPlayerTrack(
         job,
