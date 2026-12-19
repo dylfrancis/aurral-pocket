@@ -11,12 +11,12 @@ import { previewTrackRequest } from "@/lib/library-downloads";
 import { topTrackClipId, topTrackItem, type TopTrack } from "@/lib/top-tracks";
 
 /**
- * Plays a list as one queue from any row. `items` runs at the tap, since each
- * URL carries the session token.
+ * Plays a list as one queue from any row. `items` runs at the tap, with the
+ * tapped row's id, since each URL carries the session token.
  */
 export function useQueuePlayback(
   itemIds: string[],
-  items: () => PlayerTrack[],
+  items: (startId: string) => PlayerTrack[],
   context: PlayerAlbumContext,
 ) {
   const startQueue = useStartQueue();
@@ -30,7 +30,7 @@ export function useQueuePlayback(
         void togglePlayback();
         return;
       }
-      void startQueue(items(), context, { startId: id });
+      void startQueue(items(id), context, { startId: id });
     },
     [itemIds, currentTrack?.id, startQueue, items, context],
   );
@@ -40,7 +40,8 @@ export function useQueuePlayback(
 
 /**
  * Plays an artist's top tracks as one queue, from any row, and opens a row's
- * actions. Render a TrackActionsSheet with `actions`.
+ * actions. A song the Library lacks plays its preview only when it's the one
+ * tapped. Render a TrackActionsSheet with `actions`.
  */
 export function useTopTracksPlayback(
   topTracks: TopTrack[],
@@ -68,8 +69,12 @@ export function useTopTracksPlayback(
     [topTracks],
   );
   const items = useCallback(
-    () =>
+    (startId: string) =>
       topTracks
+        .filter(
+          ({ library, preview }) =>
+            library || topTrackClipId(preview) === startId,
+        )
         .map((topTrack) =>
           topTrackItem(topTrack, { name: artistName, mbid: mbid ?? "" }),
         )

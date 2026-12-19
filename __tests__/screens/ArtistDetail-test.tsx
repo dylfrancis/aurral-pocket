@@ -973,6 +973,7 @@ describe("ArtistDetailScreen", () => {
         mockGetArtistPreviewTracks.mockResolvedValue([
           topTrack("dz-1", "Hit Song"),
           topTrack("dz-2", "Rarity"),
+          topTrack("dz-3", "Demo"),
         ]);
       });
 
@@ -993,7 +994,14 @@ describe("ArtistDetailScreen", () => {
         expect(queuedIds()).toEqual(["11", "12"]);
       });
 
-      it("plays top tracks from the tapped row: Library files where it has them, clips elsewhere", async () => {
+      it("leaves previews out of the queue when a Library song is tapped", async () => {
+        const { findByLabelText } = await renderScreen();
+        await fireEvent.press(await findByLabelText("Hit Song"));
+
+        expect(queuedIds()).toEqual(["12"]);
+      });
+
+      it("plays a tapped preview among the top tracks the Library has, and no other preview", async () => {
         const { findByLabelText } = await renderScreen();
         await fireEvent.press(await findByLabelText("Rarity, preview"));
 
@@ -1014,13 +1022,18 @@ describe("ArtistDetailScreen", () => {
         mockGetArtistPreviewTracks.mockResolvedValue(
           titles.map((title, index) => topTrack(`dz-${index + 1}`, title)),
         );
+        mockGetArtistQueue.mockResolvedValue(
+          titles.map((title, index) =>
+            queueTrack(`${index + 1}`, title, "First Album"),
+          ),
+        );
         const { findByLabelText, findByText, queryByLabelText } =
           await renderScreen();
 
-        expect(await findByLabelText("Five, preview")).toBeTruthy();
-        expect(queryByLabelText("Six, preview")).toBeNull();
+        expect(await findByLabelText("Five")).toBeTruthy();
+        expect(queryByLabelText("Six")).toBeNull();
 
-        await fireEvent.press(await findByLabelText("One, preview"));
+        await fireEvent.press(await findByLabelText("One"));
         expect(queuedIds()).toHaveLength(7);
 
         await fireEvent.press(await findByText("Show All 7"));
