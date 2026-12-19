@@ -481,6 +481,26 @@ describe("FlowDetailScreen", () => {
       expect(items[1].recordHistory).toBe(false);
     });
 
+    it.each([
+      ["skips them once a pick is downloaded", [job("a")], ["a"]],
+      ["plays them while nothing is downloaded", [], ["s", "t"]],
+    ])("%s", async (_, downloaded, queued) => {
+      serve({
+        jobs: [
+          job("s", { status: "saved" }),
+          ...downloaded,
+          job("t", { status: "saved" }),
+        ],
+      });
+      await renderPage();
+
+      await fireEvent.press(await screen.findByText("Play"));
+
+      const [items, startId] = mockPlayQueueFrom.mock.calls[0];
+      expect(items.map((item: { id: string }) => item.id)).toEqual(queued);
+      expect(startId).toBe(queued[0]);
+    });
+
     it("downloads one from its menu", async () => {
       await open();
 

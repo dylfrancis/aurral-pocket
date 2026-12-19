@@ -390,6 +390,26 @@ export function isPlayableJob(job: FlowJob) {
 }
 
 /**
+ * The jobs a collection's queue holds. It skips a song Aurral hasn't
+ * downloaded, which could only play as a preview, unless it's `startId`, the
+ * one tapped. A flow with nothing downloaded plays its previews: they're how
+ * its picks are heard before they're downloaded.
+ */
+export function queueableJobs(
+  jobs: readonly FlowJob[],
+  { kind }: Pick<PlaybackCollection, "kind">,
+  startId?: string,
+): FlowJob[] {
+  const playsPreviews =
+    kind === "flow" && !jobs.some((job) => job.status === "done");
+  return jobs.filter(
+    (job) =>
+      isPlayableJob(job) &&
+      (job.status === "done" || playsPreviews || job.id === startId),
+  );
+}
+
+/**
  * The collection's cover stays off the track: it names the collection, not the
  * song. `albumCover` is the image if it's known yet.
  */

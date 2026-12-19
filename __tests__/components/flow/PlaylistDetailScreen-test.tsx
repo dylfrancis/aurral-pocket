@@ -705,6 +705,36 @@ describe("PlaylistDetailScreen", () => {
       expect(mockPlayQueueFrom.mock.calls[0][3].shuffle).toBeUndefined();
     });
 
+    // Aurral has no file for a saved track, so it can only play a preview.
+    it("skips a song that isn't downloaded", async () => {
+      serve({
+        jobs: [job("s", { status: "saved" }), job("a"), job("c")],
+      });
+      await open();
+
+      await fireEvent.press(screen.getByText("Play"));
+
+      expect(queuedIds()).toEqual(["a", "c"]);
+      expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("a");
+    });
+
+    it("previews a song that isn't downloaded when it's the one tapped", async () => {
+      serve({
+        jobs: [
+          job("a"),
+          job("s", { status: "saved" }),
+          job("t", { status: "saved" }),
+          job("c"),
+        ],
+      });
+      await open();
+
+      await fireEvent.press(screen.getByText("Track s"));
+
+      expect(queuedIds()).toEqual(["a", "s", "c"]);
+      expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("s");
+    });
+
     it("does nothing for a track still downloading", async () => {
       await open();
 
@@ -722,14 +752,17 @@ describe("PlaylistDetailScreen", () => {
       expect(mockPlayQueueFrom.mock.calls[0][3]).toEqual({ shuffle: true });
     });
 
-    it("can't play a playlist with nothing downloaded", async () => {
-      serve({ jobs: [job("a", { status: "pending" })], stats: { done: 0 } });
-      await open();
+    it.each(["pending", "saved"] as const)(
+      "can't play a playlist with only %s tracks",
+      async (status) => {
+        serve({ jobs: [job("a", { status })], stats: { done: 0 } });
+        await open();
 
-      await fireEvent.press(screen.getByText("Play"));
+        await fireEvent.press(screen.getByText("Play"));
 
-      expect(mockPlayQueueFrom).not.toHaveBeenCalled();
-    });
+        expect(mockPlayQueueFrom).not.toHaveBeenCalled();
+      },
+    );
 
     it("reads the session token when tapped, not when the page opened", async () => {
       await open();
