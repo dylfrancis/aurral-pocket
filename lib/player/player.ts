@@ -3,6 +3,7 @@ import {
   readSavedQueue,
   restorableTracks,
   saveQueue,
+  streamAnswer,
   toSavedTrack,
 } from "@/lib/player/saved-queue";
 import { notePlayer } from "@/lib/player/player-log";
@@ -2269,20 +2270,15 @@ async function restoreNow(signal: AbortSignal): Promise<boolean> {
   const saved = await readSavedQueue();
   if (!saved) return false;
 
-  // A saved or fetched track plays from its file, so the server isn't asked
-  // about it. Offline, the others still come back, passed over until the
-  // connection does.
+  // Offline, the tracks that aren't on the phone still come back, passed over
+  // until the connection does.
   await Promise.all([
     savedLibraryReady(),
     audioCacheReady(),
     networkKnown(),
     playbackSettingsReady(),
   ]);
-  const items = await restorableTracks(
-    saved,
-    (id) => savedFilePath(id) !== null || cachedFilePath(id) !== null,
-    signal,
-  );
+  const items = restorableTracks(saved);
   // With the account left, no track has a URL. Its queue isn't empty.
   if (signal.aborted) return false;
   readQueueQuality();
@@ -2291,7 +2287,7 @@ async function restoreNow(signal: AbortSignal): Promise<boolean> {
     return false;
   }
 
-  // A dropped saved track sends the queue back to its head.
+  // A record that names none of its tracks starts from the head.
   const current =
     items.find((item) => queueEntryId(item) === saved.currentId) ?? items[0];
   const resumed = queueEntryId(current) === saved.currentId;
@@ -2310,7 +2306,56 @@ async function restoreNow(signal: AbortSignal): Promise<boolean> {
     play: false,
   });
   persistQueue(position, true);
+  // Not awaited: every play waits its turn behind the restore, and the server
+  // can take minutes to answer.
+  if (!isOffline()) void dropGoneTracks(signal).catch(() => {});
   return true;
+}
+
+/** Requests at once when asking the server about a restored queue. */
+const STREAM_CHECKS_AT_ONCE = 6;
+
+/**
+ * Take the restored tracks the server no longer has out of the queue, starting
+ * with the current one. A track on the phone plays from its file, so the
+ * server isn't asked about it. No answer says nothing about a track, and ends
+ * the check: the rest would only hold connections other requests need.
+ */
+async function dropGoneTracks(signal: AbortSignal): Promise<void> {
+  const playlistId = player.currentPlaylistId;
+  if (!playlistId) return;
+  const isQueued = () =>
+    !signal.aborted && player.currentPlaylistId === playlistId;
+  const from = entryIndex(entryIdOf(player.displayedTrack));
+  const streamed = [
+    ...player.queueOrder.slice(from),
+    ...player.queueOrder.slice(0, from),
+  ].filter(
+    (item) =>
+      savedFilePath(item.id) === null && cachedFilePath(item.id) === null,
+  );
+  for (let at = 0; at < streamed.length; at += STREAM_CHECKS_AT_ONCE) {
+    const asked = streamed.slice(at, at + STREAM_CHECKS_AT_ONCE);
+    const answers = await Promise.all(
+      asked.map((item) => streamAnswer(item.url, signal)),
+    );
+    const gone = asked.filter((_, index) => answers[index] === "gone");
+    if (gone.length > 0) {
+      await inTurn(async () => {
+        if (!isQueued()) return;
+        // Saved as the restore was: the listener didn't change the queue, so
+        // it mustn't replace one another device left on the server.
+        player.restoringQueue = true;
+        try {
+          await dropEntries(playlistId, new Set(gone.map(queueEntryId)));
+        } finally {
+          player.restoringQueue = false;
+        }
+        persistQueue(undefined, true);
+      });
+    }
+    if (!isQueued() || answers.includes("none")) return;
+  }
 }
 
 /**

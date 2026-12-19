@@ -229,6 +229,27 @@ function startSync(): void {
   stopSync = startQueueSync();
 }
 
+/** What the phone kept of its queue when the app last closed. */
+function closeWithQueue(): Promise<void> {
+  return saveQueue({
+    items: okComputer.map((t) => ({
+      id: t.id,
+      title: t.title,
+      artist: "Radiohead",
+      album: "OK Computer",
+      artwork: null,
+      streamPath: t.streamPath!,
+    })),
+    originalIds: ["71", "72", "73"],
+    currentId: "72",
+    positionSeconds: 61,
+    durationSeconds: 240,
+    album,
+    shuffle: false,
+    repeat: "off",
+  });
+}
+
 function moveTo(id: string): void {
   engine.trackChange({
     id,
@@ -366,32 +387,33 @@ describe("saving the queue to Aurral", () => {
   });
 
   it("leaves Aurral's copy alone when the saved queue comes back at launch", async () => {
-    await saveQueue({
-      items: okComputer.map((t) => ({
-        id: t.id,
-        title: t.title,
-        artist: "Radiohead",
-        album: "OK Computer",
-        artwork: null,
-        streamPath: t.streamPath!,
-      })),
-      originalIds: ["71", "72", "73"],
-      currentId: "72",
-      positionSeconds: 61,
-      durationSeconds: 240,
-      album,
-      shuffle: false,
-      repeat: "off",
-    });
+    await closeWithQueue();
 
-    // As the app's layout does: the restore is still probing its tracks when
-    // the sync starts.
+    // As the app's layout does: the restore is still under way when the sync
+    // starts.
     const restored = restoreSavedQueue();
     startSync();
     await restored;
     await settle();
 
     expect(enginePlaylist).toEqual(["71", "72", "73"]);
+    expect(mockSavePlayQueue).not.toHaveBeenCalled();
+  });
+
+  it("leaves Aurral's copy alone when a song deleted since drops out at launch", async () => {
+    await closeWithQueue();
+    mockFetch.mockImplementation((url: string) =>
+      Promise.resolve({ status: url.includes("/72") ? 404 : 206 }),
+    );
+
+    const restored = restoreSavedQueue();
+    startSync();
+    await restored;
+    await settle();
+
+    expect(queue.removeTracksFromPlaylist).toHaveBeenCalledWith("playlist-1", [
+      "72",
+    ]);
     expect(mockSavePlayQueue).not.toHaveBeenCalled();
   });
 
