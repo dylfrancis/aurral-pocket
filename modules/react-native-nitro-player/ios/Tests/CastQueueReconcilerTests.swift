@@ -30,4 +30,38 @@ final class CastQueueReconcilerTests: XCTestCase {
       return XCTFail("once the speaker reports, the newest queue is planned")
     }
   }
+
+  /// Just after a resume the speaker's queue reads as empty. Planned against that, an edit reloads the queue, which
+  /// restarts the song.
+  func testAnEditAfterAResumeWaitsUntilTheSpeakersQueueIsKnownAgain() {
+    let reconciler = reconcilerHolding([1: "a", 2: "b", 3: "c"])
+    reconciler.sessionSuspended()
+    _ = reconciler.sessionResumed()
+
+    guard case .none = reconciler.queueObserved([]),
+      case .none = reconciler.desired(ids: ["a", "c"], currentId: "a")
+    else {
+      return XCTFail("nothing is sent while the speaker's queue is unknown")
+    }
+    guard case .send(.remove(["b"])) = reconciler.queueObserved([1, 2, 3]) else {
+      return XCTFail("the edit goes out, without a reload, once it's known")
+    }
+  }
+
+  /// Loads wait by the same rule, but the test target can't make one: its tracks are C++ types.
+  func testAnUnloadAskedForWhileSuspendedGoesOutOnceOnResume() {
+    let reconciler = reconcilerHolding([1: "a", 2: "b"])
+    reconciler.sessionSuspended()
+
+    guard case .none = reconciler.unloadRequested() else {
+      return XCTFail("nothing reaches the speaker while the session is suspended")
+    }
+    guard case .sendUnload = reconciler.sessionResumed() else {
+      return XCTFail("it goes out when the session resumes")
+    }
+    reconciler.sessionSuspended()
+    guard case .none = reconciler.sessionResumed() else {
+      return XCTFail("a later resume doesn't send it again")
+    }
+  }
 }
