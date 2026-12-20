@@ -39,24 +39,76 @@ export type ServerFeature =
   | "oidcAppRedirect"
   | "streamFlac"
   | "streamMp4"
-  // Reviewed, not adopted: pocket has no Friends, Blends, Community, playlist
-  // collaborator or device pairing screens, and no friends' Libraries.
   | "communityPlaylists"
+  | "nativePlaylists"
+  | "editorialCatalog"
+  | "discoveryPosition"
+  | "discoverSongRadio"
+  | "songBridge"
+  | "showLocation"
+  // Reviewed, not adopted: pocket has no Friends, Blends, playlist
+  // collaborator or device pairing screens, and no friends' Libraries.
   | "friends"
   | "playlistMembers"
   | "blends"
   | "localPeople"
   | "friendProfiles"
+  | "profileListening"
   | "friendBlends"
   | "pairing"
   | "friendLibraries"
   // Reviewed, not adopted: pocket's artist page asks for mode=core, which still
   // lists every release, and Activity works out its own cancel, retry and review.
   | "artistReleaseArchive"
+  | "artistArchivePageSize"
   | "activityActions"
   // Reviewed, not adopted: History retries one download at a time from its
   // actions sheet and has no Retry All.
   | "historyRetryAll"
+  // Reviewed, not adopted: Activity reads GET /requests/page, and shows no
+  // download percentage or way to stop a failed song's daily retries.
+  | "activityPanel"
+  | "activityQueue"
+  | "activityProgress"
+  | "trackRetries"
+  // Reviewed, not adopted: pocket still checks accessPlaylists for flows,
+  // addArtist for artist matches and addAlbum for album editions. Accounts
+  // from before the split keep the same access until an admin changes it.
+  | "userPermissions"
+  // Reviewed, not adopted: pocket has no smart playlists, Smart Organize or
+  // playlist descriptions, and doesn't show when a song joined a playlist.
+  | "smartPlaylists"
+  | "smartPlaylistValues"
+  | "smartPlaylistFacets"
+  | "smartOrganize"
+  | "playlistDetails"
+  | "playlistTrackAddedAt"
+  // Reviewed, not adopted: pocket runs a plugin's actions and shows their
+  // message, and shows its album groups, but none of its pages, sections,
+  // links, settings or search results.
+  | "pluginActionLinks"
+  | "pluginPages"
+  | "pluginPersonalSettings"
+  | "pluginSections"
+  | "pluginSearch"
+  | "pluginPlayerControl"
+  // Reviewed, not adopted: playback and discovery extras pocket doesn't offer.
+  | "fullPreviews"
+  | "trackDownloadPrepare"
+  | "smartRepeat"
+  | "queueResolution"
+  | "tasteProfile"
+  | "listenBrainzPicks"
+  | "musicbrainzSearchFallback"
+  | "artistAppearsOnTracks"
+  | "trackUsage"
+  // Reviewed, not adopted: server settings and supporter perks, which stay on
+  // the web.
+  | "managedSlskdApiKey"
+  | "sharedHistoryServers"
+  | "logTriageKeys"
+  | "supporterKeys"
+  | "supporterLogo"
   // Reviewed, not adopted: only Aurral Desktop uses these.
   | "desktopApp"
   | "desktopHubSignIn"
