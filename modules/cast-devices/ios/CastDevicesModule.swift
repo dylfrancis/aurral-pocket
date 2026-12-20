@@ -109,9 +109,15 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
     let timeout = DispatchWorkItem { [weak self] in self?.finish(false) }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectTimeout, execute: timeout)
     let sessions = context.sessionManager
-    let waitsForEnd = sessions.currentSession != nil && sessions.endSessionAndStopCasting(true)
+    let waitsForEnd = isSuspended(sessions)
+      || (sessions.currentSession != nil && sessions.endSessionAndStopCasting(true))
     attempt = Attempt(device: device, done: done, waitsForEnd: waitsForEnd, timeout: timeout)
     if !waitsForEnd { startSession() }
+  }
+
+  /// The SDK never finishes ending a suspended session, and then starts no other. It's ended once it has resumed.
+  private func isSuspended(_ sessions: GCKSessionManager) -> Bool {
+    sessions.currentSession?.connectionState == .disconnected
   }
 
   func setVolume(_ volume: Float) {
@@ -173,6 +179,10 @@ private final class CastWatcher: NSObject, GCKDiscoveryManagerListener, GCKSessi
 
   func sessionManager(_ sessionManager: GCKSessionManager, didResumeSession session: GCKSession) {
     emit()
+    // Once the engine has seen it resume.
+    if attempt?.waitsForEnd == true {
+      DispatchQueue.main.async { sessionManager.endSessionAndStopCasting(true) }
+    }
   }
 
   func sessionManager(

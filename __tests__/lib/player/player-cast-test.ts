@@ -167,6 +167,25 @@ it("plays on when the listener moves to another device or back to the phone", as
   expect(player.play).toHaveBeenCalledTimes(2);
 });
 
+it("plays on from where a device it follows again was paused", async () => {
+  state("paused");
+  connect();
+  progress(155, 300);
+
+  await resume();
+  expect(player.seek).not.toHaveBeenCalled();
+  expect(player.play).toHaveBeenCalledTimes(1);
+});
+
+it("sends a device that has only started the song to where the phone was", async () => {
+  state("paused");
+  connect();
+  progress(0, 300);
+
+  await resume();
+  expect(player.seek).toHaveBeenLastCalledWith(100);
+});
+
 it("keeps the device's queue up to date with the phone's", async () => {
   connect();
   await addItemsToQueue([song("3")], dummy);

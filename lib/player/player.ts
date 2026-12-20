@@ -2833,6 +2833,9 @@ function wireEngineEvents(): void {
     const track = player.currentEventTrack;
     // During a rebuild, a report can only come from the stream being replaced.
     if (!track || player.restoringQueue) return;
+    // A song seeked before it has loaded, as when it comes back from a Cast
+    // device, is reported without a length.
+    const duration = totalDuration || track.duration;
     const restored =
       player.pendingRestoreSeek?.trackId === queueEntryId(track)
         ? player.pendingRestoreSeek
@@ -2859,6 +2862,16 @@ function wireEngineEvents(): void {
     // It plays without a tap here, as from the lock screen or on a Cast device
     // since before a relaunch, so the place it was held at is behind it.
     if (player.playbackState === "playing") player.pendingRestoreSeek = null;
+    // A Cast device followed again can be paused further on. One at 0 may only
+    // be starting the song, and still has to be told.
+    if (
+      player.casting &&
+      restored &&
+      position > 0 &&
+      Math.abs(position - restored.position) > RESUME_TOLERANCE_SECONDS
+    ) {
+      player.pendingRestoreSeek = null;
+    }
     const seeked = isManuallySeeked === true;
     // Read before this report replaces the last position.
     const looped = hasLooped(position, seeked);
@@ -2877,7 +2890,7 @@ function wireEngineEvents(): void {
     ) {
       markCurrentTrackHeard();
     }
-    const progress = { track, position, duration: totalDuration, seeked };
+    const progress = { track, position, duration, seeked };
     player.lastProgress = progress;
     if (seeked) publishSeekHere();
     if (looped) {
@@ -2887,9 +2900,9 @@ function wireEngineEvents(): void {
     // Whole-second resolution — see progressSnapshot.
     if (
       Math.floor(player.progressSnapshot.position) !== Math.floor(position) ||
-      player.progressSnapshot.duration !== totalDuration
+      player.progressSnapshot.duration !== duration
     ) {
-      setProgress(position, totalDuration);
+      setProgress(position, duration);
     }
     if (
       Math.abs(position - player.lastSavedPosition) >=

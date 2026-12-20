@@ -52,9 +52,10 @@ final class CastQueueReconciler {
   private(set) var unverified: Set<CastItemID> = []
 
   private var valid = false
-  /// Learning the items of a queue an earlier run of the app loaded.
+  /// Learning the items of a queue loaded by an earlier run of the app, or before a break in the connection.
   private(set) var isAdopting = false
   private var busy: Busy?
+  private var isSuspended = false
   private var pendingLoad: PendingLoad?
   private var latest: Desired?
   private var generationCounter: UInt64 = 0
@@ -75,19 +76,17 @@ final class CastQueueReconciler {
   func desired(ids: [String], currentId: String) -> CastQueueEffect {
     generationCounter &+= 1
     latest = Desired(generation: generationCounter, ids: ids, currentId: currentId)
-    guard busy == nil else { return .none }
+    guard busy == nil, !isSuspended else { return .none }
     return dispatch()
   }
 
-  func loadRequested(_ load: CastQueueLoad) -> CastQueueEffect {
-    pendingLoad = .load(load)
-    guard busy == nil else { return .none }
-    return dispatch()
-  }
+  func loadRequested(_ load: CastQueueLoad) -> CastQueueEffect { replaceQueue(with: .load(load)) }
 
-  func unloadRequested() -> CastQueueEffect {
-    pendingLoad = .unload
-    guard busy == nil else { return .none }
+  func unloadRequested() -> CastQueueEffect { replaceQueue(with: .unload) }
+
+  private func replaceQueue(with pending: PendingLoad) -> CastQueueEffect {
+    pendingLoad = pending
+    guard busy == nil, !isSuspended else { return .none }
     return dispatch()
   }
 
@@ -180,14 +179,30 @@ final class CastQueueReconciler {
     return latest == nil ? .none : plan()
   }
 
-  /// The same receiver queue after a break in the connection, whose answers are lost.
-  func sessionResumed() {
+  /// Nothing reaches the receiver until the session resumes, and the answer to a request already sent is lost.
+  func sessionSuspended() {
+    isSuspended = true
     busy = nil
     pendingLoad = nil
     latest = nil
   }
 
+  /// The same receiver queue after a break in the connection. A load asked for meanwhile goes out now. Otherwise the
+  /// queue is learned again before anything changes it: the SDK lists it as empty at first, and a request on its way
+  /// at the break may or may not have reached it.
+  func sessionResumed() -> CastQueueEffect {
+    isSuspended = false
+    busy = nil
+    latest = nil
+    guard pendingLoad == nil else { return dispatch() }
+    order = []
+    valid = false
+    isAdopting = true
+    return .none
+  }
+
   func sessionEnded() {
+    isSuspended = false
     isAdopting = false
     order = []
     trackOf = [:]

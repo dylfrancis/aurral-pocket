@@ -211,6 +211,20 @@ describe("useProgress", () => {
 
     expect(result.current).toEqual({ position: 0, duration: 240 });
   });
+
+  it("keeps the song's length when it's seeked before it has loaded", async () => {
+    const { result } = await renderHook(useProgress);
+    await act(async () => {
+      engine.trackChange({ ...clip, id: "42", duration: 240 }, "user_action");
+      engine.stateChange("paused", undefined);
+    });
+
+    await act(async () => {
+      engine.seek(37, 0);
+    });
+
+    expect(result.current).toEqual({ position: 37, duration: 240 });
+  });
 });
 
 describe("useQueue", () => {
