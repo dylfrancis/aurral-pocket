@@ -2785,6 +2785,9 @@ function wireEngineEvents(): void {
     const track = player.currentEventTrack;
     // During a rebuild, a report can only come from the stream being replaced.
     if (!track || player.restoringQueue) return;
+    // A song seeked before it has loaded, as when it comes back from a Cast
+    // device, is reported without a length.
+    const duration = totalDuration || track.duration;
     // The engine drops a seek sent before the track is ready, and a report
     // means it is. Skipped, so the scrubber never shows the track at zero.
     const resuming = player.pendingRestoreSeek?.resumesPlaying
@@ -2829,7 +2832,7 @@ function wireEngineEvents(): void {
     ) {
       markCurrentTrackHeard();
     }
-    const progress = { track, position, duration: totalDuration, seeked };
+    const progress = { track, position, duration, seeked };
     player.lastProgress = progress;
     if (seeked) publishSeekHere();
     if (looped) {
@@ -2839,9 +2842,9 @@ function wireEngineEvents(): void {
     // Whole-second resolution — see progressSnapshot.
     if (
       Math.floor(player.progressSnapshot.position) !== Math.floor(position) ||
-      player.progressSnapshot.duration !== totalDuration
+      player.progressSnapshot.duration !== duration
     ) {
-      setProgress(position, totalDuration);
+      setProgress(position, duration);
     }
     if (
       Math.abs(position - player.lastSavedPosition) >=
