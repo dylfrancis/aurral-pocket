@@ -1,18 +1,22 @@
 {
-  "aurralVersion": "3.4.1",
+  "aurralVersion": "nightly",
   "shapes": {
     "GET /auth/me": {
       "expiresAt": "number",
       "user": {
         "id": "number",
         "permissions": {
+          "accessFlows": "boolean",
           "accessPlaylists": "boolean",
           "addAlbum": "boolean",
           "addArtist": "boolean",
           "changeMonitoring": "boolean",
           "deleteAlbum": "boolean",
           "deleteArtist": "boolean",
-          "deleteTrack": "boolean"
+          "deleteTrack": "boolean",
+          "editAlbumMetadata": "boolean",
+          "editArtistMetadata": "boolean",
+          "shareFiles": "boolean"
         },
         "role": "string",
         "username": "string"
@@ -103,7 +107,100 @@
       ],
       "forYou": []
     },
+    "GET /discover/playlists/community": {
+      "playlists": [
+        {
+          "artworkUrl": "string",
+          "curator": "string",
+          "description": "null",
+          "id": "string",
+          "name": "string",
+          "provider": "string",
+          "trackCount": "number"
+        }
+      ]
+    },
+    "GET /discover/playlists/directory": [
+      {
+        "decades": ["number"],
+        "key": "string",
+        "name": "string"
+      }
+    ],
+    "GET /discover/playlists/explore": {
+      "decades": [
+        {
+          "id": "string",
+          "image": "string",
+          "name": "string",
+          "year": "number"
+        }
+      ],
+      "forYou": [
+        {
+          "artworkUrl": "string",
+          "curator": "string",
+          "description": "string",
+          "id": "string",
+          "name": "string",
+          "provider": "string",
+          "trackCount": "number"
+        }
+      ],
+      "genreCount": "number",
+      "genres": [
+        {
+          "id": "string",
+          "image": "string",
+          "name": "string"
+        }
+      ],
+      "hasEditorialCatalog": "boolean",
+      "labels": [
+        {
+          "id": "string",
+          "image": "string",
+          "name": "string"
+        }
+      ],
+      "moods": [
+        {
+          "id": "string",
+          "image": "string",
+          "name": "string"
+        }
+      ],
+      "music": [],
+      "name": "string",
+      "scenes": [
+        {
+          "id": "string",
+          "image": "string",
+          "name": "string"
+        }
+      ],
+      "sections": [
+        {
+          "id": "string",
+          "name": "string",
+          "playlists": [
+            {
+              "artworkUrl": "string",
+              "curator": "string",
+              "description": "string",
+              "id": "string",
+              "name": "string",
+              "provider": "string",
+              "trackCount": "number"
+            }
+          ],
+          "total": "number"
+        }
+      ],
+      "songs": []
+    },
     "GET /discover/playlists/made-for-you": {
+      "canBridge": "boolean",
       "discovery": [
         {
           "artworkUrl": "string",
@@ -141,7 +238,6 @@
       "dateTimeFormat": "string",
       "deemixConfigured": "boolean",
       "googleLoginEnabled": "boolean",
-      "inboxEnabled": "boolean",
       "localNetworkBypass": {
         "active": "boolean",
         "eligible": "boolean",
@@ -149,7 +245,6 @@
         "reason": "string"
       },
       "metadataConfigured": "boolean",
-      "newsConfigured": "boolean",
       "oidcEnabled": "boolean",
       "oidcLogoutUrl": "null",
       "oidcOnly": "boolean",
@@ -165,6 +260,7 @@
       "user": {
         "id": "number",
         "permissions": {
+          "accessFlows": "boolean",
           "accessPlaylists": "boolean",
           "accessSettings": "boolean",
           "addAlbum": "boolean",
@@ -172,7 +268,10 @@
           "changeMonitoring": "boolean",
           "deleteAlbum": "boolean",
           "deleteArtist": "boolean",
-          "deleteTrack": "boolean"
+          "deleteTrack": "boolean",
+          "editAlbumMetadata": "boolean",
+          "editArtistMetadata": "boolean",
+          "shareFiles": "boolean"
         },
         "role": "string",
         "username": "string"
@@ -269,6 +368,7 @@
       },
       "retryCyclePausedByPlaylist": {},
       "reviewCount": "number",
+      "reviewableCount": "number",
       "slskd": {
         "configured": "boolean",
         "connected": "boolean",
@@ -319,7 +419,19 @@
       "retryPausedPlaylistIds": []
     },
     "GET /plugins/actions": {
-      "actions": []
+      "actions": [],
+      "albumGroups": "boolean",
+      "placements": {
+        "homes": [],
+        "personalSettings": "boolean",
+        "search": "boolean",
+        "sections": {
+          "album": "boolean",
+          "artist": "boolean",
+          "discover": "boolean",
+          "playlist": "boolean"
+        }
+      }
     },
     "GET /requests/page": {
       "cancelable": "number",

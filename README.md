@@ -43,7 +43,7 @@ A nightly build comes out each night a feature or fix lands on `main`, so you ge
 
 ## Compatibility
 
-Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral-version) (currently **3.4.1**). Older servers aren't supported. Settings → About shows the pinned version and your server's.
+Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral-version) (currently **nightly**, until the next Aurral release ships). Older servers aren't supported. Settings → About shows the pinned version and your server's.
 
 ## Features
 
@@ -131,6 +131,7 @@ CI runs both `npm test` and `npm run test:android`, so run both before pushing. 
 To run it locally:
 
 ```bash
+# The nightly image is amd64 only. On Apple silicon, add --platform linux/amd64.
 docker run -d --name aurral -p 3001:3001 \
   ghcr.io/lklynet/aurral:$(cat .aurral-version)
 
