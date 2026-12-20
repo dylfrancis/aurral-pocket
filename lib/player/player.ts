@@ -2800,6 +2800,17 @@ function wireEngineEvents(): void {
     // It plays without a tap here, as from the lock screen or on a Cast device
     // since before a relaunch, so the place it was held at is behind it.
     if (player.playbackState === "playing") player.pendingRestoreSeek = null;
+    // A Cast device followed again can be paused further on. One at 0 may only
+    // be starting the song, and still has to be told.
+    const held = player.pendingRestoreSeek;
+    if (
+      player.casting &&
+      held?.trackId === queueEntryId(track) &&
+      position > 0 &&
+      Math.abs(position - held.position) > RESUME_TOLERANCE_SECONDS
+    ) {
+      player.pendingRestoreSeek = null;
+    }
     const seeked = isManuallySeeked === true;
     // Read before this report replaces the last position.
     const looped = hasLooped(position, seeked);

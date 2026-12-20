@@ -66,7 +66,12 @@ final class CastSessionManager: NSObject {
   private var suspension = Suspension.none
   /// What the listener asked for while nothing reached the receiver, for when it answers again.
   private var heldCommands: [() -> Void] = []
-  private var heldPlay = false
+  /// The last of play and pause among them.
+  private var heldPlay: Bool?
+  /// A pause the receiver never got, for when it's followed again.
+  private var pausesOnReturn = false
+  /// The queue changed while nothing reached the receiver.
+  private var needsSync = false
   private var awaitsFirstStatus = false
   private var suspendWork: DispatchWorkItem?
   private var leaveWork: DispatchWorkItem?
@@ -240,7 +245,7 @@ final class CastSessionManager: NSObject {
   func play() {
     #if canImport(GoogleCast)
     onMain {
-      self.heldPlay = self.isSuspended
+      self.heldPlay = self.isSuspended ? true : nil
       // From the lock screen, a car or Siri, and the session resumes only once the app is open
       if self.isSuspended, UIApplication.shared.applicationState == .background {
         return self.leaveSuspendedSession(ending: false)
@@ -256,7 +261,7 @@ final class CastSessionManager: NSObject {
   func pause() {
     #if canImport(GoogleCast)
     onMain {
-      self.heldPlay = false
+      self.heldPlay = self.isSuspended && UIApplication.shared.applicationState != .background ? false : nil
       self.whenReachable {
         if self.reconciler.hasUnfinishedLoad { self.playIntentDuringLoad = false }
         self.remoteClient?.pause()
@@ -359,9 +364,7 @@ final class CastSessionManager: NSObject {
       for track in tracks { self.catalog[track.id] = track }
       if self.isSuspended {
         // Planned again by then, around the song the receiver has moved on to
-        self.heldCommands.append { [weak core = self.core] in
-          core?.playerQueue.async { core?.syncCastQueueAfterCurrent() }
-        }
+        self.needsSync = true
         return
       }
       self.run(self.reconciler.desired(ids: tracks.map(\.id), currentId: currentTrackId))
@@ -775,7 +778,9 @@ extension CastSessionManager: GCKSessionManagerListener {
     // Resuming as the app left the screen
     if UIApplication.shared.applicationState == .background { appDidEnterBackground() }
     let was = suspension
+    let pauses = pausesOnReturn
     suspension = .none
+    pausesOnReturn = false
     guard case .left(let ends) = was else { return handleSessionStarted(session, resumed: true) }
     guard !ends else {
       sessionManager.endSessionAndStopCasting(true)
@@ -789,6 +794,10 @@ extension CastSessionManager: GCKSessionManagerListener {
           sessionManager.endSessionAndStopCasting(true)
         } else {
           self.handleSessionStarted(session, resumed: true)
+          guard pauses else { return }
+          self.heldCommands = [{ [weak core = self.core] in
+            core?.playerQueue.async { core?.pauseOnQueue() }
+          }]
         }
       }
     }
@@ -806,7 +815,7 @@ extension CastSessionManager: GCKSessionManagerListener {
     playIntentDuringLoad = nil
     loadRequestId = nil
     heldCommands = []
-    heldPlay = false
+    heldPlay = nil
     reconciler.sessionSuspended()
     if !isSuspended { suspension = .waiting }
     endBackgroundTask()
@@ -819,6 +828,7 @@ extension CastSessionManager: GCKSessionManagerListener {
   func sessionManager(_ sessionManager: GCKSessionManager, didEnd session: GCKSession, withError error: Error?) {
     NitroPlayerLogger.note("cast session ended error=\((error as NSError?)?.code ?? 0)")
     suspension = .none
+    pausesOnReturn = false
     endBackgroundTask()
     handleSessionLeft(session)
   }
@@ -829,7 +839,8 @@ extension CastSessionManager: GCKSessionManagerListener {
     (session as? GCKCastSession)?.remoteMediaClient?.mediaQueue.remove(self)
     stopWaitingToLeave()
     heldCommands = []
-    heldPlay = false
+    heldPlay = nil
+    needsSync = false
     awaitsFirstStatus = false
     watchdog?.cancel()
     watchdog = nil
@@ -864,6 +875,7 @@ extension CastSessionManager: GCKSessionManagerListener {
       reconciler.sessionEnded()
       catalog = [:]
       heldCommands = []
+      needsSync = false
     }
     startProgressTimer()
     core?.handleCastConnected(resumed: resumed)
@@ -878,6 +890,12 @@ extension CastSessionManager {
 
   @objc fileprivate func appDidEnterBackground() {
     stopWaitingToLeave()
+    if isSuspended {
+      // Stale by the time the app is next open
+      heldCommands = []
+      heldPlay = nil
+      pausesOnReturn = false
+    }
     let connection = GCKCastContext.sharedInstance().sessionManager.connectionState
     guard connection == .connected || connection == .connecting else { return }
     suspendWork?.cancel()
@@ -925,10 +943,11 @@ extension CastSessionManager {
   /// it and starts no other until the app is relaunched. It's ended, or followed again, once it resumes.
   private func leaveSuspendedSession(ending: Bool) {
     NitroPlayerLogger.note("cast session left while suspended ending=\(ending)")
-    let plays = heldPlay
+    let play = heldPlay
     suspension = .left(ends: ending)
     handleSessionLeft(GCKCastContext.sharedInstance().sessionManager.currentCastSession)
-    guard plays, let core else { return }
+    pausesOnReturn = play == false
+    guard play == true, let core else { return }
     core.playerQueue.async { core.playOnQueue() }
   }
 }
@@ -1006,6 +1025,8 @@ extension CastSessionManager: GCKRemoteMediaClientListener {
       let commands = heldCommands
       heldCommands = []
       for command in commands { command() }
+      if needsSync, hasMedia { core.playerQueue.async { core.syncCastQueueAfterCurrent() } }
+      needsSync = false
     }
   }
 }
