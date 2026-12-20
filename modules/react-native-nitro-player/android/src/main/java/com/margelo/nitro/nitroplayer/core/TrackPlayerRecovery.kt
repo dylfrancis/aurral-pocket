@@ -8,10 +8,12 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.StuckPlayerException
 import com.margelo.nitro.nitroplayer.Reason
 import com.margelo.nitro.nitroplayer.TrackPlayerState
 
-// Lost network waits for connectivity and retries the same item; bad sources skip, capped so an unplayable queue stops
+// Lost network waits for connectivity and retries the same item; bad sources skip, capped so an unplayable queue stops.
+// A server that's away never gets here until LoadErrorPolicy has waited for it.
 
 internal const val MAX_CONSECUTIVE_SOURCE_ERRORS = 3
 
@@ -25,7 +27,8 @@ internal fun TrackPlayerCore.handlePlayerError(error: PlaybackException) {
         return
     }
     val stream = currentPlaysStream()
-    NitroPlayerLogger.note("player error, STOPPED/ERROR to the app: code=${error.errorCodeName} id=${current?.id} at=${NitroPlayerLogger.formatSeconds(trackPositionMs())}s stream=$stream")
+    val status = error.cause.httpStatus()?.let { " http=$it" } ?: ""
+    NitroPlayerLogger.note("player error, STOPPED/ERROR to the app: code=${error.errorCodeName}$status id=${current?.id} at=${NitroPlayerLogger.formatSeconds(trackPositionMs())}s stream=$stream")
     lastEmittedPlaybackState = TrackPlayerState.STOPPED
     notifyPlaybackStateChange(TrackPlayerState.STOPPED, Reason.ERROR)
     // The app retries a converted stream itself, or moves on with a word on why. Before the wait for the network
@@ -38,9 +41,21 @@ internal fun TrackPlayerCore.handlePlayerError(error: PlaybackException) {
         NitroPlayerLogger.note("file gone, left to the app: id=${current?.id}")
         return
     }
-    if (error.isConnectivityError() && !isNetworkValidated()) {
+    if (error.errorCode.isConnectivityErrorCode() && !isNetworkValidated()) {
         NitroPlayerLogger.note("no network, waiting for it to retry: id=${current?.id}")
         awaitNetworkThenRetry()
+        return
+    }
+    // Waited for as long as the player waits (see LoadErrorPolicy). The next song would only wait as long again, so the
+    // queue stops on this one. An error takes the play button off a car's screen, so the song is left paused instead:
+    // it loads if the server comes back soon, and play waits for it again.
+    if (error.gaveUpOnServer() && !exo.player.movesOnToPhoneSong()) {
+        NitroPlayerLogger.note("server away too long, stopping: id=${current?.id} playing=${exo.playWhenReady}")
+        val playing = exo.playWhenReady
+        if (playing) pauseOnQueue()
+        // Only preparing clears the error
+        exo.prepare()
+        if (!playing) exo.player.stop()
         return
     }
     consecutiveSourceErrors++
@@ -62,14 +77,16 @@ internal fun TrackPlayerCore.onPlaybackHealthy() {
     consecutiveSourceErrors = 0
 }
 
-private fun PlaybackException.isConnectivityError(): Boolean =
-    errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-        errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+/** ExoPlayer ends a wait of 10 minutes with an error of its own. */
+private fun PlaybackException.gaveUpOnServer(): Boolean =
+    cause.isServerAway() || (cause as? StuckPlayerException)?.stuckType == StuckPlayerException.STUCK_BUFFERING_NO_PROGRESS
 
 private fun TrackPlayerCore.connectivity(): ConnectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-internal fun TrackPlayerCore.isNetworkValidated(): Boolean {
-    val manager = connectivity()
+internal fun TrackPlayerCore.isNetworkValidated(): Boolean = context.isNetworkValidated()
+
+internal fun Context.isNetworkValidated(): Boolean {
+    val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
     return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }

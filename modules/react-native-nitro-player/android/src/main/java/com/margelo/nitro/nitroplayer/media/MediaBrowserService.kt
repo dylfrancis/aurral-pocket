@@ -51,7 +51,7 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
             enabled: Boolean,
         ) {
             prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
-            instance?.onPlaylistsUpdated()
+            instance?.notifyRootChanged()
         }
 
         // Persisted too: the car reads the root (and hides search for the whole connection) before JS registers a handler
@@ -337,17 +337,30 @@ class NitroPlayerMediaBrowserService : MediaBrowserServiceCompat() {
 
     // Folders a client has open keep their stale children unless refreshed too
     fun onLibraryUpdated(folderIds: List<String>) {
-        onPlaylistsUpdated()
+        notifyRootChanged()
         folderIds.distinct().forEach { notifyChildrenChanged(it) }
     }
 
+    /**
+     * The engine's playlists or its queue changed, which only a root that lists playlists shows. While nothing plays,
+     * Android Auto looks through the whole library for songs to suggest, and starts over when the root changes. Told
+     * about a playlist the app makes as one of its folders is read, it would never finish, and the app would ask its
+     * server for every folder again each time.
+     */
     fun onPlaylistsUpdated() {
         try {
-            notifyChildrenChanged(ROOT_ID)
-            NitroPlayerLogger.log("MediaBrowserService", "📢 NitroPlayerMediaBrowserService: Notified Android Auto of playlist update")
+            val rootItems = mediaLibraryManager.getMediaLibrary()?.rootItems.orEmpty()
+            // With no root of the app's own, the playlists are the root (see loadFallbackPlaylists)
+            if (rootItems.isNotEmpty() && rootItems.none { it.playlistId != null }) return
+            notifyRootChanged()
         } catch (e: Exception) {
             NitroPlayerLogger.log("MediaBrowserService", "⚠️ NitroPlayerMediaBrowserService: Error notifying children changed: ${e.message}")
         }
+    }
+
+    private fun notifyRootChanged() {
+        notifyChildrenChanged(ROOT_ID)
+        NitroPlayerLogger.log("MediaBrowserService", "📢 NitroPlayerMediaBrowserService: Notified Android Auto of a root update")
     }
 
     fun onPlaylistUpdated(playlistId: String) {

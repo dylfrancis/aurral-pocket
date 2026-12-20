@@ -7,14 +7,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
-import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.margelo.nitro.nitroplayer.Reason
 import com.margelo.nitro.nitroplayer.TrackItem
 import com.margelo.nitro.nitroplayer.TrackPlayerState
-import com.margelo.nitro.nitroplayer.media.AuthAwareHttpDataSourceFactory
 import java.util.Locale
 
 /** How far into a stream a seek to its start counts as already there. */
@@ -38,7 +34,7 @@ private const val MAX_STREAM_CUT_RESTARTS = 3
 /** How long a seek waits for a later one before its stream is asked for, so a drag on the bar asks for one stream. */
 private const val STREAM_SEEK_WAIT_MS = 300L
 
-/** Marks a converted stream's requests for [StreamLoadErrorPolicy]. Nothing is cached under it. */
+/** Marks a converted stream's requests for [LoadErrorPolicy]. Nothing is cached under it. */
 internal const val STREAM_CACHE_KEY = "pocket-converted-stream"
 
 // Converted streams. The server sends a conversion while it makes it, with no Content-Length and no byte ranges,
@@ -252,36 +248,6 @@ internal fun TrackPlayerCore.prepareAgain(
         NitroPlayerLogger.note("idle prepare: reason=$reason at=${NitroPlayerLogger.formatSeconds(exo.currentPosition)}s")
     }
     exo.prepare()
-}
-
-/**
- * ExoPlayer takes a stream of unknown length for a live one: when its connection drops, it plays out the buffer and
- * loads the stream again, so the song starts over. A converted stream that drops fails instead, once the buffer has
- * played, and comes back where it stopped. One that never started can be loaded again.
- */
-@UnstableApi
-internal class StreamLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
-    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-        val load = loadErrorInfo.loadEventInfo
-        // Both ways of knowing a stream and what it delivered: either alone depends on how ExoPlayer fills these in
-        val stream = load.dataSpec.key == STREAM_CACHE_KEY || AuthAwareHttpDataSourceFactory.isStream(load.dataSpec)
-        val delivered = maxOf(load.bytesLoaded, AuthAwareHttpDataSourceFactory.streamBytesDelivered(load.dataSpec))
-        if (stream && delivered > 0 && load.bytesLoaded <= 0 && !bytesMismatchNoted) {
-            bytesMismatchNoted = true
-            NitroPlayerLogger.note("load error reports no bytes for a stream that delivered $delivered: counting them here")
-        }
-        val delayMs = if (stream && delivered > 0) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
-        if (stream || delayMs == C.TIME_UNSET) {
-            // The class and the status only: an exception's message can hold the address
-            val error = loadErrorInfo.exception
-            val status = (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-            val verdict = if (delayMs == C.TIME_UNSET) "fail" else "retry in ${delayMs}ms"
-            NitroPlayerLogger.note("load error: stream=$stream error=${error.javaClass.simpleName}${status?.let { " http=$it" } ?: ""} bytes=${load.bytesLoaded} try=${loadErrorInfo.errorCount} verdict=$verdict")
-        }
-        return delayMs
-    }
-
-    @Volatile private var bytesMismatchNoted = false
 }
 
 /**
