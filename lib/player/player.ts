@@ -2508,6 +2508,9 @@ function inSavedOrder(items: PlayerTrack[], ids: string[]): PlayerTrack[] {
 /** How far short of its position a rebuilt track can start and still count. */
 const RESUME_TOLERANCE_SECONDS = 2;
 
+/** A report from before this says the track is at its start. */
+const TRACK_START_SECONDS = 1;
+
 /**
  * Give the queue the current session's token after a new sign-in replaced the
  * old one, as when a restored backup drops every session, or the address the
@@ -2830,17 +2833,28 @@ function wireEngineEvents(): void {
     const track = player.currentEventTrack;
     // During a rebuild, a report can only come from the stream being replaced.
     if (!track || player.restoringQueue) return;
-    // The engine drops a seek sent before the track is ready, and a report
-    // means it is. Skipped, so the scrubber never shows the track at zero.
-    const resuming = player.pendingRestoreSeek?.resumesPlaying
-      ? player.pendingRestoreSeek
-      : null;
-    if (resuming?.trackId === queueEntryId(track)) {
+    const restored =
+      player.pendingRestoreSeek?.trackId === queueEntryId(track)
+        ? player.pendingRestoreSeek
+        : null;
+    if (restored?.resumesPlaying) {
+      // The engine drops a seek sent before the track is ready, and a report
+      // means it is. Skipped, so the scrubber never shows the track at zero.
       player.pendingRestoreSeek = null;
-      if (position < resuming.position - RESUME_TOLERANCE_SECONDS) {
-        void TrackPlayer.seek(resuming.position);
+      if (position < restored.position - RESUME_TOLERANCE_SECONDS) {
+        void TrackPlayer.seek(restored.position);
         return;
       }
+    } else if (
+      restored &&
+      player.playbackState !== "playing" &&
+      position < TRACK_START_SECONDS &&
+      restored.position >= TRACK_START_SECONDS
+    ) {
+      // iOS reports a seek to the start as it loads a track held for a tap on
+      // play, before the seek to its place lands. Saved, it would lose the
+      // place, and replace a queue another device left on the server.
+      return;
     }
     // It plays without a tap here, as from the lock screen or on a Cast device
     // since before a relaunch, so the place it was held at is behind it.

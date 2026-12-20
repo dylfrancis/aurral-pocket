@@ -123,7 +123,7 @@ import {
   startQueueSync,
   useOtherDevice,
 } from "@/lib/player/queue-sync";
-import { saveQueue } from "@/lib/player/saved-queue";
+import { readSavedQueue, saveQueue } from "@/lib/player/saved-queue";
 import type { Track } from "@/lib/types/library";
 import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
@@ -218,6 +218,7 @@ let engine: {
   trackChange: Parameters<typeof manager.subscribeToTrackChange>[0];
   stateChange: Parameters<typeof manager.subscribeToPlaybackState>[0];
   progress: Parameters<typeof manager.subscribeToPlaybackProgressChange>[0];
+  seek: Parameters<typeof manager.subscribeToSeek>[0];
 };
 let enginePlaylist: string[] = [];
 const appStateListeners = new Set<(state: AppStateStatus) => void>();
@@ -267,6 +268,7 @@ beforeAll(() => {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
     stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
     progress: manager.subscribeToPlaybackProgressChange.mock.calls[0][0],
+    seek: manager.subscribeToSeek.mock.calls[0][0],
   };
 });
 
@@ -417,6 +419,35 @@ describe("saving the queue to Aurral", () => {
     expect(mockSavePlayQueue).not.toHaveBeenCalled();
   });
 
+  it("leaves Aurral's copy alone as iOS loads the restored song, which reports seeks", async () => {
+    await closeWithQueue();
+    startSync();
+    await restoreSavedQueue();
+    moveTo("72");
+    engine.seek(0, 240);
+    engine.stateChange("paused", undefined);
+    engine.seek(61, 240);
+    engine.stateChange("paused", undefined);
+    await settle();
+
+    expect(mockSavePlayQueue).not.toHaveBeenCalled();
+    expect(await readSavedQueue()).toMatchObject({ positionSeconds: 61 });
+  });
+
+  it("sends a restored song moved back to its start", async () => {
+    await closeWithQueue();
+    startSync();
+    await restoreSavedQueue();
+    moveTo("72");
+    await seekTo(0);
+    engine.seek(0, 240);
+    await settle();
+
+    expect(
+      mockSavePlayQueue.mock.calls.map(([save]) => save.positionMs),
+    ).toEqual([0]);
+  });
+
   it("sends a change made offline once Aurral is back", async () => {
     startSync();
     await playAlbumFromTrack(okComputer, okComputer[0], album);
@@ -474,6 +505,13 @@ describe("picking up another device's queue", () => {
     expect(queue.loadPlaylist).toHaveBeenLastCalledWith("playlist-1", 1);
     expect(player.seek).toHaveBeenLastCalledWith(134);
     expect(player.play).not.toHaveBeenCalled();
+
+    // iOS reports both as it loads the song.
+    moveTo("82");
+    engine.seek(0, 240);
+    engine.seek(134, 240);
+    await settle();
+
     // Taking the queue isn't news to send back.
     expect(mockSavePlayQueue).not.toHaveBeenCalled();
   });
