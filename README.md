@@ -43,7 +43,7 @@ A nightly build comes out each night a feature or fix lands on `main`, so you ge
 
 ## Compatibility
 
-Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral-version) (currently **3.4.0**). Older servers aren't supported. Settings → About shows the pinned version and your server's.
+Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral-version) (currently **3.4.1**). Older servers aren't supported. Settings → About shows the pinned version and your server's.
 
 ## Features
 

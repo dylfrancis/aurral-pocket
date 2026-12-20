@@ -3,6 +3,7 @@ import {
   readSavedQueue,
   restorableTracks,
   saveQueue,
+  streamAnswer,
   toSavedTrack,
 } from "@/lib/player/saved-queue";
 import { notePlayer } from "@/lib/player/player-log";
@@ -2269,20 +2270,15 @@ async function restoreNow(signal: AbortSignal): Promise<boolean> {
   const saved = await readSavedQueue();
   if (!saved) return false;
 
-  // A saved or fetched track plays from its file, so the server isn't asked
-  // about it. Offline, the others still come back, passed over until the
-  // connection does.
+  // Offline, the tracks that aren't on the phone still come back, passed over
+  // until the connection does.
   await Promise.all([
     savedLibraryReady(),
     audioCacheReady(),
     networkKnown(),
     playbackSettingsReady(),
   ]);
-  const items = await restorableTracks(
-    saved,
-    (id) => savedFilePath(id) !== null || cachedFilePath(id) !== null,
-    signal,
-  );
+  const items = restorableTracks(saved);
   // With the account left, no track has a URL. Its queue isn't empty.
   if (signal.aborted) return false;
   readQueueQuality();
@@ -2291,7 +2287,7 @@ async function restoreNow(signal: AbortSignal): Promise<boolean> {
     return false;
   }
 
-  // A dropped saved track sends the queue back to its head.
+  // A record that names none of its tracks starts from the head.
   const current =
     items.find((item) => queueEntryId(item) === saved.currentId) ?? items[0];
   const resumed = queueEntryId(current) === saved.currentId;
@@ -2310,7 +2306,56 @@ async function restoreNow(signal: AbortSignal): Promise<boolean> {
     play: false,
   });
   persistQueue(position, true);
+  // Not awaited: every play waits its turn behind the restore, and the server
+  // can take minutes to answer.
+  if (!isOffline()) void dropGoneTracks(signal).catch(() => {});
   return true;
+}
+
+/** Requests at once when asking the server about a restored queue. */
+const STREAM_CHECKS_AT_ONCE = 6;
+
+/**
+ * Take the restored tracks the server no longer has out of the queue, starting
+ * with the current one. A track on the phone plays from its file, so the
+ * server isn't asked about it. No answer says nothing about a track, and ends
+ * the check: the rest would only hold connections other requests need.
+ */
+async function dropGoneTracks(signal: AbortSignal): Promise<void> {
+  const playlistId = player.currentPlaylistId;
+  if (!playlistId) return;
+  const isQueued = () =>
+    !signal.aborted && player.currentPlaylistId === playlistId;
+  const from = entryIndex(entryIdOf(player.displayedTrack));
+  const streamed = [
+    ...player.queueOrder.slice(from),
+    ...player.queueOrder.slice(0, from),
+  ].filter(
+    (item) =>
+      savedFilePath(item.id) === null && cachedFilePath(item.id) === null,
+  );
+  for (let at = 0; at < streamed.length; at += STREAM_CHECKS_AT_ONCE) {
+    const asked = streamed.slice(at, at + STREAM_CHECKS_AT_ONCE);
+    const answers = await Promise.all(
+      asked.map((item) => streamAnswer(item.url, signal)),
+    );
+    const gone = asked.filter((_, index) => answers[index] === "gone");
+    if (gone.length > 0) {
+      await inTurn(async () => {
+        if (!isQueued()) return;
+        // Saved as the restore was: the listener didn't change the queue, so
+        // it mustn't replace one another device left on the server.
+        player.restoringQueue = true;
+        try {
+          await dropEntries(playlistId, new Set(gone.map(queueEntryId)));
+        } finally {
+          player.restoringQueue = false;
+        }
+        persistQueue(undefined, true);
+      });
+    }
+    if (!isQueued() || answers.includes("none")) return;
+  }
 }
 
 /**
@@ -2462,6 +2507,9 @@ function inSavedOrder(items: PlayerTrack[], ids: string[]): PlayerTrack[] {
 
 /** How far short of its position a rebuilt track can start and still count. */
 const RESUME_TOLERANCE_SECONDS = 2;
+
+/** A report from before this says the track is at its start. */
+const TRACK_START_SECONDS = 1;
 
 /**
  * Give the queue the current session's token after a new sign-in replaced the
@@ -2788,29 +2836,39 @@ function wireEngineEvents(): void {
     // A song seeked before it has loaded, as when it comes back from a Cast
     // device, is reported without a length.
     const duration = totalDuration || track.duration;
-    // The engine drops a seek sent before the track is ready, and a report
-    // means it is. Skipped, so the scrubber never shows the track at zero.
-    const resuming = player.pendingRestoreSeek?.resumesPlaying
-      ? player.pendingRestoreSeek
-      : null;
-    if (resuming?.trackId === queueEntryId(track)) {
+    const restored =
+      player.pendingRestoreSeek?.trackId === queueEntryId(track)
+        ? player.pendingRestoreSeek
+        : null;
+    if (restored?.resumesPlaying) {
+      // The engine drops a seek sent before the track is ready, and a report
+      // means it is. Skipped, so the scrubber never shows the track at zero.
       player.pendingRestoreSeek = null;
-      if (position < resuming.position - RESUME_TOLERANCE_SECONDS) {
-        void TrackPlayer.seek(resuming.position);
+      if (position < restored.position - RESUME_TOLERANCE_SECONDS) {
+        void TrackPlayer.seek(restored.position);
         return;
       }
+    } else if (
+      restored &&
+      player.playbackState !== "playing" &&
+      position < TRACK_START_SECONDS &&
+      restored.position >= TRACK_START_SECONDS
+    ) {
+      // iOS reports a seek to the start as it loads a track held for a tap on
+      // play, before the seek to its place lands. Saved, it would lose the
+      // place, and replace a queue another device left on the server.
+      return;
     }
     // It plays without a tap here, as from the lock screen or on a Cast device
     // since before a relaunch, so the place it was held at is behind it.
     if (player.playbackState === "playing") player.pendingRestoreSeek = null;
     // A Cast device followed again can be paused further on. One at 0 may only
     // be starting the song, and still has to be told.
-    const held = player.pendingRestoreSeek;
     if (
       player.casting &&
-      held?.trackId === queueEntryId(track) &&
+      restored &&
       position > 0 &&
-      Math.abs(position - held.position) > RESUME_TOLERANCE_SECONDS
+      Math.abs(position - restored.position) > RESUME_TOLERANCE_SECONDS
     ) {
       player.pendingRestoreSeek = null;
     }

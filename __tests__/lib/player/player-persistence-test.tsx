@@ -773,9 +773,19 @@ describe("restoring the queue", () => {
     );
     const player = await freshFacade();
 
-    await expect(player.restoreSavedQueue()).resolves.toBe(true);
+    await player.restoreSavedQueue();
+    await flush();
 
-    expect(queuedIds()).toEqual(["71", "72"]);
+    expect(mockQueue.removeTracksFromPlaylist).toHaveBeenCalledWith(
+      "playlist-1",
+      ["73"],
+    );
+    expect(mockPlayer.playSong).not.toHaveBeenCalled();
+    expect(lastSavedQueue()).toMatchObject({
+      items: [{ id: "71" }, { id: "72" }],
+      currentId: "72",
+      positionSeconds: 96,
+    });
   });
 
   it("keeps every track when the server cannot be reached", async () => {
@@ -784,11 +794,13 @@ describe("restoring the queue", () => {
     const player = await freshFacade();
 
     await expect(player.restoreSavedQueue()).resolves.toBe(true);
+    await flush();
 
     expect(queuedTracks()).toHaveLength(3);
+    expect(mockQueue.removeTracksFromPlaylist).not.toHaveBeenCalled();
   });
 
-  it("starts at the head when the saved track is one of the dropped", async () => {
+  it("moves on to the next track, paused, when the server no longer has the saved one", async () => {
     mockStorage.getItem.mockResolvedValue(savedRecord());
     mockFetch.mockImplementation((url: string) =>
       Promise.resolve({ status: url.includes("/72") ? 404 : 206 }),
@@ -796,9 +808,18 @@ describe("restoring the queue", () => {
     const player = await freshFacade();
 
     await player.restoreSavedQueue();
+    await flush();
 
-    expect(mockQueue.loadPlaylist).toHaveBeenCalledWith("playlist-1", 0);
-    expect(mockPlayer.seek).not.toHaveBeenCalled();
+    expect(mockPlayer.playSong).toHaveBeenCalledWith("73", "playlist-1");
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+    expect(mockQueue.removeTracksFromPlaylist).toHaveBeenCalledWith(
+      "playlist-1",
+      ["72"],
+    );
+    expect(lastSavedQueue()).toMatchObject({
+      currentId: "73",
+      positionSeconds: 0,
+    });
   });
 
   it("streams a restored queue as Aurral's MP4 copies on iOS once the server lists them", async () => {
@@ -849,9 +870,7 @@ describe("restoring the queue", () => {
         ["72", `${STREAM_ROOT}/library/stream/12/72?token=restored-token`],
         ["73", "/files/73.flac"],
       ]);
-      // A saved track plays from the phone, so the server isn't asked.
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-      expect(mockFetch.mock.calls[0][0]).toContain("/72");
+      expect(mockFetch).not.toHaveBeenCalled();
 
       // The restore left 72 paused. Play goes to the next saved track.
       expect(mockPlayer.playSong).not.toHaveBeenCalled();
@@ -870,10 +889,85 @@ describe("restoring the queue", () => {
     mockFetch.mockResolvedValue({ status: 404 });
     const player = await freshFacade();
 
-    await expect(player.restoreSavedQueue()).resolves.toBe(false);
+    await player.restoreSavedQueue();
+    await flush();
 
-    expect(mockQueue.createPlaylist).not.toHaveBeenCalled();
+    expect(player.hasQueue()).toBe(false);
+    expect(deletedPlaylistIds()).toEqual(["playlist-1"]);
     expect(mockStorage.removeItem).toHaveBeenCalledWith(QUEUE_KEY);
+  });
+
+  it("plays what's tapped at once while the server is slow to answer", async () => {
+    mockStorage.getItem.mockResolvedValue(savedRecord());
+    let giveUp = () => {};
+    mockFetch.mockReturnValue(
+      new Promise((_, reject) => {
+        giveUp = () => reject(new Error("timed out"));
+      }),
+    );
+    mockQueue.createPlaylist
+      .mockResolvedValueOnce("playlist-1")
+      .mockResolvedValueOnce("playlist-2");
+    const player = await freshFacade();
+
+    await expect(player.restoreSavedQueue()).resolves.toBe(true);
+    await player.playAlbumFromTrack(albumTracks, albumTracks[2], album);
+
+    expect(mockQueue.loadPlaylist).toHaveBeenLastCalledWith("playlist-2", 2);
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+    giveUp();
+  });
+
+  it("leaves a queue started since the restore as it is", async () => {
+    mockStorage.getItem.mockResolvedValue(savedRecord());
+    let answer = (_response: { status: number }) => {};
+    mockFetch.mockImplementation((url: string) =>
+      url.includes("/72")
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve({ status: 206 }),
+    );
+    mockQueue.createPlaylist
+      .mockResolvedValueOnce("playlist-1")
+      .mockResolvedValueOnce("playlist-2");
+    const player = await freshFacade();
+    await player.restoreSavedQueue();
+    await player.playAlbumFromTrack(albumTracks, albumTracks[0], album);
+
+    answer({ status: 404 });
+    await flush();
+
+    expect(mockQueue.removeTracksFromPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("stops asking about the queue once the server doesn't answer", async () => {
+    const items = JSON.parse(savedRecord()).items;
+    const many = Array.from({ length: 20 }, (_, index) => ({
+      ...items[0],
+      id: String(100 + index),
+      streamPath: `/library/stream/12/${100 + index}`,
+    }));
+    mockStorage.getItem.mockResolvedValue(
+      savedRecord({ items: many, originalIds: [], currentId: "110" }),
+    );
+    mockFetch.mockRejectedValue(new Error("timed out"));
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+    await flush();
+
+    // Not the HEAD requests that ask how loud the next tracks are.
+    const asked = mockFetch.mock.calls.filter(([, init]) => init.headers.Range);
+    expect(asked.map(([url]) => /\/12\/(\d+)/.exec(url)?.[1])).toEqual([
+      "110",
+      "111",
+      "112",
+      "113",
+      "114",
+      "115",
+    ]);
+    expect(queuedTracks()).toHaveLength(20);
   });
 
   it("ignores a position and a length that are not finite", async () => {
@@ -1111,7 +1205,7 @@ describe("putting the queue away for another account", () => {
     expect(mockStorage.removeItem).not.toHaveBeenCalledWith(QUEUE_KEY);
   });
 
-  it("doesn't wait on a restore from a server out of reach, nor lose its queue", async () => {
+  it("doesn't wait on a server out of reach after a restore, nor lose its queue", async () => {
     mockStorage.getItem.mockResolvedValue(savedRecord());
     const asked = new Promise<void>((resolve) => {
       mockFetch.mockImplementation((_url: string, init: RequestInit) => {
@@ -1124,13 +1218,13 @@ describe("putting the queue away for another account", () => {
       });
     });
     const player = await freshFacade();
-    const restoring = player.restoreSavedQueue();
+    await player.restoreSavedQueue();
     await asked;
 
     await player.putAwayQueue();
+    await flush();
 
-    await expect(restoring).resolves.toBe(false);
-    expect(mockQueue.createPlaylist).not.toHaveBeenCalled();
+    expect(player.hasQueue()).toBe(false);
     expect(mockStorage.removeItem).not.toHaveBeenCalledWith(QUEUE_KEY);
   });
 });
