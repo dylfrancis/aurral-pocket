@@ -472,8 +472,7 @@ describe("settings", () => {
     expect(chosen()).toEqual(["light", 25]);
   });
 
-  it("reach an account added while synced, whose server is owed the Discover layout", async () => {
-    await AsyncStorage.setItem("discoverLayout:1", "ada's Discover");
+  it("reach an account added while synced", async () => {
     await act(() => auth.switchAccount("1"));
     await act(async () => {
       setSettingsSync(true);
@@ -483,12 +482,6 @@ describe("settings", () => {
     await addSignedIn("https://third.example", ada, "ada-third");
 
     expect(await AsyncStorage.getItem("tabBar:1.3")).toBe("ada's tabs");
-    expect(await AsyncStorage.getItem("discoverLayout:1.3")).toBe(
-      "ada's Discover",
-    );
-    expect(
-      accounts.map(({ owesDiscoverLayout }) => !!owesDiscoverLayout),
-    ).toEqual([false, true, true]);
   });
 
   it("stop syncing once only one account is left", async () => {

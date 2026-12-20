@@ -1,8 +1,6 @@
 import { api } from "./client";
 import type {
   ChangePasswordPayload,
-  DiscoverLayoutEntry,
-  DiscoverLayoutResponse,
   ListenHistorySettings,
   UpdateListenHistoryPayload,
 } from "@/lib/types/me";
@@ -23,16 +21,6 @@ export async function updateMyListeningHistory(
 
 export async function changeMyPassword(payload: ChangePasswordPayload) {
   return api.post<{ success: boolean }>("/users/me/password", payload);
-}
-
-export async function getMyDiscoverLayout() {
-  return api.get<DiscoverLayoutResponse>("/users/me/discover-layout");
-}
-
-export async function updateMyDiscoverLayout(layout: DiscoverLayoutEntry[]) {
-  return api.patch<DiscoverLayoutResponse>("/users/me/discover-layout", {
-    layout,
-  });
 }
 
 /** Null while the account has no theme saved. */

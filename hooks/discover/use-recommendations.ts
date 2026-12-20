@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { useDiscovery } from "@/hooks/discover";
+import { matchesArtistKeys } from "@/lib/discover/explore";
 import { recommendationContext } from "@/lib/discover/recommended";
 import type { BasedOnArtist, DiscoveryArtist } from "@/lib/types/search";
+import { useHiddenArtists } from "./use-hidden-artists";
 
 const NO_ARTISTS: DiscoveryArtist[] = [];
 const NO_SEEDS: BasedOnArtist[] = [];
@@ -9,7 +11,15 @@ const NO_GENRES: string[] = [];
 
 export function useRecommendations() {
   const { data, dataUpdatedAt, isLoading, isError, refetch } = useDiscovery();
-  const recommendations = data?.recommendations ?? NO_ARTISTS;
+  const hidden = useHiddenArtists();
+  // As For You's rows leave them out.
+  const recommendations = useMemo(
+    () =>
+      (data?.recommendations ?? NO_ARTISTS).filter(
+        (artist) => !matchesArtistKeys(artist, hidden),
+      ),
+    [data?.recommendations, hidden],
+  );
   const basedOn = data?.basedOn ?? NO_SEEDS;
   const topGenres = data?.topGenres ?? NO_GENRES;
 

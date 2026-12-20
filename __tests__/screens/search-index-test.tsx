@@ -880,7 +880,11 @@ describe("SearchScreen", () => {
     expect(screen.queryByText("No playlists match “daily”")).toBeNull();
 
     await act(async () =>
-      answer({ discovery: [], mixes: [mix("daily-1", "Daily Mix 1")] }),
+      answer({
+        discovery: [],
+        mixes: [mix("daily-1", "Daily Mix 1")],
+        canBridge: false,
+      }),
     );
     expect(await screen.findByText("Daily Mix 1")).toBeTruthy();
   });

@@ -17,9 +17,6 @@ export function useLibraryUpdates() {
     (message) => {
       if (message.type === "library_scan_completed") {
         void invalidateLibraryIndex(queryClient);
-        void queryClient.invalidateQueries({
-          queryKey: discoverKeys.recentlyAdded(),
-        });
         rereadOwnershipAfterScan(queryClient);
       } else {
         void queryClient.invalidateQueries({

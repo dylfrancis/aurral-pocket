@@ -9,8 +9,8 @@ import {
 
 const ICONS: Record<DiscoverTab, IconKey> = {
   forYou: "forYou",
-  recommended: "recommended",
-  playlists: "playlist",
+  explore: "explore",
+  newReleases: "newReleases",
   trending: "trending",
 };
 

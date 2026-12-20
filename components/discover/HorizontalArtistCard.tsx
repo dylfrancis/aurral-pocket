@@ -14,13 +14,12 @@ export type HorizontalArtistCardProps = {
   onPress?: () => void;
   /** Opens the artist's actions. */
   onLongPress?: () => void;
+  /**
+   * Fills a grid column, keeping room for two lines and a subtitle so the
+   * grid's rows line up. A rail's card ends at its text.
+   */
   fill?: boolean;
   imageUrl?: string | null;
-  /**
-   * End the card at its text. Without, the text keeps room for two lines and
-   * a subtitle, so every card in a Discover row ends at the same height.
-   */
-  fitText?: boolean;
 };
 
 export const ARTIST_CARD_WIDTH = 130;
@@ -34,7 +33,6 @@ function HorizontalArtistCardComponent({
   onLongPress,
   fill,
   imageUrl,
-  fitText = false,
 }: HorizontalArtistCardProps) {
   const colors = useColors();
 
@@ -67,7 +65,7 @@ function HorizontalArtistCardComponent({
           </View>
         )}
       </View>
-      <View style={[styles.info, !fitText && styles.infoFixed]}>
+      <View style={[styles.info, fill && styles.infoFixed]}>
         <Text
           variant="body"
           style={[styles.name, { color: colors.text, ...Fonts.semiBold }]}

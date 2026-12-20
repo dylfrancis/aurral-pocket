@@ -1,0 +1,9 @@
+{
+  "name": "search-field",
+  "version": "0.1.0",
+  "description": "Local Expo module that draws UIKit's search bar inside a page.",
+  "main": "index.ts",
+  "author": "Dylan Francis",
+  "license": "MIT",
+  "homepage": "https://github.com/dylfrancis/aurral-pocket"
+}

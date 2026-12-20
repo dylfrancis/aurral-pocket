@@ -408,10 +408,12 @@ describe("taps", () => {
     setAuthToken(null);
   });
 
-  it("plays a song's preview", async () => {
+  it("plays a song's preview when its row is tapped", async () => {
     await renderCharts();
 
-    await fireEvent.press(await screen.findByLabelText("Preview Song 2"));
+    await fireEvent.press(
+      await screen.findByLabelText("Song 2, Artist 2, preview"),
+    );
 
     await waitFor(() =>
       expect(playPreview).toHaveBeenCalledWith(
@@ -432,7 +434,9 @@ describe("taps", () => {
     });
     await renderCharts(data);
 
-    await fireEvent.press(await screen.findByLabelText("Play Song 1"));
+    await fireEvent.press(
+      await screen.findByLabelText("No. 1, Song 1, Artist 1"),
+    );
 
     await waitFor(() =>
       expect(playQueueFrom).toHaveBeenCalledWith(
@@ -461,8 +465,36 @@ describe("taps", () => {
     await renderCharts(data);
 
     expect(
-      await screen.findByLabelText(`Pause Song ${index + 1}`),
+      await screen.findByRole("button", {
+        name: new RegExp(`Song ${index + 1}, `),
+        value: { text: "Playing" },
+      }),
     ).toBeTruthy();
+  });
+
+  it("opens a song's artist from its sheet, looked up by name", async () => {
+    mockGetLinks.mockResolvedValue({
+      artistMbid: "artist-mbid",
+      albumMbid: "album-mbid",
+    });
+    await renderCharts();
+
+    await fireEvent.press(
+      await screen.findByLabelText("More actions for Song 2"),
+    );
+    await fireEvent.press(await screen.findByText("Go to Artist"));
+
+    expect(mockGetLinks).toHaveBeenCalledWith(
+      expect.objectContaining({ artist: "Artist 2" }),
+    );
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pathname: "/artist/[mbid]",
+          params: expect.objectContaining({ mbid: "artist-mbid" }),
+        }),
+      ),
+    );
   });
 
   it("opens an artist's page only when it has an MBID", async () => {

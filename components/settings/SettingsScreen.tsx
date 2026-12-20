@@ -11,7 +11,6 @@ import {
   useHasUserAccount,
   useSharedLinks,
 } from "@/hooks/share/use-share-links";
-import { useDiscoverLayout } from "@/hooks/discover/use-discover-layout";
 import { useArtistPageLayout } from "@/hooks/library/use-artist-page-layout";
 import { useSearchLayout } from "@/hooks/search/use-search-layout";
 import { useAccounts } from "@/lib/accounts";
@@ -30,7 +29,6 @@ const ICONS = {
   playback: nativeIcon("storage"),
   appearance: nativeIcon("appearance"),
   tabBar: nativeIcon("tabBar"),
-  discover: nativeIcon("discover"),
   search: nativeIcon("search"),
   artistPage: nativeIcon("artist"),
   flows: nativeIcon("flow"),
@@ -51,8 +49,6 @@ export function SettingsScreen() {
     (account) => account.signedIn,
   ).length;
   const row = useSettingsRow();
-  const discoverLayout = useDiscoverLayout();
-  const sectionsOn = discoverLayout.sections.filter((s) => s.enabled).length;
   const searchLayout = useSearchLayout();
   const searchSectionsOn = searchLayout.sections.filter(
     (s) => s.enabled,
@@ -127,15 +123,6 @@ export function SettingsScreen() {
             label: "Tab Bar",
             opensPage: true,
             onPress: () => router.push("/settings/tab-bar"),
-          })}
-          {row({
-            icon: ICONS.discover,
-            label: "Discover",
-            value: discoverLayout.hydrated
-              ? `${sectionsOn} of ${discoverLayout.sections.length}`
-              : null,
-            opensPage: true,
-            onPress: () => router.push("/settings/discover"),
           })}
           {row({
             icon: ICONS.search,

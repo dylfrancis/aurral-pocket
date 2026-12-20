@@ -174,10 +174,12 @@ const TopSongs = memo(function TopSongs({
   links: ReturnType<typeof useRowLinks>;
   onShowAll: () => void;
 }) {
-  const { playingId, loadingId, progress, togglePreview } =
-    usePreviewPlayback();
-  const { lookupRowId, openRowArtist, openRowAlbum } = links;
-  const { openRowActions, queueRow, actions } = useChartRowActions("Top Songs");
+  const { playingId, loadingId, togglePreview } = usePreviewPlayback();
+  const { lookupRowId } = links;
+  const { openRowActions, queueRow, actions } = useChartRowActions(
+    "Top Songs",
+    links,
+  );
 
   // Kept between player ticks, so EditorialTrackRow's memo holds.
   const items = useMemo(
@@ -201,8 +203,7 @@ const TopSongs = memo(function TopSongs({
         isLoading={loadingId === leadPlayerId}
         isLookingUpLink={lookupRowId === lead.id}
         onTogglePreview={() => togglePreview(lead)}
-        onOpenArtist={() => openRowArtist(lead)}
-        onOpenAlbum={() => openRowAlbum(lead)}
+        onOpenActions={() => openRowActions(lead)}
       />
       <View style={styles.section}>
         <SectionHeader
@@ -221,11 +222,8 @@ const TopSongs = memo(function TopSongs({
               movement={item.track.movement}
               isPlaying={playingId === playerId}
               isLoading={loadingId === playerId}
-              progress={playingId === playerId ? progress : 0}
               isLookingUpLink={lookupRowId === item.id}
               onTogglePreview={togglePreview}
-              onOpenArtist={openRowArtist}
-              onOpenAlbum={openRowAlbum}
               onOpenActions={openRowActions}
               onQueue={queueRow}
               offerLibraryAdd
