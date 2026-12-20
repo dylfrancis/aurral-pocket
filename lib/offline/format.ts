@@ -12,7 +12,7 @@ function shortNumber(value: number): string {
   return value >= 10 ? String(Math.round(value)) : value.toFixed(1);
 }
 
-/** The line under a hero while an item saves. Null once it's all saved. */
+/** What an item's save says until it's done. Null once it's all saved. */
 export function saveStatusLine(status: SaveStatus | null): string | null {
   if (!status) return null;
   const { state } = status;

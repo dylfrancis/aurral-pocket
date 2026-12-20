@@ -25,6 +25,9 @@ import { CircleButton } from "@/components/ui/CircleButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { Text } from "@/components/ui/Text";
+import { useSheet } from "@/components/ui/AppSheet";
+import { SaveStatusChip } from "@/components/offline/SaveStatusChip";
+import { AlbumDownloadSheet } from "./AlbumDownloadSheet";
 import { AlbumSectionHeading } from "./AlbumGroupHeading";
 import { AlbumStatusBadge } from "./AlbumStatusBadge";
 import { AlbumViewTabs } from "./AlbumViewTabs";
@@ -46,6 +49,10 @@ import {
   useDeleteAlbum,
   useResearchAlbum,
 } from "@/hooks/library/use-album-actions";
+import {
+  ALBUM_DOWNLOAD_POLL_MS,
+  useAlbumDownload,
+} from "@/hooks/library/use-album-download";
 import {
   type EditionTrack,
   useEditionTracks,
@@ -75,9 +82,10 @@ import {
   type AlbumRowOverride,
   type GroupedAlbumRow,
 } from "@/lib/album-groups";
+import { songPlaceKey, type SongPlaces } from "@/lib/album-download";
 import { formatAlbumTrackCount } from "@/lib/album-status";
 import { notifyError } from "@/lib/feedback";
-import { formatBytes, saveStatusLine } from "@/lib/offline/format";
+import { formatBytes } from "@/lib/offline/format";
 import { usePlaybackSettings } from "@/lib/player/playback-settings";
 import { estimatedSaveBytes } from "@/lib/player/transcoding";
 import { useIsOffline } from "@/lib/offline/network";
@@ -96,7 +104,7 @@ import {
   libraryTrackRequest,
   type RequestAlbum,
 } from "@/lib/library-downloads";
-import { albumDownloadStatus } from "@/lib/library-read";
+import { managedAlbumId } from "@/lib/library-read";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { useColors } from "@/hooks/use-colors";
 import { libraryKeys } from "@/lib/query-keys";
@@ -105,7 +113,11 @@ import { Fonts } from "@/constants/theme";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
-import type { DownloadStatusValue, Track } from "@/lib/types/library";
+import type {
+  DownloadStatusEntry,
+  DownloadStatusValue,
+  Track,
+} from "@/lib/types/library";
 import { releaseYear } from "@/lib/date-time";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useHeroCoverSize } from "@/hooks/use-hero-cover-size";
@@ -158,16 +170,22 @@ export function AlbumDetailScreen() {
     isError: tracksFailed,
     refetch: refetchTracks,
   } = useLibraryTracks(params.ref);
+  const isFocused = useIsFocused();
   // One album, so the polled id set stays small.
   const { data: downloadStatuses } = useDownloadStatuses(
     album ? [album] : undefined,
+    isFocused ? ALBUM_DOWNLOAD_POLL_MS : undefined,
   );
+  const managedId = album ? managedAlbumId(album) : undefined;
   // The live query wins once it has an answer; until then the status the
   // calling row already showed stands, so the two never contradict.
-  const downloadStatus =
-    (album ? albumDownloadStatus(downloadStatuses, album) : undefined) ??
-    (params.downloadStatus as DownloadStatusValue | undefined) ??
-    undefined;
+  const liveEntry = managedId ? downloadStatuses?.[managedId] : undefined;
+  const routeStatus = params.downloadStatus as DownloadStatusValue | undefined;
+  const downloadEntry = useMemo<DownloadStatusEntry | undefined>(
+    () => liveEntry ?? (routeStatus ? { status: routeStatus } : undefined),
+    [liveEntry, routeStatus],
+  );
+  const downloadStatus = downloadEntry?.status;
 
   const albumMbid = params.albumMbid || album?.mbid || "";
   // The live record wins over the row that opened the page, which may carry
@@ -301,7 +319,6 @@ export function AlbumDetailScreen() {
   // The album leaves the Library with its last song. Judged by the list read
   // after the delete, and only while this page shows, so no other page pops.
   const [songDeleted, setSongDeleted] = useState(false);
-  const isFocused = useIsFocused();
   useEffect(() => {
     if (songDeleted && isFocused && tracks?.length === 0) router.back();
   }, [songDeleted, isFocused, tracks, router]);
@@ -411,6 +428,25 @@ export function AlbumDetailScreen() {
       (savedTracks ?? []).map((track) => ({ key: track.id, track })),
     [placedRows, savedTracks],
   );
+  const songPlaces = useMemo<SongPlaces>(
+    () =>
+      new Map(
+        albumRows.map((row) => {
+          const song = row.track ?? row.missing;
+          return [
+            songPlaceKey(row.track?.trackName ?? song.title),
+            { disc: discOf(song), number: song.trackNumber },
+          ];
+        }),
+      ),
+    [albumRows],
+  );
+  const { download, songsStatus } = useAlbumDownload(
+    album,
+    downloadEntry,
+    songPlaces,
+  );
+  const downloadSheet = useSheet();
   const showTracksLoading = (tracksLoading || placesPending) && !savedTracks;
   // A copy saved offline still lists, so only an album with none says so.
   const tracksUnavailable = tracksFailed && !tracks && !savedTracks;
@@ -418,7 +454,10 @@ export function AlbumDetailScreen() {
   const albumBytes = albumTracks
     .filter((track) => track.streamPath)
     .reduce((sum, track) => sum + estimatedSaveBytes(track, saveQuality), 0);
-  const saveLine = saveStatusLine(saveOffline.status);
+  const unfinishedSave =
+    saveOffline.status && saveOffline.status.state !== "saved"
+      ? saveOffline.status
+      : null;
   // Aurral drops a deleted song from the album's count, so the rows the page
   // lists count too, as on the web: a delete reads 11/12, not 11/11.
   const shownTrackCount = Math.max(
@@ -782,11 +821,6 @@ export function AlbumDetailScreen() {
                 index > 0 ? [" · ", part] : [part],
               )}
             </Text>
-            {saveLine ? (
-              <Text variant="caption" style={{ color: heroColors.subtle }}>
-                {saveLine}
-              </Text>
-            ) : null}
             {previewRelease && editions.libraryEdition ? (
               <View style={styles.editionNote}>
                 <Text
@@ -830,13 +864,20 @@ export function AlbumDetailScreen() {
                 ) : null}
               </View>
             ) : null}
-            {album && (
-              <AlbumStatusBadge
-                album={album}
-                complete={complete}
-                downloadStatus={downloadStatus}
-              />
-            )}
+            {album || unfinishedSave ? (
+              <View style={styles.chips}>
+                {album ? (
+                  <AlbumStatusBadge
+                    album={album}
+                    complete={complete}
+                    downloadStatus={downloadStatus}
+                    download={download}
+                    onPressDownload={downloadSheet.present}
+                  />
+                ) : null}
+                <SaveStatusChip status={unfinishedSave} />
+              </View>
+            ) : null}
           </DetailHero>
 
           <PlayRow
@@ -958,6 +999,15 @@ export function AlbumDetailScreen() {
         onClose={trackActions.close}
         onDeleted={() => setSongDeleted(true)}
       />
+      <AlbumDownloadSheet
+        sheet={downloadSheet}
+        album={{ title, mbid: albumMbid, coverUrl }}
+        download={complete ? null : download}
+        complete={complete}
+        songsStatus={songsStatus}
+        stoppableAlbumId={hasPermission("addAlbum") ? managedId : undefined}
+        onShowActivity={() => router.push("/activity")}
+      />
     </View>
   );
 }
@@ -970,6 +1020,12 @@ const styles = StyleSheet.create({
     borderRadius: COVER_RADIUS,
     overflow: "hidden",
     boxShadow: ARTWORK_SHADOW,
+  },
+  chips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
   },
   centered: {
     textAlign: "center",

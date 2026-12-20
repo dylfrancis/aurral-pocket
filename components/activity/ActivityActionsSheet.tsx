@@ -6,7 +6,10 @@ import { SheetAction } from "@/components/ui/SheetAction";
 import { Text } from "@/components/ui/Text";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useActivityJobControls } from "@/hooks/activity/use-activity-job-controls";
-import { useCancelAurralAlbum } from "@/hooks/activity/use-cancel-aurral-album";
+import {
+  confirmStopAlbum,
+  useCancelAurralAlbum,
+} from "@/hooks/activity/use-cancel-aurral-album";
 import {
   confirmStopDownload,
   useRetryTrackDownload,
@@ -14,7 +17,6 @@ import {
 } from "@/hooks/flow/use-track-job-controls";
 import { Fonts } from "@/constants/theme";
 import { stoppableAlbumId } from "@/lib/activity-views";
-import { confirmDestructive } from "@/lib/feedback";
 import type { DownloadStatusValue } from "@/lib/types/library";
 import type { ActivityItem } from "@/lib/types/activity";
 import { useColors } from "@/hooks/use-colors";
@@ -48,14 +50,9 @@ export function ActivityActionsSheet({
 
   const handleStop = () => {
     if (!request || !libraryAlbumId || !canStop) return;
-    confirmDestructive({
-      title: request.albumName
-        ? `Stop Downloading “${request.albumName}”?`
-        : "Stop Downloading This Album?",
-      confirm: "Stop",
-      onConfirm: () =>
-        cancelMutation.mutate(libraryAlbumId, { onSettled: close }),
-    });
+    confirmStopAlbum(request.albumName, () =>
+      cancelMutation.mutate(libraryAlbumId, { onSettled: close }),
+    );
   };
 
   const handleRetryTrack = () => {

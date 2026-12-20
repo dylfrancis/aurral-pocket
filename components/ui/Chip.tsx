@@ -1,4 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  View,
+  type PressableProps,
+} from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
@@ -15,6 +21,7 @@ type ChipProps = {
   size?: ChipSize;
   /** Tap handler. When set, the chip becomes Pressable. */
   onPress?: () => void;
+  hitSlop?: PressableProps["hitSlop"];
   /** When set, renders a trailing X button that calls this handler. */
   onRemove?: () => void;
   /** Replaces the leading icon with a spinner. */
@@ -30,6 +37,7 @@ export function Chip({
   variant = "subtle",
   size = "sm",
   onPress,
+  hitSlop,
   onRemove,
   loading,
   disabled,
@@ -86,6 +94,7 @@ export function Chip({
     return (
       <Pressable
         onPress={onPress}
+        hitSlop={hitSlop}
         disabled={inactive}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}

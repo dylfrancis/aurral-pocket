@@ -11,6 +11,7 @@ import {
   type TrackRequestOutcome,
 } from "@/hooks/library/use-add-track-to-library";
 import { requestTrackDownload } from "@/lib/api/library";
+import { formatSongCount } from "@/lib/discover/format";
 import { notifyDone, notifyError } from "@/lib/feedback";
 import {
   editorialTrackRequest,
@@ -33,9 +34,6 @@ async function requestDownload(
   const result = await requestTrackDownload(request);
   return { requestKey: songRequestKey(request), track: request, result };
 }
-
-const formatSongCount = (count: number) =>
-  `${count} song${count === 1 ? "" : "s"}`;
 
 /**
  * Asks the server to download a playlist's songs the Library lacks, one at a

@@ -1,17 +1,16 @@
 import type { IconKey } from "@/constants/icons";
 import { Chip } from "@/components/ui/Chip";
 import { useDateTimeFormat } from "@/hooks/use-date-time-format";
+import {
+  albumDownloadLabel,
+  type AlbumDownload,
+  type AlbumDownloadStage,
+} from "@/lib/album-download";
 import { formatReleaseWait } from "@/lib/album-status";
 import type { Album, DownloadStatusValue } from "@/lib/types/library";
 
 type AlbumStatus =
   | "complete"
-  | "adding"
-  | "searching"
-  | "downloading"
-  | "moving"
-  | "processing"
-  | "queued"
   | "unreleased"
   | "blocked"
   | "cancelled"
@@ -20,12 +19,6 @@ type AlbumStatus =
   | "unmonitored";
 
 const OVERRIDING_STATUSES: ReadonlySet<DownloadStatusValue> = new Set([
-  "adding",
-  "searching",
-  "downloading",
-  "moving",
-  "processing",
-  "queued",
   "unreleased",
   "blocked",
   "cancelled",
@@ -44,29 +37,10 @@ function getAlbumStatus(
   return "unmonitored";
 }
 
-const statusConfig: Record<
-  AlbumStatus,
-  {
-    label: string;
-    icon: IconKey;
-    variant: "brand" | "subtle" | "error";
-  }
-> = {
+type ChipLook = { icon: IconKey; variant: "brand" | "subtle" | "error" };
+
+const statusConfig: Record<AlbumStatus, ChipLook & { label: string }> = {
   complete: { label: "Complete", icon: "done", variant: "brand" },
-  adding: { label: "Adding...", icon: "inProgress", variant: "brand" },
-  searching: { label: "Searching...", icon: "inProgress", variant: "brand" },
-  downloading: {
-    label: "Downloading...",
-    icon: "download",
-    variant: "brand",
-  },
-  moving: { label: "Moving...", icon: "inProgress", variant: "brand" },
-  processing: {
-    label: "Processing...",
-    icon: "inProgress",
-    variant: "brand",
-  },
-  queued: { label: "Queued", icon: "time", variant: "subtle" },
   unreleased: { label: "", icon: "calendar", variant: "subtle" },
   blocked: {
     label: "Needs attention",
@@ -87,19 +61,45 @@ const statusConfig: Record<
   },
 };
 
+const stageLook: Record<AlbumDownloadStage, ChipLook> = {
+  queued: { icon: "time", variant: "subtle" },
+  searching: { icon: "search", variant: "brand" },
+  downloading: { icon: "download", variant: "brand" },
+  processing: { icon: "inProgress", variant: "brand" },
+  landing: { icon: "inProgress", variant: "brand" },
+};
+
+// The chip is shorter than a comfortable target, with another chip beside it.
+const CHIP_HIT_SLOP = { top: 10, bottom: 10 };
+
 type AlbumStatusBadgeProps = {
   album: Album;
   /** Every track the album page lists has a file. */
   complete: boolean;
   downloadStatus?: DownloadStatusValue;
+  /** Shown in place of the album's status. */
+  download?: AlbumDownload | null;
+  onPressDownload?: () => void;
 };
 
 export function AlbumStatusBadge({
   album,
   complete,
   downloadStatus,
+  download,
+  onPressDownload,
 }: AlbumStatusBadgeProps) {
   useDateTimeFormat();
+  if (download && !complete) {
+    return (
+      <Chip
+        label={albumDownloadLabel(download)}
+        {...stageLook[download.stage]}
+        hitSlop={CHIP_HIT_SLOP}
+        onPress={onPressDownload}
+      />
+    );
+  }
   const status = getAlbumStatus(album, complete, downloadStatus);
   const config = statusConfig[status];
   const label =

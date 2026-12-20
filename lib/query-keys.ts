@@ -200,6 +200,7 @@ export const activityKeys = {
       filter.cause,
     ] as const,
   counts: () => ["activity", "list", "counts"] as const,
+  downloads: () => ["activity", "list", "downloads"] as const,
 };
 
 export const discoverKeys = {
