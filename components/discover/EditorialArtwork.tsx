@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { FlowArtwork } from "@/components/flow/FlowArtwork";
+import { useCoversNear } from "@/components/ui/LazyCovers";
 import { serverImageSource } from "@/lib/api/client";
 import { useColors } from "@/hooks/use-colors";
 
@@ -24,6 +25,7 @@ export const EditorialArtwork = memo(function EditorialArtwork({
   radius,
 }: Props) {
   const colors = useColors();
+  const near = useCoversNear();
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const source =
     failedCoverUrl === coverUrl ? null : serverImageSource(coverUrl);
@@ -41,7 +43,7 @@ export const EditorialArtwork = memo(function EditorialArtwork({
         },
       ]}
     >
-      {source ? (
+      {!near ? null : source ? (
         <Image
           source={source}
           style={StyleSheet.absoluteFill}

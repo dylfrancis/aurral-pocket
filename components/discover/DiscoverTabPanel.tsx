@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { LazyCoversPanel } from "@/components/ui/LazyCovers";
 
 type Props = {
   active: boolean;
@@ -18,7 +19,7 @@ export function DiscoverTabPanel({ active, children }: Props) {
       accessibilityElementsHidden={!active}
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}
     >
-      {children}
+      <LazyCoversPanel active={active}>{children}</LazyCoversPanel>
     </View>
   );
 }

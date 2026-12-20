@@ -23,7 +23,11 @@ jest.mock("@/components/navigation/SettingsToolbar", () => ({
 jest.mock("expo-router", () => ({
   Stack: {
     Screen: () => null,
-    Toolbar: Object.assign(() => null, { Button: () => null }),
+    Toolbar: Object.assign(() => null, {
+      Button: () => null,
+      Menu: () => null,
+      MenuAction: () => null,
+    }),
   },
   useRouter: () => ({ push: mockPush }),
 }));
@@ -32,55 +36,34 @@ jest.mock("expo-router/react-navigation", () => ({
   useHeaderHeight: () => 0,
 }));
 
-const mockRefetchDiscovery = jest.fn();
-jest.mock("@/hooks/discover", () => ({
-  useDiscovery: jest.fn(() => ({
-    data: {
-      recommendations: [{ id: "x" }],
-      globalTop: [{ id: "y" }],
-      topGenres: ["rock"],
-      topTags: ["rock"],
-      configured: true,
-    },
-    refetch: mockRefetchDiscovery,
-  })),
-  useRecentlyAdded: jest.fn(() => ({ refetch: jest.fn() })),
-  useRecentReleases: jest.fn(() => ({ refetch: jest.fn() })),
-  useDiscoverLayout: jest.fn(),
-}));
-
-jest.mock("@/components/discover", () => {
-  const React = require("react");
-  const { Text, View } = require("react-native");
-  const stub = (label: string) => {
-    const Stub = () =>
-      React.createElement(Text, { testID: `section-${label}` }, label);
-    Stub.displayName = `Stub(${label})`;
-    return Stub;
-  };
-  const HeaderStub = () =>
-    React.createElement(View, { testID: "section-header" });
-  HeaderStub.displayName = "DiscoverHeaderStub";
-  const viewAllStub = (label: string) => {
-    const Stub = ({ onViewAll }: { onViewAll: () => void }) =>
-      React.createElement(
-        Text,
-        { testID: `section-${label}`, onPress: onViewAll },
-        label,
-      );
-    Stub.displayName = `ViewAllStub(${label})`;
-    return Stub;
-  };
+jest.mock("@/components/discover/ForYouTab", () => {
+  const { Text } = require("react-native");
   return {
-    DiscoverHeaderSection: HeaderStub,
-    RecentlyAddedSection: stub("recentlyAdded"),
-    ShowsNearYouSection: stub("recommendedShows"),
-    RecentReleasesSection: stub("recentReleases"),
-    RecommendedForYouSection: viewAllStub("recommended"),
-    TrendingArtistsSection: viewAllStub("globalTop"),
-    GenreSectionsPanel: stub("genreSections"),
-    EditorialPlaylistsSection: viewAllStub("playlists"),
-    MadeForYouSection: viewAllStub("madeForYou"),
+    ForYouTab: ({ onShowNewReleases }: { onShowNewReleases: () => void }) => (
+      <Text testID="tab-forYou" onPress={onShowNewReleases} />
+    ),
+  };
+});
+
+let mockExploreBuilds = 0;
+jest.mock("@/components/discover/ExploreTab", () => {
+  const React = require("react");
+  const { Text } = require("react-native");
+  return {
+    ExploreTab: () => {
+      // Runs once per mount; a remount would count again.
+      React.useState(() => ++mockExploreBuilds);
+      return <Text testID="tab-explore" />;
+    },
+  };
+});
+
+jest.mock("@/components/discover/NewReleasesTab", () => {
+  const { Text } = require("react-native");
+  return {
+    NEW_RELEASES_EDGE_PADDING: 16,
+    RELEASE_WINDOW_OPTIONS: [],
+    NewReleasesTab: () => <Text testID="tab-newReleases" />,
   };
 });
 
@@ -118,35 +101,6 @@ jest.mock("@/components/discover/DiscoverTabs", () => {
   };
 });
 
-let mockShelfBuilds = 0;
-jest.mock("@/components/discover/EditorialShelf", () => {
-  const React = require("react");
-  const { Text } = require("react-native");
-  return {
-    EditorialShelf: () => {
-      // Runs once per mount; a remount would count again.
-      React.useState(() => ++mockShelfBuilds);
-      return <Text testID="tab-playlists" />;
-    },
-  };
-});
-
-jest.mock("@/components/discover/RecommendedTab", () => {
-  const { Text } = require("react-native");
-  return {
-    RecommendedTab: ({
-      onShowList,
-    }: {
-      onShowList: (filter: unknown) => void;
-    }) => (
-      <Text
-        testID="tab-recommended"
-        onPress={() => onShowList({ kind: "seed", value: "Slowdive" })}
-      />
-    ),
-  };
-});
-
 jest.mock("@/hooks/discover/use-your-radio", () => ({
   useYourRadio: () => ({ start: jest.fn(), isStarting: false }),
 }));
@@ -161,185 +115,115 @@ jest.mock("@/components/shazam", () => ({
 }));
 
 const mockInvalidateQueries = jest.fn(() => Promise.resolve());
+const mockResetQueries = jest.fn(() => Promise.resolve());
 jest.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  useQueryClient: () => ({
+    invalidateQueries: mockInvalidateQueries,
+    resetQueries: mockResetQueries,
+  }),
 }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import DiscoverScreen from "@/app/(app)/(tabs)/(discover)/index";
-import { useDiscoverLayout } from "@/hooks/discover";
 import { discoverKeys } from "@/lib/query-keys";
-
-const mockUseDiscoverLayout = useDiscoverLayout as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe("DiscoverScreen layout", () => {
-  it("renders no customizable sections until layout is hydrated", async () => {
-    mockUseDiscoverLayout.mockReturnValue({
-      sections: [],
-      hydrated: false,
-      saveLayout: jest.fn(),
-    });
-
-    const { queryByTestId } = await render(<DiscoverScreen />);
-    expect(queryByTestId("section-header")).toBeTruthy();
-    expect(queryByTestId("section-recentlyAdded")).toBeNull();
-    expect(queryByTestId("section-playlists")).toBeNull();
-  });
-
-  it("renders only enabled sections in layout order", async () => {
-    mockUseDiscoverLayout.mockReturnValue({
-      sections: [
-        { id: "playlists", label: "Playlists", enabled: true },
-        { id: "recentlyAdded", label: "Recently Added", enabled: false },
-        { id: "recommended", label: "Recommended for You", enabled: true },
-      ],
-      hydrated: true,
-      saveLayout: jest.fn(),
-    });
-
-    const { queryByTestId, getAllByTestId } = await render(<DiscoverScreen />);
-    expect(queryByTestId("section-recentlyAdded")).toBeNull();
-    expect(queryByTestId("section-playlists")).toBeTruthy();
-    expect(queryByTestId("section-recommended")).toBeTruthy();
-
-    const renderedIds = getAllByTestId(/^section-/).map(
-      (node) => node.props.testID,
-    );
-    const customizableIds = renderedIds.filter((id) => id !== "section-header");
-    expect(customizableIds).toEqual([
-      "section-playlists",
-      "section-recommended",
-    ]);
-  });
-});
+async function pullToRefresh() {
+  // React Native's jest mock keeps the mounted control, not its props, in
+  // the host tree.
+  const { RefreshControl } = require("react-native");
+  await act(() => RefreshControl.latestRef.props.onRefresh());
+}
 
 describe("DiscoverScreen tabs", () => {
-  beforeEach(() => {
-    mockUseDiscoverLayout.mockReturnValue({
-      sections: [{ id: "playlists", label: "Playlists", enabled: true }],
-      hydrated: true,
-      saveLayout: jest.fn(),
-    });
-  });
-
   it("opens on For You and swaps in each tab's content", async () => {
     await render(<DiscoverScreen />);
     expect(screen.getByRole("tab", { name: "For You" }).props).toMatchObject({
       accessibilityState: { selected: true },
     });
-    expect(screen.getByTestId("section-playlists")).toBeTruthy();
+    expect(screen.getByTestId("tab-forYou")).toBeTruthy();
 
     await fireEvent.press(screen.getByText("Trending"));
     expect(screen.getByTestId("tab-trending")).toBeTruthy();
-    expect(screen.queryByTestId("section-header")).toBeNull();
-    expect(screen.queryByTestId("section-playlists")).toBeNull();
+    expect(screen.queryByTestId("tab-forYou")).toBeNull();
 
-    await fireEvent.press(screen.getByText("Playlists"));
-    expect(screen.getByTestId("tab-playlists")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Explore"));
+    expect(screen.getByTestId("tab-explore")).toBeTruthy();
     expect(screen.queryByTestId("tab-trending")).toBeNull();
   });
 
+  // Explore's search field is native, out of React Native's reach.
+  it("closes the keyboard when the tab changes", async () => {
+    await render(<DiscoverScreen />);
+    jest.mocked(KeyboardController.dismiss).mockClear();
+
+    await fireEvent.press(screen.getByText("Explore"));
+
+    expect(KeyboardController.dismiss).toHaveBeenCalled();
+  });
+
   it("keeps a tab built while another one shows", async () => {
-    mockShelfBuilds = 0;
+    mockExploreBuilds = 0;
     await render(<DiscoverScreen />);
 
-    await fireEvent.press(screen.getByText("Playlists"));
+    await fireEvent.press(screen.getByText("Explore"));
     await fireEvent.press(screen.getByText("Trending"));
-    await fireEvent.press(screen.getByText("Playlists"));
+    await fireEvent.press(screen.getByText("Explore"));
 
-    expect(screen.getByTestId("tab-playlists")).toBeTruthy();
-    expect(mockShelfBuilds).toBe(1);
+    expect(screen.getByTestId("tab-explore")).toBeTruthy();
+    expect(mockExploreBuilds).toBe(1);
+  });
+
+  it("opens New Releases from For You's release row", async () => {
+    await render(<DiscoverScreen />);
+
+    await fireEvent.press(screen.getByTestId("tab-forYou"));
+
+    expect(screen.getByTestId("tab-newReleases")).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "New Releases" }).props,
+    ).toMatchObject({ accessibilityState: { selected: true } });
   });
 
   it.each([
-    ["playlists", "Playlists", "playlists", "Playlists"],
-    ["madeForYou", "Made for You", "playlists", "Playlists"],
-    ["recommended", "Recommended", "recommended", "Recommended"],
-    ["globalTop", "Trending Artists", "trending", "Trending"],
+    ["Trending", [discoverKeys.trending()]],
+    ["Explore", [discoverKeys.exploreAll(), discoverKeys.community()]],
+    ["New Releases", [discoverKeys.releaseFeed("released")]],
   ] as const)(
-    "opens the tab from the %s row's View All",
-    async (id, label, tab, tabName) => {
-      mockUseDiscoverLayout.mockReturnValue({
-        sections: [{ id, label, enabled: true }],
-        hydrated: true,
-        saveLayout: jest.fn(),
-      });
+    "reloads only the open tab on pull to refresh in %s",
+    async (tab, keys) => {
       await render(<DiscoverScreen />);
+      await fireEvent.press(screen.getByText(tab));
 
-      await fireEvent.press(screen.getByTestId(`section-${id}`));
+      await pullToRefresh();
 
-      expect(screen.getByTestId(`tab-${tab}`)).toBeTruthy();
-      expect(screen.getByRole("tab", { name: tabName }).props).toMatchObject({
-        accessibilityState: { selected: true },
-      });
-      expect(screen.queryByTestId("section-header")).toBeNull();
+      expect(mockInvalidateQueries.mock.calls).toEqual(
+        keys.map((queryKey) => [{ queryKey }]),
+      );
     },
   );
 
-  it("opens a Recommended rail's full list", async () => {
-    await render(<DiscoverScreen />);
-    await fireEvent.press(screen.getByText("Recommended"));
-
-    await fireEvent.press(screen.getByTestId("tab-recommended"));
-
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/list/[kind]",
-      params: { kind: "recommended", filter: "seed", value: "Slowdive" },
-    });
-  });
-
-  it("reloads only the open tab on pull to refresh", async () => {
-    await render(<DiscoverScreen />);
-    await fireEvent.press(screen.getByText("Trending"));
-
-    // React Native's jest mock keeps the mounted control, not its props, in
-    // the host tree.
-    const { RefreshControl } = require("react-native");
-    await act(() => RefreshControl.latestRef.props.onRefresh());
-
-    expect(mockInvalidateQueries).toHaveBeenCalledTimes(1);
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({
-      queryKey: discoverKeys.trending(),
-    });
-    expect(mockRefetchDiscovery).not.toHaveBeenCalled();
-  });
-
-  it("reloads the Trending Artists row on pull to refresh in For You", async () => {
+  it("reloads every For You row on pull to refresh", async () => {
     await render(<DiscoverScreen />);
 
-    const { RefreshControl } = require("react-native");
-    await act(() => RefreshControl.latestRef.props.onRefresh());
+    await pullToRefresh();
 
     expect(mockInvalidateQueries).toHaveBeenCalledWith({
+      queryKey: discoverKeys.discovery(),
+    });
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({
+      queryKey: discoverKeys.nearbyShows(),
+    });
+    expect(mockInvalidateQueries).not.toHaveBeenCalledWith({
       queryKey: discoverKeys.trending(),
     });
-  });
-
-  it("reloads the shelf and Made for You on pull to refresh in Playlists", async () => {
-    await render(<DiscoverScreen />);
-    await fireEvent.press(screen.getByText("Playlists"));
-
-    const { RefreshControl } = require("react-native");
-    await act(() => RefreshControl.latestRef.props.onRefresh());
-
-    expect(mockInvalidateQueries.mock.calls).toEqual([
-      [{ queryKey: discoverKeys.editorialShelf() }],
-      [{ queryKey: discoverKeys.madeForYou() }],
-    ]);
-  });
-
-  it("reloads recommendations on pull to refresh in Recommended", async () => {
-    await render(<DiscoverScreen />);
-    await fireEvent.press(screen.getByText("Recommended"));
-
-    const { RefreshControl } = require("react-native");
-    await act(() => RefreshControl.latestRef.props.onRefresh());
-
-    expect(mockRefetchDiscovery).toHaveBeenCalledTimes(1);
-    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+    // Its pages load only when asked, so a failed one starts over.
+    expect(mockResetQueries).toHaveBeenCalledWith({
+      queryKey: discoverKeys.exploreArtistsAll(),
+    });
   });
 });

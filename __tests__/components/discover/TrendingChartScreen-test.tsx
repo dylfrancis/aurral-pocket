@@ -229,11 +229,11 @@ describe("a genre chart", () => {
   // The player knows a Library song by its own id, not the chart row's. Its
   // title keeps the accent while paused, as album rows keep it.
   it.each([
-    ["playing", { isPlaying: true }, "Pause Song 2"],
-    ["paused", { isPaused: true }, "Play Song 2"],
+    ["playing", { isPlaying: true }, "Playing"],
+    ["paused", { isPaused: true }, undefined],
   ])(
     "marks a song the Library has while %s",
-    async (_state, status, buttonLabel) => {
+    async (_state, status, spoken) => {
       mockGetGenre.mockResolvedValue({
         id: 132,
         name: "Pop",
@@ -249,7 +249,8 @@ describe("a genre chart", () => {
 
       await renderScreen({ chart: "132", name: "Pop" });
 
-      expect(await screen.findByLabelText(buttonLabel)).toBeTruthy();
+      const row = await screen.findByRole("button", { name: /^Song 2, / });
+      expect(row.props.accessibilityValue?.text).toBe(spoken);
       expect(
         StyleSheet.flatten(screen.getByText("Song 2").props.style),
       ).toEqual(expect.objectContaining({ color: brandStrong }));

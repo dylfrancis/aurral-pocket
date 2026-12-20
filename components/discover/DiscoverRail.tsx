@@ -1,12 +1,7 @@
 import { Fragment, type ReactNode } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 import { AlbumCategorySkeleton } from "@/components/artist/AlbumCategorySkeleton";
+import { NearCovers, RailScroll } from "@/components/ui/LazyCovers";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ViewAllCard } from "./ViewAllCard";
 
@@ -30,6 +25,11 @@ type DiscoverRailProps<T> = {
   onViewAll?: () => void;
   /** Cards shown before the View All card. */
   maxVisible?: number;
+  /**
+   * Ends the row with a View All card even when every item fits, for a list
+   * that can load more on its own page.
+   */
+  viewAllCard?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -49,12 +49,13 @@ export function DiscoverRail<T>({
   isLoading = false,
   onViewAll,
   maxVisible = MAX_VISIBLE,
+  viewAllCard,
   style,
 }: DiscoverRailProps<T>) {
   if (!isLoading && items.length === 0) return null;
 
   return (
-    <View style={style}>
+    <NearCovers style={style}>
       <SectionHeader
         title={title}
         accent={accent}
@@ -64,26 +65,15 @@ export function DiscoverRail<T>({
       {isLoading ? (
         <AlbumCategorySkeleton shape={cardShape} header={false} />
       ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.list}
-        >
+        <RailScroll cardWidth={cardSize}>
           {items.slice(0, maxVisible).map((item, index) => (
             <Fragment key={keyOf(item, index)}>{renderItem(item)}</Fragment>
           ))}
-          {items.length > maxVisible && onViewAll ? (
+          {(viewAllCard ?? items.length > maxVisible) && onViewAll ? (
             <ViewAllCard size={cardSize} onPress={onViewAll} />
           ) : null}
-        </ScrollView>
+        </RailScroll>
       )}
-    </View>
+    </NearCovers>
   );
 }
-
-const styles = StyleSheet.create({
-  list: {
-    paddingHorizontal: 16,
-    gap: 12,
-  },
-});
