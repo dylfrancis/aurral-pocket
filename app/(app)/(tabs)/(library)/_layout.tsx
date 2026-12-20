@@ -1,6 +1,7 @@
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
 import { TabStack } from "@/components/navigation/TabStack";
 import {
+  albumsScreen,
   artistScreens,
   discoverScreens,
   favoritesScreens,
@@ -41,15 +42,7 @@ export default function LibraryLayout() {
             ...layoutSearchBar(SEARCH_PLACEHOLDERS.artists, colors),
           }}
         />
-        <Stack.Screen
-          name="albums"
-          options={{
-            title: "Albums",
-            headerLargeTitleEnabled: true,
-            headerBackButtonDisplayMode: "minimal",
-            ...layoutSearchBar(SEARCH_PLACEHOLDERS.albums, colors),
-          }}
-        />
+        {albumsScreen(colors)}
         <Stack.Screen
           name="songs"
           options={{

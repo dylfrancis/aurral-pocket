@@ -16,8 +16,10 @@ import {
   showTitle,
 } from "@/lib/discover/nearby-shows";
 import { formatShowTime, getShowDay } from "@/lib/discover/show-dates";
-import type { DiscoverFeedStyle } from "@/lib/types/me";
 import type { ConcertEvent } from "@/lib/types/search";
+
+/** A row with a round photo, a square tile, or a wide 16:9 tile. */
+export type ShowFeedStyle = "list" | "square" | "wide";
 
 export const SQUARE_TILE_WIDTH = 160;
 export const WIDE_TILE_WIDTH = 240;
@@ -26,7 +28,7 @@ const ART_RADIUS = 10;
 
 type Props = {
   show: ConcertEvent;
-  feedStyle: DiscoverFeedStyle;
+  feedStyle: ShowFeedStyle;
   onPress: (show: ConcertEvent) => void;
 };
 

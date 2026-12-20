@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { MiniPlayerHost } from "@/components/player/MiniPlayerHost";
 import { TabStack } from "@/components/navigation/TabStack";
 import {
+  albumsScreen,
   artistScreens,
   discoverScreens,
 } from "@/components/navigation/tab-screens";
@@ -25,6 +26,7 @@ export default function DiscoverLayout() {
             headerLargeTitleEnabled: true,
           }}
         />
+        {albumsScreen(colors)}
         {artistScreens(colors)}
         {discoverScreens(colors)}
       </TabStack>

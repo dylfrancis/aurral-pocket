@@ -32,8 +32,6 @@ export type SavedAccount = {
   signedIn: boolean;
   /** Its server was added, and nobody has signed in there yet. */
   isNew?: true;
-  /** A Discover layout copied from another account waits to go to its server. */
-  owesDiscoverLayout?: boolean;
 };
 
 type Accounts = {
@@ -311,16 +309,6 @@ export function isSyncingSettings(): boolean {
 
 export function setSyncsSettings(syncsSettings: boolean): void {
   commit({ ...state, syncsSettings });
-}
-
-export function owesDiscoverLayout(id: string): boolean {
-  return !!findAccount(id)?.owesDiscoverLayout;
-}
-
-export function markOwesDiscoverLayout(id: string, owes: boolean): void {
-  if (owesDiscoverLayout(id) !== owes) {
-    updateAccount(id, { owesDiscoverLayout: owes });
-  }
 }
 
 function subscribe(listener: () => void): () => void {

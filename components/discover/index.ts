@@ -1,9 +1,0 @@
-export { DiscoverHeaderSection } from "./DiscoverHeaderSection";
-export { RecentlyAddedSection } from "./RecentlyAddedSection";
-export { RecommendedForYouSection } from "./RecommendedForYouSection";
-export { TrendingArtistsSection } from "./TrendingArtistsSection";
-export { GenreSectionsPanel } from "./GenreSectionsPanel";
-export { EditorialPlaylistsSection } from "./EditorialPlaylistsSection";
-export { MadeForYouSection } from "./MadeForYouSection";
-export { RecentReleasesSection } from "./RecentReleasesSection";
-export { ShowsNearYouSection } from "./ShowsNearYouSection";

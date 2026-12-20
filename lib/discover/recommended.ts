@@ -4,8 +4,6 @@ import type { BasedOnArtist, DiscoveryArtist } from "@/lib/types/search";
 // artist sits in the same group and gives the same reason on both.
 
 const NEW_FOR_MS = 7 * 24 * 60 * 60 * 1000;
-const SEED_RAIL_LIMIT = 3;
-const SEED_RAIL_MIN = 4;
 const GENRE_RAIL_LIMIT = 8;
 
 export type RecommendedFilter =
@@ -79,21 +77,6 @@ export function recommendationReason(
     : firstGenre(artist);
 }
 
-export function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-export function topPickReason(
-  artist: DiscoveryArtist,
-  seeds: ReadonlySet<string>,
-): string | null {
-  const { kind, names } = pickReason(artist, seeds);
-  if (names.length === 0) return null;
-  const joined = joinNames(names.slice(0, 3));
-  return kind === "like" ? `Because you like ${joined}` : `via ${joined}`;
-}
-
 function newSinceTime(recommendations: DiscoveryArtist[], now: number): number {
   const times = recommendations.flatMap((artist) => firstSeenAt(artist) ?? []);
   if (times.length === 0) return Infinity;
@@ -114,41 +97,6 @@ export function recommendationContext(
 
 function isNew(artist: DiscoveryArtist, newSince: number): boolean {
   return (firstSeenAt(artist) ?? -Infinity) >= newSince;
-}
-
-export function buildRecommendedRails(
-  recommendations: DiscoveryArtist[],
-  { newSince, seeds }: RecommendationContext,
-) {
-  const [topPick, ...rest] = recommendations;
-  const fresh = rest.filter((artist) => isNew(artist, newSince));
-  const settled = rest.filter((artist) => !isNew(artist, newSince));
-  const furtherOut = settled.filter(isFurtherOut);
-  const direct = settled.filter((artist) => !isFurtherOut(artist));
-  const strongestSeed = (artist: DiscoveryArtist) =>
-    likedSeeds(artist, seeds)[0];
-  const seedCounts = new Map<string, number>();
-  for (const artist of direct) {
-    const seed = strongestSeed(artist);
-    if (seed) seedCounts.set(seed, (seedCounts.get(seed) ?? 0) + 1);
-  }
-  const railSeeds = [...seedCounts]
-    .filter(([, count]) => count >= SEED_RAIL_MIN)
-    .sort((left, right) => right[1] - left[1])
-    .slice(0, SEED_RAIL_LIMIT)
-    .map(([seed]) => seed);
-  return {
-    topPick: topPick as DiscoveryArtist | undefined,
-    fresh,
-    seedRails: railSeeds.map((seed) => ({
-      seed,
-      artists: direct.filter((artist) => strongestSeed(artist) === seed),
-    })),
-    closeToHome: direct.filter(
-      (artist) => !railSeeds.includes(strongestSeed(artist) ?? ""),
-    ),
-    furtherOut,
-  };
 }
 
 function matchesGenre(artist: DiscoveryArtist, genre: string): boolean {
@@ -178,19 +126,6 @@ export function matchesFilter(
         likedSeeds(artist, seeds).includes(filter.value)
       );
   }
-}
-
-const RAIL_TITLES = {
-  all: "All Recommendations",
-  new: "New this week",
-  close: "Close to home",
-  further: "Further out",
-} as const;
-
-export function recommendedRailTitle(filter: RecommendedFilter): string {
-  if (filter.kind === "seed") return `Because you like ${filter.value}`;
-  if (filter.kind === "genre") return filter.value;
-  return RAIL_TITLES[filter.kind];
 }
 
 export function recommendedGenres(
@@ -244,7 +179,9 @@ export function recommendedFilterOptions(
     key: filterKey(filter),
     label:
       filter.kind === "genre" || filter.kind === "seed"
-        ? recommendedRailTitle(filter)
+        ? filter.kind === "seed"
+          ? `Because you like ${filter.value}`
+          : filter.value
         : PILL_LABELS[filter.kind],
     count,
     filter,
@@ -270,15 +207,6 @@ export function recommendedFilterOptions(
   return options.some((option) => option.key === activeKey)
     ? options
     : [countedOption(active), ...options];
-}
-
-export function recommendedFilterParams(filter: RecommendedFilter): {
-  filter: RecommendedFilter["kind"];
-  value?: string;
-} {
-  return filter.kind === "genre" || filter.kind === "seed"
-    ? { filter: filter.kind, value: filter.value }
-    : { filter: filter.kind };
 }
 
 export function parseRecommendedFilter(

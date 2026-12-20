@@ -19,7 +19,6 @@ const KEYS = {
   artistDetails: libraryKeys.artistDetails(
     "a74b1b7f-71a5-4011-9441-d0b5e4122711",
   ),
-  recentlyAdded: discoverKeys.recentlyAdded(),
   recentReleases: discoverKeys.recentReleases(),
 };
 
@@ -37,7 +36,7 @@ afterEach(() => {
 
 describe("useLibraryUpdates", () => {
   it.each([
-    ["library_scan_completed", ["library", "recentlyAdded"]],
+    ["library_scan_completed", ["library"]],
     ["release_metadata_refreshed", ["recentReleases"]],
   ])("refreshes what %s changes", async (type, refreshed) => {
     await renderHook(() => useLibraryUpdates(), { wrapper });

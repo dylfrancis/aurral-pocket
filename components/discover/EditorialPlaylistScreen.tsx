@@ -57,6 +57,7 @@ const GONE_MESSAGE: Record<BrowseProvider, string> = {
   deezer: "Deezer no longer has this playlist",
   discovery: "This playlist was replaced by a newer one",
   mix: "This mix was replaced by a newer one",
+  community: "This playlist is no longer public",
 };
 
 type RouteParams = {
