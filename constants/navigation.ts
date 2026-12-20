@@ -58,6 +58,8 @@ export const SEARCH_PLACEHOLDERS = {
   playlist: "Search this playlist",
   flow: "Search this flow",
   nearbyShows: "Search artists or events",
+  exploreGenres: "Search genres",
+  explorePlaylists: "Filter playlists",
   search: "Artists, songs, playlists, #tags...",
 } as const;
 

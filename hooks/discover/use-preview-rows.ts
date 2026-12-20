@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import * as Haptics from "expo-haptics";
 import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
 import { useTrackActions } from "@/components/library/TrackActionsSheet";
+import type { TrackMenuAction } from "@/components/player/track-menu-types";
 import { useEditorialTrackLinks } from "@/hooks/discover/use-editorial-playlists";
 import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import {
@@ -17,6 +18,7 @@ import { notifyError } from "@/lib/feedback";
 import { editorialTrackRequest } from "@/lib/library-downloads";
 import { isOffline } from "@/lib/offline/network";
 import { playQueueFrom } from "@/lib/player/player";
+import { songPageLinks } from "@/lib/song-links";
 import {
   queueTrackContext,
   queueTrackToPlayerTrack,
@@ -53,8 +55,7 @@ async function playLibraryTrack(
 
 /** Re-renders on every player tick. */
 export function usePreviewPlayback() {
-  const { playingId, loadingId, progress, toggle, toggleItem, stop } =
-    useAudioPreview();
+  const { playingId, loadingId, toggle, toggleItem, stop } = useAudioPreview();
 
   const togglePreview = useCallback(
     ({ id, track }: EditorialTrackItem) => {
@@ -78,7 +79,7 @@ export function usePreviewPlayback() {
     [toggle, toggleItem],
   );
 
-  return { playingId, loadingId, progress, togglePreview, stopPreview: stop };
+  return { playingId, loadingId, togglePreview, stopPreview: stop };
 }
 
 export function useRowLinks(onLeave: () => void, active = true) {
@@ -111,10 +112,17 @@ export function usePreviewRows() {
 }
 
 /**
- * A chart song's actions: its clip's, and Add to Library for a song the
- * Library doesn't have. Render a TrackActionsSheet with `actions`.
+ * A chart song's actions: its clip's, Add to Library for a song the Library
+ * doesn't have, and its album and artist pages. Render a TrackActionsSheet
+ * with `actions`.
  */
-export function useChartRowActions(chartName: string) {
+export function useChartRowActions(
+  chartName: string,
+  {
+    openRowAlbum,
+    openRowArtist,
+  }: Pick<ReturnType<typeof useRowLinks>, "openRowAlbum" | "openRowArtist">,
+) {
   const actions = useTrackActions();
   const { openItem } = actions;
   const { queueSong } = useQueueActions();
@@ -122,16 +130,40 @@ export function useChartRowActions(chartName: string) {
     (row: EditorialTrackItem) => {
       const { track } = row;
       const { owned } = track;
-      openItem(editorialRowItem(row), editorialContext({ name: chartName }), {
+      const item = editorialRowItem(row);
+      const context = editorialContext({ name: chartName });
+      const links =
+        owned && item
+          ? songPageLinks(item, context)
+          : { album: null, artist: null };
+      // A chart song has no MusicBrainz ids, so it looks the pages up by name.
+      const lookups: TrackMenuAction[] = [
+        ...(!links.album && track.albumName
+          ? [{ id: "album" as const, title: "Go to Album" }]
+          : []),
+        ...(!links.artist
+          ? [{ id: "artist" as const, title: "Go to Artist" }]
+          : []),
+      ];
+      openItem(item, context, {
         title: track.trackName,
         // A clip is only a cut of the song, not a file to keep.
         canSaveOffline: !!owned,
         libraryRequest: owned
           ? undefined
           : { request: editorialTrackRequest(track) },
+        links,
+        extras:
+          lookups.length > 0
+            ? {
+                actions: lookups,
+                onAction: (id) =>
+                  id === "album" ? openRowAlbum(row) : openRowArtist(row),
+              }
+            : undefined,
       });
     },
-    [openItem, chartName],
+    [openItem, chartName, openRowAlbum, openRowArtist],
   );
   const queueRow = useCallback(
     (row: EditorialTrackItem, place: QueuePlace) => {

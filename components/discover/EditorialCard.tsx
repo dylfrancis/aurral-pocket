@@ -1,11 +1,15 @@
 import { Pressable, StyleSheet, View } from "react-native";
+import { PlaylistSourceMark } from "@/components/search/PlaylistSourceMark";
 import { Text } from "@/components/ui/Text";
+import type { IconKey } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
 import { EditorialArtwork } from "./EditorialArtwork";
 
 type Props = {
   name: string;
   caption: string;
+  /** Marks where the playlist comes from, before the caption. */
+  captionIcon?: IconKey;
   artworkUrl: string | null;
   size: number;
   onPress: () => void;
@@ -17,6 +21,7 @@ type Props = {
 export function EditorialCard({
   name,
   caption,
+  captionIcon,
   artworkUrl,
   size,
   onPress,
@@ -40,9 +45,12 @@ export function EditorialCard({
         <Text variant="body" numberOfLines={1} style={styles.title}>
           {name}
         </Text>
-        <Text variant="caption" numberOfLines={1}>
-          {caption}
-        </Text>
+        <View style={styles.captionLine}>
+          {captionIcon ? <PlaylistSourceMark icon={captionIcon} /> : null}
+          <Text variant="caption" numberOfLines={1} style={styles.caption}>
+            {caption}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -55,5 +63,13 @@ const styles = StyleSheet.create({
   },
   title: {
     ...Fonts.semiBold,
+  },
+  captionLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  caption: {
+    flexShrink: 1,
   },
 });

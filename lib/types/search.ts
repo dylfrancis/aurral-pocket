@@ -270,7 +270,7 @@ export type BasedOnArtist = {
 };
 
 /** Where a Browse playlist comes from. Its id is only unique within one. */
-export type BrowseProvider = "deezer" | "mix" | "discovery";
+export type BrowseProvider = "deezer" | "mix" | "discovery" | "community";
 
 export type EditorialPlaylistSummary = {
   provider: BrowseProvider;
@@ -310,6 +310,8 @@ export type EditorialShelfResponse = {
 export type MadeForYouResponse = {
   discovery: EditorialPlaylistSummary[];
   mixes: EditorialPlaylistSummary[];
+  /** Aurral has analyzed enough Library songs to bridge two of them. */
+  canBridge: boolean;
 };
 
 export type EditorialTrack = {
@@ -442,17 +444,6 @@ export type DiscoveryResponse = {
   configured: boolean;
 };
 
-export type RecentlyAddedArtist = {
-  id: string;
-  /** Null for an artist scanned from files that name no MusicBrainz artist. */
-  mbid: string | null;
-  artistName: string;
-  addedAt: string;
-  added?: string;
-};
-
-export type RecentlyAddedResponse = RecentlyAddedArtist[];
-
 export type RecentReleaseAlbum = {
   id: string;
   releaseGroupMbid: string;
@@ -503,6 +494,8 @@ export type ConcertEvent = {
 };
 
 export type NearbyShowsLocation = {
+  /** How the location was chosen: Aurral's guess from the IP address, or a ZIP. */
+  source: "ip" | "zip";
   /** False when the server couldn't place the ZIP or postal code it was sent. */
   resolved: boolean;
   label?: string | null;

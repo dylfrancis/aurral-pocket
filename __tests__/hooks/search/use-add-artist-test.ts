@@ -22,7 +22,7 @@ jest.mock("@tanstack/react-query", () => ({
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { addArtist } from "@/lib/api/search";
 import { useAddArtist } from "@/hooks/search/use-add-artist";
-import { discoverKeys, libraryKeys } from "@/lib/query-keys";
+import { libraryKeys } from "@/lib/query-keys";
 import type { Artist, CanonicalPage } from "@/lib/types/library";
 
 const mockUseMutation = useMutation as jest.Mock;
@@ -195,89 +195,6 @@ describe("useAddArtist", () => {
       libraryKeys.artist("abc-123"),
       expect.objectContaining({ mbid: "abc-123", artistName: "Radiohead" }),
     );
-  });
-
-  it("prepends to recently-added cache and marks it stale on a queued add", () => {
-    useAddArtist();
-    const { config } = mockUseMutation.mock.results[0].value;
-
-    config.onSuccess(
-      {
-        queued: true,
-        artistName: "Radiohead",
-      },
-      PARAMS,
-    );
-
-    const recentCall = mockSetQueryData.mock.calls.find(
-      ([key]) =>
-        JSON.stringify(key) === JSON.stringify(discoverKeys.recentlyAdded()),
-    );
-    expect(recentCall).toBeDefined();
-
-    const updater = recentCall![1] as (
-      old: { mbid: string }[] | undefined,
-    ) => { mbid: string }[];
-    const existing = [{ mbid: "existing-1" }];
-    expect(updater(existing)).toEqual([
-      expect.objectContaining({
-        id: "abc-123",
-        mbid: "abc-123",
-        artistName: "Radiohead",
-      }),
-      { mbid: "existing-1" },
-    ]);
-    // Seeds an empty/undefined cache.
-    expect(updater(undefined)).toHaveLength(1);
-
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({
-      queryKey: discoverKeys.recentlyAdded(),
-      refetchType: "none",
-    });
-  });
-
-  it("does not duplicate when the artist is already in recently-added", () => {
-    useAddArtist();
-    const { config } = mockUseMutation.mock.results[0].value;
-
-    config.onSuccess(
-      {
-        queued: true,
-        artistName: "Radiohead",
-      },
-      PARAMS,
-    );
-
-    const recentCall = mockSetQueryData.mock.calls.find(
-      ([key]) =>
-        JSON.stringify(key) === JSON.stringify(discoverKeys.recentlyAdded()),
-    );
-    const updater = recentCall![1] as (
-      old: { mbid: string }[] | undefined,
-    ) => { mbid: string }[];
-    const existing = [{ mbid: "abc-123" }];
-    expect(updater(existing)).toBe(existing);
-  });
-
-  it("leaves recently-added untouched for an existing (200) artist", () => {
-    useAddArtist();
-    const { config } = mockUseMutation.mock.results[0].value;
-
-    config.onSuccess(
-      {
-        queued: false,
-        artistName: "Radiohead",
-        artist: mockArtist,
-      },
-      PARAMS,
-    );
-
-    const recentCall = mockSetQueryData.mock.calls.find(
-      ([key]) =>
-        JSON.stringify(key) === JSON.stringify(discoverKeys.recentlyAdded()),
-    );
-    expect(recentCall).toBeUndefined();
-    expect(mockInvalidateQueries).not.toHaveBeenCalled();
   });
 
   it("calls onSuccess callback when provided", () => {

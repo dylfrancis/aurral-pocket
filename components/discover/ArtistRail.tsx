@@ -17,6 +17,7 @@ type Props = {
   onArtistPress: (artist: DiscoveryArtist) => void;
   onViewAll?: () => void;
   isLoading?: boolean;
+  viewAllCard?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -29,6 +30,7 @@ export function ArtistRail({
   onArtistPress,
   onViewAll,
   isLoading,
+  viewAllCard,
   style,
 }: Props) {
   const { openArtist } = useItemActions();
@@ -56,6 +58,7 @@ export function ArtistRail({
       cardShape="circle"
       isLoading={isLoading}
       onViewAll={onViewAll}
+      viewAllCard={viewAllCard}
       style={style}
     />
   );

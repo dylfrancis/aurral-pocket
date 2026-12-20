@@ -67,13 +67,6 @@ export function nearbyCityLabel(
   return first || location.postalCode || "Location";
 }
 
-/** Pocket can't set the key, so admins are sent to the web's settings. */
-export function ticketmasterSetupMessage(canManageServer: boolean) {
-  return canManageServer
-    ? "Add a Ticketmaster key in Aurral's web Settings → Discovery to find nearby shows."
-    : "An admin needs to add a Ticketmaster key to find nearby shows.";
-}
-
 function withinDateRange(
   show: ConcertEvent,
   range: NearbyShowsDateRange,

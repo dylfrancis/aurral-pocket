@@ -26,7 +26,8 @@ type MediaRowProps = {
   /** A second caption line under the subtitle. */
   detail?: string;
   trailing?: React.ReactNode;
-  onPress: () => void;
+  /** Omitted with onLongPress, the row is only shown: no button, no press. */
+  onPress?: () => void;
   onLongPress?: () => void;
   /** Loads the image from the server's artwork path. See CoverArtImage. */
   coverUrl?: string;
@@ -65,17 +66,8 @@ export const MediaRow = React.memo(function MediaRow({
     imageType === "artist" ? ARTIST_THUMB_SIZE : ALBUM_THUMB_SIZE;
   const borderRadius = imageType === "artist" ? thumbSize / 2 : 6;
 
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={selected === undefined ? undefined : { selected }}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      style={({ pressed }) => [
-        styles.container,
-        { borderBottomColor: colors.separator, opacity: pressed ? 0.7 : 1 },
-      ]}
-    >
+  const content = (
+    <>
       {image ??
         (imageType &&
           (mbid || coverUrl ? (
@@ -130,6 +122,29 @@ export const MediaRow = React.memo(function MediaRow({
       {showChevron && (
         <AppIcon name="chevronForward" size={16} color={colors.subtle} />
       )}
+    </>
+  );
+
+  if (!onPress && !onLongPress) {
+    return (
+      <View style={[styles.container, { borderBottomColor: colors.separator }]}>
+        {content}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={selected === undefined ? undefined : { selected }}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [
+        styles.container,
+        { borderBottomColor: colors.separator, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      {content}
     </Pressable>
   );
 });

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams, useNavigation } from "expo-router";
-import { useDiscovery, useRecentlyAdded } from "@/hooks/discover";
+import { useDiscovery } from "@/hooks/discover";
 import { useRecommendations } from "@/hooks/discover/use-recommendations";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
-import { useDateTimeFormat } from "@/hooks/use-date-time-format";
 import { useGridListView } from "@/hooks/use-grid-list-view";
 import { useItemActions } from "@/components/actions/item-actions-context";
 import { HorizontalArtistCard } from "@/components/discover/HorizontalArtistCard";
@@ -18,8 +17,6 @@ import {
   FILTER_MENU_ICON,
   menuOptionSection,
 } from "@/components/ui/MenuOptions";
-import { formatDate } from "@/lib/date-time";
-import { artistRouteId } from "@/lib/library-read";
 import {
   filterKey,
   parseRecommendedFilter,
@@ -31,24 +28,16 @@ import {
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
 
-type Kind = "recommended" | "recently-added";
+type Kind = "recommended";
 
 const EDGE_PADDING = 16;
 
 const TITLES: Record<Kind, string> = {
   recommended: "Recommended",
-  "recently-added": "Recently Added",
 };
 
 function isValidKind(v: unknown): v is Kind {
-  return v === "recommended" || v === "recently-added";
-}
-
-function formatAdded(date?: string | null) {
-  if (!date) return undefined;
-  const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return undefined;
-  return `Added ${formatDate(d)}`;
+  return v === "recommended";
 }
 
 const SPACER = "__spacer__" as const;
@@ -76,8 +65,6 @@ export function DiscoverListScreen() {
   } = useLocalSearchParams<{ kind: string; filter?: string; value?: string }>();
   const navigation = useNavigation();
   const colors = useColors();
-  // Repaint the dates in this list when the server format changes.
-  useDateTimeFormat();
 
   const kind: Kind | null = isValidKind(kindParam) ? kindParam : null;
 
@@ -88,7 +75,6 @@ export function DiscoverListScreen() {
   );
 
   const discovery = useDiscovery();
-  const recentlyAdded = useRecentlyAdded();
 
   const {
     recommendations,
@@ -125,7 +111,6 @@ export function DiscoverListScreen() {
   );
 
   // The whole list, as the Discover sections pass it, so they share a lookup.
-  // Recently added artists are all in the Library, so they need none.
   const { isInLibrary } = useLibraryLookup(
     kind === "recommended"
       ? (discovery.data?.recommendations ?? []).map((artist) => artist.id)
@@ -141,16 +126,7 @@ export function DiscoverListScreen() {
   const openArtist = useOpenArtist();
   const itemActions = useItemActions();
 
-  const isLoading = useMemo(() => {
-    switch (kind) {
-      case "recommended":
-        return discovery.isLoading;
-      case "recently-added":
-        return recentlyAdded.isLoading;
-      default:
-        return false;
-    }
-  }, [kind, discovery.isLoading, recentlyAdded.isLoading]);
+  const isLoading = kind === "recommended" && discovery.isLoading;
 
   const viewToolbar = (
     <Stack.Toolbar placement="right">
@@ -184,53 +160,6 @@ export function DiscoverListScreen() {
         <AlbumCategorySkeleton shape="circle" />
         <AlbumCategorySkeleton shape="circle" />
       </View>
-    );
-  }
-
-  if (kind === "recently-added") {
-    return (
-      <>
-        {viewToolbar}
-        <KindList
-          items={recentlyAdded.data ?? []}
-          isGrid={isGrid}
-          columns={numColumns}
-          backgroundColor={colors.background}
-          keyOf={(item) => item.id}
-          renderCell={(item) => {
-            const mbid = item.mbid ?? "";
-            const open = () =>
-              openArtist({ mbid: artistRouteId(item), name: item.artistName });
-            const openActions = () =>
-              itemActions.openArtist({
-                ref: artistRouteId(item),
-                name: item.artistName,
-              });
-            if (!isGrid) {
-              return (
-                <MediaRow
-                  imageType="artist"
-                  mbid={mbid}
-                  title={item.artistName}
-                  subtitle={formatAdded(item.addedAt || item.added)}
-                  onPress={open}
-                  onLongPress={openActions}
-                />
-              );
-            }
-            return (
-              <HorizontalArtistCard
-                mbid={mbid}
-                name={item.artistName}
-                subtitle={formatAdded(item.addedAt || item.added)}
-                fill
-                onPress={open}
-                onLongPress={openActions}
-              />
-            );
-          }}
-        />
-      </>
     );
   }
 

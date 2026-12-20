@@ -1,11 +1,9 @@
 import {
-  buildRecommendedRails,
   recommendationContext,
   recommendationReason,
   recommendedFilterOptions,
   recommendedGenres,
   recommendedRows,
-  topPickReason,
 } from "@/lib/discover/recommended";
 import type { DiscoveryArtist } from "@/lib/types/search";
 
@@ -66,69 +64,6 @@ describe("recommendationReason", () => {
     ],
   ])("%s", (_, recommendation, reason) => {
     expect(recommendationReason(recommendation, SEEDS)).toBe(reason);
-  });
-});
-
-describe("topPickReason", () => {
-  it("lists up to three seeds, or who led to it", () => {
-    expect(
-      topPickReason(
-        artist("Lush", seededBy("Slowdive", "Low", "Duster")),
-        SEEDS,
-      ),
-    ).toBe("Because you like Slowdive, Low and Duster");
-    expect(
-      topPickReason(
-        artist("Hum", { ...seededBy("Grouper", "Jessica"), discoveryDepth: 2 }),
-        SEEDS,
-      ),
-    ).toBe("via Grouper and Jessica");
-    expect(topPickReason(artist("Swirlies"), SEEDS)).toBeNull();
-  });
-});
-
-describe("buildRecommendedRails", () => {
-  const likes = (seed: string, count: number) =>
-    Array.from({ length: count }, (_, index) =>
-      artist(`${seed} fan ${index + 1}`, seededBy(seed)),
-    );
-
-  it("groups artists by why they showed up", () => {
-    const recommendations = [
-      artist("Top", seededBy("Slowdive")),
-      artist("Fresh", {
-        ...seededBy("Slowdive"),
-        firstDiscoveredAt: daysAgo(1),
-      }),
-      ...likes("Slowdive", 5),
-      ...likes("Low", 4),
-      // Too few to earn their own rail.
-      ...likes("Duster", 3),
-      artist("Far", { ...seededBy("Grouper"), discoveryDepth: 2 }),
-    ];
-    const context = recommendationContext(recommendations, basedOn, NOW);
-    const rails = buildRecommendedRails(recommendations, context);
-    const names = (artists: DiscoveryArtist[]) => artists.map((a) => a.name);
-
-    expect(rails.topPick?.name).toBe("Top");
-    expect(names(rails.fresh)).toEqual(["Fresh"]);
-    expect(
-      rails.seedRails.map(({ seed, artists }) => [seed, artists.length]),
-    ).toEqual([
-      ["Slowdive", 5],
-      ["Low", 4],
-    ]);
-    expect(names(rails.closeToHome)).toEqual(names(likes("Duster", 3)));
-    expect(names(rails.furtherOut)).toEqual(["Far"]);
-  });
-
-  it("calls nothing new when every artist came from the first run", () => {
-    const recommendations = ["A", "B", "C"].map((name) =>
-      artist(name, { firstDiscoveredAt: daysAgo(1) }),
-    );
-    const context = recommendationContext(recommendations, basedOn, NOW);
-
-    expect(buildRecommendedRails(recommendations, context).fresh).toEqual([]);
   });
 });
 

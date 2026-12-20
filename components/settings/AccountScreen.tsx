@@ -109,7 +109,7 @@ function useSyncSection() {
     const cancel = () => setSwitchKey((key) => key + 1);
     Alert.alert(
       "Sync Settings?",
-      "Your other accounts switch to this account’s layouts, appearance and listening settings, and changes in any account reach the rest. Their Discover layout changes on the web too.",
+      "Your other accounts switch to this account’s layouts, appearance and listening settings, and changes in any account reach the rest.",
       [
         { text: "Cancel", style: "cancel", onPress: cancel },
         { text: "Sync", onPress: () => setSettingsSync(true) },
@@ -121,7 +121,7 @@ function useSyncSection() {
   const confirmCopy = () =>
     Alert.alert(
       "Copy Settings?",
-      "This account’s layouts, appearance and listening settings replace those of your other accounts, once. Their Discover layout changes on the web too.",
+      "This account’s layouts, appearance and listening settings replace those of your other accounts, once.",
       [
         { text: "Cancel", style: "cancel" },
         {

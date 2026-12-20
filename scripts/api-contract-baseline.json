@@ -233,7 +233,6 @@
       },
       "updatedAt": "null"
     },
-    "GET /library/recent": [],
     "GET /library/recent-releases": [],
     "GET /play-queue": {
       "queue": "null"
@@ -350,9 +349,6 @@
     "GET /share-links": {
       "links": [],
       "tunnel": "string"
-    },
-    "GET /users/me/discover-layout": {
-      "layout": "null"
     },
     "GET /users/me/listening-history": {
       "koito": "null",

@@ -13,6 +13,10 @@ export type DiscoverReleaseCardProps = {
   onPress: () => void;
   /** Opens the album's actions. */
   onLongPress?: () => void;
+  /**
+   * Fills a grid column, keeping room for every line so the grid's rows line
+   * up. A rail's card ends at its text.
+   */
   fill?: boolean;
 };
 
@@ -82,7 +86,7 @@ function DiscoverReleaseCardComponent({
           }
         />
       )}
-      <View style={styles.info}>
+      <View style={[styles.info, fill && styles.infoFixed]}>
         <Text
           variant="body"
           style={[styles.title, { color: colors.text, ...Fonts.semiBold }]}
@@ -123,6 +127,8 @@ const styles = StyleSheet.create({
   info: {
     paddingTop: 8,
     gap: 2,
+  },
+  infoFixed: {
     height: 76,
   },
   title: {
