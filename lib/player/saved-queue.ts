@@ -1,7 +1,6 @@
 import { fetch } from "expo/fetch";
 import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
 import { isRecord } from "@/lib/is-record";
-import { mapWithLimit } from "@/lib/map-with-limit";
 import type { TrackFavorite } from "@/lib/api/library";
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import type { RepeatMode } from "@/lib/player/player";
@@ -262,24 +261,9 @@ export function toSavedTrack(
   };
 }
 
-/**
- * The saved tracks that still play. A track drops when no URL can be built
- * for it, and when the server says the file is gone. A timeout or an
- * unreachable server keeps it: a cold start offline must not empty the queue.
- * A track saved on the phone plays from its file, so the server isn't asked.
- */
-export async function restorableTracks(
-  saved: SavedQueue,
-  isSavedOnPhone: (id: string) => boolean = () => false,
-  signal?: AbortSignal,
-): Promise<PlayerTrack[]> {
-  const items = saved.items.map(toPlayableTrack).filter(isPresent);
-  const streams = await mapWithLimit(items, PROBE_CONCURRENCY, (item) =>
-    isSavedOnPhone(item.id) || signal?.aborted
-      ? Promise.resolve(true)
-      : stillStreams(item.url, signal),
-  );
-  return items.filter((_, index) => streams[index]);
+/** The saved tracks as the player queues them, without any that has no URL. */
+export function restorableTracks(saved: SavedQueue): PlayerTrack[] {
+  return saved.items.map(toPlayableTrack).filter(isPresent);
 }
 
 /** A saved track as the player queues it, with a URL for the current session. */
@@ -312,22 +296,27 @@ export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
   };
 }
 
-const PROBE_TIMEOUT_MS = 5_000;
-const PROBE_CONCURRENCY = 6;
+const ANSWER_TIMEOUT_MS = 5_000;
 
-async function stillStreams(
+/**
+ * What the server says about a stream: it plays, the file is gone, or no
+ * answer, as from a server that's slow or out of reach.
+ */
+export async function streamAnswer(
   url: string,
-  signal?: AbortSignal,
-): Promise<boolean> {
-  const timeout = timeoutSignal(PROBE_TIMEOUT_MS, signal);
+  signal: AbortSignal,
+): Promise<"plays" | "gone" | "none"> {
+  const timeout = timeoutSignal(ANSWER_TIMEOUT_MS, signal);
   try {
     const response = await fetch(url, {
       headers: { ...customHeadersFor(url), Range: "bytes=0-0" },
       signal: timeout.signal,
     });
-    return response.status !== 404 && response.status !== 410;
+    return response.status === 404 || response.status === 410
+      ? "gone"
+      : "plays";
   } catch {
-    return true;
+    return "none";
   } finally {
     timeout.clear();
   }
