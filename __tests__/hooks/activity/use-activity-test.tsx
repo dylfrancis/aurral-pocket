@@ -184,7 +184,25 @@ describe("useActivityPages", () => {
 
     await rerender({ cause: "flow:flow-1" });
 
-    await waitFor(() => expect(result.current.isError).toBe(true));
+    await waitFor(() => expect(result.current.loadError).not.toBeNull());
+  });
+
+  it("reports a first load that fails, and keeps the rows through a failed refresh", async () => {
+    mockGetActivityPage.mockRejectedValueOnce(new Error("offline"));
+    const { result } = await renderHook(
+      () => useActivityPages("queue", { status: null, cause: null }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.loadError).not.toBeNull());
+
+    await act(() => result.current.refetch());
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.page).toBeDefined();
+
+    mockGetActivityPage.mockRejectedValueOnce(new Error("offline"));
+    await act(() => result.current.refetch());
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.page).toBeDefined();
   });
 });
 

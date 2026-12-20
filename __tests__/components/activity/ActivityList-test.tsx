@@ -30,11 +30,10 @@ jest.mock("@/contexts/auth-context", () => ({
 }));
 
 jest.mock("@/lib/api/flow", () => ({
+  ...jest.requireActual("@/lib/api/flow"),
   getFlowStatus: jest.fn(),
   updateWorkerSettings: jest.fn(),
   approveBlockedJob: jest.fn(() => Promise.resolve({})),
-  getStagingStreamPath:
-    jest.requireActual("@/lib/api/flow").getStagingStreamPath,
 }));
 
 jest.mock("@/lib/api/activity", () => ({
@@ -59,8 +58,10 @@ jest.mock("expo-router", () => {
   const Toolbar = Object.assign(
     ({ children }: any) => React.createElement(View, null, children),
     {
-      Menu: ({ children, title }: any) =>
-        React.createElement(View, { testID: `menu-${title}` }, children),
+      Menu: ({ children, title, hidden }: any) =>
+        hidden
+          ? null
+          : React.createElement(View, { testID: `menu-${title}` }, children),
       MenuAction: ({ children, isOn, icon, onPress }: any) =>
         React.createElement(
           Pressable,
@@ -118,7 +119,9 @@ jest.mock("@/components/ui/PillRow", () => {
             {
               key: item.id,
               accessibilityRole: "tab",
-              accessibilityLabel: `${item.label} ${item.count}`,
+              accessibilityLabel: [item.label, item.count]
+                .filter((part) => part !== undefined)
+                .join(" "),
               accessibilityState: { selected: item.id === selected },
               onPress: () => onSelect(item.id),
             },
@@ -165,7 +168,21 @@ import {
   updateWorkerSettings,
 } from "@/lib/api/flow";
 import { forgetQueue } from "@/lib/player/player";
+import {
+  applyFavorites,
+  forgetSavedLibrary,
+  saveAlbum,
+  savePlaylist,
+  saveSong,
+  setFavoritesSave,
+  setSavedLibraryUser,
+} from "@/lib/offline/saved-library";
+import type { SavedTrack } from "@/lib/player/saved-queue";
+import type { PlayerTrack } from "@/lib/player/track-item";
 import { flowKeys } from "@/lib/query-keys";
+import { downloads } from "@/test-support/expo-file-system";
+import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
+import type { AlbumTrack, Track } from "@/lib/types/library";
 import type {
   ActivityCauseGroup,
   ActivityItem,
@@ -234,7 +251,7 @@ function pagesResult(page: ActivityPage) {
     items: page.items,
     page,
     isPending: false,
-    isError: false,
+    loadError: null,
     isPlaceholderData: false,
     isFetchingNextPage: false,
     refetch: jest.fn(),
@@ -447,7 +464,8 @@ describe("ActivityList", () => {
     );
     const { getByText, getByLabelText, queryAllByRole } =
       await renderWithClient(<ActivityList view="review" />);
-    expect(queryAllByRole("tab")).toHaveLength(0);
+    // Only the pills that pick a place, none for a status.
+    expect(queryAllByRole("tab")).toHaveLength(2);
     expect(getByText("Review needed for Some Track")).toBeTruthy();
     expect(getByText("Downloaded file has no artist tag")).toBeTruthy();
     expect(getByText("Some Track.flac")).toBeTruthy();
@@ -788,8 +806,11 @@ describe("ActivityList status filters", () => {
     });
   }
 
+  // After the two pills that pick a place.
   const pillLabels = (getAllByRole: (role: "tab") => any[]) =>
-    getAllByRole("tab").map((pill) => pill.props.accessibilityLabel);
+    getAllByRole("tab")
+      .slice(2)
+      .map((pill) => pill.props.accessibilityLabel);
 
   const HISTORY_FILTERS = [
     { id: "downloaded" as const, label: "Downloaded", count: 1 },
@@ -977,7 +998,10 @@ describe("ActivityList queue", () => {
   });
 
   it("keeps the screen and offers a retry when a filter fails to load", async () => {
-    const result = { ...pagesResult(makePage([])), isError: true };
+    const result = {
+      ...pagesResult(makePage([])),
+      loadError: new Error("offline"),
+    };
     mockUseActivityPages.mockReturnValue(result);
     const { getByText } = await renderWithClient(<ActivityList view="queue" />);
 
@@ -1105,6 +1129,221 @@ describe("ActivityList queue", () => {
       expect.objectContaining({ request: album }),
     );
     mockUseHasPermission.mockReturnValue(() => false);
+  });
+});
+
+describe("ActivityList on this device", () => {
+  const savedTrack = (id: string): Track => ({
+    id,
+    mbid: `mb-${id}`,
+    trackName: `Track ${id}`,
+    title: `Track ${id}`,
+    trackNumber: 1,
+    hasFile: true,
+    size: 400_000_000,
+    quality: "FLAC",
+    streamPath: `/library/canonical-stream/12/${id}`,
+    streamFormat: "flac",
+  });
+  const route = {
+    title: "Kid A",
+    artistName: "Radiohead",
+    artistMbid: "artist-mb",
+    albumMbid: "album-mb",
+    coverUrl: "",
+    libraryAlbumId: "12",
+    artistId: "",
+  };
+
+  /** Lets the saved library's reads, writes and downloads land. */
+  async function settle() {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  }
+
+  /** "On iPhone" or, at Jest's screen size, "On Tablet". */
+  const DEVICE_PILL = /^On (iPhone|Tablet)/;
+
+  async function openDevice() {
+    const screen = await renderWithClient(<ActivityList view="queue" />);
+    await fireEvent.press(screen.getByRole("tab", { name: DEVICE_PILL }));
+    return screen;
+  }
+
+  beforeEach(async () => {
+    setBaseUrl("https://music.example");
+    setAuthToken("session-token");
+    setSavedLibraryUser(1);
+    await settle();
+  });
+
+  afterEach(async () => {
+    // Forgetting the saves would redraw a screen still up.
+    cleanup();
+    await forgetSavedLibrary();
+    setSavedLibraryUser(null);
+    setAuthToken(null);
+    downloads.length = 0;
+    jest.restoreAllMocks();
+  });
+
+  it("lists the saves still to finish apart from the server's downloads", async () => {
+    mockUseActivityCounts.mockReturnValue({ queue: 1, review: 0, history: 0 });
+    showPage([makeHistoryItem({ id: "3" })], {
+      filters: [{ id: "queued", label: "Queued", count: 1 }],
+    });
+    saveAlbum({ ref: "12", route, tracks: [savedTrack("1"), savedTrack("2")] });
+    await settle();
+    const screen = await renderWithClient(<ActivityList view="queue" />);
+    expect(screen.getByRole("tab", { name: "On Server 1" })).toBeTruthy();
+    expect(screen.queryByText("Kid A")).toBeNull();
+
+    await fireEvent.press(screen.getByRole("tab", { name: DEVICE_PILL }));
+
+    expect(screen.getByText("Kid A")).toBeTruthy();
+    expect(screen.getByText("Saving 0 of 2")).toBeTruthy();
+    expect(screen.queryByText("Added Artist 3 to library")).toBeNull();
+    // The views and statuses are the server's.
+    expect(screen.queryByTestId("menu-Filters")).toBeNull();
+    expect(screen.queryByText("Queued 1")).toBeNull();
+
+    await fireEvent.press(screen.getByText("Kid A"));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/album/[ref]",
+      params: { ref: "12", ...route },
+    });
+  });
+
+  it("drops a save once it's all here", async () => {
+    saveAlbum({ ref: "12", route, tracks: [savedTrack("1")] });
+    await settle();
+    const { getByText, queryByText } = await openDevice();
+    expect(getByText("Kid A")).toBeTruthy();
+
+    await act(async () => {
+      downloads.shift()!.finish(1_000);
+      await settle();
+    });
+
+    expect(queryByText("Kid A")).toBeNull();
+    expect(
+      getByText(/^Nothing is saving to this (iPhone|tablet)$/),
+    ).toBeTruthy();
+  });
+
+  it("shows what Favorites keeps as one save", async () => {
+    await setFavoritesSave("songs");
+    applyFavorites({
+      songs: ["1", "2", "3"].map((id) => ({
+        track: {
+          id,
+          title: `Track ${id}`,
+          artist: "Radiohead",
+          streamPath: `/library/canonical-stream/12/${id}`,
+        } as SavedTrack,
+        row: { id } as unknown as AlbumTrack,
+      })),
+      albums: [],
+    });
+    await settle();
+    const { getByText, queryByText } = await openDevice();
+
+    expect(getByText("Favorites")).toBeTruthy();
+    expect(getByText("Saving 0 of 3")).toBeTruthy();
+    expect(queryByText("Track 1")).toBeNull();
+
+    await fireEvent.press(getByText("Favorites"));
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/(app)/(tabs)/(library)/favorites",
+    );
+  });
+
+  it("opens a playlist's page in Library", async () => {
+    savePlaylist({
+      playlist: { id: "pl-1", name: "Road Trip" } as SharedPlaylist,
+      jobs: [
+        {
+          id: "job-1",
+          artistName: "Radiohead",
+          trackName: "Nude",
+          status: "done",
+          playlistId: "pl-1",
+        } as unknown as FlowJob,
+      ],
+    });
+    await settle();
+    const { getByText } = await openDevice();
+
+    await fireEvent.press(getByText("Saving 0 of 1"));
+
+    expect(mockNavigate).toHaveBeenCalledWith({
+      pathname: "/(app)/(tabs)/(library)/playlist/[id]",
+      params: { id: "pl-1" },
+    });
+  });
+
+  it("stops a save from its long press, once confirmed", async () => {
+    jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
+      buttons?.find((button) => button.style === "destructive")?.onPress?.();
+    });
+    saveAlbum({ ref: "12", route, tracks: [savedTrack("1")] });
+    await settle();
+    const { getByText, queryByText } = await openDevice();
+
+    await fireEvent(getByText("Kid A"), "longPress");
+    await act(async () => {
+      fireEvent.press(getByText("Stop Saving"));
+      await settle();
+    });
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Stop Saving “Kid A”?",
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(queryByText("Saving 0 of 1")).toBeNull();
+  });
+
+  it("tries a song the server refused again", async () => {
+    saveSong({
+      id: "9",
+      title: "Nude",
+      artist: "Radiohead",
+      streamPath: "/library/canonical-stream/12/9",
+    } as PlayerTrack);
+    await settle();
+    const { getByText, findByText } = await openDevice();
+    await act(async () => {
+      downloads.shift()!.fail("server returned HTTP 404");
+      await settle();
+    });
+    expect(await findByText("Couldn’t be saved")).toBeTruthy();
+
+    await fireEvent(getByText("Nude"), "longPress");
+    await act(async () => {
+      fireEvent.press(getByText("Try Saving Again"));
+      await settle();
+    });
+
+    expect(getByText("Saving…")).toBeTruthy();
+  });
+
+  it("still shows the saves when the server can't be reached", async () => {
+    mockUseActivityPages.mockReturnValue({
+      ...pagesResult(makePage([])),
+      page: undefined,
+      loadError: new Error("offline"),
+    });
+    saveAlbum({ ref: "12", route, tracks: [savedTrack("1")] });
+    await settle();
+    const screen = await renderWithClient(<ActivityList view="queue" />);
+    expect(screen.getByText("Failed to load activity")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("tab", { name: DEVICE_PILL }));
+
+    expect(screen.getByText("Kid A")).toBeTruthy();
+    expect(screen.queryByText("Failed to load activity")).toBeNull();
   });
 });
 
