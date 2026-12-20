@@ -15,11 +15,11 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.TrackGroupArray
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
+import com.margelo.nitro.nitroplayer.core.LoadErrorPolicy
 import com.margelo.nitro.nitroplayer.core.NitroPlayerLogger
 import com.margelo.nitro.nitroplayer.core.STREAM_CACHE_KEY
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
-import com.margelo.nitro.nitroplayer.core.StreamLoadErrorPolicy
 
 /**
  * Builds an [ExoPlayer] with the standard NitroPlayer configuration.
@@ -59,10 +59,11 @@ object ExoPlayerBuilder {
         // DefaultDataSource routes http/https through AuthAwareHttpDataSourceFactory (so custom
         // request headers can be injected) while handling file://, content:// and asset:// natively.
         val dataSourceFactory = DefaultDataSource.Factory(context, AuthAwareHttpDataSourceFactory())
+        val loadErrorPolicy = LoadErrorPolicy(context.applicationContext)
         val mediaSourceFactory =
             DefaultMediaSourceFactory(context)
                 .setDataSourceFactory(dataSourceFactory)
-                .setLoadErrorHandlingPolicy(StreamLoadErrorPolicy())
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
         return ExoPlayer
             .Builder(context)
@@ -75,8 +76,11 @@ object ExoPlayerBuilder {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setPauseAtEndOfMediaItems(false)
             .build()
-            // Queue order is ours; a controller's shuffle toggle must not randomize the window.
-            .apply { setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0)) }
+            .apply {
+                // Queue order is ours; a controller's shuffle toggle must not randomize the window.
+                setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
+                addListener(loadErrorPolicy)
+            }
     }
 }
 
