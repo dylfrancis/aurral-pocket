@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router/react-navigation";
 import { albumDownload, type SongPlaces } from "@/lib/album-download";
@@ -41,11 +41,19 @@ export function useAlbumDownload(
     refetchIntervalInBackground: false,
   });
 
-  const { data } = queue;
+  const { data, refetch } = queue;
   const download = useMemo(
     () => (albumId ? albumDownload(entry, data, albumId, places) : null),
     [entry, data, albumId, places],
   );
+
+  // The status and the queue are polled apart, so a song that finished would
+  // still be listed as downloading until the queue's turn.
+  const songsLeft = download?.songsLeft;
+  useEffect(() => {
+    if (songsLeft) void refetch({ cancelRefetch: false });
+  }, [songsLeft, refetch]);
+
   const songsStatus: AlbumSongsStatus = queue.isError
     ? "failed"
     : data && data.total > data.items.length

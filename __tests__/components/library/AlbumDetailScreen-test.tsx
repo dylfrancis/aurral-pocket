@@ -376,6 +376,44 @@ describe("AlbumDetailScreen", () => {
       await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/activity"));
     });
 
+    it("reads its songs again as soon as fewer are left", async () => {
+      const queryClient = await openAlbumPage(album);
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+      expect(screen.getByLabelText("Bodysnatchers, Downloading")).toBeTruthy();
+
+      serveQueue([
+        albumRow([
+          song("15 Step", "Downloaded", 1),
+          song("Bodysnatchers", "Downloaded", 2),
+          song("Nude", "Downloading", 3),
+        ]),
+      ]);
+      mockGetDownloadStatuses.mockResolvedValue({
+        "14": {
+          status: "downloading",
+          counts: {
+            total: 3,
+            available: 0,
+            pending: 0,
+            downloading: 1,
+            done: 2,
+            cancel_requested: 0,
+          },
+        },
+      });
+      // Only the status, as its own poll reads it.
+      await act(() =>
+        queryClient.invalidateQueries({
+          queryKey: libraryKeys.downloadStatusesAll(),
+        }),
+      );
+
+      expect(await screen.findByText("Downloading 1 song")).toBeTruthy();
+      expect(
+        await screen.findByLabelText("Bodysnatchers, Downloaded"),
+      ).toBeTruthy();
+    });
+
     it("stops the download once asked", async () => {
       await openAlbumPage(album);
       await fireEvent.press(await screen.findByText("Downloading 2 songs"));
