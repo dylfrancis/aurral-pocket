@@ -404,6 +404,9 @@ export async function getCanonicalAlbumTracks(
  * canonical numeric id only — see libraryTracksRef. An unknown id reads as
  * null. A wanted album must not, or the album page reads it as complete, so
  * the read asks for wanted records.
+ *
+ * The album row names its artist only by Library id. The page's artist carries
+ * the MBID, which a monitored album's re-search sends.
  */
 export async function getCanonicalAlbum(
   canonicalAlbumId: string,
@@ -415,7 +418,10 @@ export async function getCanonicalAlbum(
     albumId: canonicalAlbumId,
     pageSize: 1,
   });
-  return result.albums[0] ?? null;
+  const [album] = result.albums;
+  if (!album) return null;
+  const artist = result.artists.find((entry) => entry.id === album.artistId);
+  return { ...album, artistMbid: artist?.mbid || undefined };
 }
 
 /**

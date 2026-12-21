@@ -1013,6 +1013,17 @@ describe("getCanonicalAlbum", () => {
     });
     expect(album?.title).toBe("In Rainbows");
   });
+
+  it("names the album's artist by MBID, which a re-search sends", async () => {
+    mockApi.get.mockResolvedValueOnce({
+      ...albumPage(1, false, [albumRow(12, "In Rainbows")]),
+      artists: [{ id: 7, name: "Radiohead", mbid: "mb-artist-7" }],
+    });
+
+    const album = await getCanonicalAlbum("12");
+
+    expect(album?.artistMbid).toBe("mb-artist-7");
+  });
 });
 
 describe("getCanonicalGenres", () => {
