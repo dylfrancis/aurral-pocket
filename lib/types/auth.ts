@@ -102,6 +102,9 @@ export type ServerFeature =
   | "musicbrainzSearchFallback"
   | "artistAppearsOnTracks"
   | "trackUsage"
+  // Reviewed, not adopted: offline saves fetch each song from its stream path,
+  // which serves the same original file, and pocket has no album ZIP download.
+  | "fileDownloads"
   // Reviewed, not adopted: server settings and supporter perks, which stay on
   // the web.
   | "managedSlskdApiKey"
