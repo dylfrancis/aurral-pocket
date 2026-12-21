@@ -1,0 +1,9 @@
+{
+  "name": "async-storage-reader",
+  "version": "0.1.0",
+  "description": "Local Expo module that reads an AsyncStorage value too large for AsyncStorage to read back on Android.",
+  "main": "index.ts",
+  "author": "Dylan Francis",
+  "license": "MIT",
+  "homepage": "https://github.com/dylfrancis/aurral-pocket"
+}

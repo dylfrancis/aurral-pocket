@@ -293,8 +293,18 @@ import {
   forgetSavedLibrary,
   setSavedLibraryUser,
 } from "@/lib/offline/saved-library";
-import { downloads, resetFileSystem } from "@/test-support/expo-file-system";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  downloads,
+  fakeFileText,
+  resetFileSystem,
+} from "@/test-support/expo-file-system";
+
+/** The saves record as the last write left it. */
+function savedRecord() {
+  return JSON.parse(
+    fakeFileText("file:///documents/saved-offline.json") ?? "{}",
+  );
+}
 
 const mockPlayQueueFrom = playQueueFrom as jest.Mock;
 const mockGetAlbumCover = getAlbumCover as jest.Mock;
@@ -1328,9 +1338,7 @@ describe("saving a playlist offline", () => {
       await pressTrackMenu("Track a", "Save Offline");
       await act(settle);
 
-      const record = JSON.parse(
-        (await AsyncStorage.getItem("saved_offline")) ?? "{}",
-      );
+      const record = savedRecord();
       expect(record.items).toEqual([
         expect.objectContaining({
           kind: "song",
@@ -1366,9 +1374,7 @@ describe("saving a playlist offline", () => {
         name: "Keep Updated",
       });
     expect(keepUpdated().props.accessibilityState.checked).toBe(true);
-    const keepsUpdated = async () =>
-      JSON.parse((await AsyncStorage.getItem("saved_offline")) ?? "{}").items[0]
-        .keepUpdated;
+    const keepsUpdated = async () => savedRecord().items[0].keepUpdated;
     expect(await keepsUpdated()).toBe(true);
 
     await fireEvent.press(keepUpdated());

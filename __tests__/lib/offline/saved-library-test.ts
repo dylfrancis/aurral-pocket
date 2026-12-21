@@ -18,6 +18,12 @@ jest.mock("@/modules/system-downloads", () => ({
   default:
     require("@/test-support/system-downloads").createFakeSystemDownloads(),
 }));
+// Reads a value Android's AsyncStorage can't read back. Finds none unless a
+// test says otherwise.
+jest.mock("@/modules/async-storage-reader", () => ({
+  __esModule: true,
+  default: { readAsync: jest.fn(async () => null) },
+}));
 // No SD card unless a test inserts one.
 jest.mock("@/modules/storage-volumes", () => ({
   __esModule: true,
@@ -69,6 +75,7 @@ let volumes: FakeStorageVolumes;
 let storage: {
   getItem: (key: string) => Promise<string | null>;
   setItem: (key: string, value: string) => Promise<void>;
+  getAllKeys: () => Promise<readonly string[]>;
 };
 let network: {
   getNetworkStateAsync: jest.Mock;
@@ -77,6 +84,8 @@ let network: {
 
 const SERVER = "https://music.example";
 const DIRECTORY = "file:///documents/saved-offline";
+/** The first account's record, beside its saves. */
+const RECORD = "file:///documents/saved-offline.json";
 const CARD = {
   id: "1234-ABCD",
   label: "SanDisk SD card",
@@ -121,7 +130,7 @@ function start({
   client.setBaseUrl(SERVER);
   client.setAuthToken("token-1");
   client.setCustomHeaders({ "CF-Access-Client-Id": "proxy-id" });
-  if (record) void storage.setItem("saved_offline", JSON.stringify(record));
+  if (record) fs.writeFakeText(RECORD, JSON.stringify(record));
   for (const [name, bytes] of Object.entries(files)) {
     fs.writeFakeFile(`${DIRECTORY}/${name}`, bytes);
   }
@@ -137,6 +146,11 @@ function start({
 
   lib = require("@/lib/offline/saved-library");
   return client;
+}
+
+/** The record as the last write left it. */
+function savedRecord(): string | null {
+  return fs.fakeFileText(RECORD);
 }
 
 /** Lets the store's storage reads, writes and download hand-offs land. */
@@ -269,7 +283,7 @@ describe("saving an album", () => {
     lib.setSavedLibraryUser(1);
     await saveAndFinish("12", [track("71"), track("72")]);
 
-    const record = await storage.getItem("saved_offline");
+    const record = savedRecord();
     expect(record).toContain("/library/stream/12/71");
     expect(record).not.toContain("token-1");
   });
@@ -598,7 +612,7 @@ describe("with Wi-Fi Only on", () => {
     expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
     expect(lib.savedFilePath("72")).toBe(`${CARD_PATH}/72.flac`);
     expect(fs.fakeFileExists(`${CARD_DIRECTORY}/72.flac`)).toBe(true);
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
     expect(record.files["72"].volume).toBe(CARD.id);
   });
 
@@ -745,16 +759,24 @@ describe("with Wi-Fi Only on", () => {
       cardFiles: {
         "saved-offline.2/81.flac": 1_000,
         "saved-offline.3/91.flac": 1_000,
+        "saved-offline.4/95.flac": 1_000,
         "saved-offline-incoming/saved-offline-71.flac": 1_000,
       },
     });
-    // Server 3 still has saves.
-    void storage.setItem("saved_offline.3", JSON.stringify({ version: 1 }));
+    // Servers 3 and 4 still have saves. Server 4's record is still where an
+    // earlier version kept it, too big for Android's AsyncStorage to read.
+    fs.writeFakeText(
+      "file:///documents/saved-offline.3.json",
+      JSON.stringify({ version: 1 }),
+    );
+    void storage.setItem("saved_offline.4", JSON.stringify({ version: 1 }));
+    jest.spyOn(storage, "getItem").mockRejectedValue(new Error("Row too big"));
     lib.setSavedLibraryUser(1);
     await settle();
 
     expect(fs.fakeFolderExists(`${CARD.uri}/saved-offline.2`)).toBe(false);
     expect(fs.fakeFileExists(`${CARD.uri}/saved-offline.3/91.flac`)).toBe(true);
+    expect(fs.fakeFileExists(`${CARD.uri}/saved-offline.4/95.flac`)).toBe(true);
     expect(
       fs.fakeFileExists(
         `${CARD.uri}/saved-offline-incoming/saved-offline-71.flac`,
@@ -851,7 +873,7 @@ describe("at launch", () => {
       lib.saveAlbum({ ref: "12", route, tracks: [track("71"), track("72")] });
       await settle();
       const [first, second] = fs.downloads;
-      const record = JSON.parse((await storage.getItem("saved_offline"))!);
+      const record = JSON.parse(savedRecord()!);
 
       start({ record });
       first.finish(1_000);
@@ -946,6 +968,111 @@ describe("at launch", () => {
   );
 });
 
+describe("the record of what's saved", () => {
+  const file = (name: string) => ({
+    streamPath: `/library/stream/12/${name}`,
+    name: `${name}.flac`,
+    expectedBytes: 1_000,
+    bytes: 1_000,
+    failed: false,
+  });
+  const record = {
+    version: 1,
+    items: [
+      {
+        kind: "album",
+        id: "12",
+        userId: 1,
+        savedAt: 1,
+        route,
+        tracks: [track("71"), track("72")],
+      },
+    ],
+    files: { "71": file("71"), "72": file("72") },
+  };
+  const onPhone = { "71.flac": 1_000, "72.flac": 1_000 };
+
+  function reader(): { readAsync: jest.Mock } {
+    return require("@/modules/async-storage-reader").default;
+  }
+
+  function expectAlbumSaved() {
+    expect(lib.savedFilePath("71")).toBe("/documents/saved-offline/71.flac");
+    expect(lib.savedFilePath("72")).toBe("/documents/saved-offline/72.flac");
+  }
+
+  it("moves a record an earlier version kept in AsyncStorage into its file, saves and all", async () => {
+    start({ files: onPhone });
+    await storage.setItem("saved_offline", JSON.stringify(record));
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expectAlbumSaved();
+    expect(JSON.parse(savedRecord()!).items).toEqual([
+      expect.objectContaining({ kind: "album", id: "12" }),
+    ]);
+    expect(await storage.getItem("saved_offline")).toBeNull();
+  });
+
+  it("reads a record too big for Android's AsyncStorage to read back", async () => {
+    start({ files: onPhone });
+    await storage.setItem("saved_offline", JSON.stringify(record));
+    jest
+      .spyOn(storage, "getItem")
+      .mockRejectedValue(new Error("Row too big to fit into CursorWindow"));
+    reader().readAsync.mockResolvedValue(JSON.stringify(record));
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expect(reader().readAsync).toHaveBeenCalledWith("saved_offline");
+    expectAlbumSaved();
+    expect(savedRecord()).not.toBeNull();
+    expect(await storage.getAllKeys()).not.toContain("saved_offline");
+  });
+
+  it("leaves the saves and their files alone while the record can't be read", async () => {
+    start({ files: onPhone });
+    await storage.setItem("saved_offline", JSON.stringify(record));
+    jest.spyOn(storage, "getItem").mockRejectedValue(new Error("Row too big"));
+    reader().readAsync.mockRejectedValue(new Error("disk I/O error"));
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    const { result } = await renderHook(() => lib.useSavedItems());
+    expect(result.current).toEqual([]);
+    expect(lib.savedFilePath("71")).toBeNull();
+    // A new save would have no record to go in.
+    lib.saveAlbum({ ref: "13", route, tracks: [track("81")] });
+    await settle();
+    expect(fs.downloads).toEqual([]);
+    expect(fs.fakeFileExists(`${DIRECTORY}/71.flac`)).toBe(true);
+    expect(fs.fakeFileExists(`${DIRECTORY}/72.flac`)).toBe(true);
+    expect(savedRecord()).toBeNull();
+    expect(await storage.getAllKeys()).toContain("saved_offline");
+  });
+
+  it("reads the copy a write left whole as it replaced the record", async () => {
+    start({ files: onPhone });
+    fs.writeFakeText(`${RECORD}.next`, JSON.stringify(record));
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expectAlbumSaved();
+  });
+
+  it("keeps the record a write stopped short of replacing", async () => {
+    start({ record, files: onPhone });
+    fs.writeFakeText(`${RECORD}.next`, JSON.stringify(record).slice(0, 40));
+    lib.setSavedLibraryUser(1);
+    await settle();
+
+    expectAlbumSaved();
+    // The launch writes the record again, through a new copy.
+    expect(fs.fakeFileText(`${RECORD}.next`)).toBeNull();
+    expect(JSON.parse(savedRecord()!).items).toHaveLength(1);
+  });
+});
+
 describe("a save from before Aurral 3.0", () => {
   it("plays its files from the phone, saves a lost one from the renamed route, and writes the record in the new form", async () => {
     const oldPath = (id: string) => `/library/canonical-stream/12/${id}`;
@@ -998,7 +1125,7 @@ describe("a save from before Aurral 3.0", () => {
     expect(fs.downloads.map((download) => download.url)).toEqual([
       `${SERVER}/api/library/stream/12/72?token=token-1`,
     ]);
-    const record = (await storage.getItem("saved_offline"))!;
+    const record = savedRecord()!;
     expect(record).not.toContain("canonical-stream");
     expect(JSON.parse(record).items[0].route).toEqual(route);
   });
@@ -1022,7 +1149,7 @@ describe("loudness", () => {
     await settle();
     expect(lib.savedLoudness("71")).toBe(-9.5);
 
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
     start({ record, files: { "71.flac": 1_000 }, offline: true });
     lib.setSavedLibraryUser(1);
     await settle();
@@ -1064,7 +1191,7 @@ describe("loudness", () => {
     await settle();
 
     expect(lib.savedLoudness("71")).toBe(-7);
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
     expect(record.files["71"].loudness).toBe(-7);
   });
 
@@ -1205,7 +1332,7 @@ describe("Favorites", () => {
     lib.setSavedLibraryUser(1);
     await lib.setFavoritesSave("songs-and-albums");
     await settle();
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
 
     start({ record });
     lib.setSavedLibraryUser(2);
@@ -1699,7 +1826,7 @@ describe("a song whose file Aurral replaced", () => {
   it("still saves it again after a restart", async () => {
     await savedMp3Favorite();
     await read(track("71", flacFile));
-    const record = await storage.getItem("saved_offline");
+    const record = savedRecord();
     // No download outlives the run, so only the record says what's left.
     require("@/test-support/system-downloads").resetFakeSystemDownloads();
 
@@ -1751,7 +1878,7 @@ describe("forgetting everything", () => {
 
     expect(fs.fakeFileExists(`${DIRECTORY}/71.flac`)).toBe(false);
     expect(fs.fakeFileExists(`${DIRECTORY}/74.flac`)).toBe(false);
-    expect(await storage.getItem("saved_offline")).toBeNull();
+    expect(savedRecord()).toBeNull();
     lib.setSavedLibraryUser(1);
     await settle();
     expect(lib.savedFilePath("71")).toBeNull();
@@ -1834,7 +1961,7 @@ describe("lyrics", () => {
       libraryTrackId: "71",
     });
 
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
     const text = fs.fakeFileText(`${LYRICS_DIRECTORY}/71.json`)!;
     mockGetLyrics.mockClear();
     start({ record, files: { "71.flac": 1_000 }, offline: true });
@@ -1960,7 +2087,7 @@ describe("lyrics", () => {
       await settle();
       expect(mockGetLyrics).toHaveBeenCalledTimes(1);
 
-      const record = JSON.parse((await storage.getItem("saved_offline"))!);
+      const record = JSON.parse(savedRecord()!);
       start({ record, files: { "a.flac": 1_000 } });
       lib.setSavedLibraryUser(1);
       await settle();
@@ -2032,18 +2159,21 @@ describe("lyrics", () => {
       ),
     );
     mockGetLyrics.mockResolvedValue(lyrics);
-    const setItem = jest.spyOn(storage, "setItem");
+    const write = jest.spyOn(
+      require("@/lib/offline/saved-record-store"),
+      "writeSavedRecord",
+    );
     lib.setSavedLibraryUser(1);
     await settle();
 
     expect(askedTitles()).toHaveLength(8);
-    const lyricsWrites = setItem.mock.calls.filter(
-      ([key, value]) => key === "saved_offline" && value.includes('"lyrics"'),
+    const lyricsWrites = write.mock.calls.filter(([, text]) =>
+      String(text).includes('"lyrics"'),
     );
     // The first lyrics at once, so Settings knows they're there, then the
     // rest together.
     expect(lyricsWrites).toHaveLength(2);
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
     expect(
       Object.values(record.files).every(
         (file: any) => file.lyrics?.found === true,
@@ -2088,7 +2218,7 @@ describe("lyrics", () => {
     lib.setSavedLibraryUser(1);
     await saveAndFinish("12", [track("71")]);
     await settle();
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
     expect(record.files["71"].lyrics).toBeUndefined();
     await lib.forgetSavedLibrary();
 
@@ -2238,7 +2368,7 @@ describe("lyrics", () => {
 
     expect(fs.fakeFileExists(`${LYRICS_DIRECTORY}/71.json`)).toBe(false);
     expect(await lib.savedLyrics("71")).toBeNull();
-    const record = JSON.parse((await storage.getItem("saved_offline"))!);
+    const record = JSON.parse(savedRecord()!);
     expect(record.files["71"].lyrics).toBeUndefined();
   });
 
