@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useRouter } from "expo-router";
+import { artistPageHref } from "@/lib/library-read";
 
 type ArtistTarget = {
   mbid: string | null | undefined;
@@ -17,10 +18,7 @@ export function useOpenArtist() {
   return useCallback(
     ({ mbid, name, coverUrl }: ArtistTarget) => {
       if (!mbid) return;
-      router.push({
-        pathname: "/artist/[mbid]",
-        params: { mbid, name: name ?? "", ...(coverUrl ? { coverUrl } : {}) },
-      });
+      router.push(artistPageHref({ mbid, name, coverUrl }));
     },
     [router],
   );

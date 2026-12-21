@@ -28,13 +28,11 @@ import {
 } from "@/hooks/library/use-library-favorites";
 import type { TrackFavorite } from "@/lib/api/library";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
-import { useSongAlbumHref } from "@/hooks/library/use-song-album-href";
-import { useSongArtistLink } from "@/hooks/library/use-song-artist-link";
+import { useSongPages } from "@/hooks/library/use-song-pages";
 import { useSongSave } from "@/hooks/offline/use-song-save";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
-import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useIsOffline } from "@/lib/offline/network";
 import { hasRadioSeed, radioSeedFor } from "@/lib/player/radio";
 import {
@@ -101,8 +99,6 @@ type TrackActionsTarget = (
   | ({ item: PlayerTrack | null; album: PlayerAlbumContext } & ItemOptions)
 ) &
   TrackSheetPage;
-
-const NO_LINKS: SongPageLinks = { album: null, artist: null };
 
 export function useTrackActions({
   showAlbum = true,
@@ -210,7 +206,6 @@ function TrackActionsContent({
   const { album } = target;
   const colors = useColors();
   const router = useRouter();
-  const openArtist = useOpenArtist();
   const offline = useIsOffline();
   const { sheet, closeThen } = useTargetSheet(target, onClose);
   const queue = useQueueActions();
@@ -287,15 +282,12 @@ function TrackActionsContent({
     : track
       ? libraryPlaylistTrack(track, album)
       : null;
-  // The pages need the server.
-  const links = offline
-    ? NO_LINKS
-    : (options.links ?? songPageLinks(item, album));
-  const albumLink = target.showAlbum === false ? null : links.album;
-  const artistLink = useSongArtistLink(
-    target.showArtist === false ? NO_LINKS : links,
-  );
-  const albumHref = useSongAlbumHref(albumLink);
+  const pages = useSongPages(options.links ?? songPageLinks(item, album), {
+    album: target.showAlbum,
+    artist: target.showArtist,
+  });
+  const albumHref = pages.album?.href;
+  const artistHref = pages.artist?.href;
   // The link comes from the server.
   const shareTarget = offline
     ? null
@@ -399,7 +391,7 @@ function TrackActionsContent({
           onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
         />
       ) : null}
-      {albumLink ? (
+      {pages.album ? (
         <SheetAction
           icon="album"
           label="Go to Album"
@@ -408,11 +400,11 @@ function TrackActionsContent({
           onPress={closeThen(() => albumHref && router.push(albumHref))}
         />
       ) : null}
-      {artistLink ? (
+      {artistHref ? (
         <SheetAction
           icon="artist"
           label="Go to Artist"
-          onPress={closeThen(() => openArtist(artistLink))}
+          onPress={closeThen(() => router.push(artistHref))}
         />
       ) : null}
       {shareTarget ? (

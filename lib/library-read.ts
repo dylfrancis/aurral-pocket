@@ -37,6 +37,27 @@ export function artistRouteId(artist: { id: string; mbid?: string | null }) {
   return artist.mbid || artist.id;
 }
 
+/**
+ * An artist's page as a bare path, so it opens in the current tab. `mbid` is
+ * the artist's MBID or its Library id. An artist outside the Library opens the
+ * Browse page, which takes its title from `name`.
+ */
+export function artistPageHref({
+  mbid,
+  name,
+  coverUrl,
+}: {
+  mbid: string;
+  name?: string;
+  /** The cover the list showed, so the page opens on the same artwork. */
+  coverUrl?: string | null;
+}) {
+  return {
+    pathname: "/artist/[mbid]" as const,
+    params: { mbid, name: name ?? "", ...(coverUrl ? { coverUrl } : {}) },
+  };
+}
+
 /** Library ids are numeric, which tells them apart from MBIDs. */
 export function isLibraryArtistId(ref: string | null | undefined) {
   return !!ref && /^\d+$/.test(ref);
