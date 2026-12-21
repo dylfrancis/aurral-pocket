@@ -125,6 +125,39 @@ function savedRecord(overrides: Record<string, unknown> = {}) {
   });
 }
 
+/** The ids from `first` through `last`. */
+function songIds(first: number, last: number): string[] {
+  return Array.from({ length: last - first + 1 }, (_, index) =>
+    String(first + index),
+  );
+}
+
+/** A queue of `length` songs from id 100 up, left at 110. */
+function longRecord(length: number): string {
+  const [item] = JSON.parse(savedRecord()).items;
+  return savedRecord({
+    items: songIds(100, 99 + length).map((id) => ({
+      ...item,
+      id,
+      streamPath: `/library/stream/12/${id}`,
+    })),
+    originalIds: [],
+    currentId: "110",
+  });
+}
+
+const STREAMED_ID = /\/library\/stream\/12\/(\d+)/;
+
+/**
+ * The songs the server was asked for a byte of, to see if they still stream.
+ * Not the HEAD requests that ask how loud the next ones are.
+ */
+function idsAskedAbout(): (string | undefined)[] {
+  return mockFetch.mock.calls
+    .filter(([, init]) => init.headers.Range)
+    .map(([url]) => STREAMED_ID.exec(url)?.[1]);
+}
+
 function flush(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
@@ -933,41 +966,121 @@ describe("restoring the queue", () => {
       .mockResolvedValueOnce("playlist-2");
     const player = await freshFacade();
     await player.restoreSavedQueue();
-    await player.playAlbumFromTrack(albumTracks, albumTracks[0], album);
+    await player.playAlbumFromTrack(
+      [...albumTracks, track("74", "How to Disappear Completely")],
+      albumTracks[0],
+      album,
+    );
 
     answer({ status: 404 });
     await flush();
 
     expect(mockQueue.removeTracksFromPlaylist).not.toHaveBeenCalled();
+    expect(idsAskedAbout()).not.toContain("74");
+  });
+
+  it("asks about a long queue's current song and next five, and about the rest as they come up", async () => {
+    mockStorage.getItem.mockResolvedValue(longRecord(1_500));
+    mockPhone.saved.set("112", "/files/112.flac");
+    const player = await freshFacade();
+
+    try {
+      await player.restoreSavedQueue();
+      await flush();
+      expect(idsAskedAbout()).toEqual(["110", "111", "113", "114", "115"]);
+
+      mockFetch.mockClear();
+      engineCallbacks().trackChange(engineTrack("111"));
+      await flush();
+      expect(idsAskedAbout()).toEqual(["116"]);
+    } finally {
+      mockPhone.saved.clear();
+    }
+  });
+
+  it("asks about the songs a shuffle, a jump and repeat all bring up", async () => {
+    mockStorage.getItem.mockResolvedValue(longRecord(30));
+    mockPlayer.getState.mockResolvedValueOnce({
+      currentTrack: engineTrack("110"),
+    } as never);
+    // Moves the first upcoming song to the end and each other one up a place.
+    const random = jest.spyOn(Math, "random").mockReturnValue(0);
+    const player = await freshFacade();
+
+    try {
+      await player.restoreSavedQueue();
+      await flush();
+
+      mockFetch.mockClear();
+      await player.setShuffle(true);
+      expect(idsAskedAbout()).toEqual(["116"]);
+
+      mockFetch.mockClear();
+      await player.playQueueItem("128");
+      expect(idsAskedAbout()).toEqual(["128", "129"]);
+
+      mockFetch.mockClear();
+      await player.setRepeatMode("all");
+      expect(idsAskedAbout()).toEqual(["100", "101", "102"]);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it("drops a run of gone songs longer than it asks about at once", async () => {
+    mockStorage.getItem.mockResolvedValue(longRecord(40));
+    mockFetch.mockImplementation((url: string) => {
+      const id = Number(STREAMED_ID.exec(url)?.[1]);
+      return Promise.resolve({ status: id >= 110 && id <= 122 ? 404 : 206 });
+    });
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+    for (let batch = 0; batch < 4; batch++) await flush();
+
+    // The 13 that are gone, then the next six.
+    expect(idsAskedAbout()).toEqual(songIds(110, 128));
+    expect(player.playerHere().items.map(({ id }) => id)).toEqual([
+      ...songIds(100, 109),
+      ...songIds(123, 139),
+    ]);
+    expect(lastSavedQueue()).toMatchObject({ currentId: "123" });
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+  });
+
+  it("goes on asking once a clip has played in the queue's place", async () => {
+    mockStorage.getItem.mockResolvedValue(longRecord(20));
+    const player = await freshFacade();
+    await player.restoreSavedQueue();
+    await player.playInPlaceOfQueue({
+      id: "review-1",
+      title: "Optimistic",
+      artist: "Radiohead",
+      album: "Kid A",
+      duration: 30,
+      url: "https://test.example/clip.mp3",
+      artwork: null,
+    });
+    await player.returnToQueue();
+
+    mockFetch.mockClear();
+    engineCallbacks().trackChange(engineTrack("111"));
+
+    expect(idsAskedAbout()).toEqual(["116"]);
   });
 
   it("stops asking about the queue once the server doesn't answer", async () => {
-    const items = JSON.parse(savedRecord()).items;
-    const many = Array.from({ length: 20 }, (_, index) => ({
-      ...items[0],
-      id: String(100 + index),
-      streamPath: `/library/stream/12/${100 + index}`,
-    }));
-    mockStorage.getItem.mockResolvedValue(
-      savedRecord({ items: many, originalIds: [], currentId: "110" }),
-    );
+    mockStorage.getItem.mockResolvedValue(longRecord(20));
     mockFetch.mockRejectedValue(new Error("timed out"));
     const player = await freshFacade();
 
     await player.restoreSavedQueue();
     await flush();
+    engineCallbacks().trackChange(engineTrack("111"));
+    await flush();
 
-    // Not the HEAD requests that ask how loud the next tracks are.
-    const asked = mockFetch.mock.calls.filter(([, init]) => init.headers.Range);
-    expect(asked.map(([url]) => /\/12\/(\d+)/.exec(url)?.[1])).toEqual([
-      "110",
-      "111",
-      "112",
-      "113",
-      "114",
-      "115",
-    ]);
-    expect(queuedTracks()).toHaveLength(20);
+    expect(idsAskedAbout()).toEqual(songIds(110, 115));
+    expect(player.playerHere().items).toHaveLength(20);
   });
 
   it("ignores a position and a length that are not finite", async () => {

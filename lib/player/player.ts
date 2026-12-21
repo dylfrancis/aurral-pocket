@@ -30,6 +30,7 @@ import {
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import {
+  currentAndNext,
   currentPosition,
   entryIdOf,
   entryIndex,
@@ -2176,6 +2177,7 @@ function refreshQueueSnapshot(): void {
   updatePrefetchWindow();
   levelCurrentAndNext();
   sendCastUrls();
+  checkRestoredTracks();
 }
 
 function notifyModesChanged(): void {
@@ -2184,6 +2186,7 @@ function notifyModesChanged(): void {
   persistQueue();
   updatePrefetchWindow();
   levelCurrentAndNext();
+  checkRestoredTracks();
 }
 
 /*
@@ -2306,56 +2309,75 @@ async function restoreNow(signal: AbortSignal): Promise<boolean> {
     play: false,
   });
   persistQueue(position, true);
-  // Not awaited: every play waits its turn behind the restore, and the server
-  // can take minutes to answer.
-  if (!isOffline()) void dropGoneTracks(signal).catch(() => {});
+  restoredCheck = { asked: new Set(), signal };
+  checkRestoredTracks();
   return true;
 }
 
-/** Requests at once when asking the server about a restored queue. */
-const STREAM_CHECKS_AT_ONCE = 6;
+/** More than the engine loads ahead, so a track that's gone leaves first. */
+const RESTORED_CHECKED_AHEAD = 5;
+
+type RestoredCheck = { asked: Set<string>; signal: AbortSignal };
+
+/** The restored tracks the server was asked about. Null once it's no use. */
+let restoredCheck: RestoredCheck | null = null;
 
 /**
- * Take the restored tracks the server no longer has out of the queue, starting
- * with the current one. A track on the phone plays from its file, so the
- * server isn't asked about it. No answer says nothing about a track, and ends
- * the check: the rest would only hold connections other requests need.
+ * Take the restored tracks the server no longer has out of the queue: the
+ * current one and the next few, then the others as the queue reaches them.
+ * Asking about a long queue at once can use up the requests Aurral allows. A
+ * track on the phone plays from its file, so the server isn't asked about it.
+ * No answer says nothing about a track, and ends the check: the rest would
+ * only hold connections other requests need.
  */
-async function dropGoneTracks(signal: AbortSignal): Promise<void> {
-  const playlistId = player.currentPlaylistId;
-  if (!playlistId) return;
-  const isQueued = () =>
-    !signal.aborted && player.currentPlaylistId === playlistId;
-  const from = entryIndex(entryIdOf(player.displayedTrack));
-  const streamed = [
-    ...player.queueOrder.slice(from),
-    ...player.queueOrder.slice(0, from),
-  ].filter(
-    (item) =>
-      savedFilePath(item.id) === null && cachedFilePath(item.id) === null,
-  );
-  for (let at = 0; at < streamed.length; at += STREAM_CHECKS_AT_ONCE) {
-    const asked = streamed.slice(at, at + STREAM_CHECKS_AT_ONCE);
-    const answers = await Promise.all(
-      asked.map((item) => streamAnswer(item.url, signal)),
-    );
-    const gone = asked.filter((_, index) => answers[index] === "gone");
-    if (gone.length > 0) {
-      await inTurn(async () => {
-        if (!isQueued()) return;
-        // Saved as the restore was: the listener didn't change the queue, so
-        // it mustn't replace one another device left on the server.
-        player.restoringQueue = true;
-        try {
-          await dropEntries(playlistId, new Set(gone.map(queueEntryId)));
-        } finally {
-          player.restoringQueue = false;
-        }
-        persistQueue(undefined, true);
-      });
+async function dropGoneTracks(): Promise<void> {
+  const check = restoredCheck;
+  if (!check || check.signal.aborted || isOffline()) return;
+  const unasked = currentAndNext(RESTORED_CHECKED_AHEAD).filter((item) => {
+    if (
+      !item.restored ||
+      check.asked.has(item.id) ||
+      savedFilePath(item.id) !== null ||
+      cachedFilePath(item.id) !== null
+    ) {
+      return false;
     }
-    if (!isQueued() || answers.includes("none")) return;
-  }
+    check.asked.add(item.id);
+    return true;
+  });
+  if (unasked.length === 0) return;
+  const answers = await Promise.all(
+    unasked.map((item) => streamAnswer(item.url, check.signal)),
+  );
+  if (answers.includes("none") && restoredCheck === check) restoredCheck = null;
+  const goneIds = new Set(
+    unasked.flatMap((item, index) =>
+      answers[index] === "gone" ? [item.id] : [],
+    ),
+  );
+  if (goneIds.size === 0) return;
+  await inTurn(async () => {
+    const playlistId = player.currentPlaylistId;
+    // Only restored ones: the listener may have started another queue since.
+    const gone = player.queueOrder.filter(
+      (item) => item.restored && goneIds.has(item.id),
+    );
+    if (check.signal.aborted || !playlistId || gone.length === 0) return;
+    // Saved as the restore was: the listener didn't change the queue, so it
+    // mustn't replace one another device left on the server.
+    player.restoringQueue = true;
+    try {
+      await dropEntries(playlistId, new Set(gone.map(queueEntryId)));
+    } finally {
+      player.restoringQueue = false;
+    }
+    persistQueue(undefined, true);
+  });
+}
+
+/** Not awaited: every play waits its turn, and the server can take minutes. */
+function checkRestoredTracks(): void {
+  void dropGoneTracks().catch(() => {});
 }
 
 /**

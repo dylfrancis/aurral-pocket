@@ -30,6 +30,7 @@ import { castConversion } from "@/lib/player/cast";
 import { getPlaybackSettings } from "@/lib/player/playback-settings";
 import { notePlayer } from "@/lib/player/player-log";
 import {
+  currentAndNext,
   entryIdOf,
   entryIndex,
   inTurn,
@@ -228,17 +229,9 @@ export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
  */
 export function updatePrefetchWindow(): void {
   const current = player.queueAlbumContext ? player.displayedTrack : null;
-  const index = entryIndex(entryIdOf(current));
-  const ahead = Math.min(
-    getPlaybackSettings().prefetchAhead,
-    player.queueOrder.length - 1,
-  );
-  const upcoming: PlayerTrack[] = [];
-  for (let step = 1; index >= 0 && step <= ahead; step++) {
-    const at = index + step;
-    if (at >= player.queueOrder.length && player.repeatMode !== "all") break;
-    upcoming.push(player.queueOrder[at % player.queueOrder.length]);
-  }
+  const upcoming = current
+    ? currentAndNext(getPlaybackSettings().prefetchAhead).slice(1)
+    : [];
   // Not while paused, while a stream is still buffering its start, or for a
   // Cast device, which fetches its own.
   setPrefetchWindow(

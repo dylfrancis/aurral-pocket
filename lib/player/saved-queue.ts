@@ -263,7 +263,10 @@ export function toSavedTrack(
 
 /** The saved tracks as the player queues them, without any that has no URL. */
 export function restorableTracks(saved: SavedQueue): PlayerTrack[] {
-  return saved.items.map(toPlayableTrack).filter(isPresent);
+  return saved.items
+    .map(toPlayableTrack)
+    .filter(isPresent)
+    .map((item) => ({ ...item, restored: true }));
 }
 
 /** A saved track as the player queues it, with a URL for the current session. */
