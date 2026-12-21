@@ -40,10 +40,8 @@ import {
 import { SettingsToolbar } from "@/components/navigation/SettingsToolbar";
 import { useDeviceName, type DeviceName } from "@/hooks/use-device-name";
 import { useTabRootHref } from "@/hooks/use-tab-bar";
-import { ApiError } from "@/lib/api/client";
 import { confirmDestructive } from "@/lib/feedback";
 import { savedAlbumRoute } from "@/lib/offline/saved-routes";
-import { useWhenBackOnTailnet } from "@/lib/tailscale";
 import {
   activityArtistMbid,
   albumRequestLibraryId,
@@ -128,10 +126,6 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
     cause: causeFilter,
   });
   const { items, page, loadError, refetch } = activity;
-  useWhenBackOnTailnet(
-    refetch,
-    loadError instanceof ApiError && loadError.isNetworkError,
-  );
   const counts = useActivityCounts();
   const { data: downloadStatuses } = useActivityDownloadStatuses(items);
   const cancelQueued = useCancelQueuedDownloads();
