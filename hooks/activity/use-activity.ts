@@ -15,6 +15,7 @@ import { useRefreshOnFocus } from "@/hooks/use-refresh-on-focus";
 import { applyReviewDecisions } from "@/lib/activity-review";
 import { activityPageFilter, type ActivityView } from "@/lib/activity-views";
 import { getActivityPage } from "@/lib/api/activity";
+import { canAccessCollections } from "@/lib/permissions";
 import { activityKeys } from "@/lib/query-keys";
 import type {
   ActivityItem,
@@ -54,7 +55,7 @@ function flattenActivityPages(data: InfiniteData<ActivityPage>) {
 function useActivityPushes(queryKey: QueryKey) {
   const isFocused = useIsFocused();
   const queryClient = useQueryClient();
-  const canListen = useHasPermission()("accessPlaylists");
+  const canListen = canAccessCollections(useHasPermission());
   const { isConnected } = usePlaylistStatusPushes(
     isFocused && canListen,
     () => {

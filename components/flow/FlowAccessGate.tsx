@@ -5,21 +5,23 @@ import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 
 /**
- * Flow and playlist screens answer 403 without `accessPlaylists`, and a tab's root
- * or a deep link still lands on them. Callers fetch inside `children`, because a
- * suspense query has no `enabled` option: not rendering it is the only way not
- * to fire it.
+ * Flow screens answer 403 without `accessFlows`, and playlist screens without
+ * `accessPlaylists`, and a tab's root or a deep link still lands on them.
+ * Callers fetch inside `children`, because a suspense query has no `enabled`
+ * option: not rendering it is the only way not to fire it.
  */
 export function FlowAccessGate({
+  permission,
   message,
   children,
 }: {
+  permission: "accessFlows" | "accessPlaylists";
   message: string;
   children: ReactNode;
 }) {
   const hasPermission = useHasPermission();
 
-  if (!hasPermission("accessPlaylists")) {
+  if (!hasPermission(permission)) {
     return (
       <ScreenCenter>
         <NoHeaderSearchBar />

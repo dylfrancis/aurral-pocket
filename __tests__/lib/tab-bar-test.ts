@@ -7,12 +7,20 @@ import {
   type TabBarEntry,
   type TabId,
 } from "@/lib/tab-bar";
+import type { Permission } from "@/lib/types/auth";
 
 /** A stored bar: the ids that are on, in order, then the ones that are off. */
 const bar = (on: TabId[], off: TabId[]): TabBarEntry[] => [
   ...on.map((id) => ({ id, enabled: true })),
   ...off.map((id) => ({ id, enabled: false })),
 ];
+
+const granting =
+  (...granted: Permission[]) =>
+  (permission: Permission) =>
+    granted.includes(permission);
+const everything = () => true;
+const nothing = granting();
 
 describe("normalizeTabBar", () => {
   it("starts from the default bar when nothing is stored", () => {
@@ -75,19 +83,29 @@ describe("normalizeTabBar", () => {
 });
 
 describe("shownTabs", () => {
-  it("leaves out Flows and Playlists for an account without playlist access", () => {
+  it("shows Flows with accessFlows and Playlists with accessPlaylists", () => {
     const entries = bar(
       ["playlists", "discover", "library", "flow"],
       ["activity", "favorites", "recent", "offline"],
     );
 
-    expect(shownTabs(entries, true)).toEqual([
+    expect(shownTabs(entries, everything)).toEqual([
       "playlists",
       "discover",
       "library",
       "flow",
     ]);
-    expect(shownTabs(entries, false)).toEqual(["discover", "library"]);
+    expect(shownTabs(entries, granting("accessFlows"))).toEqual([
+      "discover",
+      "library",
+      "flow",
+    ]);
+    expect(shownTabs(entries, granting("accessPlaylists"))).toEqual([
+      "playlists",
+      "discover",
+      "library",
+    ]);
+    expect(shownTabs(entries, nothing)).toEqual(["discover", "library"]);
   });
 
   it("shows no more than four beside Search, whatever is stored", () => {
@@ -96,7 +114,7 @@ describe("shownTabs", () => {
       ["playlists", "recent"],
     );
 
-    expect(shownTabs(entries, true)).toEqual([
+    expect(shownTabs(entries, everything)).toEqual([
       "discover",
       "library",
       "flow",
@@ -105,19 +123,19 @@ describe("shownTabs", () => {
   });
 
   it("keeps Library when Flows comes back to a bar saved without it", () => {
-    // Saved without playlist access: four on beside Flows, which kept its switch.
+    // Saved without Flows access: four on beside Flows, which kept its switch.
     const entries = bar(
       ["discover", "flow", "activity", "favorites", "library"],
       ["playlists", "recent", "offline"],
     );
 
-    expect(shownTabs(entries, false)).toEqual([
+    expect(shownTabs(entries, granting("accessPlaylists"))).toEqual([
       "discover",
       "activity",
       "favorites",
       "library",
     ]);
-    expect(shownTabs(entries, true)).toEqual([
+    expect(shownTabs(entries, granting("accessFlows"))).toEqual([
       "discover",
       "flow",
       "activity",
@@ -170,15 +188,18 @@ describe("libraryRowTabs", () => {
       ["activity", "playlists", "discover", "flow", "offline"],
     );
 
-    expect(libraryRowTabs(entries, true)).toEqual([
+    expect(libraryRowTabs(entries, granting("accessFlows"))).toEqual([
       "activity",
       "discover",
       "flow",
     ]);
-    expect(libraryRowTabs(entries, false)).toEqual(["activity", "discover"]);
+    expect(libraryRowTabs(entries, granting("accessPlaylists"))).toEqual([
+      "activity",
+      "discover",
+    ]);
   });
 
   it("lists nothing for the default bar", () => {
-    expect(libraryRowTabs(normalizeTabBar(null), true)).toEqual([]);
+    expect(libraryRowTabs(normalizeTabBar(null), everything)).toEqual([]);
   });
 });

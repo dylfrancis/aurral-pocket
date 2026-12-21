@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation, useRouter } from "expo-router";
+import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useTabRootHref } from "@/hooks/use-tab-bar";
 import { flowKeys } from "@/lib/query-keys";
 import type { FlowStatusSnapshot } from "@/lib/types/flow";
@@ -15,15 +16,18 @@ const isStaticPlaylist = (status: FlowStatusSnapshot | undefined, id: string) =>
 /**
  * An id never changes kind, so a cached snapshot that knows it answers without
  * a request, and the tap responds at once. An id nobody knows, or a failed
- * lookup, lands on Library > Playlists, as the web's redirect does.
+ * lookup, lands on Library > Playlists, as the web's redirect does, or on
+ * Flows for an account that can't open playlists.
  *
- * Callers must gate on `accessPlaylists`: the lookup answers 403 without it.
+ * Callers must gate on `canAccessCollections`: the lookup answers 403 without
+ * `accessPlaylists` or `accessFlows`.
  */
 export function useOpenPlaylist() {
   const router = useRouter();
   const navigation = useNavigation();
   const queryClient = useQueryClient();
   const tabRootHref = useTabRootHref();
+  const canOpenPlaylists = useHasPermission()("accessPlaylists");
 
   return useCallback(
     async (id: string) => {
@@ -47,11 +51,11 @@ export function useOpenPlaylist() {
       // navigate, not push: while the lookup runs, a second tap must not stack
       // the screen twice.
       router.navigate(
-        isFlow(status, id)
+        isFlow(status, id) || !canOpenPlaylists
           ? tabRootHref("flow")
           : "/(app)/(tabs)/(library)/playlists",
       );
     },
-    [router, navigation, queryClient, tabRootHref],
+    [router, navigation, queryClient, tabRootHref, canOpenPlaylists],
   );
 }

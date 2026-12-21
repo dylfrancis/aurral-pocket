@@ -49,7 +49,8 @@ export function useSearchResults(query: string) {
   const { data: tags } = useTagSuggestions(isTagSearch ? tag : textQuery);
 
   const isTextSearch = hasQuery && !isTagSearch;
-  // Search shows no playlists without this permission.
+  // Without this permission, Search shows only the account's own flows, none
+  // of Discover's playlists.
   const searchesPlaylists =
     useHasPermission()("accessPlaylists") && isTextSearch;
   const userId = useAuth().user?.id;

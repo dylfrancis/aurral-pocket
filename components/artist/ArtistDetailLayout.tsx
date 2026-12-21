@@ -225,7 +225,8 @@ export function ArtistDetailLayout({
       name: libraryArtist?.artistName || artistName,
     });
 
-  const canMatch = inLibrary && hasPermission("addArtist") && !!canonicalArtist;
+  const canMatch =
+    inLibrary && hasPermission("editArtistMetadata") && !!canonicalArtist;
   const [matching, setMatching] = useState(false);
   const handleMatched = useCallback(
     (result: ArtistMatchResult) => {

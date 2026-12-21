@@ -27,10 +27,10 @@ export function useTabBarLayout() {
 /** The tabs in the bar beside Search, in order, for this account. */
 export function useShownTabs(): TabId[] {
   const { entries } = useTabBarLayout();
-  const canAccessPlaylists = useHasPermission()("accessPlaylists");
+  const hasPermission = useHasPermission();
   return useMemo(
-    () => shownTabs(entries, canAccessPlaylists),
-    [entries, canAccessPlaylists],
+    () => shownTabs(entries, hasPermission),
+    [entries, hasPermission],
   );
 }
 

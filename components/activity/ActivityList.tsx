@@ -42,6 +42,7 @@ import { useDeviceName, type DeviceName } from "@/hooks/use-device-name";
 import { useTabRootHref } from "@/hooks/use-tab-bar";
 import { confirmDestructive } from "@/lib/feedback";
 import { savedAlbumRoute } from "@/lib/offline/saved-routes";
+import { canAccessCollections } from "@/lib/permissions";
 import {
   activityArtistMbid,
   albumRequestLibraryId,
@@ -163,11 +164,11 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
     [jobControlsFor, downloadEntryFor, hasPermission],
   );
 
-  // Playlist links need accessPlaylists: both lists and the lookup behind them
-  // answer 403 without it. A blocked track's row is skipped because its inline
-  // Approve and Deny sit on the row, and a near miss must not navigate away
-  // from the decision.
-  const canAccessPlaylists = hasPermission("accessPlaylists");
+  // Playlist links need accessPlaylists or accessFlows: both lists and the
+  // lookup behind them answer 403 without either. A blocked track's row is
+  // skipped because its inline Approve and Deny sit on the row, and a near
+  // miss must not navigate away from the decision.
+  const canOpenPlaylists = canAccessCollections(hasPermission);
   const rowPressHandler = useCallback(
     (item: ActivityItem) => {
       if (item.children?.length) {
@@ -184,12 +185,12 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
       // An artist no longer in the library opens the Browse page, which
       // takes its title from the route.
       if (mbid) return () => openArtist({ mbid, name: item.artistName ?? "" });
-      if (!canAccessPlaylists) return undefined;
+      if (!canOpenPlaylists) return undefined;
       if (item.status === "blocked") return undefined;
       const playlistId = historyPlaylistId(item);
       return playlistId ? () => void openPlaylist(playlistId) : undefined;
     },
-    [openArtist, canAccessPlaylists, openPlaylist],
+    [openArtist, canOpenPlaylists, openPlaylist],
   );
 
   const presentActions = actionsSheet.present;
@@ -233,7 +234,7 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
           item={entry}
           downloadEntry={downloadEntryFor(entry)}
           hasActions={rowHasActions(entry)}
-          canPreview={canAccessPlaylists}
+          canPreview={canOpenPlaylists}
           showTracks={openAlbumIds.includes(entry.id)}
           onPress={rowPressHandler(entry)}
           onLongPress={() => handleLongPress(entry)}
@@ -243,7 +244,7 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
       savePressHandler,
       downloadEntryFor,
       rowHasActions,
-      canAccessPlaylists,
+      canOpenPlaylists,
       openAlbumIds,
       rowPressHandler,
       handleLongPress,

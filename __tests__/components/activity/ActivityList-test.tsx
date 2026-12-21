@@ -686,6 +686,35 @@ describe("ActivityList playlist rows", () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(route));
   });
 
+  it("opens a flow for an account with access to flows but not playlists", async () => {
+    mockUseHasPermission.mockReturnValue(
+      (permission: string) => permission === "accessFlows",
+    );
+    showRow("flow-1");
+    const { getByText } = await renderWithClient(
+      <ActivityList view="history" />,
+    );
+
+    await fireEvent.press(getByText(TITLE));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(FLOWS_TAB));
+  });
+
+  it("falls back to Flows when the lookup fails for an account that can't open playlists", async () => {
+    mockUseHasPermission.mockReturnValue(
+      (permission: string) => permission === "accessFlows",
+    );
+    mockGetFlowStatus.mockRejectedValue(new Error("offline"));
+    showRow("flow-1");
+    const { getByText } = await renderWithClient(
+      <ActivityList view="history" />,
+    );
+
+    await fireEvent.press(getByText(TITLE));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(FLOWS_TAB));
+  });
+
   it("falls back to Library > Playlists when the lookup fails", async () => {
     mockGetFlowStatus.mockRejectedValue(new Error("offline"));
     showRow("flow-1");
@@ -765,7 +794,7 @@ describe("ActivityList playlist rows", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it("stays inert without accessPlaylists, and requests nothing", async () => {
+  it("stays inert without accessPlaylists or accessFlows, and requests nothing", async () => {
     mockUseHasPermission.mockReturnValue(() => false);
     showRow("flow-1");
     const { getByText } = await renderWithClient(

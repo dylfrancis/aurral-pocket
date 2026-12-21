@@ -1,21 +1,16 @@
+import { useCallback } from "react";
 import { useAuth } from "@/contexts/auth-context";
-
-type Permission =
-  | "addArtist"
-  | "addAlbum"
-  | "changeMonitoring"
-  | "deleteArtist"
-  | "deleteAlbum"
-  | "deleteTrack"
-  | "accessSettings"
-  | "accessPlaylists";
+import type { Permission } from "@/lib/types/auth";
 
 export function useHasPermission() {
   const { user } = useAuth();
 
-  return (perm: Permission): boolean => {
-    if (!user) return false;
-    if (user.role === "admin") return true;
-    return !!user.permissions?.[perm];
-  };
+  return useCallback(
+    (perm: Permission): boolean => {
+      if (!user) return false;
+      if (user.role === "admin") return true;
+      return !!user.permissions?.[perm];
+    },
+    [user],
+  );
 }

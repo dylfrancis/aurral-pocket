@@ -2,7 +2,7 @@ jest.mock("burnt", () => ({ toast: jest.fn() }));
 
 let mockUser: {
   role: string;
-  permissions: { accessPlaylists: boolean; addAlbum?: boolean };
+  permissions: Partial<Record<Permission, boolean>>;
 };
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
@@ -183,6 +183,7 @@ import {
 import { requestTrackDownload } from "@/lib/api/library";
 import { playQueueFrom } from "@/lib/player/player";
 import { recordPlaylistPlay } from "@/lib/playlist-plays";
+import type { Permission } from "@/lib/types/auth";
 import type {
   Flow,
   FlowStatusSnapshot,
@@ -293,7 +294,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   setBaseUrl("http://server");
   setAuthToken("token");
-  mockUser = { role: "user", permissions: { accessPlaylists: true } };
+  mockUser = {
+    role: "user",
+    permissions: { accessFlows: true, accessPlaylists: true },
+  };
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
   serve();
 });
@@ -305,8 +309,11 @@ afterEach(() => {
 });
 
 describe("FlowDetailScreen", () => {
-  it("refuses a deep link without accessPlaylists, requesting nothing", async () => {
-    mockUser = { role: "user", permissions: { accessPlaylists: false } };
+  it("refuses a deep link without accessFlows, requesting nothing", async () => {
+    mockUser = {
+      role: "user",
+      permissions: { accessFlows: false, accessPlaylists: true },
+    };
 
     await renderPage();
 
@@ -623,7 +630,11 @@ describe("FlowDetailScreen", () => {
     beforeEach(() => {
       mockUser = {
         role: "user",
-        permissions: { accessPlaylists: true, addAlbum: true },
+        permissions: {
+          accessFlows: true,
+          accessPlaylists: true,
+          addAlbum: true,
+        },
       };
     });
 
@@ -706,7 +717,10 @@ describe("FlowDetailScreen", () => {
     });
 
     it("isn't offered without permission to add albums", async () => {
-      mockUser = { role: "user", permissions: { accessPlaylists: true } };
+      mockUser = {
+        role: "user",
+        permissions: { accessFlows: true, accessPlaylists: true },
+      };
       await open();
 
       expect(await sheetAction("Track a", "Add to Library")).toBeNull();
@@ -875,6 +889,13 @@ describe("FlowDetailScreen", () => {
         );
         expect(screen.getByText("Not downloaded")).toBeTruthy();
       });
+    });
+
+    it("can't convert without access to playlists", async () => {
+      mockUser = { role: "user", permissions: { accessFlows: true } };
+      await open();
+
+      expect(screen.queryByText("Save as Playlist")).toBeNull();
     });
 
     it("can't convert a flow with nothing downloaded", async () => {

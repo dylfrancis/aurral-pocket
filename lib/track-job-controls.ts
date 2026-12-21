@@ -53,14 +53,15 @@ export type ActivityJobControls = TrackJobControls & {
 
 export type ActivityJobAccess = {
   userId: number | null;
-  hasPlaylistAccess: boolean;
+  /** `accessPlaylists` or `accessFlows`. */
+  hasCollectionAccess: boolean;
 };
 
 /**
  * The statuses the web offers. The feed reports a downloading or stopping
  * job as "processing", so a stopping one still offers Stop here, which the
- * server accepts. Without accessPlaylists, Aurral lets a user control only the
- * album-track downloads they requested.
+ * server accepts. Without accessPlaylists or accessFlows, Aurral lets a user
+ * control only the album-track downloads they requested.
  */
 export function activityJobControls(
   item: ActivityItem,
@@ -81,7 +82,7 @@ export function activityJobControls(
 }
 
 function canControl(item: ActivityItem, access: ActivityJobAccess) {
-  if (access.hasPlaylistAccess) return true;
+  if (access.hasCollectionAccess) return true;
   return (
     item.playlistId === "library" &&
     access.userId != null &&

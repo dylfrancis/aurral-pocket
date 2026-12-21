@@ -17,15 +17,16 @@ import {
   type TabBarEntry,
   type TabId,
 } from "@/lib/tab-bar";
+import type { HasPermission } from "@/lib/permissions";
 
 type TabSection = LayoutSection & { id: TabId };
 
 const toSections = (
   entries: readonly TabBarEntry[],
-  canAccessPlaylists: boolean,
+  hasPermission: HasPermission,
 ): TabSection[] =>
   entries
-    .filter((entry) => canShowTab(entry.id, canAccessPlaylists))
+    .filter((entry) => canShowTab(entry.id, hasPermission))
     .map((entry) => ({
       id: entry.id,
       label: TAB_LABELS[entry.id],
@@ -39,14 +40,14 @@ const toSections = (
  */
 export function TabBarLayoutScreen() {
   const { entries, hydrated, saveLayout } = useTabBarLayout();
-  const canAccessPlaylists = useHasPermission()("accessPlaylists");
+  const hasPermission = useHasPermission();
   const sections = useMemo(
-    () => toSections(entries, canAccessPlaylists),
-    [entries, canAccessPlaylists],
+    () => toSections(entries, hasPermission),
+    [entries, hasPermission],
   );
   const defaults = useMemo(
-    () => toSections(DEFAULT_TAB_BAR, canAccessPlaylists),
-    [canAccessPlaylists],
+    () => toSections(DEFAULT_TAB_BAR, hasPermission),
+    [hasPermission],
   );
   const save = useCallback(
     (next: TabSection[]) =>

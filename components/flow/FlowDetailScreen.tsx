@@ -27,6 +27,7 @@ import {
   useStartFlow,
   useTrackJobMenu,
 } from "@/hooks/flow";
+import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
 import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
@@ -64,7 +65,10 @@ export function FlowDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   return (
-    <FlowAccessGate message="You don't have access to Flows">
+    <FlowAccessGate
+      permission="accessFlows"
+      message="You don't have access to Flows"
+    >
       <FlowLookup id={id} />
     </FlowAccessGate>
   );
@@ -169,6 +173,8 @@ function FlowPage({
   const deleteFlow = useDeleteFlow();
   const convertFlow = useConvertFlowToStaticPlaylist();
   const downloadSaved = useDownloadSavedFlowTracks();
+  const hasPermission = useHasPermission();
+  const canSaveAsPlaylist = hasPermission("accessPlaylists");
   const pluginActions = usePluginActions("playlist", { playlistId: flow.id });
 
   const [requested, setRequested] = useState<RequestedRun | null>(null);
@@ -369,13 +375,15 @@ function FlowPage({
               {`Download ${trackCountLabel(savedCount)}`}
             </Stack.Toolbar.MenuAction>
           ) : null}
-          <Stack.Toolbar.MenuAction
-            icon={nativeIcon("convertToStatic")}
-            disabled={isConvertPending || !hasReadyTracks}
-            onPress={handleConvert}
-          >
-            Save as Playlist
-          </Stack.Toolbar.MenuAction>
+          {canSaveAsPlaylist ? (
+            <Stack.Toolbar.MenuAction
+              icon={nativeIcon("convertToStatic")}
+              disabled={isConvertPending || !hasReadyTracks}
+              onPress={handleConvert}
+            >
+              Save as Playlist
+            </Stack.Toolbar.MenuAction>
+          ) : null}
           {flow.enabled ? (
             <Stack.Toolbar.MenuAction
               icon={nativeIcon("turnOff")}
@@ -398,6 +406,7 @@ function FlowPage({
     [
       flow.enabled,
       canRefresh,
+      canSaveAsPlaylist,
       isConvertPending,
       isDownloadPending,
       hasReadyTracks,

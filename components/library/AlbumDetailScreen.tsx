@@ -596,7 +596,7 @@ export function AlbumDetailScreen() {
   // Leaving the page must not leave a clip playing behind it.
   useEffect(() => () => stopPreviewClip(), []);
 
-  const canSwitchEdition = !!album && hasPermission("addAlbum");
+  const canSwitchEdition = !!album && hasPermission("editAlbumMetadata");
   const switchEdition = useMutation({
     mutationFn: async (releaseMbid: string) => {
       if (album) await setAlbumEdition(album.id, releaseMbid);

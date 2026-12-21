@@ -95,7 +95,7 @@ export default function TabsLayout() {
   const tabBar = useTabBarLayout();
   const colors = useColors();
   const hasQueue = useHasQueue();
-  const tabs = shownTabs(tabBar.entries, hasPermission("accessPlaylists"));
+  const tabs = shownTabs(tabBar.entries, hasPermission);
   const firstTab = tabs[0];
   const isReady = isUserResolved && tabBar.hydrated;
   const isMovingToFirstTab = useOpenOnFirstTab(isReady ? firstTab : undefined);

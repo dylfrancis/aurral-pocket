@@ -25,12 +25,15 @@ import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useColors } from "@/hooks/use-colors";
 
 /**
- * Without `accessPlaylists`, `/playlists/status` answers 403, and a link can
- * still open this screen, so it guards its own read.
+ * Without `accessFlows`, the flow templates answer 403, and a link can still
+ * open this screen, so it guards its own read.
  */
 export function FlowsScreen() {
   return (
-    <FlowAccessGate message="You don't have access to Flows">
+    <FlowAccessGate
+      permission="accessFlows"
+      message="You don't have access to Flows"
+    >
       <FlowScreenContent />
     </FlowAccessGate>
   );

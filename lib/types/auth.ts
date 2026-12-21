@@ -13,8 +13,14 @@ export type User = {
     deleteTrack?: boolean;
     accessSettings?: boolean;
     accessPlaylists?: boolean;
+    accessFlows?: boolean;
+    editArtistMetadata?: boolean;
+    editAlbumMetadata?: boolean;
+    shareFiles?: boolean;
   };
 };
+
+export type Permission = keyof User["permissions"];
 
 export type HealthLiveResponse = {
   status: string;
@@ -46,6 +52,7 @@ export type ServerFeature =
   | "discoverSongRadio"
   | "songBridge"
   | "showLocation"
+  | "userPermissions"
   // Reviewed, not adopted: pocket has no Friends, Blends, playlist
   // collaborator or device pairing screens, and no friends' Libraries.
   | "friends"
@@ -71,10 +78,6 @@ export type ServerFeature =
   | "activityQueue"
   | "activityProgress"
   | "trackRetries"
-  // Reviewed, not adopted: pocket still checks accessPlaylists for flows,
-  // addArtist for artist matches and addAlbum for album editions. Accounts
-  // from before the split keep the same access until an admin changes it.
-  | "userPermissions"
   // Reviewed, not adopted: pocket has no smart playlists, Smart Organize or
   // playlist descriptions, and doesn't show when a song joined a playlist.
   | "smartPlaylists"

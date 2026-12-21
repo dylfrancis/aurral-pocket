@@ -47,7 +47,10 @@ describe("activityJobControls", () => {
     inQueue: false,
     ...overrides,
   });
-  const flowUser: ActivityJobAccess = { userId: 7, hasPlaylistAccess: true };
+  const flowUser: ActivityJobAccess = {
+    userId: 7,
+    hasCollectionAccess: true,
+  };
 
   it.each([
     ["pending", { canStop: true, restarts: true }],
@@ -69,10 +72,10 @@ describe("activityJobControls", () => {
     expect(activityJobControls(download({ jobId: null }), flowUser)).toBeNull();
   });
 
-  describe("without accessPlaylists", () => {
+  describe("without accessPlaylists or accessFlows", () => {
     const libraryUser: ActivityJobAccess = {
       userId: 7,
-      hasPlaylistAccess: false,
+      hasCollectionAccess: false,
     };
 
     it("controls the user's own album-track download", () => {
