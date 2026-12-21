@@ -11,9 +11,11 @@ import {
   unfinishedSaveNames,
   type UnfinishedSave,
 } from "@/hooks/offline/use-unfinished-saves";
+import { confirmDestructive } from "@/lib/feedback";
 import {
   removeSaved,
   retryFavorites,
+  setFavoritesSave,
   useFavoritesStatus,
   type SavedItem,
   type SaveState,
@@ -75,14 +77,28 @@ function ItemActions({
 function FavoritesActions({ closeThen }: { closeThen: CloseThen }) {
   const status = useFavoritesStatus();
   const { choose } = useFavoritesSaveChoice();
+  const state = status?.state ?? null;
   return (
     <SaveActions
-      state={status?.state ?? null}
+      state={state}
       onRetry={closeThen(retryFavorites)}
-      onRemove={closeThen(() => void choose(null))}
+      onRemove={closeThen(() => {
+        if (!isRunning(state)) return void choose(null);
+        // choose() would ask to remove Favorites, as Settings does.
+        confirmDestructive({
+          title: "Stop Saving Favorites?",
+          message: "Tracks already saved are removed too.",
+          confirm: "Stop",
+          cancel: "Keep Saving",
+          onConfirm: () => void setFavoritesSave(null),
+        });
+      })}
     />
   );
 }
+
+const isRunning = (state: SaveState | null) =>
+  state === "saving" || state === "waiting";
 
 /** `state` is live: a save can finish while the sheet is up. */
 function SaveActions({
@@ -95,7 +111,7 @@ function SaveActions({
   onRemove: () => void;
 }) {
   if (!state) return null;
-  const running = state === "saving" || state === "waiting";
+  const running = isRunning(state);
   return (
     <>
       {state === "incomplete" ? (

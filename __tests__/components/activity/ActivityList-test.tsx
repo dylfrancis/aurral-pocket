@@ -1162,6 +1162,12 @@ describe("ActivityList on this device", () => {
     }
   }
 
+  /** Taps one button of the next confirm. */
+  const answerConfirm = (style: "cancel" | "destructive") =>
+    jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
+      buttons?.find((button) => button.style === style)?.onPress?.();
+    });
+
   /** "On iPhone" or, at Jest's screen size, "On Tablet". */
   const DEVICE_PILL = /^On (iPhone|Tablet)/;
 
@@ -1303,6 +1309,66 @@ describe("ActivityList on this device", () => {
       expect.anything(),
     );
     expect(queryByText("Saving 0 of 1")).toBeNull();
+  });
+
+  describe("Favorites", () => {
+    beforeEach(async () => {
+      await setFavoritesSave("songs");
+      applyFavorites({
+        songs: [
+          {
+            track: {
+              id: "1",
+              title: "Nude",
+              artist: "Radiohead",
+              streamPath: "/library/canonical-stream/12/1",
+            } as SavedTrack,
+            row: { id: "1" } as unknown as AlbumTrack,
+          },
+        ],
+        albums: [],
+      });
+      await settle();
+    });
+
+    it("tries again what Favorites couldn't save", async () => {
+      const { getByText, findByText } = await openDevice();
+      await act(async () => {
+        downloads.shift()!.fail("server returned HTTP 404");
+        await settle();
+      });
+      expect(await findByText("1 track couldn’t be saved")).toBeTruthy();
+
+      await fireEvent(getByText("Favorites"), "longPress");
+      await act(async () => {
+        fireEvent.press(getByText("Try Saving Again"));
+        await settle();
+      });
+
+      expect(getByText("Saving 0 of 1")).toBeTruthy();
+      expect(downloads).toHaveLength(1);
+    });
+
+    it("stops saving Favorites once confirmed, as it asks of an album", async () => {
+      answerConfirm("destructive");
+      const { getByText, queryByText } = await openDevice();
+
+      await fireEvent(getByText("Favorites"), "longPress");
+      await act(async () => {
+        fireEvent.press(getByText("Stop Saving"));
+        await settle();
+      });
+
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Stop Saving Favorites?",
+        "Tracks already saved are removed too.",
+        expect.anything(),
+      );
+      expect(queryByText("Favorites")).toBeNull();
+      expect(
+        getByText(/^Nothing is saving to this (iPhone|tablet)$/),
+      ).toBeTruthy();
+    });
   });
 
   it("tries a song the server refused again", async () => {
