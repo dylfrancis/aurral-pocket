@@ -41,6 +41,12 @@ import {
   writeLyricsFile,
 } from "@/lib/offline/saved-lyrics";
 import {
+  deleteSavedRecord,
+  hasSavedRecord,
+  readSavedRecord,
+  writeSavedRecord,
+} from "@/lib/offline/saved-record-store";
+import {
   mapFiles,
   parseRecord,
   stringifyRecord,
@@ -101,7 +107,6 @@ import {
   libraryTrackFields,
   type PlayerTrack,
 } from "@/lib/player/track-item";
-import { AppStorage } from "@/lib/storage";
 import { isGatewayRunning } from "@/lib/tailscale";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 import type { Album, AlbumTrack, Track } from "@/lib/types/library";
@@ -249,6 +254,12 @@ let savedTrackIds = new Set<string>();
 /** Where each of those files is, to tell the player which ones changed. */
 let savedPlaces = new Map<string, string>();
 let loaded: Promise<void> | null = null;
+/**
+ * Set when the open server's record is there but couldn't be read. Taken for
+ * none, it would be written over and its files deleted, so its saves stay
+ * hidden and untouched until a later launch reads it.
+ */
+let unreadable = false;
 /** The server whose saves are open. */
 let openServerId = FIRST_ACCOUNT_ID;
 /** Bumped as another server's saves open, so work begun before lands nowhere. */
@@ -427,14 +438,12 @@ function commit(next: Partial<Snapshot>, { persist = true } = {}): void {
 }
 
 function write(): void {
+  if (unreadable) return;
   const { items, files, favorites } = snapshot;
   const serverId = openServerId;
   lastWrite = lastWrite
     .then(() =>
-      AppStorage.setSavedOffline(
-        stringifyRecord({ items, files, favorites }),
-        serverId,
-      ),
+      writeSavedRecord(serverId, stringifyRecord({ items, files, favorites })),
     )
     .catch(() => {});
 }
@@ -446,7 +455,14 @@ function load(): Promise<void> {
     openLyricsFolder(openServerId);
     // A switch back can read a record its last write hasn't reached yet.
     await lastWrite;
-    const raw = await AppStorage.getSavedOffline(openServerId);
+    let raw: string | null;
+    try {
+      raw = await readSavedRecord(openServerId);
+    } catch {
+      // No account is applied, so nothing is saved, played or deleted.
+      unreadable = true;
+      return;
+    }
     const { items, files, favorites } = parseRecord(raw);
     // Reconcile looks in each card that's in.
     commit({ volumes: mountedVolumes() }, { persist: false });
@@ -528,6 +544,7 @@ export async function followActiveServer(): Promise<void> {
   forgetSystemDownloads();
   setPlayingTrack(null);
   libraryGeneration += 1;
+  unreadable = false;
   inFlight.clear();
   attempts.clear();
   unseenFavorites.clear();
@@ -646,7 +663,7 @@ function followVolumes(): void {
   const generation = libraryGeneration;
   void load()
     .then(() => {
-      if (generation !== libraryGeneration) return;
+      if (generation !== libraryGeneration || unreadable) return;
       const files = reconcile(
         snapshot.files,
         inserted.map((volume) => volume.id),
@@ -689,7 +706,7 @@ async function sweepCards(volumes: readonly StorageVolume[]): Promise<void> {
         const serverId = serverOfFolder(entry.name);
         if (serverId === null || serverId === openServerId) continue;
         // A record that can't be read isn't a deleted one.
-        const hasRecord = await AppStorage.hasSavedOffline(serverId);
+        const hasRecord = await hasSavedRecord(serverId);
         // The server can have opened while its record was read.
         if (hasRecord === false && serverId !== openServerId) entry.delete();
       }
@@ -743,7 +760,7 @@ export function savedLibraryReady(): Promise<void> {
 export function setSavedLibraryUser(userId: number | null): Promise<void> {
   requestedUserId = userId;
   return load().then(() => {
-    if (requestedUserId !== userId) return;
+    if (requestedUserId !== userId || unreadable) return;
     if (snapshot.userId !== userId) {
       commit({ userId, blocked: null }, { persist: false });
       const held = new Set(itemsOf(snapshot).flatMap(trackIdsOf));
@@ -1383,7 +1400,7 @@ export async function forgetSavesOfServer(serverId: string): Promise<void> {
     } catch {}
   }
   deleteLyricsFolder(serverId);
-  await AppStorage.deleteSavedOffline(serverId);
+  await deleteSavedRecord(serverId);
 }
 
 /**
@@ -1410,9 +1427,11 @@ export function forgetSavedLibrary(): Promise<void> {
         { items: [], files: {}, favorites: {}, blocked: null },
         { persist: false },
       );
+      // With the record gone too, the next account starts with none.
+      unreadable = false;
       const serverId = openServerId;
       lastWrite = lastWrite
-        .then(() => AppStorage.deleteSavedOffline(serverId))
+        .then(() => deleteSavedRecord(serverId))
         .catch(() => {});
       return lastWrite;
     });

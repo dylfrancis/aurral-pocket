@@ -45,7 +45,9 @@ type DownloadPauseState = {
 const files = new Map<string, number>();
 /** What a file written as text holds. Downloaded files keep only a size. */
 const texts = new Map<string, string>();
-const directories = new Set<string>();
+/** The app's own folders, there from the start as on a phone. */
+const ROOTS = ["file:///documents", "file:///caches"];
+const directories = new Set<string>(ROOTS);
 export const downloads: Download[] = [];
 
 function join(parts: unknown[]): string {
@@ -92,6 +94,22 @@ export class File {
   async text(): Promise<string> {
     if (!files.has(this.uri)) throw new Error("No such file");
     return texts.get(this.uri) ?? "";
+  }
+  async move(
+    destination: File,
+    { overwrite = false }: { overwrite?: boolean } = {},
+  ): Promise<void> {
+    if (!files.has(this.uri)) throw new Error("No such file");
+    if (files.has(destination.uri) && !overwrite) {
+      throw new Error("Destination already exists");
+    }
+    files.set(destination.uri, files.get(this.uri)!);
+    const text = texts.get(this.uri);
+    if (text === undefined) texts.delete(destination.uri);
+    else texts.set(destination.uri, text);
+    files.delete(this.uri);
+    texts.delete(this.uri);
+    this.uri = destination.uri;
   }
   open() {
     return {
@@ -324,5 +342,6 @@ export function resetFileSystem(): void {
   files.clear();
   texts.clear();
   directories.clear();
+  ROOTS.forEach((root) => directories.add(root));
   downloads.length = 0;
 }

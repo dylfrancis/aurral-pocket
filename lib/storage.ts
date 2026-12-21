@@ -64,7 +64,6 @@ const KEYS = {
   QUEUE_SYNC: "queue_sync",
   PLAYER_DEVICE: "player_device",
   PLAY_EVENT_OUTBOX: "play_event_outbox",
-  SAVED_OFFLINE: "saved_offline",
   AUDIO_CACHE: "audio_cache",
   PLAYBACK_SETTINGS: "playback_settings",
   ACCOUNT_THEME: "account_theme",
@@ -773,45 +772,6 @@ export const AppStorage = {
   async deletePlayEventOutbox(server = activeServerId()): Promise<void> {
     try {
       await AsyncStorage.removeItem(scopedName(KEYS.PLAY_EVENT_OUTBOX, server));
-    } catch {}
-  },
-
-  /**
-   * What's saved for offline play. Its shape lives in
-   * lib/offline/saved-library.ts; the audio files sit beside it on disk.
-   */
-  async getSavedOffline(server = activeServerId()): Promise<string | null> {
-    try {
-      return await AsyncStorage.getItem(scopedName(KEYS.SAVED_OFFLINE, server));
-    } catch {
-      return null;
-    }
-  },
-
-  /** Whether a server has a saves record. Null when it can't be read. */
-  async hasSavedOffline(server: string): Promise<boolean | null> {
-    try {
-      const raw = await AsyncStorage.getItem(
-        scopedName(KEYS.SAVED_OFFLINE, server),
-      );
-      return raw !== null;
-    } catch {
-      return null;
-    }
-  },
-
-  async setSavedOffline(
-    json: string,
-    server = activeServerId(),
-  ): Promise<void> {
-    try {
-      await AsyncStorage.setItem(scopedName(KEYS.SAVED_OFFLINE, server), json);
-    } catch {}
-  },
-
-  async deleteSavedOffline(server = activeServerId()): Promise<void> {
-    try {
-      await AsyncStorage.removeItem(scopedName(KEYS.SAVED_OFFLINE, server));
     } catch {}
   },
 
