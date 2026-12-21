@@ -19,6 +19,7 @@ import {
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/Button";
 import { MEDIA_ROW_PADDING, MediaRow } from "@/components/ui/MediaRow";
+import { NativeSlider } from "@/components/ui/NativeSlider";
 import { SearchField } from "@/components/ui/SearchField";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -40,6 +41,11 @@ const END_LABEL: Record<End, string> = {
   start: "Start With",
   end: "End With",
 };
+
+/** Songs in a mix, counting the two picked. */
+const MIN_LENGTH = 5;
+const MAX_LENGTH = 20;
+const DEFAULT_LENGTH = 8;
 
 function SongRow({
   song,
@@ -196,6 +202,39 @@ function SongSearch({
   );
 }
 
+function LengthSlider({
+  length,
+  onChange,
+  onCommit,
+}: {
+  length: number;
+  onChange: (length: number) => void;
+  onCommit: (length: number) => void;
+}) {
+  const colors = useColors();
+  return (
+    <View style={styles.lengthRow}>
+      <Text variant="caption">{MIN_LENGTH}</Text>
+      <View style={styles.slider}>
+        <NativeSlider
+          value={length}
+          min={MIN_LENGTH}
+          max={MAX_LENGTH}
+          step={1}
+          filledTrackColor={colors.brand}
+          unfilledTrackColor={colors.separator}
+          thumbColor={colors.brand}
+          accessibilityLabel={`Mix length, ${trackTotal(length)}`}
+          // The platforms step in floats, and Aurral takes whole numbers only.
+          onValueChange={(value) => onChange(Math.round(value))}
+          onSlidingComplete={(value) => onCommit(Math.round(value))}
+        />
+      </View>
+      <Text variant="caption">{MAX_LENGTH}</Text>
+    </View>
+  );
+}
+
 const sharedTrack = (song: LibraryQueueTrack): SharedPlaylistTrack => ({
   artistName: song.artist,
   trackName: song.title,
@@ -207,8 +246,8 @@ const sharedTrack = (song: LibraryQueueTrack): SharedPlaylistTrack => ({
 });
 
 /**
- * Pick a song to start with and one to end with; Aurral fills three songs
- * that lead from one to the other. Mounts only while open.
+ * Pick a song to start with and one to end with; Aurral fills in songs that
+ * lead from one to the other. Mounts only while open.
  */
 export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
   const colors = useColors();
@@ -219,21 +258,26 @@ export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
   const [end, setEnd] = useState<LibraryQueueTrack | null>(null);
   const [editing, setEditing] = useState<End | null>(null);
   const [naming, setNaming] = useState(false);
+  const [length, setLength] = useState(DEFAULT_LENGTH);
+  // Stays up while the same two songs rebuild: the sheet fits its content, so
+  // an empty list would shrink it and pull the slider out from under a finger.
+  const [tracks, setTracks] = useState<LibraryQueueTrack[]>([]);
   const mix = useMutation({ mutationFn: bridgeSongs, retry: false });
-  const tracks = mix.data ?? [];
 
   const build = (
     from: LibraryQueueTrack,
     to: LibraryQueueTrack,
-    avoid: number[] = [],
+    { size = length, avoid = [] }: { size?: number; avoid?: number[] } = {},
   ) => {
+    if (from.id !== start?.id || to.id !== end?.id) setTracks([]);
     setStart(from);
     setEnd(to);
     setEditing(null);
     mix.mutate(
-      { from: from.libraryTrackId, to: to.libraryTrackId, avoid },
+      { from: from.libraryTrackId, to: to.libraryTrackId, length: size, avoid },
       {
         onSuccess: (found) => {
+          setTracks(found);
           const same =
             avoid.length > 0 &&
             found.length > 0 &&
@@ -257,6 +301,13 @@ export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
       setStart(from);
       setEnd(to);
       setEditing(null);
+    }
+  };
+
+  const commitLength = (size: number) => {
+    setLength(size);
+    if (start && end && size !== mix.variables?.length) {
+      build(start, end, { size });
     }
   };
 
@@ -297,16 +348,10 @@ export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
     );
   }
 
-  let middle = null;
+  let result = null;
   if (start && end) {
-    const between = tracks.slice(1, -1);
-    const length = tracks.reduce((total, t) => total + (t.durationMs ?? 0), 0);
-    if (mix.isPending) {
-      middle = (
-        <ActivityIndicator style={styles.status} color={colors.subtle} />
-      );
-    } else if (mix.isError) {
-      middle = (
+    if (mix.isError) {
+      result = (
         <View style={styles.status}>
           <Text variant="caption">Couldn’t build this mix</Text>
           <Button
@@ -316,36 +361,23 @@ export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
           />
         </View>
       );
-    } else if (tracks.length === 0) {
-      middle = (
-        <Text variant="caption" style={styles.status}>
-          Not enough matching songs
-        </Text>
-      );
-    } else {
-      middle = (
+    } else if (tracks.length > 0) {
+      const between = tracks.slice(1, -1);
+      const rebuilding = mix.isPending && styles.rebuilding;
+      result = (
         <>
-          <Text
-            variant="caption"
-            style={[styles.label, { color: colors.subtle }]}
-          >
-            In Between
-          </Text>
-          {between.map((song) => (
-            <SongRow key={song.id} song={song} />
-          ))}
-          <Text variant="caption" style={[styles.inset, styles.total]}>
-            {[trackTotal(tracks.length), formatListLength(length)]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
           <View style={[styles.inset, styles.actions]}>
-            <Button title="Play Mix" onPress={() => void playMix()} />
-            <View style={styles.secondary}>
+            <Button
+              title="Play Mix"
+              loading={mix.isPending}
+              onPress={() => void playMix()}
+            />
+            <View style={[styles.secondary, rebuilding]}>
               {canSave ? (
                 <Button
                   variant="inline"
                   title="Save as Playlist"
+                  disabled={mix.isPending}
                   onPress={() => setNaming(true)}
                 />
               ) : (
@@ -354,20 +386,50 @@ export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
               <Button
                 variant="inline"
                 title="Try Again"
+                disabled={mix.isPending}
                 onPress={() =>
-                  build(
-                    start,
-                    end,
-                    between.map((song) => song.libraryTrackId),
-                  )
+                  build(start, end, {
+                    avoid: between.map((song) => song.libraryTrackId),
+                  })
                 }
               />
             </View>
           </View>
+          <View style={[styles.between, rebuilding]}>
+            <Text
+              variant="caption"
+              style={[styles.label, { color: colors.subtle }]}
+            >
+              In Between
+            </Text>
+            {between.map((song) => (
+              <SongRow key={song.id} song={song} />
+            ))}
+          </View>
         </>
+      );
+    } else if (mix.isPending) {
+      result = (
+        <ActivityIndicator style={styles.status} color={colors.subtle} />
+      );
+    } else {
+      result = (
+        <Text variant="caption" style={styles.status}>
+          {length > MIN_LENGTH
+            ? "Not enough matching songs. Try a shorter mix, or change either song."
+            : "Not enough matching songs"}
+        </Text>
       );
     }
   }
+
+  // The time belongs to the mix shown, not to a length still being chosen.
+  const mixTime =
+    !mix.isPending && !mix.isError && tracks.length === length
+      ? formatListLength(
+          tracks.reduce((total, t) => total + (t.durationMs ?? 0), 0),
+        )
+      : "";
 
   return (
     <AppSheet sheet={sheet} background="card">
@@ -405,7 +467,19 @@ export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
         ) : (
           <ChooseRow end="end" onPress={() => setEditing("end")} />
         )}
-        {middle}
+        {start && end ? (
+          <View style={[styles.inset, styles.length]}>
+            <Text variant="caption">
+              {[trackTotal(length), mixTime].filter(Boolean).join(" · ")}
+            </Text>
+            <LengthSlider
+              length={length}
+              onChange={setLength}
+              onCommit={commitLength}
+            />
+          </View>
+        ) : null}
+        {result}
       </AppSheetScrollView>
       {naming ? (
         <NewPlaylistSheet
@@ -478,13 +552,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     textAlign: "center",
   },
-  total: {
-    paddingTop: 8,
+  length: {
+    paddingTop: 16,
+    gap: 4,
+  },
+  lengthRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  slider: {
+    flex: 1,
   },
   actions: {
     paddingTop: 12,
-    paddingBottom: 16,
     gap: 8,
+  },
+  between: {
+    paddingBottom: 16,
+  },
+  rebuilding: {
+    opacity: 0.5,
   },
   secondary: {
     flexDirection: "row",

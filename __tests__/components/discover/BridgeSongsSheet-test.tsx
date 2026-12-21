@@ -79,6 +79,26 @@ async function chooseBoth() {
   await fireEvent.press(await screen.findByText("Last"));
 }
 
+const slider = () => screen.getByLabelText(/^Mix length/);
+
+async function dragSlider(length: number) {
+  await fireEvent(slider(), "valueChange", length);
+}
+
+async function releaseSlider(length: number) {
+  await dragSlider(length);
+  await fireEvent(slider(), "slidingComplete", length);
+}
+
+/** A mix of `length` songs between the two picked. */
+const mixOf = (length: number) => [
+  FIRST,
+  ...Array.from({ length: length - 2 }, (_, i) =>
+    song(100 + i, `Middle ${i + 1}`),
+  ),
+  LAST,
+];
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockAccessPlaylists = true;
@@ -119,8 +139,8 @@ describe("a mix", () => {
 
     expect(await screen.findByText("Bridge B")).toBeTruthy();
     expect(mockBridge.mock.calls.map(([input]) => input)).toEqual([
-      { from: 1, to: 5, avoid: [] },
-      { from: 1, to: 5, avoid: [] },
+      { from: 1, to: 5, length: 8, avoid: [] },
+      { from: 1, to: 5, length: 8, avoid: [] },
     ]);
   });
 
@@ -129,9 +149,17 @@ describe("a mix", () => {
     await openSheet();
     await chooseBoth();
 
-    expect(await screen.findByText("Not enough matching songs")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Not enough matching songs. Try a shorter mix, or change either song.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText("Play Mix")).toBeNull();
     expect(screen.queryByText("Save as Playlist")).toBeNull();
+
+    await releaseSlider(5);
+
+    expect(await screen.findByText("Not enough matching songs")).toBeTruthy();
   });
 
   it("says when Try Again finds the same songs", async () => {
@@ -149,7 +177,7 @@ describe("a mix", () => {
       ),
     );
     expect(mockBridge).toHaveBeenLastCalledWith(
-      { from: 1, to: 5, avoid: [2, 3, 4] },
+      { from: 1, to: 5, length: 8, avoid: [2, 3, 4] },
       expect.anything(),
     );
   });
@@ -208,5 +236,97 @@ describe("a mix", () => {
     );
     expect(screen.getByText("Bridge B")).toBeTruthy();
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+});
+
+describe("the length of a mix", () => {
+  const lengths = () => mockBridge.mock.calls.map(([input]) => input.length);
+
+  beforeEach(() => {
+    mockBridge.mockImplementation(({ length }) =>
+      Promise.resolve(mixOf(length)),
+    );
+  });
+
+  it("starts at 8 and rebuilds when the slider is let go, not as it moves", async () => {
+    await openSheet();
+    await chooseBoth();
+    expect(await screen.findByText("8 tracks · 26 min")).toBeTruthy();
+
+    await dragSlider(12);
+    await dragSlider(19.9999998);
+    expect(screen.getByText("20 tracks")).toBeTruthy();
+    expect(lengths()).toEqual([8]);
+
+    await releaseSlider(19.9999998);
+
+    expect(await screen.findByText("Middle 18")).toBeTruthy();
+    expect(screen.getByText("20 tracks · 1 hr 6 min")).toBeTruthy();
+    expect(lengths()).toEqual([8, 20]);
+  });
+
+  it("doesn't rebuild when the slider ends where it started", async () => {
+    await openSheet();
+    await chooseBoth();
+    await screen.findByText("Middle 6");
+
+    await dragSlider(12);
+    await releaseSlider(8);
+
+    expect(screen.getByText("8 tracks · 26 min")).toBeTruthy();
+    expect(lengths()).toEqual([8]);
+  });
+
+  it("stays the same for Try Again and Swap", async () => {
+    await openSheet();
+    await chooseBoth();
+    await screen.findByText("Middle 6");
+    await releaseSlider(20);
+    await screen.findByText("Middle 18");
+
+    await fireEvent.press(screen.getByText("Try Again"));
+    await fireEvent.press(screen.getByLabelText("Swap songs"));
+
+    expect(mockBridge.mock.calls.slice(2).map(([input]) => input)).toEqual([
+      {
+        from: 1,
+        to: 5,
+        length: 20,
+        avoid: Array.from({ length: 18 }, (_, i) => 100 + i),
+      },
+      { from: 5, to: 1, length: 20, avoid: [] },
+    ]);
+  });
+
+  it("keeps the last mix up while it rebuilds, but won't play it", async () => {
+    await openSheet();
+    await chooseBoth();
+    await screen.findByText("Middle 6");
+    let finish!: (tracks: LibraryQueueTrack[]) => void;
+    mockBridge.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+
+    await releaseSlider(10);
+
+    expect(await screen.findByTestId("button-loading-indicator")).toBeTruthy();
+    expect(screen.getByText("Middle 6")).toBeTruthy();
+    expect(screen.queryByText("Play Mix")).toBeNull();
+    await fireEvent.press(screen.getByText("Save as Playlist"));
+    expect(screen.queryByPlaceholderText("Playlist name")).toBeNull();
+
+    finish(mixOf(10));
+
+    expect(await screen.findByText("Play Mix")).toBeTruthy();
+    expect(screen.getByText("Middle 8")).toBeTruthy();
+  });
+
+  it("drops the last mix once either song changes", async () => {
+    await openSheet();
+    await chooseBoth();
+    await screen.findByText("Middle 6");
+    mockBridge.mockReturnValue(new Promise(() => {}));
+
+    await fireEvent.press(screen.getByLabelText("Swap songs"));
+
+    await waitFor(() => expect(screen.queryByText("Middle 6")).toBeNull());
   });
 });
