@@ -53,6 +53,7 @@ import {
 import {
   ACTIVITY_EMPTY_STATES,
   ACTIVITY_VIEWS,
+  canStopAlbum,
   describeActivityCause,
   stoppableAlbumId,
   type ActivityView,
@@ -158,10 +159,10 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
       if (jobControlsFor(item)) return true;
       return (
         !!stoppableAlbumId(item, downloadEntryFor(item)?.status) &&
-        hasPermission("addAlbum")
+        canStopAlbum(item, user)
       );
     },
-    [jobControlsFor, downloadEntryFor, hasPermission],
+    [jobControlsFor, downloadEntryFor, user],
   );
 
   // Playlist links need accessPlaylists or accessFlows: both lists and the

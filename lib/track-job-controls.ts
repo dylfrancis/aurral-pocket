@@ -1,4 +1,5 @@
 import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
+import { isOwnRequest } from "@/lib/activity-views";
 import type { ActivityItem } from "@/lib/types/activity";
 
 /**
@@ -89,10 +90,5 @@ export function activityJobControls(
 
 function canControl(item: ActivityItem, access: ActivityJobAccess) {
   if (access.hasCollectionAccess) return true;
-  return (
-    item.playlistId === "library" &&
-    access.userId != null &&
-    item.requestedBy != null &&
-    String(item.requestedBy.id) === String(access.userId)
-  );
+  return item.playlistId === "library" && isOwnRequest(item, access.userId);
 }

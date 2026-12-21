@@ -9,8 +9,9 @@ jest.mock("@/lib/api/flow", () => ({
   ),
 }));
 
+let mockUser: { id: number; role: string; permissions: object };
 jest.mock("@/contexts/auth-context", () => ({
-  useAuth: () => ({ user: { id: 7, role: "user", permissions: {} } }),
+  useAuth: () => ({ user: mockUser }),
 }));
 
 const mockHasPermission = jest.fn((_permission: string) => true);
@@ -64,7 +65,7 @@ const aurralRequest: ActivityItem = {
   artistName: "Radiohead",
   albumName: "Kid A",
   libraryAlbumId: "12",
-  requestedBy: null,
+  requestedBy: { id: 7, username: "me" },
   sourceFilename: null,
   upgrade: null,
   inQueue: false,
@@ -123,6 +124,7 @@ async function openSheet(
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockUser = { id: 7, role: "user", permissions: {} };
   mockHasPermission.mockReturnValue(true);
   jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
     buttons?.find((button) => button.style === "destructive")?.onPress?.();
@@ -164,15 +166,24 @@ describe("ActivityActionsSheet", () => {
     expect(mockCancelAurralAlbum).toHaveBeenCalledWith("12");
   });
 
-  it("offers Stop on an album only to a user who can add albums", async () => {
-    // The cancel route takes addAlbum, so deleteAlbum alone is not enough.
-    mockHasPermission.mockImplementation(
-      (permission) => permission === "deleteAlbum",
-    );
-    await openSheet();
+  // Aurral refuses to stop someone else's album, and stopping takes no addAlbum.
+  it.each([
+    ["the account that asked for it", 7, "user", false, true],
+    ["an admin", 8, "admin", false, true],
+    ["anyone else, even with addAlbum", 8, "user", true, false],
+  ])(
+    "offers Stop on an album to %s",
+    async (_name, requesterId, role, canAddAlbums, offered) => {
+      mockUser = { id: 7, role, permissions: {} };
+      mockHasPermission.mockReturnValue(canAddAlbums);
+      await openSheet({
+        ...aurralRequest,
+        requestedBy: { id: requesterId, username: "x" },
+      });
 
-    expect(screen.queryByText("Stop Download")).toBeNull();
-  });
+      expect(!!screen.queryByText("Stop Download")).toBe(offered);
+    },
+  );
 
   it("retries a failed track download under its track name, then closes", async () => {
     await openSheet(failedDownload);
