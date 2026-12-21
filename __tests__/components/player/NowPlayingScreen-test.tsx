@@ -317,6 +317,7 @@ import { flowKeys } from "@/lib/query-keys";
 import * as Burnt from "burnt";
 import {
   forgetSavedLibrary,
+  saveAlbum,
   setSavedLibraryUser,
 } from "@/lib/offline/saved-library";
 import { forgetAudioCache } from "@/lib/offline/audio-cache";
@@ -1373,6 +1374,60 @@ describe("NowPlayingScreen Go to Album", () => {
     expectLeftFor({
       pathname: "/(app)/(tabs)/(library)/album/[ref]",
       params: expect.objectContaining({ ref: "31" }),
+    });
+  });
+
+  describe("offline", () => {
+    const KID_A_ROUTE = {
+      title: "Kid A",
+      artistName: "Radiohead",
+      artistMbid: "artist-mb-1",
+      albumMbid: "album-mb-1",
+      coverUrl: "",
+      libraryAlbumId: "canonical-album-1",
+      artistId: "",
+    };
+
+    beforeEach(() => setSavedLibraryUser(1));
+
+    // The screen is still up, and follows the saves as they go.
+    afterEach(async () => {
+      mockOffline = false;
+      await act(async () => {
+        await forgetSavedLibrary();
+        await setSavedLibraryUser(null);
+      });
+    });
+
+    it("opens the album saved on the phone in the Library tab, and no artist", async () => {
+      await act(async () => {
+        saveAlbum({
+          ref: "canonical-album-1",
+          route: KID_A_ROUTE,
+          tracks: albumTracks,
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+      });
+      // Android saves one file at a time, so each lands before the next.
+      await act(async () => {
+        while (downloads.length > 0) {
+          downloads.shift()!.finish(1_000);
+          for (let i = 0; i < 10; i++) {
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+        }
+      });
+      mockOffline = true;
+      const { getByLabelText, queryByLabelText } = await renderPlaying();
+
+      expect(queryByLabelText("Go to Artist")).toBeNull();
+      expect(queryByLabelText("View artist Radiohead")).toBeNull();
+      await fireEvent.press(getByLabelText("Go to Album"));
+
+      expectLeftFor({
+        pathname: "/(app)/(tabs)/(library)/album/[ref]",
+        params: { ref: "canonical-album-1", ...KID_A_ROUTE },
+      });
     });
   });
 });

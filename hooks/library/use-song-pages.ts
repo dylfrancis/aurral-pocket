@@ -4,6 +4,8 @@ import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup
 import { getReleaseGroup } from "@/lib/api/library";
 import { artistPageHref, lookedUpAlbumHref } from "@/lib/library-read";
 import { useIsOffline } from "@/lib/offline/network";
+import { useSavedAlbum } from "@/lib/offline/saved-library";
+import { savedAlbumRoute } from "@/lib/offline/saved-routes";
 import { libraryKeys } from "@/lib/query-keys";
 import type {
   SongAlbumLink,
@@ -36,19 +38,23 @@ const NO_LINKS: SongPageLinks = { album: null, artist: null };
 
 /**
  * Where a song's Go to Album and Go to Artist go, for every menu that offers
- * them. The pages need the server.
+ * them. The pages need the server, except an album saved on the phone, whose
+ * page lists and plays it offline.
  */
 export function useSongPages(
   links: SongPageLinks,
   { album: showAlbum = true, artist: showArtist = true }: SongPagesShown = {},
 ): SongPages {
   const offline = useIsOffline();
-  const albumLink = showAlbum && !offline ? links.album : null;
-  const albumHref = useAlbumHref(albumLink);
+  const albumLink = showAlbum ? links.album : null;
+  const savedAlbum = useSavedAlbum(offline ? albumLink : null);
+  const albumHref = useAlbumHref(offline ? null : albumLink);
   const artistLink = useArtistLink(offline || !showArtist ? NO_LINKS : links);
 
   return {
-    album: albumLink && { href: albumHref },
+    album: offline
+      ? savedAlbum && { href: savedAlbumRoute(savedAlbum) }
+      : albumLink && { href: albumHref },
     artist: artistLink && { href: artistPageHref(artistLink) },
   };
 }

@@ -79,7 +79,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
   deleteLibraryTrack,
   getCanonicalAlbum,
@@ -89,12 +89,18 @@ import {
   lookupLibraryAlbums,
 } from "@/lib/api/library";
 import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
-import { removeSaved } from "@/lib/offline/saved-library";
+import {
+  forgetSavedLibrary,
+  removeSaved,
+  saveAlbum,
+  setSavedLibraryUser,
+} from "@/lib/offline/saved-library";
 import { removeLibraryTrackFromQueue } from "@/lib/player/player";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import { discoverKeys, libraryKeys } from "@/lib/query-keys";
 import type { Album, ReleaseGroupDetails, Track } from "@/lib/types/library";
 import type { PluginAction } from "@/lib/types/plugins";
+import { downloads } from "@/test-support/expo-file-system";
 
 const mockDeleteLibraryTrack = deleteLibraryTrack as jest.Mock;
 const mockRemoveFromQueue = removeLibraryTrackFromQueue as jest.Mock;
@@ -595,6 +601,139 @@ describe("Go to Album and Go to Artist", () => {
       expect(mockPush).toHaveBeenCalledWith(href);
     },
   );
+
+  describe("offline", () => {
+    const OK_COMPUTER_ROUTE = {
+      title: "OK Computer",
+      artistName: "Radiohead",
+      artistMbid: "mb-radiohead",
+      albumMbid: "rg-ok-computer",
+      coverUrl: "",
+      libraryAlbumId: "12",
+      artistId: "4",
+    };
+    /** The album page as the Offline tab opens a saved album. */
+    const SAVED_PAGE = {
+      pathname: "/album/[ref]",
+      params: { ref: "12", ...OK_COMPUTER_ROUTE },
+    };
+    const KARMA_POLICE: Track = {
+      ...MISSING_TRACK,
+      id: "77",
+      trackName: "Karma Police",
+      title: "Karma Police",
+      hasFile: true,
+      size: 1_000,
+      quality: "FLAC",
+      streamPath: "/library/stream/12/77",
+    };
+
+    async function settle() {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+
+    async function saveOkComputer({ finished }: { finished: boolean }) {
+      saveAlbum({
+        ref: "12",
+        route: OK_COMPUTER_ROUTE,
+        tracks: [KARMA_POLICE],
+      });
+      await settle();
+      if (!finished) return;
+      // Android saves one file at a time, so each lands before the next.
+      while (downloads.length > 0) {
+        downloads.shift()!.finish(1_000);
+        await settle();
+      }
+    }
+
+    // The saves download with the session's token.
+    beforeEach(() => {
+      setBaseUrl("https://music.example");
+      setAuthToken("session-token");
+      setSavedLibraryUser(1);
+    });
+
+    // The sheet is still up, and follows the saves as they go.
+    afterEach(async () => {
+      await act(async () => {
+        await forgetSavedLibrary();
+        await setSavedLibraryUser(null);
+      });
+      setAuthToken(null);
+      setBaseUrl("");
+    });
+
+    it.each([
+      {
+        song: "a Library song's album",
+        target: { track: MISSING_TRACK, album: SONGS_LIST_ALBUM },
+      },
+      {
+        song: "a playlist song's album, by its release group",
+        target: {
+          item: { ...PLAYLIST_JOB, albumMbid: "rg-ok-computer" },
+          album: ALBUM,
+          canSaveOffline: false,
+        },
+      },
+    ])(
+      "opens $song when it's saved on the phone, and no artist",
+      async ({ target }) => {
+        await saveOkComputer({ finished: true });
+        mockOffline = true;
+        await renderSheet(target);
+
+        expect(
+          screen.queryByRole("button", { name: "Go to Artist" }),
+        ).toBeNull();
+        await fireEvent.press(
+          screen.getByRole("button", { name: "Go to Album" }),
+        );
+
+        expect(mockPush).toHaveBeenCalledWith(SAVED_PAGE);
+        expect(mockLookupAlbums).not.toHaveBeenCalled();
+      },
+    );
+
+    it("opens a playlist song's saved edition past one whose save didn't finish", async () => {
+      saveAlbum({
+        ref: "40",
+        route: { ...OK_COMPUTER_ROUTE, title: "OKNOTOK", libraryAlbumId: "40" },
+        tracks: [
+          { ...KARMA_POLICE, id: "401", streamPath: "/library/stream/40/401" },
+        ],
+      });
+      await settle();
+      const failed = downloads.findIndex((download) =>
+        download.destination.includes("401"),
+      );
+      downloads.splice(failed, 1)[0].fail("HTTP 404");
+      await saveOkComputer({ finished: true });
+      mockOffline = true;
+      await renderSheet({
+        item: { ...PLAYLIST_JOB, albumMbid: "rg-ok-computer" },
+        album: ALBUM,
+        canSaveOffline: false,
+      });
+
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Go to Album" }),
+      );
+
+      expect(mockPush).toHaveBeenCalledWith(SAVED_PAGE);
+    });
+
+    it("offers no album while its save is still under way", async () => {
+      await saveOkComputer({ finished: false });
+      mockOffline = true;
+      await renderSheet({ track: MISSING_TRACK, album: SONGS_LIST_ALBUM });
+
+      expect(screen.queryByRole("button", { name: "Go to Album" })).toBeNull();
+    });
+  });
 
   it.each([
     {

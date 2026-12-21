@@ -2394,6 +2394,37 @@ export function useIsSaved(
   return useSyncExternalStore(subscribe, getSaved, getSaved);
 }
 
+function savedAlbumIn(
+  state: Snapshot,
+  ref: string | null,
+  mbid: string | null,
+): SavedAlbum | null {
+  if (!ref && !mbid) return null;
+  return (
+    itemsOf(state).find(
+      (item): item is SavedAlbum =>
+        item.kind === "album" &&
+        (ref ? item.id === ref : item.route.albumMbid === mbid) &&
+        statusOf(state, item).state === "saved",
+    ) ?? null
+  );
+}
+
+/**
+ * The album an album link names, once every file of it is on the phone. A
+ * link with a page `ref` names that album alone, as another edition lists
+ * other songs. One with only a release group, as a playlist song's has, takes
+ * any of its editions. Null otherwise, and for a null link.
+ */
+export function useSavedAlbum(
+  link: { ref: string | null; mbid: string | null } | null,
+): SavedAlbum | null {
+  const ref = link?.ref ?? null;
+  const mbid = link?.mbid ?? null;
+  const getAlbum = () => savedAlbumIn(snapshot, ref, mbid);
+  return useSyncExternalStore(subscribe, getAlbum, getAlbum);
+}
+
 /** True when the signed-in account has this track's file on the phone. */
 export function useIsTrackSaved(trackId: string): boolean {
   const getSaved = () => savedTrackIds.has(trackId);
