@@ -264,9 +264,16 @@ function serveQueue(items: ActivityItem[], total = items.length) {
   mockGetActivityPage.mockResolvedValue({ items, total, paused: false });
 }
 
-/** Open the page the way every caller does: through albumRouteParams. */
-async function openAlbumPage(album: Album, artistMbid = "artist-mb") {
-  mockParams = albumRouteParams(album, "Radiohead", artistMbid);
+/**
+ * Open the page the way every caller does: through albumRouteParams, with the
+ * status the calling row showed.
+ */
+async function openAlbumPage(
+  album: Album,
+  artistMbid = "artist-mb",
+  rowStatus?: string,
+) {
+  mockParams = albumRouteParams(album, "Radiohead", artistMbid, rowStatus);
   mockUseLibraryAlbum.mockReturnValue({ data: album });
   const queryClient = new QueryClient({
     // React Query's default 5-minute gc timer outlives the test and keeps
@@ -414,7 +421,37 @@ describe("AlbumDetailScreen", () => {
       ).toBeTruthy();
     });
 
-    it("stops the download once asked", async () => {
+    it("stops the download only once confirmed", async () => {
+      await openAlbumPage(album);
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+      const stop = () =>
+        act(async () => {
+          fireEvent.press(screen.getByText("Stop Download"));
+        });
+
+      jest
+        .spyOn(Alert, "alert")
+        .mockImplementationOnce((_title, _message, buttons) => {
+          buttons?.find((button) => button.style === "cancel")?.onPress?.();
+        });
+      await stop();
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Stop Downloading “In Rainbows”?",
+        undefined,
+        expect.anything(),
+      );
+      expect(mockCancelAurralAlbum).not.toHaveBeenCalled();
+      expect(screen.getByText("Stop Download")).toBeTruthy();
+
+      await stop();
+      expect(mockCancelAurralAlbum).toHaveBeenCalledWith("14");
+      await waitFor(() =>
+        expect(screen.queryByText("Stop Download")).toBeNull(),
+      );
+    });
+
+    it("says when the server won't stop the download, and still shows it", async () => {
+      mockCancelAurralAlbum.mockRejectedValueOnce(new Error("Server error"));
       await openAlbumPage(album);
       await fireEvent.press(await screen.findByText("Downloading 2 songs"));
 
@@ -422,15 +459,39 @@ describe("AlbumDetailScreen", () => {
         fireEvent.press(screen.getByText("Stop Download"));
       });
 
-      expect(Alert.alert).toHaveBeenCalledWith(
-        "Stop Downloading “In Rainbows”?",
-        undefined,
-        expect.anything(),
-      );
-      expect(mockCancelAurralAlbum).toHaveBeenCalledWith("14");
       await waitFor(() =>
-        expect(screen.queryByText("Stop Download")).toBeNull(),
+        expect(Burnt.toast).toHaveBeenCalledWith({
+          title: "Couldn't stop the download",
+          message: undefined,
+          preset: "error",
+        }),
       );
+      expect(screen.getByText("Downloading 2 songs")).toBeTruthy();
+    });
+
+    it("shows the songs as loading until the queue answers", async () => {
+      let answer: (page: object) => void = () => {};
+      mockGetActivityPage.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      expect(screen.getByLabelText("Loading")).toBeTruthy();
+      expect(screen.queryByText(/^Couldn’t load|further down/)).toBeNull();
+
+      await act(async () =>
+        answer({
+          items: [albumRow([song("Nude", "Queued", 3)])],
+          total: 1,
+          paused: false,
+        }),
+      );
+      expect(await screen.findByLabelText("Nude, Queued")).toBeTruthy();
+      expect(screen.queryByLabelText("Loading")).toBeNull();
     });
 
     it("offers no stop without the permission it takes", async () => {
@@ -551,6 +612,25 @@ describe("AlbumDetailScreen", () => {
       expect(screen.queryByText("Nude, Queued")).toBeNull();
     });
   });
+
+  // As with no connection: nothing about the download can be read.
+  it.each([
+    ["the status its row showed", "downloading", "Downloading…"],
+    ["its own status without one", undefined, "Monitored"],
+  ])(
+    "shows %s when the album's own can't be read",
+    async (_name, rowStatus, chip) => {
+      mockGetDownloadStatuses.mockRejectedValue(new Error("offline"));
+      mockGetActivityPage.mockRejectedValue(new Error("offline"));
+
+      await openAlbumPage(album, "artist-mb", rowStatus);
+
+      expect(await screen.findByText(chip)).toBeTruthy();
+      if (!rowStatus) return;
+      await fireEvent.press(screen.getByText(chip));
+      expect(await screen.findByText("Couldn’t load its songs.")).toBeTruthy();
+    },
+  );
 
   it("looks for the download again once one of its songs is asked for", async () => {
     mockGetDownloadStatuses.mockResolvedValue({ "14": { status: "partial" } });

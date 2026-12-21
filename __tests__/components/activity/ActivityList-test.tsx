@@ -153,7 +153,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActivityList } from "@/components/activity/ActivityList";
 import { ActivityErrorBoundary as ErrorBoundary } from "@/components/activity/ActivityErrorBoundary";
-import { Alert } from "react-native";
+import { Alert, RefreshControl } from "react-native";
 import {
   useActivityCounts,
   useActivityPages,
@@ -1162,6 +1162,13 @@ describe("ActivityList on this device", () => {
     }
   }
 
+  // Jest's RefreshControl keeps the one mounted. Read through a function, or
+  // TypeScript narrows the reset ref to never.
+  const refreshControl = RefreshControl as unknown as {
+    latestRef: { props: { enabled?: boolean; onRefresh?: unknown } } | null;
+  };
+  const refreshProps = () => refreshControl.latestRef?.props;
+
   /** Taps one button of the next confirm. */
   const answerConfirm = (style: "cancel" | "destructive") =>
     jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
@@ -1201,18 +1208,22 @@ describe("ActivityList on this device", () => {
     });
     saveAlbum({ ref: "12", route, tracks: [savedTrack("1"), savedTrack("2")] });
     await settle();
+    refreshControl.latestRef = null;
     const screen = await renderWithClient(<ActivityList view="queue" />);
     expect(screen.getByRole("tab", { name: "On Server 1" })).toBeTruthy();
     expect(screen.queryByText("Kid A")).toBeNull();
+    expect(refreshProps()?.onRefresh).toEqual(expect.any(Function));
 
     await fireEvent.press(screen.getByRole("tab", { name: DEVICE_PILL }));
 
     expect(screen.getByText("Kid A")).toBeTruthy();
     expect(screen.getByText("Saving 0 of 2")).toBeTruthy();
     expect(screen.queryByText("Added Artist 3 to library")).toBeNull();
-    // The views and statuses are the server's.
+    // The views, statuses and pull to refresh are the server's.
     expect(screen.queryByTestId("menu-Filters")).toBeNull();
     expect(screen.queryByText("Queued 1")).toBeNull();
+    expect(refreshProps()).toMatchObject({ enabled: false });
+    expect(refreshProps()?.onRefresh).toBeUndefined();
 
     await fireEvent.press(screen.getByText("Kid A"));
     expect(mockPush).toHaveBeenCalledWith({
@@ -1289,25 +1300,29 @@ describe("ActivityList on this device", () => {
     });
   });
 
-  it("stops a save from its long press, once confirmed", async () => {
-    jest.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
-      buttons?.find((button) => button.style === "destructive")?.onPress?.();
-    });
+  it("stops a save from its long press only once confirmed", async () => {
     saveAlbum({ ref: "12", route, tracks: [savedTrack("1")] });
     await settle();
     const { getByText, queryByText } = await openDevice();
+    const stopSaving = async () => {
+      await fireEvent(getByText("Kid A"), "longPress");
+      await act(async () => {
+        fireEvent.press(getByText("Stop Saving"));
+        await settle();
+      });
+    };
 
-    await fireEvent(getByText("Kid A"), "longPress");
-    await act(async () => {
-      fireEvent.press(getByText("Stop Saving"));
-      await settle();
-    });
-
+    answerConfirm("cancel");
+    await stopSaving();
     expect(Alert.alert).toHaveBeenCalledWith(
       "Stop Saving “Kid A”?",
       expect.anything(),
       expect.anything(),
     );
+    expect(getByText("Saving 0 of 1")).toBeTruthy();
+
+    answerConfirm("destructive");
+    await stopSaving();
     expect(queryByText("Saving 0 of 1")).toBeNull();
   });
 
@@ -1371,7 +1386,7 @@ describe("ActivityList on this device", () => {
     });
   });
 
-  it("tries a song the server refused again", async () => {
+  it("tries a song the server refused again, though it has no page to open", async () => {
     saveSong({
       id: "9",
       title: "Nude",
@@ -1385,6 +1400,10 @@ describe("ActivityList on this device", () => {
       await settle();
     });
     expect(await findByText("Couldn’t be saved")).toBeTruthy();
+
+    await fireEvent.press(getByText("Nude"));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
 
     await fireEvent(getByText("Nude"), "longPress");
     await act(async () => {
