@@ -1,7 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invalidateDownloadState } from "@/hooks/activity/download-state";
 import { cancelAurralAlbum } from "@/lib/api/library";
-import { notifyError } from "@/lib/feedback";
+import { confirmDestructive, notifyError } from "@/lib/feedback";
+
+export function confirmStopAlbum(
+  albumName: string | null,
+  onConfirm: () => void,
+) {
+  confirmDestructive({
+    title: albumName
+      ? `Stop Downloading “${albumName}”?`
+      : "Stop Downloading This Album?",
+    confirm: "Stop",
+    onConfirm,
+  });
+}
 
 export function useCancelAurralAlbum() {
   const queryClient = useQueryClient();

@@ -238,6 +238,11 @@ export async function afterTrackRequests(
     void queryClient.invalidateQueries({
       queryKey: libraryKeys.activeDownloads(),
     });
+    // An album with nothing on its way isn't polled, so its page wouldn't
+    // show the song's download.
+    void queryClient.invalidateQueries({
+      queryKey: libraryKeys.downloadStatusesAll(),
+    });
   }
   const owned = outcomes.filter(isOwned);
   if (owned.length > 0) {

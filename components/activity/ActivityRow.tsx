@@ -142,7 +142,12 @@ export const ActivityRow = React.memo(function ActivityRow({
           />
         </Pressable>
         {showTracks ? (
-          <ActivityAlbumTracks tracks={item.children} canPreview={canPreview} />
+          <View style={[styles.tracks, { borderTopColor: colors.separator }]}>
+            <ActivityAlbumTracks
+              tracks={item.children}
+              review={{ canPreview }}
+            />
+          </View>
         ) : null}
       </Card>
     );
@@ -161,6 +166,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 10,
+  },
+  tracks: {
+    marginHorizontal: 10,
+    paddingVertical: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   pressed: {
     opacity: 0.8,

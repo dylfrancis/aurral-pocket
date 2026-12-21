@@ -5,10 +5,11 @@ import { ActivityList } from "@/components/activity/ActivityList";
 import { ACTIVITY_VIEWS, type ActivityView } from "@/lib/activity-views";
 
 /**
- * Activity under Library. Its views switch in place, so the push and the way
- * back keep their animation, and a list per view keeps each view's filters.
+ * Activity as a page: from a downloading album, or Library's row while it's out
+ * of the tab bar. Its views switch in place, so the push and the way back keep
+ * their animation, and a list per view keeps each view's filters.
  */
-export default function LibraryActivityScreen() {
+export default function ActivityPageScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ view?: string }>();
   const view =

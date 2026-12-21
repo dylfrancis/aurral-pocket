@@ -4,7 +4,6 @@ import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import { useItemActions } from "@/components/actions/item-actions-context";
 import { savedAlbumTarget } from "@/components/actions/targets";
-import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { EmptyState } from "@/components/library/EmptyState";
 import { NO_SCROLL_ANCHOR } from "@/components/library/ReleaseGrid";
 import {
@@ -12,7 +11,7 @@ import {
   useTrackActions,
 } from "@/components/library/TrackActionsSheet";
 import { SongMediaRow } from "@/components/library/SongMediaRow";
-import { PlayerArtwork } from "@/components/player/PlayerArtwork";
+import { SavedSongArtwork } from "@/components/offline/SavedSongArtwork";
 import { MediaRow } from "@/components/ui/MediaRow";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -31,7 +30,6 @@ import {
 } from "@/hooks/library/use-queue-actions";
 import { useStartQueue } from "@/hooks/player/use-start-queue";
 import { ListPlayRow } from "@/components/library/ListPlayRow";
-import { albumCoverHints } from "@/hooks/player/queue-covers";
 import { toPlayableTrack, type SavedTrack } from "@/lib/player/saved-queue";
 import {
   useSavedBytes,
@@ -136,7 +134,7 @@ export function OfflineScreen() {
         return (
           <SongMediaRow
             playerId={song.track.id}
-            image={<SongArtwork track={song.track} />}
+            image={<SavedSongArtwork track={song.track} />}
             title={song.track.title}
             subtitle={subtitleOf(save, song.track.artist)}
             onPress={() => void playSongs(savedSongs, song.id)}
@@ -243,42 +241,12 @@ function rowKey(row: OfflineRow): string {
   }
 }
 
-/**
- * A song's art as the player draws it: its server cover, then the image it
- * was saved with. A song saved with neither is looked up by album, with the
- * names the lookup needs.
- */
-function SongArtwork({ track }: { track: SavedTrack }) {
-  if (track.coverPath || track.artwork) {
-    return (
-      <PlayerArtwork
-        url={track.artwork}
-        coverPath={track.coverPath}
-        size={SONG_ART_SIZE}
-        borderRadius={6}
-      />
-    );
-  }
-  return (
-    <CoverArtImage
-      type="album"
-      mbid={track.albumMbid ?? ""}
-      hints={albumCoverHints(track)}
-      size={SONG_ART_SIZE}
-      borderRadius={6}
-    />
-  );
-}
-
 /** While it saves, the row says so; once saved, it gives the size. */
 function subtitleOf(save: SaveStatus, lead: string): string {
   const status = saveStatusLine(save);
   if (status) return status;
   return [lead, formatBytes(save.bytes)].filter(Boolean).join(" · ");
 }
-
-/** MediaRow's album thumbnail. */
-const SONG_ART_SIZE = 56;
 
 const styles = StyleSheet.create({
   empty: {
