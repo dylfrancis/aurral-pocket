@@ -1898,6 +1898,15 @@ describe("AlbumDetailScreen", () => {
       );
     });
 
+    it("offers no switch without permission to edit album details", async () => {
+      mockHasPermission.mockImplementation(
+        (name) => name !== "editAlbumMetadata",
+      );
+      await previewCollectorsEdition();
+
+      expect(screen.queryByText("Use This Edition")).toBeNull();
+    });
+
     it("switches the Library album to the previewed edition", async () => {
       await previewCollectorsEdition();
       mockGetAlbumEditions.mockResolvedValue({ editions, library: "rel-cx" });

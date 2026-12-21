@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
+import { canAccessCollections } from "@/lib/permissions";
 import {
   createSectionLayoutStore,
   useSectionLayout,
@@ -33,7 +34,8 @@ const store = createSectionLayoutStore(
  * Playlists is left out for an account that can't open them.
  */
 export function useSearchLayout() {
-  const canAccessPlaylists = useHasPermission()("accessPlaylists");
+  // Playlists lists flows too, so either permission shows it.
+  const canAccessPlaylists = canAccessCollections(useHasPermission());
   const {
     sections: stored,
     hydrated,

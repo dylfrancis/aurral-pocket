@@ -527,6 +527,39 @@ describe("ActivityList", () => {
       await waitFor(() => expect(getByLabelText("Play preview")).toBeTruthy());
       expect(TrackPlayer.pause).toHaveBeenCalled();
     });
+
+    // Aurral plays the held file to whoever may decide it, which a flow's
+    // owner can without playlist access.
+    it("offers a preview on the rows the account may decide", async () => {
+      mockUseHasPermission.mockReturnValue(
+        (permission: string) => permission !== "accessPlaylists",
+      );
+      showPage([
+        makeHistoryItem({
+          id: "blocked-1",
+          kind: "track_download",
+          status: "blocked",
+          jobId: "job-1",
+          canReview: true,
+          sourceFilename: "Some Track.flac",
+          href: null,
+        }),
+        makeHistoryItem({
+          id: "blocked-2",
+          kind: "track_download",
+          status: "blocked",
+          jobId: "job-2",
+          canReview: false,
+          sourceFilename: "Other Track.flac",
+          href: null,
+        }),
+      ]);
+      const { getAllByLabelText } = await renderWithClient(
+        <ActivityList view="review" />,
+      );
+
+      expect(getAllByLabelText("Play preview")).toHaveLength(1);
+    });
   });
 
   it("opens an artist row with the artist's name", async () => {
@@ -686,6 +719,35 @@ describe("ActivityList playlist rows", () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(route));
   });
 
+  it("opens a flow for an account with access to flows but not playlists", async () => {
+    mockUseHasPermission.mockReturnValue(
+      (permission: string) => permission === "accessFlows",
+    );
+    showRow("flow-1");
+    const { getByText } = await renderWithClient(
+      <ActivityList view="history" />,
+    );
+
+    await fireEvent.press(getByText(TITLE));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(FLOWS_TAB));
+  });
+
+  it("falls back to Flows when the lookup fails for an account that can't open playlists", async () => {
+    mockUseHasPermission.mockReturnValue(
+      (permission: string) => permission === "accessFlows",
+    );
+    mockGetFlowStatus.mockRejectedValue(new Error("offline"));
+    showRow("flow-1");
+    const { getByText } = await renderWithClient(
+      <ActivityList view="history" />,
+    );
+
+    await fireEvent.press(getByText(TITLE));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(FLOWS_TAB));
+  });
+
   it("falls back to Library > Playlists when the lookup fails", async () => {
     mockGetFlowStatus.mockRejectedValue(new Error("offline"));
     showRow("flow-1");
@@ -765,7 +827,7 @@ describe("ActivityList playlist rows", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it("stays inert without accessPlaylists, and requests nothing", async () => {
+  it("stays inert without accessPlaylists or accessFlows, and requests nothing", async () => {
     mockUseHasPermission.mockReturnValue(() => false);
     showRow("flow-1");
     const { getByText } = await renderWithClient(

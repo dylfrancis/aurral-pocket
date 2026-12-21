@@ -65,7 +65,10 @@ export function PlaylistDetailScreen() {
   const saved = useSavedStatus("playlist", id)?.item;
 
   return (
-    <FlowAccessGate message="You don't have access to Playlists">
+    <FlowAccessGate
+      permission="accessPlaylists"
+      message="You don't have access to Playlists"
+    >
       {/* The lookup suspends on the server, which can't answer offline. A
           saved playlist opens from what the phone kept. */}
       {isOffline && saved?.kind === "playlist" ? (

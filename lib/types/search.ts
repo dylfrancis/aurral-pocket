@@ -80,7 +80,8 @@ export type LibrarySearchTrack = {
 
 /**
  * One of the user's own flows or static playlists from `GET /search/library`,
- * matched by its name or by a song in it. Empty without `accessPlaylists`.
+ * matched by its name or by a song in it. Flows need `accessFlows`, and
+ * playlists `accessPlaylists`.
  */
 export type LibrarySearchPlaylist = {
   id: string;

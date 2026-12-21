@@ -29,7 +29,10 @@ import { useColors } from "@/hooks/use-colors";
 
 export function LibraryPlaylistsScreen() {
   return (
-    <FlowAccessGate message="You don't have access to Playlists">
+    <FlowAccessGate
+      permission="accessPlaylists"
+      message="You don't have access to Playlists"
+    >
       <LibraryPlaylistsContent />
     </FlowAccessGate>
   );

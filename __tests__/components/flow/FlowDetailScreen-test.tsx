@@ -2,7 +2,7 @@ jest.mock("burnt", () => ({ toast: jest.fn() }));
 
 let mockUser: {
   role: string;
-  permissions: { accessPlaylists: boolean; addAlbum?: boolean };
+  permissions: Partial<Record<Permission, boolean>>;
 };
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
@@ -183,6 +183,7 @@ import {
 import { requestTrackDownload } from "@/lib/api/library";
 import { playQueueFrom } from "@/lib/player/player";
 import { recordPlaylistPlay } from "@/lib/playlist-plays";
+import type { Permission } from "@/lib/types/auth";
 import type {
   Flow,
   FlowStatusSnapshot,
@@ -293,7 +294,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   setBaseUrl("http://server");
   setAuthToken("token");
-  mockUser = { role: "user", permissions: { accessPlaylists: true } };
+  mockUser = {
+    role: "user",
+    permissions: { accessFlows: true, accessPlaylists: true, addAlbum: true },
+  };
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
   serve();
 });
@@ -305,8 +309,11 @@ afterEach(() => {
 });
 
 describe("FlowDetailScreen", () => {
-  it("refuses a deep link without accessPlaylists, requesting nothing", async () => {
-    mockUser = { role: "user", permissions: { accessPlaylists: false } };
+  it("refuses a deep link without accessFlows, requesting nothing", async () => {
+    mockUser = {
+      role: "user",
+      permissions: { accessFlows: false, accessPlaylists: true },
+    };
 
     await renderPage();
 
@@ -461,6 +468,29 @@ describe("FlowDetailScreen", () => {
 
     expect(retryTrackJob).toHaveBeenCalledWith("b");
     expect(await screen.findByText("Queued")).toBeTruthy();
+  });
+
+  it("offers no download or retry without permission to download, but still stops one", async () => {
+    mockUser = {
+      role: "user",
+      permissions: { accessFlows: true, accessPlaylists: true },
+    };
+    serve({
+      jobs: [
+        job("a"),
+        job("b", { status: "failed" }),
+        job("s", { status: "saved" }),
+        job("d", { status: "downloading" }),
+      ],
+    });
+    await open();
+
+    expect(screen.queryByText(/^Download \d/)).toBeNull();
+    // Retry was all the failed track had.
+    expect(screen.queryByLabelText("More actions for Track b")).toBeNull();
+    expect(await sheetAction("Track s", "Download")).toBeNull();
+    expect(await sheetAction("Track d", "Restart Download")).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop Download" })).toBeTruthy();
   });
 
   describe("saved picks", () => {
@@ -623,7 +653,11 @@ describe("FlowDetailScreen", () => {
     beforeEach(() => {
       mockUser = {
         role: "user",
-        permissions: { accessPlaylists: true, addAlbum: true },
+        permissions: {
+          accessFlows: true,
+          accessPlaylists: true,
+          addAlbum: true,
+        },
       };
     });
 
@@ -706,7 +740,10 @@ describe("FlowDetailScreen", () => {
     });
 
     it("isn't offered without permission to add albums", async () => {
-      mockUser = { role: "user", permissions: { accessPlaylists: true } };
+      mockUser = {
+        role: "user",
+        permissions: { accessFlows: true, accessPlaylists: true },
+      };
       await open();
 
       expect(await sheetAction("Track a", "Add to Library")).toBeNull();
@@ -875,6 +912,13 @@ describe("FlowDetailScreen", () => {
         );
         expect(screen.getByText("Not downloaded")).toBeTruthy();
       });
+    });
+
+    it("can't convert without access to playlists", async () => {
+      mockUser = { role: "user", permissions: { accessFlows: true } };
+      await open();
+
+      expect(screen.queryByText("Save as Playlist")).toBeNull();
     });
 
     it("can't convert a flow with nothing downloaded", async () => {

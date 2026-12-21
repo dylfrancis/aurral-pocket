@@ -16,6 +16,7 @@ import { Text } from "@/components/ui/Text";
 import { ThemedHost } from "@/components/ui/ThemedHost";
 import type { IconKey } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
+import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
   useCreateShareLink,
   useHasUserAccount,
@@ -61,8 +62,14 @@ function ShareSheetContent({
   const { sheet } = useTargetSheet(target, onClose);
   const colors = useColors();
   const hasAccount = useHasUserAccount();
+  const mayShareFiles = useHasPermission()("shareFiles");
+  // As on the web, an account Aurral won't let share files doesn't see the
+  // option. Without a user account it shows, saying how to get one.
+  const showsFiles = !hasAccount || mayShareFiles;
   const { kind } = target.refs;
-  const availability = useShareAvailability(hasAccount ? target.refs : null);
+  const availability = useShareAvailability(
+    hasAccount && mayShareFiles ? target.refs : null,
+  );
   const [shareFiles, setShareFiles] = useState(false);
   const [allowDownload, setAllowDownload] = useState(false);
   const [expiresIn, setExpiresIn] = useState<ShareExpiry>(DEFAULT_EXPIRY);
@@ -107,35 +114,39 @@ function ShareSheetContent({
         title={target.name}
         subtitle={target.caption}
       />
-      <OptionRow label="Share My Files" hosted>
-        <SettingsSwitch
-          value={withFiles}
-          disabled={!canShareFiles || busy}
-          accessibilityLabel="Share My Files"
-          onChange={setShareFiles}
-        />
-      </OptionRow>
-      {!hasAccount ? (
-        <Hint>Sign in with a user account to share files.</Hint>
-      ) : availability.isError ? (
-        <View style={styles.retry}>
-          <Hint tone="warning">{"Couldn't check your Library."}</Hint>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void availability.refetch()}
-            hitSlop={8}
-          >
-            <Text
-              variant="caption"
-              style={[styles.retryLabel, { color: colors.brand }]}
-            >
-              Try Again
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Hint>{files?.hint ?? "Checking your Library…"}</Hint>
-      )}
+      {showsFiles ? (
+        <>
+          <OptionRow label="Share My Files" hosted>
+            <SettingsSwitch
+              value={withFiles}
+              disabled={!canShareFiles || busy}
+              accessibilityLabel="Share My Files"
+              onChange={setShareFiles}
+            />
+          </OptionRow>
+          {!hasAccount ? (
+            <Hint>Sign in with a user account to share files.</Hint>
+          ) : availability.isError ? (
+            <View style={styles.retry}>
+              <Hint tone="warning">{"Couldn't check your Library."}</Hint>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void availability.refetch()}
+                hitSlop={8}
+              >
+                <Text
+                  variant="caption"
+                  style={[styles.retryLabel, { color: colors.brand }]}
+                >
+                  Try Again
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Hint>{files?.hint ?? "Checking your Library…"}</Hint>
+          )}
+        </>
+      ) : null}
       {withFiles ? (
         <>
           <OptionRow label="Allow Downloads" hosted>

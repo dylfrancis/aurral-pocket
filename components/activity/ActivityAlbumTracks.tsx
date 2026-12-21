@@ -13,7 +13,7 @@ type ActivityAlbumTracksProps = {
    * Lists a song awaiting review with its file and decisions. Without it, the
    * song is a row like the rest.
    */
-  review?: { canPreview: boolean };
+  review?: boolean;
 };
 
 export function ActivityAlbumTracks({
@@ -26,13 +26,7 @@ export function ActivityAlbumTracks({
     <View>
       {tracks.map((track) => {
         if (review && track.status === "blocked") {
-          return (
-            <ReviewTrack
-              key={track.id}
-              track={track}
-              canPreview={review.canPreview}
-            />
-          );
+          return <ReviewTrack key={track.id} track={track} />;
         }
         const number = track.trackNumber ?? "";
         return (
@@ -51,18 +45,12 @@ export function ActivityAlbumTracks({
   );
 }
 
-function ReviewTrack({
-  track,
-  canPreview,
-}: {
-  track: ActivityItem;
-  canPreview: boolean;
-}) {
+function ReviewTrack({ track }: { track: ActivityItem }) {
   const colors = useColors();
   const reason = reviewReason(track);
   return (
     <View style={styles.reviewTrack}>
-      <ActivityThumb item={track} canPreview={canPreview} />
+      <ActivityThumb item={track} />
       <View style={styles.meta}>
         <Text variant="body" numberOfLines={1}>
           {track.trackName || track.title}

@@ -7,6 +7,7 @@ import type {
   ActivityStatus,
 } from "@/lib/types/activity";
 import { albumRequestLibraryId } from "@/lib/types/activity";
+import type { User } from "@/lib/types/auth";
 
 /**
  * Aurral's Queue and History, plus a Review view of its own for the tracks
@@ -161,4 +162,27 @@ export function stoppableAlbumId(
   }
   const albumId = albumRequestLibraryId(item);
   return albumId && isActiveAurralStatus(downloadStatus) ? albumId : null;
+}
+
+/** Whether this account asked for the download itself. */
+export function isOwnRequest(
+  item: ActivityItem,
+  userId: number | null | undefined,
+) {
+  return (
+    userId != null &&
+    item.requestedBy != null &&
+    String(item.requestedBy.id) === String(userId)
+  );
+}
+
+/**
+ * Aurral lets a non-admin stop only an album they asked for, and doesn't ask
+ * for addAlbum to do it.
+ */
+export function canStopAlbum(
+  item: ActivityItem,
+  user: Pick<User, "id" | "role"> | null,
+) {
+  return user?.role === "admin" || isOwnRequest(item, user?.id);
 }

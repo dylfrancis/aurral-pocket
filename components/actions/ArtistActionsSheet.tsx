@@ -178,7 +178,7 @@ function LibraryArtistActions({
     await startQueue(items, artistPlayerContext(name, mbid), { shuffled });
   };
 
-  const canMatch = hasPermission("addArtist") && !!artist;
+  const canMatch = hasPermission("editArtistMetadata") && !!artist;
   // As on the artist page: Rescan only for files in the Library or a
   // read-only folder.
   const canRescan = !!artist?.sources?.some(

@@ -1,4 +1,5 @@
 import type { FlowJob, FlowJobStatus } from "@/lib/types/flow";
+import { isOwnRequest } from "@/lib/activity-views";
 import type { ActivityItem } from "@/lib/types/activity";
 
 /**
@@ -49,18 +50,22 @@ export function flowJobControls(
 export type ActivityJobControls = TrackJobControls & {
   jobId: string;
   trackName: string;
+  canRetry: boolean;
 };
 
 export type ActivityJobAccess = {
   userId: number | null;
-  hasPlaylistAccess: boolean;
+  /** `accessPlaylists` or `accessFlows`. */
+  hasCollectionAccess: boolean;
+  /** `addAlbum`, which retrying takes. */
+  canDownload: boolean;
 };
 
 /**
  * The statuses the web offers. The feed reports a downloading or stopping
  * job as "processing", so a stopping one still offers Stop here, which the
- * server accepts. Without accessPlaylists, Aurral lets a user control only the
- * album-track downloads they requested.
+ * server accepts. Without accessPlaylists or accessFlows, Aurral lets a user
+ * control only the album-track downloads they requested.
  */
 export function activityJobControls(
   item: ActivityItem,
@@ -72,20 +77,18 @@ export function activityJobControls(
   if (!active && item.status !== "failed" && item.status !== "cancelled") {
     return null;
   }
+  // A failed or cancelled download offers only Retry.
+  if (!active && !access.canDownload) return null;
   return {
     jobId: item.jobId,
     trackName: item.trackName ?? item.title,
     canStop: active,
+    canRetry: access.canDownload,
     restarts: active,
   };
 }
 
 function canControl(item: ActivityItem, access: ActivityJobAccess) {
-  if (access.hasPlaylistAccess) return true;
-  return (
-    item.playlistId === "library" &&
-    access.userId != null &&
-    item.requestedBy != null &&
-    String(item.requestedBy.id) === String(access.userId)
-  );
+  if (access.hasCollectionAccess) return true;
+  return item.playlistId === "library" && isOwnRequest(item, access.userId);
 }

@@ -1,3 +1,6 @@
+import type { HasPermission } from "@/lib/permissions";
+import type { Permission } from "@/lib/types/auth";
+
 /** The places the tab bar can show, Search aside: it always shows. */
 export const TAB_IDS = [
   "discover",
@@ -23,8 +26,11 @@ export const MAX_CHOSEN_TABS = MAX_TABS - 1;
 /** Always in the bar, so a tab left out stays reachable from Library. */
 export const LOCKED_TAB: TabId = "library";
 
-/** Tabs that read Aurral's playlists: they answer 403 without access. */
-const PLAYLIST_TABS: ReadonlySet<TabId> = new Set(["flow", "playlists"]);
+/** The permission a tab's screens need: they answer 403 without it. */
+const TAB_PERMISSIONS: Partial<Record<TabId, Permission>> = {
+  flow: "accessFlows",
+  playlists: "accessPlaylists",
+};
 
 /** Tabs that become a row at the top of Library home when they're left out. */
 export const LIBRARY_ROW_TABS = ["discover", "flow", "activity"] as const;
@@ -103,8 +109,9 @@ export function normalizeTabBar(value: unknown): TabBarEntry[] {
 }
 
 /** Whether this account may see the tab at all. */
-export function canShowTab(id: TabId, canAccessPlaylists: boolean) {
-  return canAccessPlaylists || !PLAYLIST_TABS.has(id);
+export function canShowTab(id: TabId, hasPermission: HasPermission) {
+  const permission = TAB_PERMISSIONS[id];
+  return !permission || hasPermission(permission);
 }
 
 /**
@@ -113,12 +120,10 @@ export function canShowTab(id: TabId, canAccessPlaylists: boolean) {
  */
 export function shownTabs(
   entries: readonly TabBarEntry[],
-  canAccessPlaylists: boolean,
+  hasPermission: HasPermission,
 ): TabId[] {
   const tabs = entries
-    .filter(
-      (entry) => entry.enabled && canShowTab(entry.id, canAccessPlaylists),
-    )
+    .filter((entry) => entry.enabled && canShowTab(entry.id, hasPermission))
     .map((entry) => entry.id);
   for (let at = tabs.length - 1; tabs.length > MAX_CHOSEN_TABS; at -= 1) {
     if (tabs[at] !== LOCKED_TAB) tabs.splice(at, 1);
@@ -132,13 +137,13 @@ export function shownTabs(
  */
 export function libraryRowTabs(
   entries: readonly TabBarEntry[],
-  canAccessPlaylists: boolean,
+  hasPermission: HasPermission,
 ): LibraryRowTab[] {
-  const shown = shownTabs(entries, canAccessPlaylists);
+  const shown = shownTabs(entries, hasPermission);
   return entries
     .map((entry) => entry.id)
     .filter(isLibraryRowTab)
-    .filter((id) => canShowTab(id, canAccessPlaylists) && !shown.includes(id));
+    .filter((id) => canShowTab(id, hasPermission) && !shown.includes(id));
 }
 
 /**

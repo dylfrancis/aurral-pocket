@@ -47,13 +47,17 @@ describe("activityJobControls", () => {
     inQueue: false,
     ...overrides,
   });
-  const flowUser: ActivityJobAccess = { userId: 7, hasPlaylistAccess: true };
+  const flowUser: ActivityJobAccess = {
+    userId: 7,
+    hasCollectionAccess: true,
+    canDownload: true,
+  };
 
   it.each([
-    ["pending", { canStop: true, restarts: true }],
-    ["processing", { canStop: true, restarts: true }],
-    ["failed", { canStop: false, restarts: false }],
-    ["cancelled", { canStop: false, restarts: false }],
+    ["pending", { canStop: true, canRetry: true, restarts: true }],
+    ["processing", { canStop: true, canRetry: true, restarts: true }],
+    ["failed", { canStop: false, canRetry: true, restarts: false }],
+    ["cancelled", { canStop: false, canRetry: true, restarts: false }],
     ["blocked", null],
     ["completed", null],
   ])("a %s download offers %j", (status, controls) => {
@@ -62,6 +66,26 @@ describe("activityJobControls", () => {
     );
   });
 
+  // Retrying takes addAlbum. Stopping doesn't.
+  it.each([
+    ["pending", { canStop: true, canRetry: false, restarts: true }],
+    ["processing", { canStop: true, canRetry: false, restarts: true }],
+    ["failed", null],
+    ["cancelled", null],
+  ])(
+    "a %s download offers %j without permission to download",
+    (status, controls) => {
+      expect(
+        activityJobControls(download({ status }), {
+          ...flowUser,
+          canDownload: false,
+        }),
+      ).toEqual(
+        controls && { jobId: "j1", trackName: "Idioteque", ...controls },
+      );
+    },
+  );
+
   it("offers nothing on an entry that isn't a track download", () => {
     expect(
       activityJobControls(download({ kind: "album_requested" }), flowUser),
@@ -69,10 +93,11 @@ describe("activityJobControls", () => {
     expect(activityJobControls(download({ jobId: null }), flowUser)).toBeNull();
   });
 
-  describe("without accessPlaylists", () => {
+  describe("without accessPlaylists or accessFlows", () => {
     const libraryUser: ActivityJobAccess = {
       userId: 7,
-      hasPlaylistAccess: false,
+      hasCollectionAccess: false,
+      canDownload: true,
     };
 
     it("controls the user's own album-track download", () => {

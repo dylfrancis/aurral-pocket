@@ -14,14 +14,11 @@ const KIND_ICONS: Record<string, IconKey> = {
   missing_track_search: "search",
 };
 
-type ActivityThumbProps = {
-  item: ActivityItem;
-  /** Aurral plays a track awaiting review only to users with playlist access. */
-  canPreview: boolean;
-};
-
-/** An entry's artwork, which plays the download of a track awaiting review. */
-export function ActivityThumb({ item, canPreview }: ActivityThumbProps) {
+/**
+ * An entry's artwork, which plays the download of a track awaiting review to
+ * someone Aurral lets decide it.
+ */
+export function ActivityThumb({ item }: { item: ActivityItem }) {
   const colors = useColors();
   const artistMbid = activityArtistMbid(item);
 
@@ -37,7 +34,7 @@ export function ActivityThumb({ item, canPreview }: ActivityThumbProps) {
     </View>
   );
 
-  if (!canPreview || item.status !== "blocked" || !item.jobId) {
+  if (!item.canReview || item.status !== "blocked" || !item.jobId) {
     return <View style={styles.thumb}>{artwork}</View>;
   }
   return (

@@ -1743,9 +1743,9 @@ describe("a Library artist with no MBID", () => {
     );
   });
 
-  it("offers no match without permission to add artists", async () => {
+  it("offers no match without permission to edit artist details", async () => {
     (useHasPermission as jest.Mock).mockReturnValue(
-      (permission: string) => permission !== "addArtist",
+      (permission: string) => permission !== "editArtistMetadata",
     );
 
     await renderScreen();

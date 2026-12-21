@@ -72,7 +72,7 @@ export function LibraryScreen() {
   const canAccessPlaylists = hasPermission("accessPlaylists");
   const { entries: tabBar } = useTabBarLayout();
   const categories = [
-    ...libraryRowTabs(tabBar, canAccessPlaylists).map((id): Category => ({
+    ...libraryRowTabs(tabBar, hasPermission).map((id): Category => ({
       icon: TAB_ROW_ICONS[id],
       label: TAB_LABELS[id],
       route: LIBRARY_ROW_ROUTES[id],
