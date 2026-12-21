@@ -26,7 +26,10 @@ function isIncomplete(album: Album) {
 }
 
 /** The map is keyed by Library album id; read it with albumDownloadStatus. */
-export function useDownloadStatuses(albums: Album[] | undefined) {
+export function useDownloadStatuses(
+  albums: Album[] | undefined,
+  pollMs = POLL_MS,
+) {
   const albumIds = (albums ?? [])
     .filter(isIncomplete)
     .map((album) => managedAlbumId(album))
@@ -36,7 +39,7 @@ export function useDownloadStatuses(albums: Album[] | undefined) {
     ...downloadStatusesQuery(albumIds),
     enabled: albumIds.length > 0,
     refetchInterval: (query) =>
-      hasActiveAurralStatus(query.state.data) ? POLL_MS : false,
+      hasActiveAurralStatus(query.state.data) ? pollMs : false,
     refetchIntervalInBackground: false,
   });
 }

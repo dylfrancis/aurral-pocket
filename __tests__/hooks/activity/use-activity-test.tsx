@@ -16,6 +16,17 @@ jest.mock("@/contexts/auth-context", () => ({
 
 jest.mock("@/lib/api/live-socket", () => require("@/test-support/live-socket"));
 
+let mockBackOnTailnet: (() => void) | null = null;
+jest.mock("@/lib/tailscale", () => ({
+  ...jest.requireActual("@/lib/tailscale"),
+  onBackOnTailnet: (callback: () => void) => {
+    mockBackOnTailnet = callback;
+    return () => {
+      mockBackOnTailnet = null;
+    };
+  },
+}));
+
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -25,6 +36,7 @@ import {
   useActivityCounts,
   useActivityPages,
 } from "@/hooks/activity/use-activity";
+import { useReloadWhenBackOnTailnet } from "@/hooks/tailscale/use-reload-when-back-on-tailnet";
 import { getActivityPage } from "@/lib/api/activity";
 import type { ActivityView } from "@/lib/activity-views";
 import type { ActivityItem, ActivityPage } from "@/lib/types/activity";
@@ -184,7 +196,44 @@ describe("useActivityPages", () => {
 
     await rerender({ cause: "flow:flow-1" });
 
-    await waitFor(() => expect(result.current.isError).toBe(true));
+    await waitFor(() => expect(result.current.loadError).not.toBeNull());
+  });
+
+  it("reports a first load that fails, and keeps the rows through a failed refresh", async () => {
+    mockGetActivityPage.mockRejectedValueOnce(new Error("offline"));
+    const { result } = await renderHook(
+      () => useActivityPages("queue", { status: null, cause: null }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.loadError).not.toBeNull());
+
+    await act(() => result.current.refetch());
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.page).toBeDefined();
+
+    mockGetActivityPage.mockRejectedValueOnce(new Error("offline"));
+    await act(() => result.current.refetch());
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.page).toBeDefined();
+  });
+
+  it("loads again once the phone is back on the tailnet", async () => {
+    mockGetActivityPage.mockRejectedValueOnce(new Error("offline"));
+    const { result } = await renderHook(
+      () => {
+        // The app's own, from its root layout.
+        useReloadWhenBackOnTailnet();
+        return useActivityPages("queue", { status: null, cause: null });
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.loadError).not.toBeNull());
+    mockGetActivityPage.mockResolvedValue(page([row("1")]));
+
+    await act(async () => mockBackOnTailnet?.());
+
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    expect(result.current.loadError).toBeNull();
   });
 });
 

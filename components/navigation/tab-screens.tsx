@@ -33,7 +33,7 @@ export function albumsScreen(colors: ScreenColors) {
   );
 }
 
-/** An album, an artist and every page the artist page opens. */
+/** An album, an artist and every page the two open. */
 export function artistScreens(colors: ScreenColors) {
   return [
     <Stack.Screen
@@ -75,6 +75,15 @@ export function artistScreens(colors: ScreenColors) {
       key="artist/favorites"
       name="artist/favorites"
       options={artistFavoritesScreenOptions(colors)}
+    />,
+    <Stack.Screen
+      key="activity"
+      name="activity"
+      options={{
+        title: "Activity",
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+      }}
     />,
   ];
 }

@@ -1,4 +1,9 @@
+jest.mock("@/lib/api/activity", () => ({
+  getActivityPage: jest.fn(),
+}));
+
 jest.mock("@/lib/api/library", () => ({
+  cancelAurralAlbum: jest.fn(() => Promise.resolve({ cancelledJobIds: [] })),
   deleteAurralAlbum: jest.fn(() => Promise.resolve({})),
   deleteLibraryTrack: jest.fn(() => Promise.resolve({ success: true })),
   researchAurralAlbum: jest.fn(() => Promise.resolve(null)),
@@ -189,7 +194,9 @@ import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { PLAYER_FOREGROUND } from "@/components/player/player-colors";
 import { useLibraryAlbum } from "@/hooks/library/use-library-albums";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
+import { getActivityPage } from "@/lib/api/activity";
 import {
+  cancelAurralAlbum,
   deleteAurralAlbum,
   deleteLibraryTrack,
   getAlbumEditions,
@@ -216,9 +223,12 @@ import {
   setSavedLibraryUser,
 } from "@/lib/offline/saved-library";
 import { downloads, fakeFileExists } from "@/test-support/expo-file-system";
-import { libraryKeys } from "@/lib/query-keys";
+import { activityKeys, libraryKeys } from "@/lib/query-keys";
+import type { ActivityItem } from "@/lib/types/activity";
 import type { Album, Track } from "@/lib/types/library";
 
+const mockGetActivityPage = getActivityPage as jest.Mock;
+const mockCancelAurralAlbum = cancelAurralAlbum as jest.Mock;
 const mockUseLibraryAlbum = useLibraryAlbum as jest.Mock;
 const mockUseLibraryTracks = useLibraryTracks as jest.Mock;
 const mockDeleteAurralAlbum = deleteAurralAlbum as jest.Mock;
@@ -250,9 +260,20 @@ const album: Album = {
   statistics: { trackCount: 10, sizeOnDisk: 0, percentOfTracks: 0 },
 };
 
-/** Open the page the way every caller does: through albumRouteParams. */
-async function openAlbumPage(album: Album, artistMbid = "artist-mb") {
-  mockParams = albumRouteParams(album, "Radiohead", artistMbid);
+function serveQueue(items: ActivityItem[], total = items.length) {
+  mockGetActivityPage.mockResolvedValue({ items, total, paused: false });
+}
+
+/**
+ * Open the page the way every caller does: through albumRouteParams, with the
+ * status the calling row showed.
+ */
+async function openAlbumPage(
+  album: Album,
+  artistMbid = "artist-mb",
+  rowStatus?: string,
+) {
+  mockParams = albumRouteParams(album, "Radiohead", artistMbid, rowStatus);
   mockUseLibraryAlbum.mockReturnValue({ data: album });
   const queryClient = new QueryClient({
     // React Query's default 5-minute gc timer outlives the test and keeps
@@ -282,6 +303,9 @@ beforeEach(async () => {
   // clearAllMocks keeps a test's edition, which would list rows in the next.
   mockGetReleaseGroupTracks.mockResolvedValue([]);
   mockGetReleaseGroupPreviews.mockResolvedValue({});
+  // clearAllMocks keeps the last test's answer, whose download would go on.
+  mockGetDownloadStatuses.mockResolvedValue({});
+  serveQueue([]);
   mockGetPluginActions.mockResolvedValue({ actions: [], albumGroups: false });
   mockRunPluginAction.mockResolvedValue("Noted");
   jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
@@ -294,6 +318,347 @@ afterEach(() => {
 });
 
 describe("AlbumDetailScreen", () => {
+  describe("an album on its way to the server", () => {
+    const song = (
+      trackName: string,
+      statusLabel: string,
+      trackNumber: number,
+    ) => ({
+      id: trackName,
+      kind: "track_download",
+      title: `${statusLabel} ${trackName}`,
+      trackName,
+      trackNumber,
+      statusLabel,
+      status:
+        { Downloaded: "completed", Queued: "pending" }[statusLabel] ??
+        "processing",
+      playlistId: "library",
+      libraryAlbumId: "14",
+    });
+    const albumRow = (children: object[]) =>
+      ({
+        ...song("In Rainbows", "Downloading", 1),
+        id: "grab",
+        kind: "album_download",
+        children,
+      }) as unknown as ActivityItem;
+
+    beforeEach(() => {
+      mockGetDownloadStatuses.mockResolvedValue({
+        "14": {
+          status: "downloading",
+          counts: {
+            total: 3,
+            available: 0,
+            pending: 1,
+            downloading: 1,
+            done: 1,
+            cancel_requested: 0,
+          },
+        },
+      });
+      serveQueue([
+        albumRow([
+          song("15 Step", "Downloaded", 1),
+          song("Bodysnatchers", "Downloading", 2),
+          song("Nude", "Queued", 3),
+        ]),
+      ]);
+    });
+
+    it("counts its songs on the chip, and lists each one behind it", async () => {
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      expect(
+        screen.getByText("On your server · Downloading 2 songs"),
+      ).toBeTruthy();
+      expect(screen.getByLabelText("15 Step, Downloaded")).toBeTruthy();
+      expect(screen.getByLabelText("Bodysnatchers, Downloading")).toBeTruthy();
+      expect(screen.getByLabelText("Nude, Queued")).toBeTruthy();
+
+      await fireEvent.press(screen.getByText("Show in Activity"));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/activity"));
+    });
+
+    it("reads its songs again as soon as fewer are left", async () => {
+      const queryClient = await openAlbumPage(album);
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+      expect(screen.getByLabelText("Bodysnatchers, Downloading")).toBeTruthy();
+
+      serveQueue([
+        albumRow([
+          song("15 Step", "Downloaded", 1),
+          song("Bodysnatchers", "Downloaded", 2),
+          song("Nude", "Downloading", 3),
+        ]),
+      ]);
+      mockGetDownloadStatuses.mockResolvedValue({
+        "14": {
+          status: "downloading",
+          counts: {
+            total: 3,
+            available: 0,
+            pending: 0,
+            downloading: 1,
+            done: 2,
+            cancel_requested: 0,
+          },
+        },
+      });
+      // Only the status, as its own poll reads it.
+      await act(() =>
+        queryClient.invalidateQueries({
+          queryKey: libraryKeys.downloadStatusesAll(),
+        }),
+      );
+
+      expect(await screen.findByText("Downloading 1 song")).toBeTruthy();
+      expect(
+        await screen.findByLabelText("Bodysnatchers, Downloaded"),
+      ).toBeTruthy();
+    });
+
+    it("stops the download only once confirmed", async () => {
+      await openAlbumPage(album);
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+      const stop = () =>
+        act(async () => {
+          fireEvent.press(screen.getByText("Stop Download"));
+        });
+
+      jest
+        .spyOn(Alert, "alert")
+        .mockImplementationOnce((_title, _message, buttons) => {
+          buttons?.find((button) => button.style === "cancel")?.onPress?.();
+        });
+      await stop();
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Stop Downloading “In Rainbows”?",
+        undefined,
+        expect.anything(),
+      );
+      expect(mockCancelAurralAlbum).not.toHaveBeenCalled();
+      expect(screen.getByText("Stop Download")).toBeTruthy();
+
+      await stop();
+      expect(mockCancelAurralAlbum).toHaveBeenCalledWith("14");
+      await waitFor(() =>
+        expect(screen.queryByText("Stop Download")).toBeNull(),
+      );
+    });
+
+    it("says when the server won't stop the download, and still shows it", async () => {
+      mockCancelAurralAlbum.mockRejectedValueOnce(new Error("Server error"));
+      await openAlbumPage(album);
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      await act(async () => {
+        fireEvent.press(screen.getByText("Stop Download"));
+      });
+
+      await waitFor(() =>
+        expect(Burnt.toast).toHaveBeenCalledWith({
+          title: "Couldn't stop the download",
+          message: undefined,
+          preset: "error",
+        }),
+      );
+      expect(screen.getByText("Downloading 2 songs")).toBeTruthy();
+    });
+
+    it("shows the songs as loading until the queue answers", async () => {
+      let answer: (page: object) => void = () => {};
+      mockGetActivityPage.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      expect(screen.getByLabelText("Loading")).toBeTruthy();
+      expect(screen.queryByText(/^Couldn’t load|further down/)).toBeNull();
+
+      await act(async () =>
+        answer({
+          items: [albumRow([song("Nude", "Queued", 3)])],
+          total: 1,
+          paused: false,
+        }),
+      );
+      expect(await screen.findByLabelText("Nude, Queued")).toBeTruthy();
+      expect(screen.queryByLabelText("Loading")).toBeNull();
+    });
+
+    it("offers no stop without the permission it takes", async () => {
+      mockHasPermission.mockImplementation((name) => name !== "addAlbum");
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      expect(screen.getByText("Show in Activity")).toBeTruthy();
+      expect(screen.queryByText("Stop Download")).toBeNull();
+    });
+
+    it("says the songs are being added once they've all downloaded", async () => {
+      mockGetDownloadStatuses.mockResolvedValue({
+        "14": {
+          status: "downloading",
+          counts: {
+            total: 3,
+            available: 0,
+            pending: 0,
+            downloading: 0,
+            done: 3,
+            cancel_requested: 0,
+          },
+        },
+      });
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Adding to Library…"));
+
+      expect(screen.getByText(/^The downloads have finished/)).toBeTruthy();
+      expect(screen.queryByText("Stop Download")).toBeNull();
+    });
+
+    it("still shows the download when its songs can't be read", async () => {
+      mockGetActivityPage.mockRejectedValue(new Error("offline"));
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      expect(await screen.findByText("Couldn’t load its songs.")).toBeTruthy();
+      expect(screen.getByText("Stop Download")).toBeTruthy();
+    });
+
+    it("says its songs couldn't be read though an older queue is on hand", async () => {
+      const queryClient = await openAlbumPage(album);
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+      queryClient.setQueryData(activityKeys.downloads(), {
+        items: [],
+        total: 0,
+      });
+
+      mockGetActivityPage.mockRejectedValue(new Error("offline"));
+      await act(() =>
+        queryClient.invalidateQueries({ queryKey: activityKeys.downloads() }),
+      );
+
+      expect(await screen.findByText("Couldn’t load its songs.")).toBeTruthy();
+    });
+
+    it("says where its songs are when the queue is too long to reach them", async () => {
+      serveQueue([], 250);
+      await openAlbumPage(album);
+
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      expect(await screen.findByText(/further down/)).toBeTruthy();
+    });
+
+    it("tells an open sheet when the whole album is in", async () => {
+      const withFile = (id: string, trackName: string) => ({
+        id,
+        trackName,
+        title: trackName,
+        trackNumber: Number(id),
+        hasFile: true,
+        streamPath: `/library/stream/14/${id}`,
+      });
+      const queryClient = await openAlbumPage({
+        ...album,
+        statistics: { trackCount: 1, sizeOnDisk: 0, percentOfTracks: 0 },
+      });
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      mockUseLibraryTracks.mockReturnValue({
+        data: [withFile("1", "15 Step")],
+        isLoading: false,
+      });
+      mockGetDownloadStatuses.mockResolvedValue({
+        "14": { status: "complete" },
+      });
+      await act(() =>
+        queryClient.invalidateQueries({
+          queryKey: libraryKeys.downloadStatusesAll(),
+        }),
+      );
+
+      expect(
+        await screen.findByText("The whole album is in your Library."),
+      ).toBeTruthy();
+      expect(screen.getByText("Complete")).toBeTruthy();
+    });
+
+    it("tells an open sheet when the download ends short", async () => {
+      const queryClient = await openAlbumPage(album);
+      await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+
+      mockGetDownloadStatuses.mockResolvedValue({
+        "14": { status: "partial" },
+      });
+      await act(() =>
+        queryClient.invalidateQueries({
+          queryKey: libraryKeys.downloadStatusesAll(),
+        }),
+      );
+
+      expect(await screen.findByText(/^Nothing is on its way/)).toBeTruthy();
+      expect(screen.queryByText("Nude, Queued")).toBeNull();
+    });
+  });
+
+  // As with no connection: nothing about the download can be read.
+  it.each([
+    ["the status its row showed", "downloading", "Downloading…"],
+    ["its own status without one", undefined, "Monitored"],
+  ])(
+    "shows %s when the album's own can't be read",
+    async (_name, rowStatus, chip) => {
+      mockGetDownloadStatuses.mockRejectedValue(new Error("offline"));
+      mockGetActivityPage.mockRejectedValue(new Error("offline"));
+
+      await openAlbumPage(album, "artist-mb", rowStatus);
+
+      expect(await screen.findByText(chip)).toBeTruthy();
+      if (!rowStatus) return;
+      await fireEvent.press(screen.getByText(chip));
+      expect(await screen.findByText("Couldn’t load its songs.")).toBeTruthy();
+    },
+  );
+
+  it("looks for the download again once one of its songs is asked for", async () => {
+    mockGetDownloadStatuses.mockResolvedValue({ "14": { status: "partial" } });
+    mockUseLibraryTracks.mockReturnValue({
+      data: [
+        {
+          id: "9",
+          mbid: "mb-9",
+          trackName: "Nude",
+          title: "Nude",
+          trackNumber: 3,
+          hasFile: false,
+        },
+      ],
+      isLoading: false,
+    });
+    await openAlbumPage(album);
+    expect(await screen.findByText("Monitored")).toBeTruthy();
+    expect(mockGetActivityPage).not.toHaveBeenCalled();
+
+    mockGetDownloadStatuses.mockResolvedValue({ "14": { status: "queued" } });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Add Nude to Library"));
+    });
+
+    expect(await screen.findByText("Queued")).toBeTruthy();
+  });
+
   describe("an album Aurral manages", () => {
     beforeEach(() => {
       mockGetDownloadStatuses.mockResolvedValue({
@@ -974,6 +1339,8 @@ describe("AlbumDetailScreen", () => {
       });
       expect(screen.getByText("Saving 0 of 2")).toBeTruthy();
       expect(screen.getByLabelText("Saving offline")).toBeTruthy();
+      // The server's chip stays its own.
+      expect(screen.getByText("Monitored")).toBeTruthy();
 
       await act(async () => {
         downloads.shift()!.finish(30_000_000);

@@ -51,7 +51,9 @@ export function ActionsSheetHeader({
 
 /** In place of the actions, while the sheet finds out which it can offer. */
 export function SheetLoading() {
-  return <ActivityIndicator style={styles.loading} />;
+  return (
+    <ActivityIndicator style={styles.loading} accessibilityLabel="Loading" />
+  );
 }
 
 /** In place of the actions, to say why there are none. */
