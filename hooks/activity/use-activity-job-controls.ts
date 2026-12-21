@@ -7,12 +7,14 @@ import type { ActivityItem } from "@/lib/types/activity";
 
 export function useActivityJobControls() {
   const { user } = useAuth();
-  const hasCollectionAccess = canAccessCollections(useHasPermission());
+  const hasPermission = useHasPermission();
+  const hasCollectionAccess = canAccessCollections(hasPermission);
+  const canDownload = hasPermission("addAlbum");
   const userId = user?.id ?? null;
 
   return useCallback(
     (item: ActivityItem) =>
-      activityJobControls(item, { userId, hasCollectionAccess }),
-    [userId, hasCollectionAccess],
+      activityJobControls(item, { userId, hasCollectionAccess, canDownload }),
+    [userId, hasCollectionAccess, canDownload],
   );
 }

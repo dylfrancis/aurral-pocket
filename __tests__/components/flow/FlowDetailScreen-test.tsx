@@ -296,7 +296,7 @@ beforeEach(() => {
   setAuthToken("token");
   mockUser = {
     role: "user",
-    permissions: { accessFlows: true, accessPlaylists: true },
+    permissions: { accessFlows: true, accessPlaylists: true, addAlbum: true },
   };
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
   serve();
@@ -468,6 +468,29 @@ describe("FlowDetailScreen", () => {
 
     expect(retryTrackJob).toHaveBeenCalledWith("b");
     expect(await screen.findByText("Queued")).toBeTruthy();
+  });
+
+  it("offers no download or retry without permission to download, but still stops one", async () => {
+    mockUser = {
+      role: "user",
+      permissions: { accessFlows: true, accessPlaylists: true },
+    };
+    serve({
+      jobs: [
+        job("a"),
+        job("b", { status: "failed" }),
+        job("s", { status: "saved" }),
+        job("d", { status: "downloading" }),
+      ],
+    });
+    await open();
+
+    expect(screen.queryByText(/^Download \d/)).toBeNull();
+    // Retry was all the failed track had.
+    expect(screen.queryByLabelText("More actions for Track b")).toBeNull();
+    expect(await sheetAction("Track s", "Download")).toBeNull();
+    expect(await sheetAction("Track d", "Restart Download")).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop Download" })).toBeTruthy();
   });
 
   describe("saved picks", () => {

@@ -175,6 +175,7 @@ function FlowPage({
   const downloadSaved = useDownloadSavedFlowTracks();
   const hasPermission = useHasPermission();
   const canSaveAsPlaylist = hasPermission("accessPlaylists");
+  const canDownload = hasPermission("addAlbum");
   const pluginActions = usePluginActions("playlist", { playlistId: flow.id });
 
   const [requested, setRequested] = useState<RequestedRun | null>(null);
@@ -366,7 +367,7 @@ function FlowPage({
           icon={nativeIcon("more")}
           accessibilityLabel="More actions"
         >
-          {savedCount > 0 ? (
+          {canDownload && savedCount > 0 ? (
             <Stack.Toolbar.MenuAction
               icon={nativeIcon("download")}
               disabled={isDownloadPending}
@@ -407,6 +408,7 @@ function FlowPage({
       flow.enabled,
       canRefresh,
       canSaveAsPlaylist,
+      canDownload,
       isConvertPending,
       isDownloadPending,
       hasReadyTracks,

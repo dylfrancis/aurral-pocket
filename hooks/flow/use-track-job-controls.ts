@@ -10,6 +10,7 @@ import type {
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
 import { invalidateDownloadState } from "@/hooks/activity/download-state";
+import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { ApiError } from "@/lib/api/client";
 import {
   cancelTrackJob,
@@ -154,22 +155,30 @@ export function useTrackJobMenu(kind: "flow" | "shared") {
   const stopMutate = useStopTrackDownload().mutate;
   const retryMutate = useRetryTrackDownload().mutate;
   const downloadMutate = useDownloadSavedTrack(kind).mutate;
+  // Downloading and retrying take addAlbum. Stopping doesn't.
+  const canDownload = useHasPermission()("addAlbum");
 
-  const actionsFor = useCallback((job: FlowJob): TrackMenuAction[] => {
-    if (job.status === "saved") return [{ id: "download", title: "Download" }];
-    const controls = flowJobControls(job.status);
-    if (!controls) return [];
-    const actions: TrackMenuAction[] = [
-      {
-        id: "retry",
-        title: controls.restarts ? "Restart Download" : "Retry Download",
-      },
-    ];
-    if (controls.canStop) {
-      actions.push({ id: "stop", title: "Stop Download", destructive: true });
-    }
-    return actions;
-  }, []);
+  const actionsFor = useCallback(
+    (job: FlowJob): TrackMenuAction[] => {
+      if (job.status === "saved") {
+        return canDownload ? [{ id: "download", title: "Download" }] : [];
+      }
+      const controls = flowJobControls(job.status);
+      if (!controls) return [];
+      const actions: TrackMenuAction[] = [];
+      if (canDownload) {
+        actions.push({
+          id: "retry",
+          title: controls.restarts ? "Restart Download" : "Retry Download",
+        });
+      }
+      if (controls.canStop) {
+        actions.push({ id: "stop", title: "Stop Download", destructive: true });
+      }
+      return actions;
+    },
+    [canDownload],
+  );
 
   /** False for an action the screen handles itself. */
   const runAction = useCallback(

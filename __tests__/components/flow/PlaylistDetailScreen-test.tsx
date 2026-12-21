@@ -472,7 +472,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   setBaseUrl("http://server");
   setAuthToken("token");
-  mockUser = { role: "user", permissions: { accessPlaylists: true } };
+  mockUser = {
+    role: "user",
+    permissions: { accessPlaylists: true, addAlbum: true },
+  };
   mockCurrentTrackId = null;
   mockOffline = false;
   jest.spyOn(Alert, "alert").mockImplementation(() => {});

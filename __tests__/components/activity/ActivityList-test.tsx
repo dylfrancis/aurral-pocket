@@ -527,6 +527,39 @@ describe("ActivityList", () => {
       await waitFor(() => expect(getByLabelText("Play preview")).toBeTruthy());
       expect(TrackPlayer.pause).toHaveBeenCalled();
     });
+
+    // Aurral plays the held file to whoever may decide it, which a flow's
+    // owner can without playlist access.
+    it("offers a preview on the rows the account may decide", async () => {
+      mockUseHasPermission.mockReturnValue(
+        (permission: string) => permission !== "accessPlaylists",
+      );
+      showPage([
+        makeHistoryItem({
+          id: "blocked-1",
+          kind: "track_download",
+          status: "blocked",
+          jobId: "job-1",
+          canReview: true,
+          sourceFilename: "Some Track.flac",
+          href: null,
+        }),
+        makeHistoryItem({
+          id: "blocked-2",
+          kind: "track_download",
+          status: "blocked",
+          jobId: "job-2",
+          canReview: false,
+          sourceFilename: "Other Track.flac",
+          href: null,
+        }),
+      ]);
+      const { getAllByLabelText } = await renderWithClient(
+        <ActivityList view="review" />,
+      );
+
+      expect(getAllByLabelText("Play preview")).toHaveLength(1);
+    });
   });
 
   it("opens an artist row with the artist's name", async () => {

@@ -49,12 +49,15 @@ export function flowJobControls(
 export type ActivityJobControls = TrackJobControls & {
   jobId: string;
   trackName: string;
+  canRetry: boolean;
 };
 
 export type ActivityJobAccess = {
   userId: number | null;
   /** `accessPlaylists` or `accessFlows`. */
   hasCollectionAccess: boolean;
+  /** `addAlbum`, which retrying takes. */
+  canDownload: boolean;
 };
 
 /**
@@ -73,10 +76,13 @@ export function activityJobControls(
   if (!active && item.status !== "failed" && item.status !== "cancelled") {
     return null;
   }
+  // A failed or cancelled download offers only Retry.
+  if (!active && !access.canDownload) return null;
   return {
     jobId: item.jobId,
     trackName: item.trackName ?? item.title,
     canStop: active,
+    canRetry: access.canDownload,
     restarts: active,
   };
 }

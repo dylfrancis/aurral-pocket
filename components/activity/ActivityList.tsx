@@ -234,7 +234,6 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
           item={entry}
           downloadEntry={downloadEntryFor(entry)}
           hasActions={rowHasActions(entry)}
-          canPreview={canOpenPlaylists}
           showTracks={openAlbumIds.includes(entry.id)}
           onPress={rowPressHandler(entry)}
           onLongPress={() => handleLongPress(entry)}
@@ -244,7 +243,6 @@ export function ActivityList({ view, onSwitchView }: ActivityListProps) {
       savePressHandler,
       downloadEntryFor,
       rowHasActions,
-      canOpenPlaylists,
       openAlbumIds,
       rowPressHandler,
       handleLongPress,

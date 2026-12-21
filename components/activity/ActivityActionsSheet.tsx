@@ -95,7 +95,7 @@ export function ActivityActionsSheet({
         />
       )}
 
-      {trackJob && (
+      {trackJob?.canRetry && (
         <SheetAction
           icon="refresh"
           label={trackJob.restarts ? "Restart Download" : "Retry Download"}

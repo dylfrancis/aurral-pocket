@@ -28,8 +28,13 @@ jest.mock("@/lib/api/flow", () => ({
   getFlowArtworkSource: jest.fn(() => ({ uri: "http://test/cover" })),
 }));
 
+let mockPermissions: Record<string, boolean>;
 jest.mock("@/contexts/auth-context", () => ({
-  useAuth: jest.fn(() => ({ serverUrl: "http://test", token: "token" })),
+  useAuth: jest.fn(() => ({
+    serverUrl: "http://test",
+    token: "token",
+    user: { id: 1, role: "user", permissions: mockPermissions },
+  })),
 }));
 
 jest.mock("@/hooks/use-color-scheme", () => ({
@@ -190,6 +195,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
   mockUseLocalSearchParams.mockReturnValue({ id: "flow-1" });
+  mockPermissions = { accessFlows: true, addAlbum: true };
 });
 
 describe("FlowEditScreen (editing)", () => {
@@ -316,6 +322,14 @@ describe("FlowEditScreen (editing)", () => {
       expect.objectContaining({ autoDownload: true }),
     );
     expect(downloadSavedFlowTracks).toHaveBeenCalledWith("flow-1");
+  });
+
+  it("leaves out automatic downloads without permission to download", async () => {
+    mockPermissions = { accessFlows: true };
+    await renderScreen();
+
+    expect(screen.queryByLabelText("Download Automatically")).toBeNull();
+    expect(screen.getByLabelText("Scrobble Plays")).toBeTruthy();
   });
 
   // Turning a flow off deletes its tracks, so the switch asks first.

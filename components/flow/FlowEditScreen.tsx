@@ -39,6 +39,7 @@ import {
   useSetFlowEnabled,
   useUpdateFlow,
 } from "@/hooks/flow";
+import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { flowStatusQueryOptions } from "@/hooks/flow/use-flow-status";
 import { Fonts, Radius } from "@/constants/theme";
 import { IS_IOS } from "@/constants/platform";
@@ -124,6 +125,8 @@ function FlowEditForm({ existingFlow }: { existingFlow: Flow | null }) {
   const deleteFlow = useDeleteFlow();
   const setEnabled = useSetFlowEnabled();
   const downloadSaved = useDownloadSavedFlowTracks();
+  // Aurral turns Download Automatically off for an account without addAlbum.
+  const canDownload = useHasPermission()("addAlbum");
 
   const [defaultValues] = useState(() =>
     existingFlow
@@ -597,11 +600,13 @@ function FlowEditForm({ existingFlow }: { existingFlow: Flow | null }) {
               accessibilityLabel="Flow On"
             />
           </FlowFormRow>
-          {switchRow(
-            "autoDownload",
-            "Download Automatically",
-            "Off saves new tracks to the flow without downloading them",
-          )}
+          {canDownload
+            ? switchRow(
+                "autoDownload",
+                "Download Automatically",
+                "Off saves new tracks to the flow without downloading them",
+              )
+            : null}
           {switchRow("recordHistory", "Scrobble Plays")}
           {switchRow(
             "showInLibrary",

@@ -186,6 +186,15 @@ describe("ActivityActionsSheet", () => {
     expect(screen.queryByText("Idioteque")).toBeNull();
   });
 
+  it("offers no Retry without permission to download", async () => {
+    mockHasPermission.mockImplementation(
+      (permission) => permission !== "addAlbum",
+    );
+    await openSheet(failedDownload);
+
+    expect(screen.queryByText("Retry Download")).toBeNull();
+  });
+
   it("holds Retry while the retry is sent, so a second tap sends nothing", async () => {
     let answer: () => void = () => {};
     (retryTrackJob as jest.Mock).mockImplementationOnce(
