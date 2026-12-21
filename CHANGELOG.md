@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.19.3](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.2...v0.19.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **album:** show Re-search on albums opened from Library ([#733](https://github.com/dylfrancis/aurral-pocket/issues/733)) ([#749](https://github.com/dylfrancis/aurral-pocket/issues/749)) ([@dylfrancis](https://github.com/dylfrancis)) ([b093eee](https://github.com/dylfrancis/aurral-pocket/commit/b093eee882205df8647f35376b94756673e1070f))
+* **car:** stop Android Auto from rereading the library in a loop ([#726](https://github.com/dylfrancis/aurral-pocket/issues/726)) ([#735](https://github.com/dylfrancis/aurral-pocket/issues/735)) ([@dylfrancis](https://github.com/dylfrancis)) ([f907a85](https://github.com/dylfrancis/aurral-pocket/commit/f907a855beb45f052e73081d2c5cd90c0a15cbf1))
+* **cast:** reconnect to the speaker after the iPhone sleeps ([#727](https://github.com/dylfrancis/aurral-pocket/issues/727)) ([@dylfrancis](https://github.com/dylfrancis)) ([5a7bafd](https://github.com/dylfrancis/aurral-pocket/commit/5a7bafd6a1843bbd6164ff85f3ec14d17d60ee7c))
+* **cast:** show the song's length while casting on Android ([#750](https://github.com/dylfrancis/aurral-pocket/issues/750)) ([@dylfrancis](https://github.com/dylfrancis)) ([b0cb8ce](https://github.com/dylfrancis/aurral-pocket/commit/b0cb8ce37862181cd6ba70d555546665cad31e05))
+* **offline:** keep the saves record in a file ([#736](https://github.com/dylfrancis/aurral-pocket/issues/736)) ([#747](https://github.com/dylfrancis/aurral-pocket/issues/747)) ([@dylfrancis](https://github.com/dylfrancis)) ([76e9e27](https://github.com/dylfrancis/aurral-pocket/commit/76e9e27b8c6718d86296ef99904401957f97dd6d))
+* **player:** check only the next few restored songs at launch ([#744](https://github.com/dylfrancis/aurral-pocket/issues/744)) ([@dylfrancis](https://github.com/dylfrancis)) ([2794de8](https://github.com/dylfrancis/aurral-pocket/commit/2794de8800c7c209121731ef9db1b8a169215793))
+* **player:** restore the queue without waiting on the server ([#723](https://github.com/dylfrancis/aurral-pocket/issues/723)) ([#728](https://github.com/dylfrancis/aurral-pocket/issues/728)) ([@dylfrancis](https://github.com/dylfrancis)) ([0b23288](https://github.com/dylfrancis/aurral-pocket/commit/0b2328833364774b91f30ed07f54e575b8ab739c))
+* **playlists:** skip songs that aren't downloaded ([#724](https://github.com/dylfrancis/aurral-pocket/issues/724)) ([@dylfrancis](https://github.com/dylfrancis)) ([eaa85b5](https://github.com/dylfrancis/aurral-pocket/commit/eaa85b554c0097467923a6583d8eec6927fe6fc7))
+
 ## [0.19.2](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.1...v0.19.2) (2026-12-18)
 
 
