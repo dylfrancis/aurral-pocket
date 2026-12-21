@@ -60,6 +60,7 @@ const OTHER_ROUTES = [
   "artist/releases",
   "artist/top-tracks",
   "artist/songs",
+  "artist/saved-songs",
   "artist/favorites",
   "list/[kind]",
   "editorial/[provider]/[id]",

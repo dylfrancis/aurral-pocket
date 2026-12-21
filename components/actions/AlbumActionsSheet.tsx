@@ -354,7 +354,7 @@ function LibraryAlbumActions({
           onPress={closeThen(saveOffline.onPress)}
         />
       ) : null}
-      {!offline && showArtist ? (
+      {showArtist ? (
         <SheetAction
           icon="artist"
           label="Go to Artist"

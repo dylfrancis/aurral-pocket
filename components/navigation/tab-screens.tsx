@@ -3,6 +3,7 @@ import {
   DETAIL_SCREEN_OPTIONS,
   FULL_BLEED_SCREEN_OPTIONS,
   SEARCH_PLACEHOLDERS,
+  SAVED_ARTIST_SONGS_SCREEN_OPTIONS,
   TOP_TRACKS_SCREEN_OPTIONS,
   artistFavoritesScreenOptions,
   artistListScreenOptions,
@@ -70,6 +71,11 @@ export function artistScreens(colors: ScreenColors) {
       key="artist/songs"
       name="artist/songs"
       options={artistSongsScreenOptions(colors)}
+    />,
+    <Stack.Screen
+      key="artist/saved-songs"
+      name="artist/saved-songs"
+      options={SAVED_ARTIST_SONGS_SCREEN_OPTIONS}
     />,
     <Stack.Screen
       key="artist/favorites"

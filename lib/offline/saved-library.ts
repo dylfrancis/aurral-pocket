@@ -30,6 +30,7 @@ import {
   refreshVolumes,
   type StorageVolume,
 } from "@/lib/offline/storage-volumes";
+import { hasSavedMusicBy } from "@/lib/offline/saved-artist";
 import {
   deleteLyricsFile,
   deleteLyricsFiles,
@@ -107,6 +108,7 @@ import {
   libraryTrackFields,
   type PlayerTrack,
 } from "@/lib/player/track-item";
+import type { SongArtistLink } from "@/lib/song-links";
 import { isGatewayRunning } from "@/lib/tailscale";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 import type { Album, AlbumTrack, Track } from "@/lib/types/library";
@@ -2423,6 +2425,16 @@ export function useSavedAlbum(
   const mbid = link?.mbid ?? null;
   const getAlbum = () => savedAlbumIn(snapshot, ref, mbid);
   return useSyncExternalStore(subscribe, getAlbum, getAlbum);
+}
+
+/**
+ * Whether the phone has any music by an artist, so a link to the artist's page
+ * has something to show offline. False for a null link.
+ */
+export function useHasSavedMusicBy(artist: SongArtistLink | null): boolean {
+  const getHas = () =>
+    !!artist && hasSavedMusicBy(artist, itemsOf(snapshot), savedTrackIds);
+  return useSyncExternalStore(subscribe, getHas, getHas);
 }
 
 /** True when the signed-in account has this track's file on the phone. */

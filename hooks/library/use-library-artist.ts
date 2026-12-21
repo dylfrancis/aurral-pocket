@@ -20,6 +20,13 @@ export function useLibraryArtist(mbid: string | undefined) {
   });
 }
 
+export function canonicalArtistQueryOptions(artistRef: string) {
+  return queryOptions({
+    queryKey: libraryKeys.canonicalArtist(artistRef),
+    queryFn: () => getCanonicalArtist(artistRef),
+  });
+}
+
 /**
  * The artist's canonical row, which has the `coverUrl` the single-artist read
  * lacks.
@@ -28,8 +35,7 @@ export function useCanonicalArtist(artistRef: string | undefined) {
   const { serverUrl, token } = useAuth();
 
   return useQuery({
-    queryKey: libraryKeys.canonicalArtist(artistRef!),
-    queryFn: () => getCanonicalArtist(artistRef!),
+    ...canonicalArtistQueryOptions(artistRef!),
     enabled: !!artistRef && !!serverUrl && !!token,
   });
 }

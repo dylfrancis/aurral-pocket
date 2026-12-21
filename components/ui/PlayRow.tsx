@@ -34,7 +34,7 @@ export function PlayRow({
 
   if (children == null || children === false) {
     return (
-      <View style={styles.row}>
+      <View style={[styles.row, styles.fullWidth]}>
         <PlayShufflePills {...play} />
       </View>
     );
@@ -150,6 +150,11 @@ const styles = StyleSheet.create({
   row: {
     paddingHorizontal: 24,
     paddingVertical: 20,
+  },
+  // The pills share the row's width, so a parent that centers its children
+  // must not shrink it.
+  fullWidth: {
+    alignSelf: "stretch",
   },
   circles: {
     flexDirection: "row",

@@ -14,6 +14,7 @@ type AlbumCategoryListProps<T> = {
   items: T[];
   keyExtractor: (item: T) => string;
   renderItem: (item: T) => React.ReactElement;
+  /** Opens the whole list. Without it, the row holds every item. */
   onNavigate?: (section: ReleaseSection, label: string) => void;
 };
 
@@ -29,7 +30,7 @@ export function AlbumCategoryList<T>({
 
   if (items.length === 0) return null;
 
-  const visible = items.slice(0, MAX_VISIBLE);
+  const visible = onNavigate ? items.slice(0, MAX_VISIBLE) : items;
   const hasMore = items.length > MAX_VISIBLE;
 
   const handleNavigate = onNavigate

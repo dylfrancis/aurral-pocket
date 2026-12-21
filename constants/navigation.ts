@@ -182,6 +182,12 @@ export const TOP_TRACKS_SCREEN_OPTIONS = {
   headerBackButtonDisplayMode: "minimal",
 } as const;
 
+/** An artist's songs saved on the phone, opened from the page offline. */
+export const SAVED_ARTIST_SONGS_SCREEN_OPTIONS = {
+  ...TOP_TRACKS_SCREEN_OPTIONS,
+  title: "Saved Songs",
+} as const;
+
 /** An artist's Library songs, opened from Show All on the artist page. */
 export function artistSongsScreenOptions(colors: ThemeColors) {
   return {

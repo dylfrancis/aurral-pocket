@@ -1,16 +1,21 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import { ArtistDetailLayout } from "@/components/artist/ArtistDetailLayout";
+import { SavedArtistPage } from "@/components/artist/SavedArtistPage";
 import { EmptyState } from "@/components/library/EmptyState";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import {
+  canonicalArtistQueryOptions,
   useCanonicalArtist,
   useLibraryArtist,
 } from "@/hooks/library/use-library-artist";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
 import { isValidMbid } from "@/lib/blocklist";
 import { isLibraryArtistId } from "@/lib/library-read";
+import { useIsOffline } from "@/lib/offline/network";
+import { useHasSavedMusicBy } from "@/lib/offline/saved-library";
 import type { ReleaseSection } from "@/lib/release-groups";
 import type { SimilarArtist } from "@/lib/types/search";
 import { useOpenArtist } from "@/hooks/use-open-artist";
@@ -43,7 +48,38 @@ export function BrowseArtistDetailScreen() {
   return <ArtistPage artistRef={artistRef!} />;
 }
 
+/**
+ * With no connection, the artist's music saved on the phone. An open page the
+ * server filled stays as it is when nothing by the artist is saved.
+ */
 function ArtistPage({ artistRef }: { artistRef: string }) {
+  const { name = "", coverUrl } = useLocalSearchParams<{
+    name?: string;
+    coverUrl?: string;
+  }>();
+  const isOffline = useIsOffline();
+  const artist = { mbid: artistRef, name };
+  const hasSavedMusic = useHasSavedMusicBy(isOffline ? artist : null);
+  const [openedOnline, setOpenedOnline] = useState(!isOffline);
+  if (!isOffline && !openedOnline) setOpenedOnline(true);
+  // Only for the photo the page showed before the connection went.
+  const { data: readArtist } = useQuery({
+    ...canonicalArtistQueryOptions(artistRef),
+    enabled: false,
+  });
+
+  if (!isOffline || (openedOnline && !hasSavedMusic)) {
+    return <ServerArtistPage artistRef={artistRef} />;
+  }
+  return (
+    <SavedArtistPage
+      artist={artist}
+      coverUrl={readArtist?.coverUrl || coverUrl}
+    />
+  );
+}
+
+function ServerArtistPage({ artistRef }: { artistRef: string }) {
   const { name, coverUrl } = useLocalSearchParams<{
     name?: string;
     coverUrl?: string;
