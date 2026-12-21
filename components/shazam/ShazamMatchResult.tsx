@@ -13,13 +13,16 @@ import { Chip } from "@/components/ui/Chip";
 import { Separator } from "@/components/ui/Separator";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
+import type { IconKey } from "@/constants/icons";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
+import { useSongAdd } from "@/hooks/library/use-add-track-to-library";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import { usePlayTrack } from "@/hooks/library/use-play-track";
 import { useAddArtist } from "@/hooks/search/use-add-artist";
 import { useLibraryLookup } from "@/hooks/search/use-library-lookup";
 import { useMatchDetails } from "@/hooks/shazam/use-match-details";
 import { notifyDone, notifyError } from "@/lib/feedback";
+import type { SongDownloadState } from "@/lib/library-downloads";
 import { releaseRouteParams } from "@/lib/library-read";
 import {
   librarySongAlbum,
@@ -92,7 +95,11 @@ export function ShazamMatchResult({
     const album = librarySongAlbum(found, songArtworkUrl);
     return { track, album, playlistTrack: libraryPlaylistTrack(track, album) };
   }, [details?.librarySong, songArtworkUrl]);
-  const playlistTrack = song ? song.playlistTrack : details?.playlistTrack;
+  const missingSong = details?.missingSong ?? null;
+  const playlistTrack = song ? song.playlistTrack : missingSong;
+  const songAdd = useSongAdd(missingSong, {
+    albumMbid: missingSong?.albumMbid,
+  });
 
   const settled = details !== null;
   const album = details?.album ?? null;
@@ -189,24 +196,30 @@ export function ShazamMatchResult({
               {credit}
             </Text>
           )}
-          {settled && (
-            <SongActions
-              title={match.title}
-              onPlay={
-                song
-                  ? () => void play([song.track], song.track, song.album)
-                  : null
-              }
-              onAddToPlaylist={
-                addToPlaylist.canAddToPlaylist && playlistTrack
-                  ? () => addToPlaylist.open(playlistTrack)
-                  : null
-              }
-              onMore={openSongActions ?? null}
-            />
-          )}
         </View>
+        {openSongActions && (
+          <TrackMenuButton trackName={match.title} onPress={openSongActions} />
+        )}
       </Pressable>
+
+      {settled && (
+        <SongActions
+          title={match.title}
+          onPlay={
+            song ? () => void play([song.track], song.track, song.album) : null
+          }
+          libraryAdd={
+            songAdd.canAdd
+              ? { state: songAdd.state, onPress: songAdd.add }
+              : null
+          }
+          onAddToPlaylist={
+            addToPlaylist.canAddToPlaylist && playlistTrack
+              ? () => addToPlaylist.open(playlistTrack)
+              : null
+          }
+        />
+      )}
 
       <Separator style={styles.divider} />
 
@@ -296,77 +309,109 @@ export function ShazamMatchResult({
 }
 
 /**
- * Play needs the library's copy; Add to Playlist works either way, because
- * adding a song the library lacks queues its download.
+ * Play needs the library's copy, and Add to Library takes its place without
+ * one. Add to Playlist works either way, because adding a song the library
+ * lacks queues its download.
  */
 function SongActions({
   title,
   onPlay,
+  libraryAdd,
   onAddToPlaylist,
-  onMore,
 }: {
   title: string;
   onPlay: (() => void) | null;
+  libraryAdd: { state: SongDownloadState; onPress: () => void } | null;
   onAddToPlaylist: (() => void) | null;
-  onMore: (() => void) | null;
 }) {
-  const colors = useColors();
-  if (!onPlay && !onAddToPlaylist) return null;
+  if (!onPlay && !libraryAdd && !onAddToPlaylist) return null;
 
   return (
     <View style={styles.songActions}>
       {onPlay && (
-        <Pressable
-          accessibilityRole="button"
+        <SongButton
+          icon="play"
+          label="Play"
           accessibilityLabel={`Play ${title}`}
           onPress={onPlay}
-          style={({ pressed }) => [
-            styles.songButton,
-            { backgroundColor: colors.brand, opacity: pressed ? 0.8 : 1 },
-          ]}
-        >
-          <AppIcon name="play" size={15} color={colors.buttonPrimaryText} />
-          <Text
-            variant="caption"
-            style={[styles.songButtonText, { color: colors.buttonPrimaryText }]}
-          >
-            Play
-          </Text>
-        </Pressable>
+        />
+      )}
+      {libraryAdd && (
+        <SongButton
+          icon="addToLibrary"
+          label={
+            libraryAdd.state === "downloading"
+              ? "Downloading…"
+              : "Add to Library"
+          }
+          accessibilityLabel={
+            libraryAdd.state === "downloading"
+              ? `Downloading ${title}`
+              : libraryAdd.state === "sending"
+                ? `Adding ${title} to your Library`
+                : `Add ${title} to Library`
+          }
+          busy={libraryAdd.state !== "idle"}
+          onPress={libraryAdd.onPress}
+        />
       )}
       {onAddToPlaylist && (
-        <Pressable
-          accessibilityRole="button"
+        <SongButton
+          icon="addToPlaylist"
+          label="Add to Playlist"
           accessibilityLabel={`Add ${title} to a playlist`}
+          secondary={!!onPlay || !!libraryAdd}
           onPress={onAddToPlaylist}
-          style={({ pressed }) => [
-            styles.songButton,
-            onPlay
-              ? { backgroundColor: colors.brandMuted }
-              : { backgroundColor: colors.brand },
-            { opacity: pressed ? 0.8 : 1 },
-          ]}
-        >
-          <AppIcon
-            name="addToPlaylist"
-            size={16}
-            color={onPlay ? colors.brandStrong : colors.buttonPrimaryText}
-          />
-          <Text
-            variant="caption"
-            style={[
-              styles.songButtonText,
-              {
-                color: onPlay ? colors.brandStrong : colors.buttonPrimaryText,
-              },
-            ]}
-          >
-            {onPlay ? "Playlist" : "Add to Playlist"}
-          </Text>
-        </Pressable>
+        />
       )}
-      {onMore && <TrackMenuButton trackName={title} onPress={onMore} />}
     </View>
+  );
+}
+
+function SongButton({
+  icon,
+  label,
+  accessibilityLabel,
+  secondary = false,
+  busy = false,
+  onPress,
+}: {
+  icon: IconKey;
+  label: string;
+  accessibilityLabel: string;
+  secondary?: boolean;
+  /** Shows a spinner for the icon, and takes no press. */
+  busy?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  const muted = secondary || busy;
+  const color = muted ? colors.brandStrong : colors.buttonPrimaryText;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: busy, busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.songButton,
+        {
+          backgroundColor: muted ? colors.brandMuted : colors.brand,
+          opacity: pressed ? 0.8 : 1,
+        },
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator size={16} color={color} />
+      ) : (
+        <AppIcon name={icon} size={16} color={color} />
+      )}
+      <Text variant="caption" style={[styles.songButtonText, { color }]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -520,6 +565,7 @@ function AlbumRow({
 const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 16,
     paddingHorizontal: 16,
     paddingBottom: 16,
@@ -545,20 +591,25 @@ const styles = StyleSheet.create({
   },
   songActions: {
     flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 6,
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
   },
   songButton: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 10,
   },
+  // Larger text wraps inside its half of the row.
   songButtonText: {
+    flexShrink: 1,
+    textAlign: "center",
     ...Fonts.semiBold,
   },
   divider: {

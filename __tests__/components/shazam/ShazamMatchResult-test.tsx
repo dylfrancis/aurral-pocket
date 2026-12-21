@@ -24,6 +24,8 @@ jest.mock("@/lib/api/search", () => ({
 jest.mock("@/lib/api/library", () => ({
   lookupLibraryArtists: jest.fn(() => Promise.resolve({})),
   getAlbumCover: jest.fn(() => Promise.resolve({ images: [] })),
+  getActiveLibraryDownloads: jest.fn(),
+  requestTrackDownload: jest.fn(),
 }));
 
 jest.mock("@/lib/player/player", () => ({
@@ -85,6 +87,10 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ShazamMatchResult } from "@/components/shazam/ShazamMatchResult";
 import {
+  getActiveLibraryDownloads,
+  requestTrackDownload,
+} from "@/lib/api/library";
+import {
   lookupRecordingsByIsrc,
   MusicBrainzUnavailableError,
   type IsrcRecording,
@@ -95,6 +101,7 @@ import {
   searchLibraryTracks,
 } from "@/lib/api/search";
 import { playAlbumFromTrack } from "@/lib/player/player";
+import { libraryKeys } from "@/lib/query-keys";
 import type { LibrarySearchTrack, StreamingLink } from "@/lib/types/search";
 import type { ShazamMatch } from "@/modules/shazam";
 
@@ -103,6 +110,10 @@ const mockResolveLink = resolveStreamingLink as jest.Mock;
 const mockSearchArtists = searchArtists as jest.Mock;
 const mockSearchLibrary = searchLibraryTracks as jest.Mock;
 const mockPlay = playAlbumFromTrack as jest.Mock;
+const mockGetActive = getActiveLibraryDownloads as jest.Mock;
+const mockRequestTrack = requestTrackDownload as jest.Mock;
+
+const NO_DOWNLOADS = { albums: [], artists: [], tracks: [] };
 
 const BLINDING_LIGHTS: ShazamMatch = {
   title: "Blinding Lights",
@@ -205,7 +216,7 @@ async function renderMatch(
       <ShazamMatchResult match={match} {...handlers} />
     </QueryClientProvider>,
   );
-  return handlers;
+  return { ...handlers, client };
 }
 
 function playlistSheetTrack() {
@@ -221,6 +232,7 @@ beforeEach(() => {
   mockResolveLink.mockResolvedValue(BLINDING_LINK);
   mockSearchLibrary.mockResolvedValue([]);
   mockSearchArtists.mockResolvedValue({ artists: [] });
+  mockGetActive.mockResolvedValue(NO_DOWNLOADS);
 });
 
 afterEach(() => {
@@ -252,7 +264,7 @@ describe("ShazamMatchResult", () => {
       id: "9",
       streamPath: "/library/canonical-stream/4/9",
     });
-    expect(screen.queryByText("Add to Playlist")).toBeNull();
+    expect(screen.queryByText("Add to Library")).toBeNull();
   });
 
   it("adds a song you own to a playlist as the album page does", async () => {
@@ -261,7 +273,7 @@ describe("ShazamMatchResult", () => {
     mockSearchLibrary.mockResolvedValue([LIBRARY_BLINDING]);
     await renderMatch(BLINDING_LIGHTS);
 
-    await fireEvent.press(await screen.findByText("Playlist"));
+    await fireEvent.press(await screen.findByText("Add to Playlist"));
 
     expect(playlistSheetTrack()).toEqual({
       artistName: "The Weeknd",
@@ -296,6 +308,58 @@ describe("ShazamMatchResult", () => {
       albumMbid: "rg-after-hours",
       trackMbid: "rec-blinding",
     });
+  });
+
+  it("adds a song you don't own to the Library, and plays it once it lands", async () => {
+    mockPermissions = { ...mockPermissions, addAlbum: true };
+    mockRequestTrack.mockResolvedValue({ success: true, queued: true });
+    const { client } = await renderMatch(BLINDING_LIGHTS);
+    const add = await screen.findByLabelText("Add Blinding Lights to Library");
+    expect(
+      screen.getByLabelText("Add Blinding Lights to a playlist"),
+    ).toBeTruthy();
+
+    mockGetActive.mockResolvedValue({
+      ...NO_DOWNLOADS,
+      tracks: [
+        {
+          mbid: "rec-blinding",
+          artistName: "The Weeknd",
+          trackName: "Blinding Lights",
+        },
+      ],
+    });
+    await fireEvent.press(add);
+
+    expect(mockRequestTrack).toHaveBeenCalledWith({
+      artistName: "The Weeknd",
+      trackName: "Blinding Lights",
+      albumName: "After Hours",
+      artistMbid: "weeknd",
+      albumMbid: "rg-after-hours",
+      trackMbid: "rec-blinding",
+    });
+    expect(
+      await screen.findByLabelText("Downloading Blinding Lights"),
+    ).toBeDisabled();
+
+    mockGetActive.mockResolvedValue(NO_DOWNLOADS);
+    mockSearchLibrary.mockResolvedValue([LIBRARY_BLINDING]);
+    await act(() =>
+      client.refetchQueries({ queryKey: libraryKeys.activeDownloads() }),
+    );
+
+    expect(await screen.findByLabelText("Play Blinding Lights")).toBeTruthy();
+    expect(screen.queryByText("Downloading…")).toBeNull();
+    expect(screen.queryByText("Add to Library")).toBeNull();
+  });
+
+  it("offers Add to Library to an account without playlists", async () => {
+    mockPermissions = { addAlbum: true };
+    await renderMatch(BLINDING_LIGHTS);
+
+    expect(await screen.findByText("Add to Library")).toBeTruthy();
+    expect(screen.queryByText("Add to Playlist")).toBeNull();
   });
 
   it("shows the album and opens its release page, as held when you own the song", async () => {
@@ -401,12 +465,13 @@ describe("ShazamMatchResult", () => {
     ).toBeTruthy();
   });
 
-  it("offers no playlist or artist adds without the permissions", async () => {
+  it("offers no Library, playlist or artist adds without the permissions", async () => {
     mockPermissions = {};
     await renderMatch(BLINDING_LIGHTS);
 
     // The section label shows once the sheet has settled.
     expect(await screen.findByText("Artist")).toBeTruthy();
+    expect(screen.queryByText("Add to Library")).toBeNull();
     expect(screen.queryByText("Add to Playlist")).toBeNull();
     expect(screen.queryByLabelText("Add The Weeknd")).toBeNull();
   });
