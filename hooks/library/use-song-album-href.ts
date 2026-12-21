@@ -39,7 +39,7 @@ export function useSongAlbumHref(link: SongAlbumLink | null): Href | null {
         ref: link.ref,
         title: link.title,
         // The page names the album's artist from its record, as a song's
-        // credit can differ on a compilation. The record has no MBID for it.
+        // credit can differ on a compilation.
         artistMbid: link.artistMbid ?? "",
         albumMbid: link.mbid ?? "",
         coverUrl: link.coverUrl ?? "",

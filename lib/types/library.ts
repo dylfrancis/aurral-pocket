@@ -121,7 +121,10 @@ export type Album = {
   userFavorite?: boolean;
   /** Canonical read path only. See CanonicalAlbumItem. */
   coverUrl?: string;
-  /** Whole-library album pages and favorites only. The library artist's MBID. */
+  /**
+   * Whole-library album pages, favorites and the one-album read only. The
+   * library artist's MBID.
+   */
   artistMbid?: string;
 };
 
