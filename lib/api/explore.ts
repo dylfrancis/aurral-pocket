@@ -67,13 +67,14 @@ export async function searchBridgeSongs(
 }
 
 /**
- * Five songs leading from one Library song to another, both included. Empty
- * when Aurral can't find a path. `avoid` leaves out up to three songs, for a
- * different mix.
+ * `length` songs, 5 to 20, leading from one Library song to another, both
+ * included. Empty when Aurral can't find that many. `avoid` favors songs other
+ * than these, up to 18, for a different mix.
  */
 export async function bridgeSongs(input: {
   from: number;
   to: number;
+  length: number;
   avoid?: number[];
 }): Promise<LibraryQueueTrack[]> {
   const { tracks } = await api.post<BridgeSongsResponse>(

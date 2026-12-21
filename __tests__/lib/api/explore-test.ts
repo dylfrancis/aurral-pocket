@@ -85,9 +85,9 @@ describe("Explore's requests", () => {
     ],
     [
       "a mix between two songs, avoiding the last one's middle",
-      () => bridgeSongs({ from: 1, to: 2, avoid: [3, 4, 5] }),
+      () => bridgeSongs({ from: 1, to: 2, length: 5, avoid: [3, 4, 5] }),
       "post",
-      ["/library/bridge", { from: 1, to: 2, avoid: [3, 4, 5] }],
+      ["/library/bridge", { from: 1, to: 2, length: 5, avoid: [3, 4, 5] }],
     ],
     [
       "a ZIP saved as the shows' location",

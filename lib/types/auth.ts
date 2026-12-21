@@ -51,6 +51,7 @@ export type ServerFeature =
   | "discoveryPosition"
   | "discoverSongRadio"
   | "songBridge"
+  | "songBridgeLength"
   | "showLocation"
   | "userPermissions"
   // Reviewed, not adopted: pocket has no Friends, Blends, playlist
