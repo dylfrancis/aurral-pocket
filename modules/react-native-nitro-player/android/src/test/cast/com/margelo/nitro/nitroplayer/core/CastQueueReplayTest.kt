@@ -185,6 +185,18 @@ class CastQueueReplayTest {
         assertTrue("problems:\n" + problems.joinToString("\n"), problems.isEmpty())
     }
 
+    /** The app's player shows the song's length, not an empty one it can't seek in. */
+    @Test
+    fun reportsTheSongsLengthWhenTheSpeakerHasNone() {
+        speaker.reportsLength = false
+        val lengths = ArrayList<Double>()
+        core.addOnPlaybackProgressChangeListener { _, duration, _ -> lengths += duration }
+        core.switchToCastPlayer()
+        idle(3_000)
+        assertTrue("no progress reported while casting", lengths.isNotEmpty())
+        assertTrue("lengths reported: $lengths", lengths.all { it == 200.0 })
+    }
+
     /** Pocket and the speaker agree on the song, and the speaker holds the songs that follow it. */
     private fun check(moment: String) {
         val onSpeaker = speaker.currentTrack()
@@ -272,6 +284,9 @@ class FakeSpeaker(
     private var removalsOnTheirWay = 0
     var droppedInserts = 0
         private set
+
+    /** Off: reports no length for its songs, whatever it was told, as a speaker can for a conversion it reads as it comes. */
+    var reportsLength = true
     private val pendingLog = ArrayList<String>()
     private val statusCallbacks = ArrayList<RemoteMediaClient.Callback>()
     private val queueCallbacks = ArrayList<MediaQueue.Callback>()
@@ -383,6 +398,8 @@ class FakeSpeaker(
         return queue.subList(i, minOf(queue.size, i + 2)).map { it.queueItem }
     }
 
+    private fun heard(media: MediaInfo): MediaInfo = media.also { if (!reportsLength) it.writer.setStreamDuration(MediaInfo.UNKNOWN_DURATION) }
+
     private fun playerState(): Int = if (current() != null) MediaStatus.PLAYER_STATE_PLAYING else MediaStatus.PLAYER_STATE_IDLE
 
     private fun log(what: String) {
@@ -401,7 +418,7 @@ class FakeSpeaker(
 
     private fun load(request: MediaLoadRequestData) {
         val data = request.queueData!!
-        val media = data.items!!.map { it.media!! }
+        val media = data.items!!.map { heard(it.media!!) }
         val start = data.startIndex
         log("gets a load of ${media.size} songs")
         schedule(LOAD_MS) {
@@ -420,7 +437,7 @@ class FakeSpeaker(
             log("DROPS an insert of ${items.size} songs sent behind a removal")
             return
         }
-        val media = items.map { it.media!! }
+        val media = items.map { heard(it.media!!) }
         log("gets an insert of ${media.size} songs")
         schedule(EDIT_MS) {
             media.forEach { queue += Entry(nextItemId++, it) }
