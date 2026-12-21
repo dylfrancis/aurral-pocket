@@ -12,7 +12,7 @@ import {
   identifiedArtists,
   librarySearchQuery,
   matchAlbum,
-  matchPlaylistTrack,
+  matchSongRequest,
   pickRecording,
   type MatchAlbum,
   type MatchLookups,
@@ -35,8 +35,8 @@ export type MatchDetails = {
   /** The name the fallback search used. */
   artistQuery: string;
   librarySong: LibrarySearchTrack | null;
-  /** The playlist entry for a song the library doesn't have. */
-  playlistTrack: SharedPlaylistTrack | null;
+  /** What asks Aurral for a song the library doesn't have. */
+  missingSong: SharedPlaylistTrack | null;
   album: MatchAlbum | null;
 };
 
@@ -82,7 +82,7 @@ export function useMatchDetails(match: ShazamMatch): MatchDetails | null {
     // The library changes; the sheet should see it as it is now.
     staleTime: 0,
     // A failure reads as "not in the library", which still offers Add to
-    // Playlist; retrying would hold the whole sheet.
+    // Library and Add to Playlist; retrying would hold the whole sheet.
     retry: false,
   });
 
@@ -117,7 +117,7 @@ export function useMatchDetails(match: ShazamMatch): MatchDetails | null {
     artistSearchFailed: searchQuery.isError,
     artistQuery,
     librarySong,
-    playlistTrack: librarySong ? null : matchPlaylistTrack(match, lookups),
+    missingSong: librarySong ? null : matchSongRequest(match, lookups),
     album: matchAlbum(match, lookups, librarySong),
   };
 }

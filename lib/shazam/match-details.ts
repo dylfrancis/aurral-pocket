@@ -129,10 +129,10 @@ export function findLibraryTrack(
 }
 
 /**
- * The playlist entry for a song the library doesn't have. Adding it queues
- * the song's download. Null without an artist name, which the server needs.
+ * The song as Aurral is asked for it, for a playlist or the Library. Either
+ * queues its download. Null without an artist name, which the server needs.
  */
-export function matchPlaylistTrack(
+export function matchSongRequest(
   match: ShazamMatch,
   { recording, link }: MatchLookups,
 ): SharedPlaylistTrack | null {
