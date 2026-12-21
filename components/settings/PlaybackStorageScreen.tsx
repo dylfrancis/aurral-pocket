@@ -52,16 +52,22 @@ const PLAYBACK_NOTE = [
     : "Quiet tracks stay as they are.",
 ].join(" ");
 
-/** The Storage footer. Save Offline To is explained only where it shows. */
-function storageNote(cardOut: boolean, hasVolumeChoice: boolean): string {
+const CACHE_NOTE = [
+  "The cache holds tracks from your queue that are fetched ahead of time.",
+  "Cache Size limits only the cache, not songs you save offline.",
+  "Clearing the cache keeps the track that’s playing and fetches again from the next one. What you saved offline stays.",
+].join(" ");
+
+/** The Saved Offline footer. Save Offline To is explained only where it shows. */
+function savedOfflineNote(cardOut: boolean, hasVolumeChoice: boolean): string {
   return [
-    "Save Favorites keeps your favorite songs, and albums if you choose, on this phone, and saves new favorites as you add them.",
+    "Songs you save offline can use all the free space on this phone.",
     hasVolumeChoice
       ? cardOut
         ? "The SD card your saves go to isn’t in. Songs saved on it stream until it’s back, and new saves wait for it. Choose Internal Storage to save there instead."
         : "Save Offline To sets where new saves go. Songs already saved stay where they are."
       : null,
-    "Clearing the cache keeps the track that’s playing and fetches again from the next one. What you saved offline stays.",
+    "Save Favorites keeps your favorite songs, and albums if you choose, on this phone, and saves new favorites as you add them.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -315,7 +321,7 @@ export function PlaybackStorageScreen() {
           </SettingsNote>
         </FieldGroup.SectionFooter>
       </FieldGroup.Section>
-      <FieldGroup.Section title="Storage">
+      <FieldGroup.Section title="Cache">
         {row({
           label: "Cache Size",
           trailing: (
@@ -328,6 +334,18 @@ export function PlaybackStorageScreen() {
           ),
         })}
         {row({ label: "Cache", value: formatBytes(cachedBytes) })}
+        {row({
+          key: "clear-cache",
+          label: clearing ? "Clearing…" : "Clear Cache",
+          action: true,
+          disabled: clearing || cachedBytes === 0,
+          onPress: clear,
+        })}
+        <FieldGroup.SectionFooter>
+          <SettingsNote>{CACHE_NOTE}</SettingsNote>
+        </FieldGroup.SectionFooter>
+      </FieldGroup.Section>
+      <FieldGroup.Section title="Saved Offline">
         {row({ label: "Saved Offline", value: formatBytes(savedBytes) })}
         {hasVolumeChoice
           ? row({
@@ -362,15 +380,10 @@ export function PlaybackStorageScreen() {
             />
           ),
         })}
-        {row({
-          key: "clear-cache",
-          label: clearing ? "Clearing…" : "Clear Cache",
-          action: true,
-          disabled: clearing || cachedBytes === 0,
-          onPress: clear,
-        })}
         <FieldGroup.SectionFooter>
-          <SettingsNote>{storageNote(cardOut, hasVolumeChoice)}</SettingsNote>
+          <SettingsNote>
+            {savedOfflineNote(cardOut, hasVolumeChoice)}
+          </SettingsNote>
         </FieldGroup.SectionFooter>
       </FieldGroup.Section>
     </SettingsForm>
