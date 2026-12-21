@@ -25,7 +25,7 @@
     ]
   },
   "dependencies": {
-    "@expo-google-fonts/material-symbols": "^0.4.56",
+    "@expo-google-fonts/material-symbols": "^0.4.57",
     "@expo/material-symbols": "^0.1.1",
     "@expo/ui": "~58.1.0",
     "@hookform/resolvers": "^7.0.22",
