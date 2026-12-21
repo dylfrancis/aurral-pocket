@@ -24,8 +24,13 @@ class NitroMediaItemConverter : MediaItemConverter {
     override fun toMediaItem(mediaQueueItem: MediaQueueItem): MediaItem =
         delegate.toMediaItem(mediaQueueItem)
 
-    override fun toMediaQueueItem(mediaItem: MediaItem): MediaQueueItem =
-        delegate.toMediaQueueItem(ensureMimeType(mediaItem))
+    override fun toMediaQueueItem(mediaItem: MediaItem): MediaQueueItem {
+        val queueItem = delegate.toMediaQueueItem(ensureMimeType(mediaItem))
+        // A conversion has no length the speaker can read, and media3 leaves the length out
+        val durationMs = mediaItem.mediaMetadata.durationMs ?: 0L
+        if (durationMs > 0) queueItem.media?.writer?.setStreamDuration(durationMs)
+        return queueItem
+    }
 
     private fun ensureMimeType(mediaItem: MediaItem): MediaItem {
         val config = mediaItem.localConfiguration ?: return mediaItem

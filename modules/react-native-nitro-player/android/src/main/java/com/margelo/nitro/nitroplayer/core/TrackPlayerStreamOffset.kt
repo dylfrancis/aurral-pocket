@@ -164,9 +164,10 @@ internal fun TrackPlayerCore.isStreamSwapReport(mediaItem: MediaItem): Boolean {
 
 /** The current track's length, 0 when unknown. A converted stream's own length runs from where it restarted. */
 internal fun TrackPlayerCore.trackDurationMs(): Long {
-    val known = getCurrentTrack()?.duration?.takeIf { it > 0 }
-    if (known != null && currentPlaysStream()) return (known * 1000).toLong()
-    return exo.duration.coerceAtLeast(0L)
+    val knownMs = getCurrentTrack()?.duration?.takeIf { it > 0 }?.let { (it * 1000).toLong() }
+    if (knownMs != null && currentPlaysStream()) return knownMs
+    // A Cast device can report no length for a conversion, even when told it
+    return exo.duration.takeIf { it > 0 } ?: knownMs ?: 0L
 }
 
 /** Where a stream of [track] asked for at [positionMs] starts. */

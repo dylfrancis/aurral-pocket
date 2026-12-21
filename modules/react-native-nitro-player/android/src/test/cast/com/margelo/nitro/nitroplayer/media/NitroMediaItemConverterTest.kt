@@ -2,6 +2,7 @@ package com.margelo.nitro.nitroplayer.media
 
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.google.android.gms.cast.MediaInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,15 +14,23 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class NitroMediaItemConverterTest {
-    private fun castItem(url: String) =
-        NitroMediaItemConverter().toMediaQueueItem(
-            MediaItem
-                .Builder()
-                .setMediaId("pl:a")
-                .setUri(url)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle("Song a").setArtworkUri(android.net.Uri.parse("http://10.0.0.2/cover/a")).build())
-                .build(),
-        )
+    private fun castItem(
+        url: String,
+        durationMs: Long? = null,
+    ) = NitroMediaItemConverter().toMediaQueueItem(
+        MediaItem
+            .Builder()
+            .setMediaId("pl:a")
+            .setUri(url)
+            .setMediaMetadata(
+                MediaMetadata
+                    .Builder()
+                    .setTitle("Song a")
+                    .setArtworkUri(android.net.Uri.parse("http://10.0.0.2/cover/a"))
+                    .setDurationMs(durationMs)
+                    .build(),
+            ).build(),
+    )
 
     @Test
     fun theSpeakerGetsTheTypeAndCoverTheAppNamed() {
@@ -37,5 +46,12 @@ class NitroMediaItemConverterTest {
 
         assertEquals("audio/mpeg", media.contentType)
         assertEquals("http://10.0.0.2/cover/a", media.metadata!!.images.single().url.toString())
+    }
+
+    /** A conversion reaches the speaker with no length it can read. */
+    @Test
+    fun theSpeakerGetsTheSongsLength() {
+        assertEquals(213_000L, castItem("https://relay.test/k-a#type=audio%2Fmpeg", durationMs = 213_000L).media!!.streamDuration)
+        assertEquals(MediaInfo.UNKNOWN_DURATION, castItem("https://relay.test/k-a#type=audio%2Fmpeg").media!!.streamDuration)
     }
 }
