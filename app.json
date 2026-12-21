@@ -89,6 +89,7 @@
       ],
       "./plugins/with-background-audio.js",
       "./plugins/with-optional-hardware-features.js",
+      "./plugins/with-apk-per-abi.js",
       "./plugins/with-user-ca-trust.js",
       "./plugins/with-car-audio.js",
       [
