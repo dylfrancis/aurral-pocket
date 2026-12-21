@@ -3,7 +3,7 @@ import {
   queueTrackToPlayerTrack,
   type PlayerTrack,
 } from "@/lib/player/track-item";
-import type { SongPageLinks } from "@/lib/song-links";
+import { songPageLinks, type SongPageLinks } from "@/lib/song-links";
 import type {
   FlowJob,
   PlaylistRecommendation,
@@ -114,19 +114,14 @@ export function recommendationPendingJob(
 export function recommendationLinks(
   track: PlaylistRecommendation,
 ): SongPageLinks {
-  return {
-    album: track.albumMbid
-      ? {
-          ref: null,
-          mbid: track.albumMbid,
-          title: track.albumName ?? "",
-          artistName: track.artistName,
-          artistMbid: track.artistMbid,
-          coverUrl: null,
-        }
-      : null,
-    artist: track.artistMbid
-      ? { mbid: track.artistMbid, name: track.artistName }
-      : null,
-  };
+  return songPageLinks(
+    {
+      album: track.albumName ?? "",
+      artist: track.artistName,
+      albumMbid: track.albumMbid,
+      artistMbid: track.artistMbid,
+      coverPath: null,
+    },
+    null,
+  );
 }

@@ -247,6 +247,8 @@ jest.mock("@/lib/api/library", () => ({
   deleteLibraryTrack: jest.fn(),
   getCanonicalAlbumTracks: jest.fn(),
   getLibraryFavorites: jest.fn(),
+  getReleaseGroup: jest.fn(),
+  lookupLibraryAlbums: jest.fn(),
   requestTrackDownload: jest.fn(),
   updateLibraryFavorites: jest.fn(),
 }));
@@ -277,6 +279,8 @@ import {
   deleteLibraryTrack,
   getCanonicalAlbumTracks,
   getLibraryFavorites,
+  getReleaseGroup,
+  lookupLibraryAlbums,
   requestTrackDownload,
   updateLibraryFavorites,
 } from "@/lib/api/library";
@@ -304,11 +308,16 @@ import {
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import type { FlowJob } from "@/lib/types/flow";
-import type { LibraryQueueTrack, Track } from "@/lib/types/library";
+import type {
+  LibraryQueueTrack,
+  ReleaseGroupDetails,
+  Track,
+} from "@/lib/types/library";
 import { flowKeys } from "@/lib/query-keys";
 import * as Burnt from "burnt";
 import {
   forgetSavedLibrary,
+  saveAlbum,
   setSavedLibraryUser,
 } from "@/lib/offline/saved-library";
 import { forgetAudioCache } from "@/lib/offline/audio-cache";
@@ -334,6 +343,8 @@ const mockDeleteLibraryTrack = deleteLibraryTrack as jest.Mock;
 const mockGetLyrics = getLyrics as jest.Mock;
 const mockGetPluginActions = getPluginActions as jest.Mock;
 const mockRunPluginAction = runPluginAction as jest.Mock;
+const mockLookupAlbums = lookupLibraryAlbums as jest.Mock;
+const mockReleaseGroup = getReleaseGroup as jest.Mock;
 
 function track(id: string, name: string): Track {
   return {
@@ -404,6 +415,8 @@ beforeEach(() => {
   mockUpdateLibraryFavorites.mockResolvedValue({ changedIds: [] });
   mockGetLyrics.mockResolvedValue(null);
   mockGetPluginActions.mockResolvedValue({ actions: [], albumGroups: false });
+  mockLookupAlbums.mockResolvedValue({});
+  mockReleaseGroup.mockRejectedValue(new Error("Metadata unavailable"));
 });
 
 // Songs added to the queue would stay for the next test's album.
@@ -455,6 +468,15 @@ const alison: PlayerTrack = {
   favorite: { kind: "flow-song", key: "flow-1:job-1" },
 };
 
+const WEEKLY_FLOW = {
+  albumTitle: "Weekly Flow",
+  artistName: "",
+  coverPath: null,
+  artworkUrl: null,
+  albumMbid: null,
+  artistMbid: null,
+};
+
 /** `job` is the flow page's copy of the track. */
 async function renderPlayingAlison(job?: Partial<FlowJob>) {
   const utils = await renderScreen();
@@ -477,16 +499,7 @@ async function renderPlayingAlison(job?: Partial<FlowJob>) {
   }
   // A new copy, as a flow page builds the track at each tap, so the screen
   // reads the page's job when the playing track changes.
-  await act(() =>
-    playQueueFrom([{ ...alison }], alison.id, {
-      albumTitle: "Weekly Flow",
-      artistName: "",
-      coverPath: null,
-      artworkUrl: null,
-      albumMbid: null,
-      artistMbid: null,
-    }),
-  );
+  await act(() => playQueueFrom([{ ...alison }], alison.id, WEEKLY_FLOW));
   return utils;
 }
 
@@ -1267,6 +1280,155 @@ describe("NowPlayingScreen", () => {
 
     await fireEvent.press(getByLabelText("Pause"));
     expect(player.pause).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("NowPlayingScreen Go to Album", () => {
+  // A flow's or playlist's song names its album only by release group.
+  const souvlakiSong: PlayerTrack = { ...alison, albumMbid: "rg-souvlaki" };
+  const SOUVLAKI: ReleaseGroupDetails = {
+    id: "rg-souvlaki",
+    title: "Souvlaki",
+    "primary-type": "Album",
+    "secondary-types": [],
+    "first-release-date": "1993-05-17",
+    "artist-credit": [
+      { name: "Slowdive", artist: { id: "slowdive-mb", name: "Slowdive" } },
+    ],
+  };
+  const IN_LIBRARY = {
+    "rg-souvlaki": {
+      libraryAlbumId: "31",
+      libraryArtistId: "9",
+      status: "available",
+      ownedTrackMbids: [],
+    },
+  };
+
+  /** Holds the album lookup until the test answers it. */
+  async function renderPlayingSouvlaki() {
+    let answerLookup: (value: object) => void = () => {};
+    mockLookupAlbums.mockReturnValue(
+      new Promise((resolve) => {
+        answerLookup = resolve;
+      }),
+    );
+    mockReleaseGroup.mockResolvedValue(SOUVLAKI);
+    const utils = await renderScreen();
+    await act(() =>
+      playQueueFrom([{ ...souvlakiSong }], souvlakiSong.id, WEEKLY_FLOW),
+    );
+    return {
+      ...utils,
+      answerLookup: (value: object) => act(async () => answerLookup(value)),
+    };
+  }
+
+  it.each([
+    {
+      when: "the Library has it",
+      lookup: IN_LIBRARY,
+      href: {
+        pathname: "/(app)/(tabs)/(library)/album/[ref]",
+        params: expect.objectContaining({
+          ref: "31",
+          albumMbid: "rg-souvlaki",
+          title: "Souvlaki",
+        }),
+      },
+    },
+    {
+      when: "the Library doesn't",
+      lookup: {},
+      href: {
+        pathname: "/(app)/(tabs)/(library)/release/[mbid]",
+        params: expect.objectContaining({
+          mbid: "rg-souvlaki",
+          title: "Souvlaki",
+          artistName: "Slowdive",
+        }),
+      },
+    },
+  ])(
+    "opens a playlist song's album when $when, under the player, once the lookups answer",
+    async ({ lookup, href }) => {
+      const { getByLabelText, answerLookup } = await renderPlayingSouvlaki();
+
+      expect(getByLabelText("Go to Album")).toBeDisabled();
+      expect(mockLookupAlbums).toHaveBeenCalledWith(["rg-souvlaki"]);
+      await answerLookup(lookup);
+      await fireEvent.press(getByLabelText("Go to Album"));
+
+      expectLeftFor(href);
+    },
+  );
+
+  it("opens a playlist song's album from its title once the lookups answer", async () => {
+    const { getByLabelText, queryByLabelText, answerLookup } =
+      await renderPlayingSouvlaki();
+
+    expect(queryByLabelText("View album Souvlaki")).toBeNull();
+    await answerLookup(IN_LIBRARY);
+    await fireEvent.press(getByLabelText("View album Souvlaki"));
+
+    expectLeftFor({
+      pathname: "/(app)/(tabs)/(library)/album/[ref]",
+      params: expect.objectContaining({ ref: "31" }),
+    });
+  });
+
+  describe("offline", () => {
+    const KID_A_ROUTE = {
+      title: "Kid A",
+      artistName: "Radiohead",
+      artistMbid: "artist-mb-1",
+      albumMbid: "album-mb-1",
+      coverUrl: "",
+      libraryAlbumId: "canonical-album-1",
+      artistId: "",
+    };
+
+    beforeEach(() => setSavedLibraryUser(1));
+
+    // The screen is still up, and follows the saves as they go.
+    afterEach(async () => {
+      mockOffline = false;
+      await act(async () => {
+        await forgetSavedLibrary();
+        await setSavedLibraryUser(null);
+      });
+    });
+
+    it("opens the album saved on the phone in the Library tab, and no artist", async () => {
+      await act(async () => {
+        saveAlbum({
+          ref: "canonical-album-1",
+          route: KID_A_ROUTE,
+          tracks: albumTracks,
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+      });
+      // Android saves one file at a time, so each lands before the next.
+      await act(async () => {
+        while (downloads.length > 0) {
+          downloads.shift()!.finish(1_000);
+          for (let i = 0; i < 10; i++) {
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+        }
+      });
+      mockOffline = true;
+      const { getByLabelText, queryByLabelText } = await renderPlaying();
+
+      expect(queryByLabelText("Go to Artist")).toBeNull();
+      expect(queryByLabelText("View artist Radiohead")).toBeNull();
+      await fireEvent.press(getByLabelText("Go to Album"));
+
+      expectLeftFor({
+        pathname: "/(app)/(tabs)/(library)/album/[ref]",
+        params: { ref: "canonical-album-1", ...KID_A_ROUTE },
+      });
+    });
   });
 });
 

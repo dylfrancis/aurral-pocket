@@ -1,4 +1,4 @@
-import { usePreventRemove, useRouter, type Href } from "expo-router";
+import { usePreventRemove, useRouter } from "expo-router";
 import {
   useCallback,
   useEffect,
@@ -93,7 +93,12 @@ import { useLyricsKeepAwake } from "@/hooks/player/use-lyrics-keep-awake";
 import { useSwipeToSkip } from "@/hooks/player/use-swipe-to-skip";
 import { useTrackLyrics } from "@/hooks/player/use-track-lyrics";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
+import {
+  useSongPages,
+  type SongPageHref,
+} from "@/hooks/library/use-song-pages";
 import type { TrackFavorite } from "@/lib/api/library";
+import { inTab } from "@/lib/app-navigation";
 import {
   next,
   previous,
@@ -113,6 +118,8 @@ import {
   queueEntryId,
   type PlayerTrack,
 } from "@/lib/player/track-item";
+import { songPageLinks } from "@/lib/song-links";
+import { TAB_GROUPS } from "@/lib/tab-bar";
 
 /** Each repeat tap steps to the next mode: queue, then track, then off. */
 const NEXT_REPEAT_MODE: Record<RepeatMode, RepeatMode> = {
@@ -282,18 +289,22 @@ export function NowPlayingScreen() {
 
   const isPlaying = state === "playing" || state === "buffering";
   useLyricsKeepAwake(!!track && showLyrics, isPlaying);
-  // Never the queue's artist: Play Next, Add to Queue and Autoplay bring in
-  // other artists' songs.
+  // Never the queue's: Play Next, Add to Queue and Autoplay bring in other
+  // artists' songs.
   const artistMbid = track?.artistMbid ?? null;
+  const pages = useSongPages(songPageLinks(track, null));
+  const albumHref = pages.album?.href ?? null;
+  const artistHref = pages.artist?.href ?? null;
 
   // The player sits over the tabs, so it must go before a page can show. The
-  // paths name the library group — a bare /artist/[mbid] resolves into
+  // pages open in the Library tab: a bare /artist/[mbid] resolves into
   // (activity), the first group with the route. navigate, not push: repeated
   // taps must not stack duplicate pages. On Android, Settings can
   // sit between the player and the tabs, so it pops back down to the tabs.
   const leaveFor = useCallback(
-    (href: Href) =>
+    (page: SongPageHref) =>
       leave(() => {
+        const href = inTab(TAB_GROUPS.library, page);
         if (IS_ANDROID) {
           router.dismissTo(href);
           return;
@@ -303,32 +314,12 @@ export function NowPlayingScreen() {
       }),
     [leave, router],
   );
-
   const openArtist = useCallback(() => {
-    if (!artistMbid) return;
-    leaveFor({
-      pathname: "/(app)/(tabs)/(library)/artist/[mbid]",
-      // An artist outside the library opens the Browse page, which takes its
-      // title from the route.
-      params: { mbid: artistMbid, name: track?.artist ?? "" },
-    });
-  }, [artistMbid, track?.artist, leaveFor]);
-
-  // Only tracks with an album page: a playlist download has none.
+    if (artistHref) leaveFor(artistHref);
+  }, [artistHref, leaveFor]);
   const openAlbum = useCallback(() => {
-    if (!track?.albumRef) return;
-    leaveFor({
-      pathname: "/(app)/(tabs)/(library)/album/[ref]",
-      params: {
-        ref: track.albumRef,
-        title: track.album,
-        artistName: track.artist,
-        artistMbid: artistMbid ?? "",
-        albumMbid: track.albumMbid ?? "",
-        coverUrl: track.coverPath ?? "",
-      },
-    });
-  }, [track, artistMbid, leaveFor]);
+    if (albumHref) leaveFor(albumHref);
+  }, [albumHref, leaveFor]);
 
   const addToPlaylist = useAddToPlaylist();
   const addToLibrary = useAddTrackToLibrary();
@@ -358,10 +349,15 @@ export function NowPlayingScreen() {
   if (track && addToPlaylist.canAddToPlaylist && track.artist) {
     menuActions.push({ id: "playlist", title: "Add to Playlist" });
   }
-  if (track?.albumRef) {
-    menuActions.push({ id: "album", title: "Go to Album" });
+  if (pages.album) {
+    menuActions.push({
+      id: "album",
+      title: "Go to Album",
+      // Until the lookups say which page the album has.
+      disabled: !albumHref,
+    });
   }
-  if (artistMbid) {
+  if (artistHref) {
     menuActions.push({ id: "artist", title: "Go to Artist" });
   }
   const share = useShareSheet();
@@ -497,8 +493,8 @@ export function NowPlayingScreen() {
                   <TrackTitles
                     track={track}
                     align="start"
-                    onTitlePress={track.albumRef ? openAlbum : undefined}
-                    onArtistPress={artistMbid ? openArtist : undefined}
+                    onTitlePress={albumHref ? openAlbum : undefined}
+                    onArtistPress={artistHref ? openArtist : undefined}
                   />
                 </Animated.View>
               ) : (
@@ -523,8 +519,8 @@ export function NowPlayingScreen() {
                     <TrackTitles
                       track={track}
                       align="center"
-                      onTitlePress={track.albumRef ? openAlbum : undefined}
-                      onArtistPress={artistMbid ? openArtist : undefined}
+                      onTitlePress={albumHref ? openAlbum : undefined}
+                      onArtistPress={artistHref ? openArtist : undefined}
                     />
                   </Animated.View>
                   <View style={styles.artSpacer} />

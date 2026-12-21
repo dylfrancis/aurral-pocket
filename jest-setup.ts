@@ -54,16 +54,21 @@ jest.mock("expo-crypto", () => ({
 // The track menu is native SwiftUI or Compose, which can't render under Jest.
 // It stands in as a group labelled like its trigger, holding a plain button per
 // action that carries the action's title, then one per plugin action, then one
-// per trailing action.
+// per trailing action. A disabled action can't be picked, as in the real menu.
 jest.mock("@/components/player/TrackMenu", () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
   const React = require("react");
   const { Pressable, Text, View } = require("react-native");
   /* eslint-enable @typescript-eslint/no-require-imports */
-  const button = (key: string, title: string, onPress: () => void) =>
+  const button = (
+    key: string,
+    title: string,
+    onPress: () => void,
+    disabled = false,
+  ) =>
     React.createElement(
       Pressable,
-      { key, accessibilityLabel: title, onPress },
+      { key, accessibilityLabel: title, disabled, onPress },
       React.createElement(Text, null, title),
     );
   return {
@@ -77,13 +82,23 @@ jest.mock("@/components/player/TrackMenu", () => {
         View,
         { accessibilityLabel: "More actions" },
         actions.map((action: any) =>
-          button(action.id, action.title, () => onAction(action.id)),
+          button(
+            action.id,
+            action.title,
+            () => onAction(action.id),
+            action.disabled,
+          ),
         ),
         pluginActions.map((action: any) =>
-          button(action.key, action.label, action.run),
+          button(action.key, action.label, action.run, action.running),
         ),
         trailingActions.map((action: any) =>
-          button(action.id, action.title, () => onAction(action.id)),
+          button(
+            action.id,
+            action.title,
+            () => onAction(action.id),
+            action.disabled,
+          ),
         ),
       ),
   };
