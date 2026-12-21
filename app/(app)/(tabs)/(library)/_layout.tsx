@@ -126,14 +126,6 @@ export default function LibraryLayout() {
             headerBackButtonDisplayMode: "minimal",
           }}
         />
-        <Stack.Screen
-          name="activity"
-          options={{
-            title: "Activity",
-            headerLargeTitleEnabled: true,
-            headerBackButtonDisplayMode: "minimal",
-          }}
-        />
       </TabStack>
     </MiniPlayerHost>
   );

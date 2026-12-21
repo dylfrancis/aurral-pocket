@@ -18,27 +18,27 @@ jest.mock("@/components/activity/ActivityList", () => {
 
 import { Stack } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import LibraryActivityScreen from "@/app/(app)/(tabs)/(library)/activity";
+import ActivityPageScreen from "@/app/(app)/(tabs)/(activity,discover,favorites,flow,library,offline,playlists,recent,search)/activity";
 
-it("switches Activity's view in place under Library", async () => {
-  const library = await renderRouter(
+it("switches a pushed Activity page's view in place", async () => {
+  const page = await renderRouter(
     {
       _layout: () => <Stack />,
       index: () => null,
-      activity: LibraryActivityScreen,
+      activity: ActivityPageScreen,
     },
     { initialUrl: "/activity" },
   );
   expect(screen.getByText("Showing queue")).toBeTruthy();
   // The stack's screens, under expo-router's own root.
   const stackKeys = () =>
-    library.getRouterState()!.routes[0].state!.routes.map((route) => route.key);
+    page.getRouterState()!.routes[0].state!.routes.map((route) => route.key);
   const opened = stackKeys();
 
   await fireEvent.press(screen.getByText("Showing queue"));
 
   expect(await screen.findByText("Showing review")).toBeTruthy();
-  expect(library.getPathnameWithParams()).toBe("/activity?view=review");
+  expect(page.getPathnameWithParams()).toBe("/activity?view=review");
   // The same screen, so neither a push nor a replace animates.
   expect(stackKeys()).toEqual(opened);
 });

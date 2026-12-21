@@ -236,6 +236,20 @@ export type DownloadStatusValue = LidarrDownloadStatus | AurralAlbumStatus;
 export type DownloadStatusEntry = {
   status: DownloadStatusValue;
   releaseDate?: string | null;
+  counts?: DownloadStatusCounts;
+};
+
+/**
+ * An album's monitored songs by where they stand. `done` ones have downloaded
+ * and wait for the scan that makes them `available`.
+ */
+export type DownloadStatusCounts = {
+  total: number;
+  available: number;
+  pending: number;
+  downloading: number;
+  done: number;
+  cancel_requested: number;
 };
 
 /**

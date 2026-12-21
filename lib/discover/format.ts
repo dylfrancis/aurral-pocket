@@ -5,6 +5,10 @@ export function formatTrackCount(count: number): string {
   return `${count} track${count === 1 ? "" : "s"}`;
 }
 
+export function formatSongCount(count: number): string {
+  return `${count} song${count === 1 ? "" : "s"}`;
+}
+
 export function parseCalendarDate(value?: string | null): Date | null {
   if (!value) return null;
   const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
