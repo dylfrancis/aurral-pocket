@@ -239,6 +239,20 @@ export function currentPosition(): number {
   return player.lastProgress?.position ?? player.progressSnapshot.position;
 }
 
+/**
+ * The current track and up to `ahead` after it. Repeat all wraps around to the
+ * top.
+ */
+export function currentAndNext(ahead: number): PlayerTrack[] {
+  const index = entryIndex(entryIdOf(player.displayedTrack));
+  if (index < 0) return [];
+  const following = player.queueOrder.slice(index);
+  if (player.repeatMode === "all") {
+    following.push(...player.queueOrder.slice(0, index));
+  }
+  return following.slice(0, 1 + ahead);
+}
+
 /** Repeat all wraps around to the top. */
 export function trackAfter(current: PlayerTrack): PlayerTrack | null {
   const index = entryIndex(queueEntryId(current));

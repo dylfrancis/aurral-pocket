@@ -78,6 +78,8 @@ export type PlayerTrack = PlayerClip & {
    * once the track starts or is passed over.
    */
   added?: boolean;
+  /** Queued by an earlier run of the app, so its file may be gone since. */
+  restored?: true;
   /**
    * A second or later copy of a song in the queue: the id the engine knows
    * this copy by, such as "72#2". Absent elsewhere, where `id` serves.
