@@ -34,6 +34,8 @@ type ArtistHeroProps = {
   coverPending?: boolean;
   /** Shown under the name. Omitted while the artist loads or with no count. */
   listeners?: number | null;
+  /** Shown under the name in place of the listeners. */
+  note?: string;
   scrollY?: SharedValue<number>;
   refreshing?: boolean;
   inLibrary: boolean | undefined;
@@ -50,6 +52,7 @@ export function ArtistHero({
   artist,
   coverPending,
   listeners,
+  note,
   scrollY,
   refreshing,
   inLibrary,
@@ -64,6 +67,11 @@ export function ArtistHero({
   const { width } = useWindowDimensions();
   const photoHeight = useArtistPhotoHeight();
   const sidePadding = useSidePadding();
+  const caption =
+    note ??
+    (listeners
+      ? `${formatCompactCount(listeners)} ${listeners === 1 ? "listener" : "listeners"}`
+      : null);
 
   const backgroundStyle = useAnimatedStyle(() => {
     const offset = scrollY?.value ?? 0;
@@ -86,6 +94,16 @@ export function ArtistHero({
           style={{ width }}
           borderRadius={0}
           blurRadius={25}
+          // The round photo in front has the placeholder's icon.
+          fallback={
+            <View
+              style={{
+                width,
+                height: photoHeight,
+                backgroundColor: colors.card,
+              }}
+            />
+          }
         />
       </Animated.View>
       {refreshing && (
@@ -118,10 +136,9 @@ export function ArtistHero({
           <Text variant="title" style={styles.name}>
             {artist.artistName}
           </Text>
-          {listeners ? (
+          {caption ? (
             <Text variant="caption" style={{ color: colors.subtle }}>
-              {formatCompactCount(listeners)}{" "}
-              {listeners === 1 ? "listener" : "listeners"}
+              {caption}
             </Text>
           ) : null}
         </View>

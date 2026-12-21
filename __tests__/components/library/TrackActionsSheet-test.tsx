@@ -679,24 +679,18 @@ describe("Go to Album and Go to Artist", () => {
           canSaveOffline: false,
         },
       },
-    ])(
-      "opens $song when it's saved on the phone, and no artist",
-      async ({ target }) => {
-        await saveOkComputer({ finished: true });
-        mockOffline = true;
-        await renderSheet(target);
+    ])("opens $song when it's saved on the phone", async ({ target }) => {
+      await saveOkComputer({ finished: true });
+      mockOffline = true;
+      await renderSheet(target);
 
-        expect(
-          screen.queryByRole("button", { name: "Go to Artist" }),
-        ).toBeNull();
-        await fireEvent.press(
-          screen.getByRole("button", { name: "Go to Album" }),
-        );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Go to Album" }),
+      );
 
-        expect(mockPush).toHaveBeenCalledWith(SAVED_PAGE);
-        expect(mockLookupAlbums).not.toHaveBeenCalled();
-      },
-    );
+      expect(mockPush).toHaveBeenCalledWith(SAVED_PAGE);
+      expect(mockLookupAlbums).not.toHaveBeenCalled();
+    });
 
     it("opens a playlist song's saved edition past one whose save didn't finish", async () => {
       saveAlbum({
@@ -726,6 +720,46 @@ describe("Go to Album and Go to Artist", () => {
       expect(mockPush).toHaveBeenCalledWith(SAVED_PAGE);
     });
 
+    it.each([
+      {
+        song: "a song",
+        album: SONGS_LIST_ALBUM,
+        params: { mbid: "mb-radiohead", name: "Radiohead" },
+      },
+      {
+        song: "a song search names no artist for, by its saved album",
+        album: { ...ALBUM, albumRef: "12" },
+        params: { mbid: "mb-radiohead", name: "Radiohead" },
+      },
+    ])(
+      "opens the artist of $song when the phone has their music",
+      async ({ album, params }) => {
+        await saveOkComputer({ finished: true });
+        mockOffline = true;
+        await renderSheet({ track: MISSING_TRACK, album });
+
+        await fireEvent.press(
+          screen.getByRole("button", { name: "Go to Artist" }),
+        );
+
+        expect(mockPush).toHaveBeenCalledWith({
+          pathname: "/artist/[mbid]",
+          params,
+        });
+      },
+    );
+
+    it("offers no artist for a compilation's song with none of its own", async () => {
+      await saveOkComputer({ finished: true });
+      mockOffline = true;
+      await renderSheet({
+        item: { ...SEARCH_SONG, artist: "Portishead", artistMbid: null },
+        album: ALBUM,
+      });
+
+      expect(screen.queryByRole("button", { name: "Go to Artist" })).toBeNull();
+    });
+
     it("offers no album while its save is still under way", async () => {
       await saveOkComputer({ finished: false });
       mockOffline = true;
@@ -749,7 +783,7 @@ describe("Go to Album and Go to Artist", () => {
       shown: ["Go to Album"],
     },
     {
-      leaves: "both offline",
+      leaves: "both offline, with nothing saved",
       options: {},
       offline: true,
       shown: [] as string[],

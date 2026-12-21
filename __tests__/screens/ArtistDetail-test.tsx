@@ -265,6 +265,7 @@ jest.mock("@/components/library/ArtistTags", () => {
 });
 
 jest.mock("@/hooks/library/use-library-artist", () => ({
+  ...jest.requireActual("@/hooks/library/use-library-artist"),
   useLibraryArtist: jest.fn(),
   useCanonicalArtist: jest.fn(),
 }));

@@ -4,7 +4,11 @@ import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup
 import { getReleaseGroup } from "@/lib/api/library";
 import { artistPageHref, lookedUpAlbumHref } from "@/lib/library-read";
 import { useIsOffline } from "@/lib/offline/network";
-import { useSavedAlbum } from "@/lib/offline/saved-library";
+import {
+  useHasSavedMusicBy,
+  useSavedAlbum,
+  type SavedAlbum,
+} from "@/lib/offline/saved-library";
 import { savedAlbumRoute } from "@/lib/offline/saved-routes";
 import { libraryKeys } from "@/lib/query-keys";
 import type {
@@ -12,6 +16,7 @@ import type {
   SongArtistLink,
   SongPageLinks,
 } from "@/lib/song-links";
+import { sameName } from "@/lib/strings";
 
 // The server marks a release group's details cacheable for an hour.
 const DETAILS_STALE_MS = 60 * 60 * 1000;
@@ -34,28 +39,33 @@ export type SongPages = {
 /** False for the page a menu is on, which leaves out the link to itself. */
 export type SongPagesShown = { album?: boolean; artist?: boolean };
 
-const NO_LINKS: SongPageLinks = { album: null, artist: null };
-
 /**
  * Where a song's Go to Album and Go to Artist go, for every menu that offers
- * them. The pages need the server, except an album saved on the phone, whose
- * page lists and plays it offline.
+ * them. Offline, the pages show only what's saved on the phone: an album saved
+ * whole, and an artist with any music saved.
  */
 export function useSongPages(
   links: SongPageLinks,
   { album: showAlbum = true, artist: showArtist = true }: SongPagesShown = {},
 ): SongPages {
   const offline = useIsOffline();
+  const savedAlbum = useSavedAlbum(offline ? links.album : null);
   const albumLink = showAlbum ? links.album : null;
-  const savedAlbum = useSavedAlbum(offline ? albumLink : null);
   const albumHref = useAlbumHref(offline ? null : albumLink);
-  const artistLink = useArtistLink(offline || !showArtist ? NO_LINKS : links);
+  const artistLink = useArtistLink(showArtist ? links : null, {
+    offline,
+    savedAlbum,
+  });
+  const hasSavedMusic = useHasSavedMusicBy(offline ? artistLink : null);
 
   return {
     album: offline
-      ? savedAlbum && { href: savedAlbumRoute(savedAlbum) }
+      ? albumLink && savedAlbum && { href: savedAlbumRoute(savedAlbum) }
       : albumLink && { href: albumHref },
-    artist: artistLink && { href: artistPageHref(artistLink) },
+    artist:
+      artistLink && (!offline || hasSavedMusic)
+        ? { href: artistPageHref(artistLink) }
+        : null,
   };
 }
 
@@ -116,21 +126,31 @@ function useAlbumHref(link: SongAlbumLink | null): SongPageHref | null {
   );
 }
 
-const sameName = (left: string, right: string) =>
-  left.trim().toLowerCase() === right.trim().toLowerCase();
-
 /**
  * A Library song with no artist id, as search sends for an untagged artist,
  * takes its album's artist if it is credited to that artist, as on the web: a
- * compilation's song isn't.
+ * compilation's song isn't. Offline, the album saved on the phone names it.
  */
-function useArtistLink(links: SongPageLinks): SongArtistLink | null {
-  const albumRef = links.artist ? null : (links.album?.ref ?? null);
-  const { data: album } = useLibraryAlbum(albumRef ?? undefined);
+function useArtistLink(
+  links: SongPageLinks | null,
+  { offline, savedAlbum }: { offline: boolean; savedAlbum: SavedAlbum | null },
+): SongArtistLink | null {
+  const albumRef = links && !links.artist ? links.album?.ref : null;
+  const { data: album } = useLibraryAlbum(
+    (offline ? null : albumRef) ?? undefined,
+  );
 
-  if (links.artist) return links.artist;
-  if (!albumRef || !album?.artistId) return null;
-  const credit = links.album?.artistName ?? "";
-  if (credit.trim() && !sameName(credit, album.artistName)) return null;
-  return { mbid: album.artistId, name: album.artistName };
+  if (links?.artist) return links.artist;
+  if (!albumRef) return null;
+  const route = savedAlbum?.route;
+  const albumArtist = offline
+    ? route && {
+        mbid: route.artistMbid || route.artistId,
+        name: route.artistName,
+      }
+    : album && { mbid: album.artistId, name: album.artistName };
+  if (!albumArtist?.mbid) return null;
+  const credit = links?.album?.artistName ?? "";
+  if (credit.trim() && !sameName(credit, albumArtist.name)) return null;
+  return albumArtist;
 }

@@ -1399,7 +1399,7 @@ describe("NowPlayingScreen Go to Album", () => {
       });
     });
 
-    it("opens the album saved on the phone in the Library tab, and no artist", async () => {
+    async function saveKidA() {
       await act(async () => {
         saveAlbum({
           ref: "canonical-album-1",
@@ -1417,17 +1417,40 @@ describe("NowPlayingScreen Go to Album", () => {
           }
         }
       });
-      mockOffline = true;
-      const { getByLabelText, queryByLabelText } = await renderPlaying();
+    }
 
-      expect(queryByLabelText("Go to Artist")).toBeNull();
-      expect(queryByLabelText("View artist Radiohead")).toBeNull();
+    it("opens the album saved on the phone in the Library tab", async () => {
+      await saveKidA();
+      mockOffline = true;
+      const { getByLabelText } = await renderPlaying();
+
       await fireEvent.press(getByLabelText("Go to Album"));
 
       expectLeftFor({
         pathname: "/(app)/(tabs)/(library)/album/[ref]",
         params: { ref: "canonical-album-1", ...KID_A_ROUTE },
       });
+    });
+
+    it("opens the artist's saved music in the Library tab", async () => {
+      await saveKidA();
+      mockOffline = true;
+      const { getByLabelText } = await renderPlaying();
+
+      await fireEvent.press(getByLabelText("Go to Artist"));
+
+      expectLeftFor({
+        pathname: "/(app)/(tabs)/(library)/artist/[mbid]",
+        params: { mbid: "artist-mb-1", name: "Radiohead" },
+      });
+    });
+
+    it("offers no artist with nothing of theirs saved", async () => {
+      mockOffline = true;
+      const { queryByLabelText } = await renderPlaying();
+
+      expect(queryByLabelText("Go to Artist")).toBeNull();
+      expect(queryByLabelText("View artist Radiohead")).toBeNull();
     });
   });
 });

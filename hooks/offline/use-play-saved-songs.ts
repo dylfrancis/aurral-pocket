@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
 import { fillQueueCovers } from "@/hooks/player/queue-covers";
 import { notifyError } from "@/lib/feedback";
+import { savedAlbumContext } from "@/lib/offline/saved-album-context";
 import {
   rememberSongCovers,
   type SavedItem,
@@ -78,15 +79,7 @@ export function offlineQueue(saves: readonly SaveStatus[]): PlayerTrack[] {
 
   for (const item of byKind("album")) {
     if (item.kind !== "album") continue;
-    const context: PlayerAlbumContext = {
-      albumTitle: item.route.title,
-      artistName: item.route.artistName,
-      coverPath: item.route.coverUrl || null,
-      artworkUrl: null,
-      albumMbid: item.route.albumMbid || null,
-      artistMbid: item.route.artistMbid || null,
-      albumRef: item.id,
-    };
+    const context = savedAlbumContext(item);
     item.tracks.forEach((track) => add(toPlayerTrack(track, context)));
   }
   for (const item of byKind("playlist")) {
