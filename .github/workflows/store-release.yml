@@ -5,13 +5,14 @@ name: Store Release
 #   v1.3.0         Play closed testing (alpha) and the "Aurral Beta Users"
 #                  TestFlight group, and the nightly track and group below,
 #                  so nightly testers get each release too. The GitHub release
-#                  gets an APK, for people who install from there or Obtainium
+#                  gets an APK per ABI, for people who install from there or
+#                  Obtainium
 #   nightly        main, each night a feature or fix was merged since the last
 #                  nightly, as the version release-please will release next:
 #                  the "nightly" closed track on Play and the "Aurral Beta
 #                  Nightly" TestFlight group, which testers join on their own
 #                  through the track's Google Group and the group's public link.
-#                  A GitHub prerelease gets the APK and replaces the last one
+#                  A GitHub prerelease gets the APKs and replaces the last one
 #
 # `eas build --local` reads the signing keys from EAS but runs here, so builds
 # use no EAS build credit. GitHub's standard runners are free for public repos.
@@ -149,9 +150,10 @@ jobs:
       - name: Number the build
         run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 695))" >> "$GITHUB_ENV"
 
-      # The production profile makes the AAB for Play and the APK for GitHub in
-      # one Gradle run, and EAS packs the two into one archive. Both are signed
-      # with EAS's upload key, which Obtainium users' updates depend on.
+      # The production profile makes the AAB for Play and an APK for each ABI
+      # for GitHub in one Gradle run, and EAS packs them into one archive. All
+      # are signed with EAS's upload key, which Obtainium users' updates
+      # depend on.
       - name: Build
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -170,7 +172,6 @@ jobs:
             --profile production --output "$RUNNER_TEMP/android.tar.gz"
           tar -xzf "$RUNNER_TEMP/android.tar.gz" -C "$RUNNER_TEMP"
           mv "$RUNNER_TEMP/bundle/release/app-release.aab" "$RUNNER_TEMP/app.aab"
-          mv "$RUNNER_TEMP/apk/release/app-release.apk" "$RUNNER_TEMP/app.apk"
 
       # Before Play, so a re-run can fix a failure here. A nightly's tag is the
       # version it reports (v0.19.0-nightly.20261204).
@@ -184,9 +185,10 @@ jobs:
         run: |
           if [[ "$CHANNEL" == "nightly" ]]; then
             printf '%s\n' "$CHANGELOG" |
-              scripts/publish-github-apk.sh nightly "v$APP_VERSION" "$RUNNER_TEMP/app.apk" "$REF"
+              scripts/publish-github-apk.sh nightly "v$APP_VERSION" "$REF" \
+                "$RUNNER_TEMP"/apk/release/app-*-release.apk
           else
-            scripts/publish-github-apk.sh stable "$TAG" "$RUNNER_TEMP/app.apk"
+            scripts/publish-github-apk.sh stable "$TAG" "$RUNNER_TEMP"/apk/release/app-*-release.apk
           fi
 
       - name: Write What's new

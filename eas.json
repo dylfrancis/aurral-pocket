@@ -22,7 +22,7 @@
     "production": {
       "environment": "production",
       "android": {
-        "gradleCommand": ":app:bundleRelease :app:assembleRelease"
+        "gradleCommand": ":app:bundleRelease :app:assembleRelease -PapkPerAbi=true"
       }
     }
   },
