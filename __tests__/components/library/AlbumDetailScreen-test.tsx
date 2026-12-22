@@ -7,7 +7,7 @@ jest.mock("@/lib/api/library", () => ({
   deleteAurralAlbum: jest.fn(() => Promise.resolve({})),
   deleteLibraryTrack: jest.fn(() => Promise.resolve({ success: true })),
   researchAurralAlbum: jest.fn(() => Promise.resolve(null)),
-  getDownloadStatuses: jest.fn(() => Promise.resolve({})),
+  getAlbumDownloadStatus: jest.fn(),
   updateLibraryFavorites: jest.fn(() => Promise.resolve({})),
   favoriteEntityId: jest.requireActual("@/lib/api/library").favoriteEntityId,
   getAlbumEditions: jest.fn(() =>
@@ -199,8 +199,8 @@ import {
   cancelAurralAlbum,
   deleteAurralAlbum,
   deleteLibraryTrack,
+  getAlbumDownloadStatus,
   getAlbumEditions,
-  getDownloadStatuses,
   getReleaseGroupPreviews,
   getReleaseGroupTracks,
   requestTrackDownload,
@@ -217,7 +217,7 @@ import { resetAlbumGroupsViewForTests } from "@/hooks/plugins/use-album-groups";
 import type { AlbumGroups } from "@/lib/types/plugins";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { albumRouteParams } from "@/lib/library-read";
-import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { ApiError, setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
   forgetSavedLibrary,
   setSavedLibraryUser,
@@ -234,7 +234,7 @@ const mockUseLibraryTracks = useLibraryTracks as jest.Mock;
 const mockDeleteAurralAlbum = deleteAurralAlbum as jest.Mock;
 const mockDeleteLibraryTrack = deleteLibraryTrack as jest.Mock;
 const mockResearchAurralAlbum = researchAurralAlbum as jest.Mock;
-const mockGetDownloadStatuses = getDownloadStatuses as jest.Mock;
+const mockGetAlbumDownloadStatus = getAlbumDownloadStatus as jest.Mock;
 const mockCoverArtImage = CoverArtImage as unknown as jest.Mock;
 const mockUpdateLibraryFavorites = updateLibraryFavorites as jest.Mock;
 const mockGetAlbumEditions = getAlbumEditions as jest.Mock;
@@ -304,7 +304,9 @@ beforeEach(async () => {
   mockGetReleaseGroupTracks.mockResolvedValue([]);
   mockGetReleaseGroupPreviews.mockResolvedValue({});
   // clearAllMocks keeps the last test's answer, whose download would go on.
-  mockGetDownloadStatuses.mockResolvedValue({});
+  mockGetAlbumDownloadStatus.mockRejectedValue(
+    new ApiError(404, "Album was not found in the library"),
+  );
   serveQueue([]);
   mockGetPluginActions.mockResolvedValue({ actions: [], albumGroups: false });
   mockRunPluginAction.mockResolvedValue("Noted");
@@ -345,17 +347,16 @@ describe("AlbumDetailScreen", () => {
       }) as unknown as ActivityItem;
 
     beforeEach(() => {
-      mockGetDownloadStatuses.mockResolvedValue({
-        "14": {
-          status: "downloading",
-          counts: {
-            total: 3,
-            available: 0,
-            pending: 1,
-            downloading: 1,
-            done: 1,
-            cancel_requested: 0,
-          },
+      mockGetAlbumDownloadStatus.mockResolvedValue({
+        status: "downloading",
+        canCancel: true,
+        counts: {
+          total: 3,
+          available: 0,
+          pending: 1,
+          downloading: 1,
+          done: 1,
+          cancel_requested: 0,
         },
       });
       serveQueue([
@@ -395,17 +396,15 @@ describe("AlbumDetailScreen", () => {
           song("Nude", "Downloading", 3),
         ]),
       ]);
-      mockGetDownloadStatuses.mockResolvedValue({
-        "14": {
-          status: "downloading",
-          counts: {
-            total: 3,
-            available: 0,
-            pending: 0,
-            downloading: 1,
-            done: 2,
-            cancel_requested: 0,
-          },
+      mockGetAlbumDownloadStatus.mockResolvedValue({
+        status: "downloading",
+        counts: {
+          total: 3,
+          available: 0,
+          pending: 0,
+          downloading: 1,
+          done: 2,
+          cancel_requested: 0,
         },
       });
       // Only the status, as its own poll reads it.
@@ -494,28 +493,40 @@ describe("AlbumDetailScreen", () => {
       expect(screen.queryByLabelText("Loading")).toBeNull();
     });
 
-    it("offers no stop without the permission it takes", async () => {
+    it("offers a stop only when Aurral says this account may, whatever its permissions", async () => {
       mockHasPermission.mockImplementation((name) => name !== "addAlbum");
-      await openAlbumPage(album);
-
+      const queryClient = await openAlbumPage(album);
       await fireEvent.press(await screen.findByText("Downloading 2 songs"));
+      expect(screen.getByText("Stop Download")).toBeTruthy();
 
+      // Its own songs are done, and another account's are still on their way.
+      mockHasPermission.mockReturnValue(true);
+      mockGetAlbumDownloadStatus.mockResolvedValue({
+        status: "downloading",
+        canCancel: false,
+      });
+      await act(() =>
+        queryClient.invalidateQueries({
+          queryKey: libraryKeys.downloadStatusesAll(),
+        }),
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByText("Stop Download")).toBeNull(),
+      );
       expect(screen.getByText("Show in Activity")).toBeTruthy();
-      expect(screen.queryByText("Stop Download")).toBeNull();
     });
 
     it("says the songs are being added once they've all downloaded", async () => {
-      mockGetDownloadStatuses.mockResolvedValue({
-        "14": {
-          status: "downloading",
-          counts: {
-            total: 3,
-            available: 0,
-            pending: 0,
-            downloading: 0,
-            done: 3,
-            cancel_requested: 0,
-          },
+      mockGetAlbumDownloadStatus.mockResolvedValue({
+        status: "downloading",
+        counts: {
+          total: 3,
+          available: 0,
+          pending: 0,
+          downloading: 0,
+          done: 3,
+          cancel_requested: 0,
         },
       });
       await openAlbumPage(album);
@@ -580,9 +591,7 @@ describe("AlbumDetailScreen", () => {
         data: [withFile("1", "15 Step")],
         isLoading: false,
       });
-      mockGetDownloadStatuses.mockResolvedValue({
-        "14": { status: "complete" },
-      });
+      mockGetAlbumDownloadStatus.mockResolvedValue({ status: "complete" });
       await act(() =>
         queryClient.invalidateQueries({
           queryKey: libraryKeys.downloadStatusesAll(),
@@ -599,9 +608,7 @@ describe("AlbumDetailScreen", () => {
       const queryClient = await openAlbumPage(album);
       await fireEvent.press(await screen.findByText("Downloading 2 songs"));
 
-      mockGetDownloadStatuses.mockResolvedValue({
-        "14": { status: "partial" },
-      });
+      mockGetAlbumDownloadStatus.mockResolvedValue({ status: "partial" });
       await act(() =>
         queryClient.invalidateQueries({
           queryKey: libraryKeys.downloadStatusesAll(),
@@ -620,7 +627,7 @@ describe("AlbumDetailScreen", () => {
   ])(
     "shows %s when the album's own can't be read",
     async (_name, rowStatus, chip) => {
-      mockGetDownloadStatuses.mockRejectedValue(new Error("offline"));
+      mockGetAlbumDownloadStatus.mockRejectedValue(new Error("offline"));
       mockGetActivityPage.mockRejectedValue(new Error("offline"));
 
       await openAlbumPage(album, "artist-mb", rowStatus);
@@ -633,7 +640,7 @@ describe("AlbumDetailScreen", () => {
   );
 
   it("looks for the download again once one of its songs is asked for", async () => {
-    mockGetDownloadStatuses.mockResolvedValue({ "14": { status: "partial" } });
+    mockGetAlbumDownloadStatus.mockResolvedValue({ status: "partial" });
     mockUseLibraryTracks.mockReturnValue({
       data: [
         {
@@ -651,7 +658,7 @@ describe("AlbumDetailScreen", () => {
     expect(await screen.findByText("Monitored")).toBeTruthy();
     expect(mockGetActivityPage).not.toHaveBeenCalled();
 
-    mockGetDownloadStatuses.mockResolvedValue({ "14": { status: "queued" } });
+    mockGetAlbumDownloadStatus.mockResolvedValue({ status: "queued" });
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Add Nude to Library"));
     });
@@ -661,9 +668,7 @@ describe("AlbumDetailScreen", () => {
 
   describe("an album Aurral manages", () => {
     beforeEach(() => {
-      mockGetDownloadStatuses.mockResolvedValue({
-        "14": { status: "cancelled" },
-      });
+      mockGetAlbumDownloadStatus.mockResolvedValue({ status: "cancelled" });
     });
 
     it("sends re-search and delete by its Library id, and deletes the files", async () => {
@@ -702,8 +707,9 @@ describe("AlbumDetailScreen", () => {
     });
 
     it("offers an unmonitored album that isn't out yet for when it's out", async () => {
-      mockGetDownloadStatuses.mockResolvedValue({
-        "14": { status: "unreleased", releaseDate: "2099-06-01" },
+      mockGetAlbumDownloadStatus.mockResolvedValue({
+        status: "unreleased",
+        releaseDate: "2099-06-01",
       });
       await openAlbumPage({
         ...album,
@@ -913,14 +919,15 @@ describe("AlbumDetailScreen", () => {
   });
 
   it("reads the album's status by its Library id and says when an unreleased one downloads", async () => {
-    mockGetDownloadStatuses.mockResolvedValue({
-      "14": { status: "unreleased", releaseDate: "2027-03-05" },
+    mockGetAlbumDownloadStatus.mockResolvedValue({
+      status: "unreleased",
+      releaseDate: "2027-03-05",
     });
 
     await openAlbumPage({ ...album, releaseDate: "2027-03-05" });
 
     expect(await screen.findByText("Downloads Mar 5, 2027")).toBeTruthy();
-    expect(mockGetDownloadStatuses).toHaveBeenCalledWith(["14"]);
+    expect(mockGetAlbumDownloadStatus).toHaveBeenCalledWith("14");
   });
 
   it("loads the hero cover from the server's artwork path, from the live record once it loads", async () => {
@@ -1268,7 +1275,7 @@ describe("AlbumDetailScreen", () => {
     expect(screen.getByText("View on Last.fm")).toBeTruthy();
     expect(screen.queryByText("Re-search")).toBeNull();
     expect(screen.queryByText("Delete Album")).toBeNull();
-    expect(mockGetDownloadStatuses).not.toHaveBeenCalled();
+    expect(mockGetAlbumDownloadStatus).not.toHaveBeenCalled();
   });
 
   describe("saving offline", () => {

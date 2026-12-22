@@ -59,7 +59,7 @@ import {
   useReleaseGroupTracks,
 } from "@/hooks/library/use-edition-tracks";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
-import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
+import { useAlbumDownloadStatus } from "@/hooks/library/use-download-statuses";
 import { useLibraryAlbum } from "@/hooks/library/use-library-albums";
 import { useToggleFavorite } from "@/hooks/library/use-library-favorites";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
@@ -171,15 +171,13 @@ export function AlbumDetailScreen() {
     refetch: refetchTracks,
   } = useLibraryTracks(params.ref);
   const isFocused = useIsFocused();
-  // One album, so the polled id set stays small.
-  const { data: downloadStatuses } = useDownloadStatuses(
-    album ? [album] : undefined,
-    isFocused ? ALBUM_DOWNLOAD_POLL_MS : undefined,
-  );
   const managedId = album ? managedAlbumId(album) : undefined;
   // The live query wins once it has an answer; until then the status the
   // calling row already showed stands, so the two never contradict.
-  const liveEntry = managedId ? downloadStatuses?.[managedId] : undefined;
+  const liveEntry = useAlbumDownloadStatus(
+    album,
+    isFocused ? ALBUM_DOWNLOAD_POLL_MS : undefined,
+  );
   const routeStatus = params.downloadStatus as DownloadStatusValue | undefined;
   const downloadEntry = useMemo<DownloadStatusEntry | undefined>(
     () => liveEntry ?? (routeStatus ? { status: routeStatus } : undefined),
@@ -1005,7 +1003,7 @@ export function AlbumDetailScreen() {
         download={complete ? null : download}
         complete={complete}
         songsStatus={songsStatus}
-        stoppableAlbumId={hasPermission("addAlbum") ? managedId : undefined}
+        stoppableAlbumId={liveEntry?.canCancel ? managedId : undefined}
         onShowActivity={() => router.push("/activity")}
       />
     </View>

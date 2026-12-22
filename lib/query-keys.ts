@@ -106,6 +106,8 @@ export const libraryKeys = {
   downloadStatusesAll: () => ["library", "downloadStatuses"] as const,
   downloadStatuses: (albumIds: string) =>
     ["library", "downloadStatuses", albumIds] as const,
+  albumDownloadStatus: (albumId: string) =>
+    ["library", "downloadStatuses", "album", albumId] as const,
   // Every Add to Library shares this mutation key, so each menu can tell which
   // songs are being sent.
   addTrack: () => ["library", "addTrack"] as const,

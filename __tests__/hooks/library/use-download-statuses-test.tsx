@@ -1,14 +1,20 @@
 jest.mock("@/lib/api/library", () => ({
+  getAlbumDownloadStatus: jest.fn(),
   getDownloadStatuses: jest.fn(),
 }));
 
 import { act, renderHook } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useDownloadStatuses } from "@/hooks/library/use-download-statuses";
-import { getDownloadStatuses } from "@/lib/api/library";
+import {
+  useAlbumDownloadStatus,
+  useDownloadStatuses,
+} from "@/hooks/library/use-download-statuses";
+import { ApiError } from "@/lib/api/client";
+import { getAlbumDownloadStatus, getDownloadStatuses } from "@/lib/api/library";
 import type { Album } from "@/lib/types/library";
 
 const mockGetDownloadStatuses = getDownloadStatuses as jest.Mock;
+const mockGetAlbumDownloadStatus = getAlbumDownloadStatus as jest.Mock;
 
 const wantedAurralAlbum: Album = {
   id: "7",
@@ -29,6 +35,7 @@ let client: QueryClient;
 beforeEach(() => {
   jest.useFakeTimers();
   mockGetDownloadStatuses.mockReset();
+  mockGetAlbumDownloadStatus.mockReset();
   // Infinity schedules no gc timer, which would hold Jest open.
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -72,5 +79,34 @@ describe("useDownloadStatuses", () => {
       jest.advanceTimersByTime(60_000);
     });
     expect(mockGetDownloadStatuses).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useAlbumDownloadStatus", () => {
+  it("forgets the download and stops polling once the album leaves the Library", async () => {
+    mockGetAlbumDownloadStatus
+      .mockResolvedValueOnce({ status: "downloading", canCancel: true })
+      .mockRejectedValue(new ApiError(404, "Album was not found"));
+
+    const { result } = await renderHook(
+      () => useAlbumDownloadStatus(wantedAurralAlbum, 5_000),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    expect(mockGetAlbumDownloadStatus).toHaveBeenCalledWith("7");
+    expect(result.current).toEqual({ status: "downloading", canCancel: true });
+
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+    });
+    expect(result.current).toBeUndefined();
+
+    await act(async () => {
+      jest.advanceTimersByTime(60_000);
+    });
+    expect(mockGetAlbumDownloadStatus).toHaveBeenCalledTimes(2);
   });
 });

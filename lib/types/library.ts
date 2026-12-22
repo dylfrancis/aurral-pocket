@@ -240,6 +240,11 @@ export type DownloadStatusEntry = {
   status: DownloadStatusValue;
   releaseDate?: string | null;
   counts?: DownloadStatusCounts;
+  /**
+   * Whether this account may stop any of the download: an admin, or whoever
+   * asked for it. Only the read of a single album says.
+   */
+  canCancel?: boolean;
 };
 
 /**
