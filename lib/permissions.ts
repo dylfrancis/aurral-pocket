@@ -9,3 +9,8 @@ export type HasPermission = (permission: Permission) => boolean;
 export function canAccessCollections(hasPermission: HasPermission) {
   return hasPermission("accessPlaylists") || hasPermission("accessFlows");
 }
+
+/** Aurral deletes songs' files for either permission. */
+export function canDeleteSongs(hasPermission: HasPermission) {
+  return hasPermission("deleteTrack") || hasPermission("deleteAlbum");
+}

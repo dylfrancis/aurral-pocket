@@ -69,3 +69,36 @@ export function invalidateOwnership(
     keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );
 }
+
+// A song can land before the scan that indexes it, or be deleted after the
+// server has answered, so its reads are asked again once that scan reports.
+let ownershipStaleUntilScan = false;
+
+export function rereadOwnershipOnNextScan() {
+  ownershipStaleUntilScan = true;
+}
+
+/** After a Library scan, for songs that landed or went just before it. */
+export function rereadOwnershipAfterScan(queryClient: QueryClient) {
+  if (!ownershipStaleUntilScan) return;
+  ownershipStaleUntilScan = false;
+  void invalidateOwnership(queryClient);
+}
+
+/** Longer than Aurral takes to delete a playlist's songs and scan. */
+const SCAN_WAIT_MS = 5_000;
+
+/**
+ * For songs the server deletes only after it answers: a reread now would still
+ * find them. The scan that follows refreshes the Library. Its report never
+ * reaches a phone whose live connection is down, so that one reads again after
+ * a wait.
+ */
+export function rereadLibraryAfterQueuedDelete(queryClient: QueryClient) {
+  rereadOwnershipOnNextScan();
+  setTimeout(() => {
+    if (!ownershipStaleUntilScan) return;
+    void invalidateLibraryIndex(queryClient);
+    void invalidateOwnership(queryClient);
+  }, SCAN_WAIT_MS);
+}

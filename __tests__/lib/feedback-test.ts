@@ -6,7 +6,7 @@ jest.mock("expo-haptics", () => ({
 
 import * as Burnt from "burnt";
 import * as Haptics from "expo-haptics";
-import { Alert, type AlertButton } from "react-native";
+import { Alert, Platform, type AlertButton } from "react-native";
 import { ApiError } from "@/lib/api/client";
 import {
   confirmDestructive,
@@ -82,6 +82,37 @@ describe("confirmDestructive", () => {
     button("Delete").onPress?.();
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(
+      Haptics.ImpactFeedbackStyle.Heavy,
+    );
+  });
+
+  // iOS shows the buttons as given with Cancel last, and Android stacks them
+  // from the last up, so both read Delete Playlist, then the further choice.
+  it("puts a further choice below the one that deletes less", () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const onConfirm = jest.fn();
+    const onFurther = jest.fn();
+    confirmDestructive({
+      title: "Delete “Road Trip”?",
+      confirm: "Delete Playlist",
+      onConfirm,
+      further: { confirm: "Delete Playlist and Songs", onConfirm: onFurther },
+    });
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+
+    expect(buttons.map(({ text }) => text)).toEqual(
+      Platform.OS === "ios"
+        ? ["Cancel", "Delete Playlist", "Delete Playlist and Songs"]
+        : ["Cancel", "Delete Playlist and Songs", "Delete Playlist"],
+    );
+
+    buttons
+      .find(({ text }) => text === "Delete Playlist and Songs")
+      ?.onPress?.();
+
+    expect(onFurther).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
     expect(Haptics.impactAsync).toHaveBeenCalledWith(
       Haptics.ImpactFeedbackStyle.Heavy,
     );

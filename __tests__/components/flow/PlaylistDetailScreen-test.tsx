@@ -14,7 +14,12 @@ jest.mock("@/lib/offline/network", () => ({
 let mockUser: {
   id?: number;
   role: string;
-  permissions: { accessPlaylists: boolean; addAlbum?: boolean };
+  permissions: {
+    accessPlaylists: boolean;
+    addAlbum?: boolean;
+    deleteAlbum?: boolean;
+    deleteTrack?: boolean;
+  };
 };
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({
@@ -980,7 +985,62 @@ describe("PlaylistDetailScreen", () => {
 
       expect(mockBack).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(deleteSharedPlaylist).toHaveBeenCalled());
-      expect((deleteSharedPlaylist as jest.Mock).mock.calls[0][0]).toBe("pl-1");
+      expect(deleteSharedPlaylist).toHaveBeenCalledWith("pl-1", {
+        deleteTracks: false,
+      });
+    });
+
+    describe("with a delete permission", () => {
+      const pressDelete = async () => {
+        await fireEvent.press(screen.getByText("Delete Playlist"));
+        const buttons: { text: string }[] = (
+          Alert.alert as jest.Mock
+        ).mock.calls.at(-1)[2];
+        return buttons.map(({ text }) => text);
+      };
+
+      it.each([
+        ["deleteTrack", "Delete Playlist and Songs", true],
+        ["deleteAlbum", "Delete Playlist and Songs", true],
+        ["deleteTrack", "Delete Playlist", false],
+      ])(
+        "offers the songs too with %s, and answers %s",
+        async (permission, answer, deleteTracks) => {
+          mockUser.permissions = { accessPlaylists: true, [permission]: true };
+          await open();
+
+          await pressDelete();
+          await confirmAlert(answer);
+
+          expect(mockBack).toHaveBeenCalledTimes(1);
+          await waitFor(() =>
+            expect(deleteSharedPlaylist).toHaveBeenCalledWith("pl-1", {
+              deleteTracks,
+            }),
+          );
+        },
+      );
+
+      it("offers no songs for a smart playlist, whose songs Aurral keeps", async () => {
+        mockUser.permissions = { accessPlaylists: true, deleteTrack: true };
+        serve({ playlist: { importSource: { provider: "smart" } } });
+        await open();
+
+        expect(await pressDelete()).toEqual(["Cancel", "Delete"]);
+      });
+
+      it("offers no songs for an empty playlist", async () => {
+        mockUser.permissions = { accessPlaylists: true, deleteTrack: true };
+        serve({
+          playlist: { trackCount: 0 },
+          jobs: [],
+          stats: { done: 0, total: 0 },
+        });
+        await renderPage();
+        await screen.findByText("No tracks yet");
+
+        expect(await pressDelete()).toEqual(["Cancel", "Delete"]);
+      });
     });
 
     describe("for the owner", () => {

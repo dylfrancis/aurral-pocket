@@ -27,6 +27,7 @@ import {
   usePlaylistJobs,
   useTrackJobMenu,
 } from "@/hooks/flow";
+import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useJobTrackSheet } from "@/hooks/flow/use-job-track-sheet";
 import { useCoverTint } from "@/hooks/player/use-cover-color";
 import { usePendingPlaylistAdds } from "@/hooks/flow/use-pending-playlist-adds";
@@ -42,6 +43,8 @@ import {
   setKeepUpdated,
   useSavedStatus,
 } from "@/lib/offline/saved-library";
+import { canDeleteSongs } from "@/lib/permissions";
+import { isSmartPlaylist } from "@/lib/playlists";
 import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { ShareSheet } from "@/components/share/ShareSheet";
 import { useShareSheet } from "@/components/share/use-share-sheet";
@@ -185,21 +188,45 @@ function PlaylistPage({
     ],
   );
 
+  // The status and the songs refresh apart, and a song added here is among
+  // the songs first.
+  const trackCount = Math.max(playlist.trackCount, jobs.length);
+  const hasPermission = useHasPermission();
+  const offerDeleteSongs =
+    trackCount > 0 &&
+    !isSmartPlaylist(playlist) &&
+    canDeleteSongs(hasPermission);
   const deleteMutate = deletePlaylist.mutate;
   const handleDelete = useCallback(() => {
+    // Leaves first: the refetch a delete triggers can drop the playlist from
+    // the snapshot and unmount this page, and a callback here would never
+    // run. A failure still reports itself from the hook.
+    const leaveAndDelete = (deleteTracks: boolean) => {
+      router.back();
+      deleteMutate({ playlistId: playlist.id, deleteTracks });
+    };
+    const title = `Delete “${playlist.name}”?`;
+    if (!offerDeleteSongs) {
+      confirmDestructive({
+        title,
+        message: "Its tracks stay in the Library.",
+        confirm: "Delete",
+        onConfirm: () => leaveAndDelete(false),
+      });
+      return;
+    }
     confirmDestructive({
-      title: `Delete “${playlist.name}”?`,
-      message: "Its tracks stay in the Library.",
-      confirm: "Delete",
-      // Leaves first: the refetch a delete triggers can drop the playlist from
-      // the snapshot and unmount this page, and a callback here would never
-      // run. A failure still reports itself from the hook.
-      onConfirm: () => {
-        router.back();
-        deleteMutate(playlist.id);
+      title,
+      message:
+        "Its songs stay in the Library unless you delete them too. Songs already in your Library, favorited, or in other playlists always stay.",
+      confirm: "Delete Playlist",
+      onConfirm: () => leaveAndDelete(false),
+      further: {
+        confirm: "Delete Playlist and Songs",
+        onConfirm: () => leaveAndDelete(true),
       },
     });
-  }, [playlist.id, playlist.name, router, deleteMutate]);
+  }, [playlist.id, playlist.name, offerDeleteSongs, router, deleteMutate]);
 
   const { actionsFor: jobActionsFor, runAction: runJobAction } =
     useTrackJobMenu("shared");
@@ -375,12 +402,7 @@ function PlaylistPage({
     ],
   );
 
-  // The status and the songs refresh apart, and a song added here is among
-  // the songs first.
-  const summary = summaryLine(
-    Math.max(playlist.trackCount, jobs.length),
-    stats,
-  );
+  const summary = summaryLine(trackCount, stats);
 
   return (
     <>
