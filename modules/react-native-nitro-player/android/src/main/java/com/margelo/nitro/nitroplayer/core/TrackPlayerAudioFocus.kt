@@ -29,7 +29,7 @@ internal fun TrackPlayerCore.applyAudioFocusMode(mode: AndroidAudioFocusMode) {
     val local = exoOrNull() ?: return
     // media3 only knows how to pause; it owns focus for the default mode and nothing else.
     local.setAudioAttributes(mediaAudioAttributes(), mode == AndroidAudioFocusMode.PAUSE)
-    local.volume = userVolume
+    applyLocalVolume()
 
     if (mode == AndroidAudioFocusMode.DUCK) {
         audioFocusController =
@@ -46,8 +46,13 @@ internal fun TrackPlayerCore.applyAudioFocusMode(mode: AndroidAudioFocusMode) {
 internal fun TrackPlayerCore.applyDuck(ducked: Boolean) {
     playerHandler.post {
         isDucked = ducked
-        exoOrNull()?.volume = userVolume * if (ducked) DUCK_VOLUME_FACTOR else 1f
+        applyLocalVolume()
     }
+}
+
+/** The phone's own volume: what the app asked for, less for a notification's sound or a sleep timer's fade. */
+internal fun TrackPlayerCore.applyLocalVolume() {
+    exoOrNull()?.volume = userVolume * (if (isDucked) DUCK_VOLUME_FACTOR else 1f) * sleepFadeVolume()
 }
 
 private fun mediaAudioAttributes(): AudioAttributes =

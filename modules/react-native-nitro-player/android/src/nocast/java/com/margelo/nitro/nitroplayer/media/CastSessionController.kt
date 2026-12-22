@@ -1,6 +1,7 @@
 package com.margelo.nitro.nitroplayer.media
 
 import android.app.Activity
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
@@ -26,6 +27,12 @@ class CastSessionController private constructor(
     fun currentDeviceName(): String? = null
 
     fun onCastLoadStarting() = Unit
+
+    fun setAutoplay(
+        itemId: Any,
+        item: MediaItem,
+        autoplay: Boolean,
+    ) = Unit
 
     fun endCurrentSession() = Unit
 

@@ -40,6 +40,10 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
   func onNotificationButtonPress(callback: @escaping (_ buttonId: String, _ track: TrackItem, _ event: NotificationButtonEvent) -> Void) throws -> Void
   func setVolume(volume: Double) throws -> Promise<Void>
   func setTrackBoosts(boosts: Dictionary<String, Double>) throws -> Promise<Void>
+  func sleepAfter(seconds: Double, fadeSeconds: Double) throws -> Promise<Void>
+  func sleepAtTrackEnd(trackId: String?) throws -> Promise<Void>
+  func clearSleepTimer() throws -> Promise<Void>
+  func onSleepTimerEnd(callback: @escaping () -> Void) throws -> Void
   func updateTracks(tracks: [TrackItem]) throws -> Promise<Void>
   func getTracksById(trackIds: [String]) throws -> Promise<[TrackItem]>
   func getTracksNeedingUrls() throws -> Promise<[TrackItem]>

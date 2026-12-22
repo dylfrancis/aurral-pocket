@@ -88,6 +88,24 @@ class TrackPlayerCore private constructor(
     internal var userVolume: Float = 1f
     internal var isDucked: Boolean = false
 
+    // ── Sleep timer (see TrackPlayerSleepTimer) ────────────────────────────
+    internal var sleepStop: SleepStop? = null
+    internal var sleepFadeMs = 0L
+    internal val sleepRunnable = Runnable { sleepTick() }
+
+    /** The timer paused playback, so the pause isn't the end of the queue. Until something plays. */
+    internal var stoppedToSleep = false
+    internal var sleepWakeLock: android.os.PowerManager.WakeLock? = null
+
+    /** The receiver's item told to wait when it's reached. */
+    internal var sleepMarkUid: Any? = null
+
+    /** Items the receiver still pauses on, though the timer no longer stops there. */
+    internal val staleSleepMarks = mutableSetOf<Any>()
+
+    /** Until when a pause is undone, after a skip straight onto the marked item. */
+    internal var castSkipPlaysOnUntilMs = 0L
+
     internal var remoteSkipForwardIntervalMs: Long = ExoPlayerBuilder.DEFAULT_REMOTE_SKIP_INTERVAL_MS
     internal var remoteSkipBackwardIntervalMs: Long = ExoPlayerBuilder.DEFAULT_REMOTE_SKIP_INTERVAL_MS
     internal var playerListener: androidx.media3.common.Player.Listener? = null
@@ -152,6 +170,8 @@ class TrackPlayerCore private constructor(
         ListenerRegistry<(TrackItem) -> Unit>()
     internal val onNotificationButtonPressListeners =
         ListenerRegistry<(String, TrackItem, com.margelo.nitro.nitroplayer.NotificationButtonEvent) -> Unit>()
+    internal val onSleepTimerEndListeners =
+        ListenerRegistry<() -> Unit>()
 
     // ── Google Cast ──────────────────────────────────────────────────────────
 
@@ -492,6 +512,9 @@ class TrackPlayerCore private constructor(
             playerHandler.post {
                 androidAutoConnectionDetector?.unregisterCarConnectionReceiver()
                 playerHandler.removeCallbacks(progressUpdateRunnable)
+                playerHandler.removeCallbacks(sleepRunnable)
+                sleepWakeLock?.let { if (it.isHeld) it.release() }
+                sleepWakeLock = null
                 if (::exo.isInitialized) {
                     playerListener?.let { exo.removeListener(it) }
                 }
@@ -592,6 +615,10 @@ class TrackPlayerCore private constructor(
     fun addOnTemporaryQueueChangeListener(cb: (List<TrackItem>, List<TrackItem>) -> Unit): Long = onTemporaryQueueChangeListeners.add(cb)
 
     fun removeOnTemporaryQueueChangeListener(id: Long): Boolean = onTemporaryQueueChangeListeners.remove(id)
+
+    fun addOnSleepTimerEndListener(cb: () -> Unit): Long = onSleepTimerEndListeners.add(cb)
+
+    fun removeOnSleepTimerEndListener(id: Long): Boolean = onSleepTimerEndListeners.remove(id)
 
     fun addOnTimedMetadataListener(cb: (TimedMetadata) -> Unit): Long = onTimedMetadataListeners.add(cb)
 

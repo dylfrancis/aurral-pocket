@@ -187,7 +187,8 @@ extension TrackPlayerCore {
   /// nearly over and the next one has to follow without a gap. Must be called on playerQueue.
   func updateActionAtItemEnd() {
     guard let player else { return }
-    let holds = currentStream().map { !isNearEnd($0.item, of: $0.track) } ?? false
+    let holds = sleepsAtEnd(of: player.currentItem)
+      || currentStream().map { !isNearEnd($0.item, of: $0.track) } ?? false
     let action: AVPlayer.ActionAtItemEnd = holds ? .pause : .advance
     if player.actionAtItemEnd != action { player.actionAtItemEnd = action }
   }
@@ -204,6 +205,8 @@ extension TrackPlayerCore {
     guard !isNearEnd(item, of: current.track), failed || (current.track.duration > 0 && hasPlayed) else {
       NitroPlayerLogger.note(
         "stream ended track=\(current.track.id) at=\(Int(item.trackTimeSeconds))s played=\(Int(played))s length=\(Int(current.track.duration))s")
+      // Moving on is then up to the caller, paused
+      if sleepsAtEnd(of: item) { return false }
       player.advanceToNextItem()
       if intendedToPlay, !isInterrupted { player.rate = Float(currentPlaybackSpeed) }
       return false

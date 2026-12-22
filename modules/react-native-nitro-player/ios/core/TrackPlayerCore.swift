@@ -143,6 +143,15 @@ class TrackPlayerCore: NSObject {
   // transition (and so a network that starts down is not mistaken for "up").
   internal var lastPathStatus: NWPath.Status = .unsatisfied
 
+  // MARK: - Sleep timer (see TrackPlayerSleepTimer)
+  internal var sleepStop: SleepStop?
+  internal var sleepFade: TimeInterval = 0
+  internal var sleepClock: DispatchWorkItem?
+  /// The volume the app asked for, which the fade scales.
+  internal var appVolume: Float = 1
+  /// The timer paused playback, so the pause isn't the end of the queue. Until the next play.
+  internal var stoppedToSleep = false
+
   // MARK: - Temporary queue
   internal var playNextStack: [TrackItem] = []
   internal var upNextQueue: [TrackItem] = []
@@ -163,6 +172,7 @@ class TrackPlayerCore: NSObject {
   internal let onCastStateChangeListeners     = ListenerRegistry<(CastState, String?) -> Void>()
   internal let onTracksNeedCastUrlsListeners  = ListenerRegistry<([TrackItem]) -> Void>()
   internal let onNotificationButtonPressListeners = ListenerRegistry<(String, TrackItem, NotificationButtonEvent) -> Void>()
+  internal let onSleepTimerEndListeners       = ListenerRegistry<() -> Void>()
 
   // MARK: - Google Cast
   /// Owns the GoogleCast session; created on the main thread in init. Cast features
@@ -325,6 +335,13 @@ class TrackPlayerCore: NSObject {
   }
   @discardableResult func removeOnNotificationButtonPressListener(id: Int64) -> Bool {
     onNotificationButtonPressListeners.remove(id: id)
+  }
+
+  @discardableResult func addOnSleepTimerEndListener(_ cb: @escaping () -> Void) -> Int64 {
+    onSleepTimerEndListeners.add(cb)
+  }
+  @discardableResult func removeOnSleepTimerEndListener(id: Int64) -> Bool {
+    onSleepTimerEndListeners.remove(id: id)
   }
 
   // MARK: - Simple accessors

@@ -259,7 +259,7 @@ internal fun TrackPlayerCore.prepareAgain(
 internal fun TrackPlayerCore.updatePauseAtStreamEnd() {
     if (!isExoInitialized) return
     val player = exo.player as? ExoPlayer ?: return
-    val holds = currentPlaysStream() && !streamReachesEnd()
+    val holds = sleepsAtEndOf(exo.currentMediaItem) || (currentPlaysStream() && !streamReachesEnd())
     if (player.pauseAtEndOfMediaItems != holds) {
         player.pauseAtEndOfMediaItems = holds
         NitroPlayerLogger.note("hold at stream end: ${if (holds) "on" else "off"} id=${getCurrentTrack()?.id}")

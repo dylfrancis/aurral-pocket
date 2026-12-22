@@ -41,6 +41,10 @@ namespace margelo::nitro::nitroplayer {
       prototype.registerHybridMethod("onNotificationButtonPress", &HybridTrackPlayerSpec::onNotificationButtonPress);
       prototype.registerHybridMethod("setVolume", &HybridTrackPlayerSpec::setVolume);
       prototype.registerHybridMethod("setTrackBoosts", &HybridTrackPlayerSpec::setTrackBoosts);
+      prototype.registerHybridMethod("sleepAfter", &HybridTrackPlayerSpec::sleepAfter);
+      prototype.registerHybridMethod("sleepAtTrackEnd", &HybridTrackPlayerSpec::sleepAtTrackEnd);
+      prototype.registerHybridMethod("clearSleepTimer", &HybridTrackPlayerSpec::clearSleepTimer);
+      prototype.registerHybridMethod("onSleepTimerEnd", &HybridTrackPlayerSpec::onSleepTimerEnd);
       prototype.registerHybridMethod("updateTracks", &HybridTrackPlayerSpec::updateTracks);
       prototype.registerHybridMethod("getTracksById", &HybridTrackPlayerSpec::getTracksById);
       prototype.registerHybridMethod("getTracksNeedingUrls", &HybridTrackPlayerSpec::getTracksNeedingUrls);
