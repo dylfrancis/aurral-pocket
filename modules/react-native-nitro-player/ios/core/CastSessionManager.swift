@@ -413,7 +413,7 @@ final class CastSessionManager: NSObject {
     return GCKCastContext.sharedInstance().sessionManager.currentCastSession?.remoteMediaClient
   }
 
-  private func makeQueueItem(for track: TrackItem, autoplay: Bool) -> GCKMediaQueueItem? {
+  private func makeQueueItem(for track: TrackItem) -> GCKMediaQueueItem? {
     // The receiver fetches media itself — only remote URLs are playable (callers pre-filter with isTrackCastable).
     // When the app supplies Cast URLs, a track without one is not loadable (never fall back to the phone's URL)
     let urlString = castUrl(for: track.id) ?? ((core?.suppliesCastUrls ?? false) ? "" : track.url)
@@ -437,7 +437,8 @@ final class CastSessionManager: NSObject {
 
     let itemBuilder = GCKMediaQueueItemBuilder()
     itemBuilder.mediaInformation = infoBuilder.build()
-    itemBuilder.autoplay = autoplay
+    // The receiver pauses on reaching an item that doesn't autoplay
+    itemBuilder.autoplay = true
     itemBuilder.preloadTime = 5
     return itemBuilder.build()
   }
@@ -614,7 +615,7 @@ extension CastSessionManager {
     case .insert(let trackIds):
       let tracks = trackIds.compactMap { catalog[$0] }
       guard tracks.count == trackIds.count else { return recover("catalog miss") }
-      let items = tracks.compactMap { makeQueueItem(for: $0, autoplay: true) }
+      let items = tracks.compactMap { makeQueueItem(for: $0) }
       guard items.count == tracks.count else { return recover("uncastable item") }
       track(client.queueInsert(items, beforeItemWithID: kGCKMediaQueueInvalidItemID))
     case .moveToEnd(let trackIds):
@@ -634,17 +635,22 @@ extension CastSessionManager {
     guard let client = remoteClient else { return recover("no client") }
     let autoplay = playIntentDuringLoad ?? load.autoplay
     playIntentDuringLoad = nil
-    let items = load.tracks.compactMap { makeQueueItem(for: $0, autoplay: autoplay) }
+    let items = load.tracks.compactMap { makeQueueItem(for: $0) }
     guard items.count == load.tracks.count else { return recover("uncastable item") }
-    let options = GCKMediaQueueLoadOptions()
-    options.startIndex = UInt(load.startIndex)
-    options.playPosition = load.position.isFinite ? max(0, load.position) : 0
+    let queueData = GCKMediaQueueDataBuilder(queueType: .generic)
+    queueData.items = items
+    queueData.startIndex = UInt(load.startIndex)
     switch load.repeatMode {
-    case .track: options.repeatMode = .single
-    case .playlist: options.repeatMode = .all
-    default: options.repeatMode = .off
+    case .track: queueData.repeatMode = .single
+    case .playlist: queueData.repeatMode = .all
+    default: queueData.repeatMode = .off
     }
-    let request = client.queueLoad(items, with: options)
+    let loadRequest = GCKMediaLoadRequestDataBuilder()
+    loadRequest.queueData = queueData.build()
+    loadRequest.autoplay = NSNumber(value: autoplay)
+    // Not on the queue data, where the receiver ignores it
+    loadRequest.startTime = load.position.isFinite ? max(0, load.position) : 0
+    let request = client.loadMedia(with: loadRequest.build())
     loadRequestId = request.requestID
     track(request)
   }
