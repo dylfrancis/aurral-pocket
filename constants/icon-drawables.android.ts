@@ -3,6 +3,7 @@ import Lyrics from "@expo/material-symbols/lyrics.xml";
 import AccountCircle from "@expo/material-symbols/account_circle.xml";
 import Add from "@expo/material-symbols/add.xml";
 import Album from "@expo/material-symbols/album.xml";
+import ArrowBack from "@expo/material-symbols/arrow_back.xml";
 import ArrowCircleDown from "@expo/material-symbols/arrow_circle_down.xml";
 import ArrowDropDown from "@expo/material-symbols/arrow_drop_down.xml";
 import ArrowDropUp from "@expo/material-symbols/arrow_drop_up.xml";
@@ -108,6 +109,7 @@ import SwapVert from "@expo/material-symbols/swap_vert.xml";
 import SwapVerticalCircle from "@expo/material-symbols/swap_vertical_circle.xml";
 import Sync from "@expo/material-symbols/sync.xml";
 import Update from "@expo/material-symbols/update.xml";
+import Bedtime from "@expo/material-symbols/bedtime.xml";
 import BottomNavigation from "@expo/material-symbols/bottom_navigation.xml";
 import TextFields from "@expo/material-symbols/text_fields.xml";
 import ThumbDown from "@expo/material-symbols/thumb_down.xml";
@@ -168,6 +170,8 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   copyLink: ContentCopy,
   share: Share,
   shuffle: Shuffle,
+  sleep: Bedtime,
+  sleeping: Bedtime,
   start: PlayCircle,
   startRadio: Radio,
   stopDownload: StopCircle,
@@ -185,6 +189,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   repeat: Repeat,
   repeatOne: RepeatOne,
   lyrics: Lyrics,
+  back: ArrowBack,
   check: Check,
   chevronDown: KeyboardArrowDown,
   chevronForward: ChevronRight,

@@ -96,6 +96,26 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
     enqueue { LevelBoost.shared.setBoosts(boosts) }
   }
 
+  // MARK: - Sleep timer
+
+  func sleepAfter(seconds: Double, fadeSeconds: Double) throws -> Promise<Void> {
+    let deadline = Date().addingTimeInterval(seconds)
+    return enqueue { self.core.setSleepStopOnQueue(.at(deadline), fade: fadeSeconds) }
+  }
+
+  func sleepAtTrackEnd(trackId: String?) throws -> Promise<Void> {
+    enqueue { self.core.setSleepStopOnQueue(trackId.map { .trackEnd($0) } ?? .currentTrackEnd) }
+  }
+
+  func clearSleepTimer() throws -> Promise<Void> {
+    enqueue { self.core.setSleepStopOnQueue(nil) }
+  }
+
+  func onSleepTimerEnd(callback: @escaping () -> Void) throws {
+    let id = core.addOnSleepTimerEndListener(callback)
+    listenerIds.append(("onSleepTimerEnd", id))
+  }
+
   func configure(config: PlayerConfig) throws -> Promise<Void> {
     enqueueThrowing {
       // Checked first: a bad button config rejects before anything else is applied
@@ -279,6 +299,7 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
       case "onTemporaryQueueChange":  _ = core.removeOnTemporaryQueueChangeListener(id: id)
       case "onTimedMetadata":         _ = core.removeOnTimedMetadataListener(id: id)
       case "onNotificationButtonPress": _ = core.removeOnNotificationButtonPressListener(id: id)
+      case "onSleepTimerEnd":         _ = core.removeOnSleepTimerEndListener(id: id)
       default: break
       }
     }

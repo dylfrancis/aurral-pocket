@@ -387,6 +387,7 @@ let engine: {
   trackChange: Parameters<typeof manager.subscribeToTrackChange>[0];
   progress: Parameters<typeof manager.subscribeToPlaybackProgressChange>[0];
   stateChange: Parameters<typeof manager.subscribeToPlaybackState>[0];
+  sleepTimerEnd: Parameters<typeof player.onSleepTimerEnd>[0];
 };
 
 /** The player's Cast listener, kept from before clearAllMocks. */
@@ -398,6 +399,7 @@ beforeAll(() => {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
     progress: manager.subscribeToPlaybackProgressChange.mock.calls[0][0],
     stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
+    sleepTimerEnd: player.onSleepTimerEnd.mock.calls[0][0],
   };
   castListener = jest.mocked(Cast).onCastStateChange.mock.calls[0][0];
 });
@@ -2221,6 +2223,14 @@ describe("NowPlayingScreen controlling another player", () => {
     });
   });
 
+  it("offers no sleep timer, which can't stop another device", async () => {
+    const screen = await renderScreen();
+    await control();
+
+    expect(await screen.findByText("Roads")).toBeTruthy();
+    expect(screen.queryByLabelText("End of Song")).toBeNull();
+  });
+
   it("offers to bring the music here or to stop controlling, but no Cast", async () => {
     mockOutput = { kind: "phone", name: "iPhone" };
     mockConnect = { devices: [webPlayer(), mac()], busyId: null };
@@ -2629,5 +2639,79 @@ describe("NowPlayingScreen Library details", () => {
     expect(await findByLabelText("Add Roads to favorites")).toBeTruthy();
     expect(await findByText("FLAC · 1411 kbps")).toBeTruthy();
     expect(mockGetCanonicalAlbumTracks).toHaveBeenCalledWith("30");
+  });
+});
+
+describe("NowPlayingScreen sleep timer", () => {
+  beforeEach(() =>
+    jest.useFakeTimers({
+      now: new Date(2026, 0, 5, 23, 12),
+      doNotFake: ["setImmediate", "queueMicrotask", "nextTick"],
+    }),
+  );
+  afterEach(async () => {
+    await act(async () => engine.sleepTimerEnd());
+    jest.useRealTimers();
+  });
+
+  const pass = (minutes: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(minutes * 60_000);
+    });
+
+  it("counts down on the player once a time is picked, and can add to it", async () => {
+    const screen = await renderPlaying();
+    expect(screen.queryByLabelText(/^Sleep timer/)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("30 Minutes"));
+    expect(screen.getByText("30 min")).toBeTruthy();
+    expect(screen.getByText(/^Stops at 11:42/)).toBeTruthy();
+
+    await pass(6);
+    expect(screen.getByLabelText("Sleep timer, 24 minutes left")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Add 5 Minutes"));
+    expect(screen.getByText("29 min")).toBeTruthy();
+    expect(screen.getByText(/^Stops at 11:47/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Turn Off"));
+    expect(screen.queryByLabelText(/^Sleep timer/)).toBeNull();
+    expect(player.clearSleepTimer).toHaveBeenCalled();
+  });
+
+  it("names the song or album it stops after, and goes once it has", async () => {
+    const screen = await renderPlaying();
+
+    await fireEvent.press(screen.getByLabelText("End of Song"));
+    expect(screen.getByLabelText("Sleep timer, End of Song")).toBeTruthy();
+    expect(
+      screen.getByText("Stops after “Everything In Its Right Place”"),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Add 5 Minutes")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("End of Album"));
+    expect(screen.getByText("Stops after “Kid A”")).toBeTruthy();
+
+    await act(async () => engine.sleepTimerEnd());
+    expect(screen.queryByLabelText(/^Sleep timer/)).toBeNull();
+  });
+
+  it("starts a custom time, showing when it stops", async () => {
+    const screen = await renderPlaying();
+    await fireEvent.press(screen.getByLabelText("Custom…"));
+    expect(await screen.findByText("1 hr 30 min")).toBeTruthy();
+
+    await fireEvent(
+      screen.getByLabelText(/^Time until the music stops/),
+      "valueChange",
+      79.9999998,
+    );
+    expect(screen.getByText("1 hr 20 min")).toBeTruthy();
+    expect(screen.getByText(/^Stops at 12:32/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Start"));
+
+    expect(player.sleepAfter).toHaveBeenCalledWith(80 * 60, 10);
+    expect(screen.queryByText("Custom Timer")).toBeNull();
+    expect(screen.getByText("80 min")).toBeTruthy();
   });
 });

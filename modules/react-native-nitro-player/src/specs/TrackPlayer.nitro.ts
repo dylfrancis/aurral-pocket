@@ -163,6 +163,20 @@ export interface TrackPlayer extends HybridObject<{
   setTrackBoosts(boosts: Record<string, number>): Promise<void>
 
   /**
+   * Fades out over the last `fadeSeconds` and pauses `seconds` from now, or at the end of the track
+   * playing then while an iPhone casts. Runs on while paused. Replaces the last sleep timer.
+   */
+  sleepAfter(seconds: number, fadeSeconds: number): Promise<void>
+  /**
+   * Pauses at the end of the given track, or of whichever is playing by then, with the next one
+   * waiting at its start. Replaces the last sleep timer.
+   */
+  sleepAtTrackEnd(trackId?: string): Promise<void>
+  clearSleepTimer(): Promise<void>
+  /** Fires when a sleep timer has run out, before the pause it brings is reported. */
+  onSleepTimerEnd(callback: () => void): void
+
+  /**
    * Update entire track objects across all playlists
    * Matches by track.id and updates all properties (url, artwork, title, etc.)
    * Note: Empty string "" is valid for TrackItem.url when adding tracks, to support lazy

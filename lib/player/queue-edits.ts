@@ -123,7 +123,7 @@ export function withAddedNext(
 }
 
 /** The end of the album or playlist: before Autoplay's upcoming tracks. */
-function sourceEndIndex(
+export function sourceEndIndex(
   order: PlayerTrack[],
   currentId: string | null,
 ): number {

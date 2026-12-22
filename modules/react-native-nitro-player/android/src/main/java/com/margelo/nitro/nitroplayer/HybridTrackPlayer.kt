@@ -2,10 +2,12 @@
 
 package com.margelo.nitro.nitroplayer
 
+import android.os.SystemClock
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
 import com.margelo.nitro.NitroModules
 import com.margelo.nitro.core.Promise
+import com.margelo.nitro.nitroplayer.core.SleepStop
 import com.margelo.nitro.nitroplayer.core.TrackPlayerCore
 import com.margelo.nitro.nitroplayer.core.addToUpNextInternal
 import com.margelo.nitro.nitroplayer.core.bufferedAheadSeconds
@@ -27,6 +29,7 @@ import com.margelo.nitro.nitroplayer.core.reorderTemporaryTrackOnQueue
 import com.margelo.nitro.nitroplayer.core.seekOnQueue
 import com.margelo.nitro.nitroplayer.core.setPlayBackSpeedOnQueue
 import com.margelo.nitro.nitroplayer.core.setRepeatModeOnQueue
+import com.margelo.nitro.nitroplayer.core.setSleepStopOnQueue
 import com.margelo.nitro.nitroplayer.core.setTrackBoostsOnQueue
 import com.margelo.nitro.nitroplayer.core.setVolumeOnQueue
 import com.margelo.nitro.nitroplayer.core.skipToIndexInternal
@@ -95,6 +98,18 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
     override fun setVolume(volume: Double): Promise<Unit> = enqueue { core.setVolumeOnQueue(volume) }
 
     override fun setTrackBoosts(boosts: Map<String, Double>): Promise<Unit> = enqueue { core.setTrackBoostsOnQueue(boosts) }
+
+    override fun sleepAfter(
+        seconds: Double,
+        fadeSeconds: Double,
+    ): Promise<Unit> {
+        val stop = SleepStop.At(SystemClock.elapsedRealtime() + (seconds * 1000).toLong())
+        return enqueue { core.setSleepStopOnQueue(stop, (fadeSeconds * 1000).toLong()) }
+    }
+
+    override fun sleepAtTrackEnd(trackId: String?): Promise<Unit> = enqueue { core.setSleepStopOnQueue(trackId?.let { SleepStop.TrackEnd(it) } ?: SleepStop.CurrentTrackEnd) }
+
+    override fun clearSleepTimer(): Promise<Unit> = enqueue { core.setSleepStopOnQueue(null) }
 
     override fun configure(config: PlayerConfig): Promise<Unit> = enqueue { core.configureOnQueue(config) }
 
@@ -209,6 +224,11 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
         listenerIds += "onTimedMetadata" to id
     }
 
+    override fun onSleepTimerEnd(callback: () -> Unit) {
+        val id = core.addOnSleepTimerEndListener(callback)
+        listenerIds += "onSleepTimerEnd" to id
+    }
+
     override fun onTemporaryQueueChange(callback: (playNextQueue: Array<TrackItem>, upNextQueue: Array<TrackItem>) -> Unit) {
         val id =
             core.addOnTemporaryQueueChangeListener { pn, un ->
@@ -230,6 +250,7 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
                 "onAndroidAutoConnectionChange" -> core.removeOnAndroidAutoConnectionListener(id)
                 "onTracksNeedUpdate" -> core.removeOnTracksNeedUpdateListener(id)
                 "onTemporaryQueueChange" -> core.removeOnTemporaryQueueChangeListener(id)
+                "onSleepTimerEnd" -> core.removeOnSleepTimerEndListener(id)
                 "onTimedMetadata" -> core.removeOnTimedMetadataListener(id)
                 "appStartedWithNotification" -> core.removeOnNotificationLaunchListener(id)
                 "onNotificationButtonPress" -> core.removeOnNotificationButtonPressListener(id)

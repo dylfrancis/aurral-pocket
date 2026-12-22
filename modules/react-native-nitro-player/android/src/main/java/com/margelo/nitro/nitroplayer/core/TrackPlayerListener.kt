@@ -93,6 +93,10 @@ internal class TrackPlayerEventListener(
                 }
             }
 
+            // The receiver moved on from the song a sleep timer stops after, or ran out of songs with it
+            val sleeps = isCastingField && !castReport && (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || mediaItem == null) && sleepsAtEndOf(previousMediaItem)
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) noteSkipOntoCastSleepMark()
+
             // Track new current item as "previous" for the next transition
             previousMediaItem = mediaItem
 
@@ -130,6 +134,8 @@ internal class TrackPlayerEventListener(
                 // callback. The length check makes any such re-entry a no-op and terminate.
                 rebuildQueueFromCurrentPosition()
             }
+
+            if (sleeps) endSleepTimer(pausing = true)
 
             val track = getCurrentTrack()
             if (track == null) {
@@ -198,6 +204,7 @@ internal class TrackPlayerEventListener(
         core.reconcileStateChange()
         if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) core.noteCastItem()
         if (events.contains(Player.EVENT_TIMELINE_CHANGED)) core.onCastTimelineEvents()
+        if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) core.syncCastSleepMark()
         // A live stream, a queue edge or a new timeline can change what previous / next / ±N skip can do
         if (events.containsAny(
                 Player.EVENT_TIMELINE_CHANGED,
@@ -215,10 +222,16 @@ internal class TrackPlayerEventListener(
         reason: Int,
     ) {
         if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-            // Paused at a converted stream's end: the song carries on, or the queue does
-            if (core.resumeCutStream() == CutStream.OVER) core.exo.play()
+            // The queue's end was reported first, and it stopped for a sleep timer
+            if (core.stoppedToSleep) return
+            // Paused at a converted stream's end: the song carries on, or the queue does, unless a timer stops it
+            if (core.resumeCutStream() == CutStream.OVER) {
+                if (core.sleepsAtEndOf(core.exo.currentMediaItem)) core.sleepAtTrackEnd() else core.exo.play()
+            }
             return
         }
+        if (playWhenReady) core.settleSleepOnPlay()
+        if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && core.undoCastSleepMarkPause()) return
         val r = if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) Reason.USER_ACTION else null
         core.updateJsKeepAlive()
         core.emitStateChange(r)
@@ -228,6 +241,7 @@ internal class TrackPlayerEventListener(
         with(core) {
             // The queue's last track ends as the player pauses at it
             if (playbackState == Player.STATE_ENDED && resumeCutStream() != CutStream.OVER) return
+            if (playbackState == Player.STATE_ENDED && sleepsAtEndOf(exo.currentMediaItem)) endSleepTimer(pausing = true)
             if (playbackState == Player.STATE_ENDED && currentRepeatMode == RepeatMode.PLAYLIST) {
                 NitroPlayerLogger.note("queue ended, repeating from its first track")
                 playNextStack.clear()

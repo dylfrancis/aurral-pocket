@@ -4,8 +4,10 @@ import {
   contentShape,
   disabled,
   frame,
+  menuOrder,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
+import { SleepChoiceItems } from "@/components/player/SleepChoiceItems";
 import {
   TRACK_MENU_ICONS,
   type TrackMenuAction,
@@ -20,8 +22,11 @@ export function TrackMenu({
   onAction,
   pluginActions = [],
   trailingActions = [],
+  sleepChoices,
   triggerColor,
 }: TrackMenuProps) {
+  const trackItemCount =
+    actions.length + pluginActions.length + trailingActions.length;
   return (
     // Without this, a Host in a row under the translucent header applies the
     // screen's safe area and draws its trigger below the row.
@@ -54,6 +59,17 @@ export function TrackMenu({
         ))}
         {pluginActions.length > 0 && trailingActions.length > 0 && <Divider />}
         {trailingActions.map((action) => actionButton(action, onAction))}
+        {sleepChoices && trackItemCount > 0 && <Divider />}
+        {sleepChoices && (
+          <Menu
+            label="Sleep Timer"
+            systemImage={sfSymbol("sleep")}
+            // Opening upward would turn the times upside down.
+            modifiers={[menuOrder("fixed")]}
+          >
+            <SleepChoiceItems choices={sleepChoices} />
+          </Menu>
+        )}
       </Menu>
     </ThemedHost>
   );

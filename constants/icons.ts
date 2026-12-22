@@ -72,6 +72,8 @@ export const ICONS = {
   copyLink: { ios: "doc.on.doc", android: "content_copy" },
   share: { ios: "square.and.arrow.up", android: "share" },
   shuffle: { ios: "shuffle", android: "shuffle" },
+  sleep: { ios: "moon", android: "bedtime" },
+  sleeping: { ios: "moon.fill", android: "bedtime", filled: true },
   start: { ios: "play.circle", android: "play_circle" },
   startRadio: { ios: "radio", android: "radio" },
   stopDownload: { ios: "stop.circle", android: "stop_circle" },
@@ -110,6 +112,7 @@ export const ICONS = {
   webPlayer: { ios: "globe", android: "public" },
 
   // Controls
+  back: { ios: "chevron.left", android: "arrow_back" },
   check: { ios: "checkmark", android: "check" },
   chevronDown: { ios: "chevron.down", android: "keyboard_arrow_down" },
   chevronForward: { ios: "chevron.right", android: "chevron_right" },

@@ -325,6 +325,36 @@ namespace margelo::nitro::nitroplayer {
       auto __value = std::move(__result.value());
       return __value;
     }
+    inline std::shared_ptr<Promise<void>> sleepAfter(double seconds, double fadeSeconds) override {
+      auto __result = _swiftPart.sleepAfter(std::forward<decltype(seconds)>(seconds), std::forward<decltype(fadeSeconds)>(fadeSeconds));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<void>> sleepAtTrackEnd(const std::optional<std::string>& trackId) override {
+      auto __result = _swiftPart.sleepAtTrackEnd(trackId);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<void>> clearSleepTimer() override {
+      auto __result = _swiftPart.clearSleepTimer();
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline void onSleepTimerEnd(const std::function<void()>& callback) override {
+      auto __result = _swiftPart.onSleepTimerEnd(callback);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+    }
     inline std::shared_ptr<Promise<void>> updateTracks(const std::vector<TrackItem>& tracks) override {
       auto __result = _swiftPart.updateTracks(tracks);
       if (__result.hasError()) [[unlikely]] {

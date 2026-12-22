@@ -7,12 +7,14 @@ import android.os.Handler
 import android.os.SystemClock
 import androidx.media3.cast.CastPlayer
 import androidx.media3.cast.SessionAvailabilityListener
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.app.MediaRouteControllerDialog
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
+import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastStateListener
@@ -204,6 +206,27 @@ class CastSessionController(
         loadBaseSessionId = currentMediaSessionId()
         loadStartedAtMs = SystemClock.elapsedRealtime()
         playIntentDuringLoad = null
+    }
+
+    /**
+     * Whether the receiver plays on when it reaches its item [itemId], or pauses there. An update replaces the item
+     * whole, so it carries the song again, as the load that queued it did.
+     */
+    fun setAutoplay(
+        itemId: Any,
+        item: MediaItem,
+        autoplay: Boolean,
+    ) {
+        val client = remoteClient ?: return
+        val updated =
+            try {
+                MediaQueueItem.Builder(NitroMediaItemConverter().toMediaQueueItem(item)).setItemId(itemId as Int).setAutoplay(autoplay).build()
+            } catch (e: Exception) {
+                NitroPlayerLogger.note("cast item autoplay not set: item=$itemId error=${e.message}")
+                return
+            }
+        NitroPlayerLogger.note("cast item autoplay=$autoplay item=$itemId")
+        client.queueUpdateItems(arrayOf(updated), null)
     }
 
     // Bounded so a load that never creates a session can't capture later play/pause calls.

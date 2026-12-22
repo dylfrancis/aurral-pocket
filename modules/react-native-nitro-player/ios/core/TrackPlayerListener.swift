@@ -213,6 +213,8 @@ extension TrackPlayerCore {
     // Items without our trackId belong to another AVPlayer in the host app
     guard finishedItem.trackId != nil else { return }
     if resumeCutStream(finishedItem, failed: failed) { return }
+    let sleeps = sleepsAtEnd(of: finishedItem)
+    if sleeps { endSleepTimer(pausing: true) }
 
     // A track removed from the playlist is finishing: it must play once, never loop.
     let finishedWasRemoved =
@@ -223,7 +225,7 @@ extension TrackPlayerCore {
       if player?.currentItem == nil || player?.currentItem === finishedItem {
         NitroPlayerLogger.log("TrackPlayerCore", "🔁 TRACK repeat — no queued copy, seeking to zero")
         if !seekStream(to: 0) { player?.seek(to: .zero) }
-        player?.rate = Float(currentPlaybackSpeed)
+        if !sleeps { player?.rate = Float(currentPlaybackSpeed) }
       }
       return  // do not remove temp tracks, do not notify track change (same track looping)
     }
@@ -244,11 +246,13 @@ extension TrackPlayerCore {
     }
 
     // An unresolved successor has no AVPlayerItem to advance to.
-    if intendedToPlay, let player = self.player,
+    if intendedToPlay || sleeps, let player = self.player,
       player.currentItem == nil || player.currentItem === finishedItem,
       getCurrentTrack()?.id == finishedItem.trackId, advanceToUnresolvedTrack() {
       return
     }
+    // The player paused on the finished item; the next one waits at its start
+    if sleeps, let player, player.currentItem === finishedItem { player.advanceToNextItem() }
 
     // 3. Normal advance via actionAtItemEnd = .advance
     if let player = player {
@@ -517,7 +521,7 @@ extension TrackPlayerCore {
           lastItem = item
         }
         currentTrackIndex = 0
-        player.rate = Float(currentPlaybackSpeed)
+        if !stoppedToSleep { player.rate = Float(currentPlaybackSpeed) }
 
         if let firstTrack = currentTracks.first {
           notifyTrackChange(firstTrack, .repeat)
@@ -528,7 +532,13 @@ extension TrackPlayerCore {
         // playing after the last track ends. Stop for real and tell JS.
         player.rate = 0
         intendedToPlay = false
-        emitStateChange(reason: .end)
+        if stoppedToSleep {
+          // Already paused, so no change of rate tells the app, as it otherwise does
+          stoppedToSleep = false
+          notifyPlaybackStateChange(.stopped, .end)
+        } else {
+          emitStateChange(reason: .end)
+        }
       }
       return
     }
@@ -826,7 +836,9 @@ extension TrackPlayerCore {
       state = .stopped
     }
     NitroPlayerLogger.log("TrackPlayerCore", "🔔 Emitting state change: \(state)")
-    notifyPlaybackStateChange(state, reason)
+    // The app reads a pause at a track's end with no reason as the end of the queue
+    let sleeps = state == .paused && (stoppedToSleep || sleepsAtEnd(of: player.currentItem))
+    notifyPlaybackStateChange(state, reason ?? (sleeps ? .userAction : nil))
   }
 }
 

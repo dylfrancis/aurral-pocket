@@ -77,6 +77,7 @@ jest.mock("@/components/player/TrackMenu", () => {
       onAction,
       pluginActions = [],
       trailingActions = [],
+      sleepChoices = [],
     }: any) =>
       React.createElement(
         View,
@@ -100,6 +101,43 @@ jest.mock("@/components/player/TrackMenu", () => {
             action.disabled,
           ),
         ),
+        sleepChoices
+          .flat()
+          .map((choice: any) =>
+            button(choice.key, choice.label, choice.onPress),
+          ),
+      ),
+  };
+});
+
+// The running sleep timer's chip is a native menu as well: its label, its
+// heading and a button for each item but the times, which the ⋯ menu lists too.
+jest.mock("@/components/player/SleepTimerChip", () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const React = require("react");
+  const { Pressable, Text, View } = require("react-native");
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const button = (title: string, onPress: () => void) =>
+    React.createElement(
+      Pressable,
+      { accessibilityLabel: title, onPress },
+      React.createElement(Text, null, title),
+    );
+  return {
+    SleepTimerChip: ({
+      label,
+      accessibilityLabel,
+      heading,
+      onAddTime,
+      onTurnOff,
+    }: any) =>
+      React.createElement(
+        View,
+        { accessibilityLabel },
+        React.createElement(Text, null, label),
+        React.createElement(Text, null, heading),
+        onAddTime && button("Add 5 Minutes", onAddTime),
+        button("Turn Off", onTurnOff),
       ),
   };
 });

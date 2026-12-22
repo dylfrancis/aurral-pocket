@@ -66,6 +66,7 @@ internal fun TrackPlayerCore.skipToNextOnQueue() {
         }
         return
     }
+    if (isCastingField) unmarkCastSleep()
     // The timeline is windowed, so hasNextMediaItem() is not the logical answer —
     // top up first when more tracks remain in currentTracks / the temp queues.
     if (!exo.hasNextMediaItem()) rebuildQueueFromCurrentPosition()
@@ -177,6 +178,8 @@ internal fun TrackPlayerCore.isTransientPlayOut(): Boolean {
 internal fun TrackPlayerCore.backendRepeatMode(): Int =
     when {
         isTransientPlayOut() -> Player.REPEAT_MODE_OFF
+        // The receiver would repeat the song a sleep timer stops after, not move on to where it waits
+        isCastingField && sleepsAtEndOf(exo.currentMediaItem) -> Player.REPEAT_MODE_OFF
         currentRepeatMode == RepeatMode.TRACK -> Player.REPEAT_MODE_ONE
         else -> Player.REPEAT_MODE_OFF
     }
@@ -194,7 +197,7 @@ suspend fun TrackPlayerCore.setVolume(volume: Double) = withPlayerContext { setV
 internal fun TrackPlayerCore.setVolumeOnQueue(volume: Double) {
     val clamped = volume.coerceIn(0.0, 100.0)
     userVolume = (clamped / 100.0).toFloat()
-    exo.setVolume(userVolume * if (isDucked) DUCK_VOLUME_FACTOR else 1f)
+    if (isCastingField) exo.setVolume(userVolume) else applyLocalVolume()
 }
 
 internal fun TrackPlayerCore.setTrackBoostsOnQueue(boosts: Map<String, Double>) {
@@ -323,7 +326,13 @@ internal fun TrackPlayerCore.emitStateChange(reason: Reason? = null) {
     if (!isExoInitialized) return
     val state = currentPlaybackState()
     lastEmittedPlaybackState = state
-    val actualReason = reason ?: if (exo.playbackState == Player.STATE_ENDED) Reason.END else null
+    val actualReason =
+        reason ?: when {
+            exo.playbackState == Player.STATE_ENDED -> Reason.END
+            // The app reads a pause at a track's end with no reason as the end of the queue
+            stoppedToSleep && state == TrackPlayerState.PAUSED -> Reason.USER_ACTION
+            else -> null
+        }
     notifyPlaybackStateChange(state, actualReason)
     mediaSessionManager?.onPlaybackStateChanged(state == TrackPlayerState.PLAYING)
 }

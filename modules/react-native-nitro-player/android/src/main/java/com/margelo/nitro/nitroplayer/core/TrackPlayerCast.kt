@@ -51,6 +51,9 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
     dropStreamSeek("cast")
     isCastingField = true // before building items so makeMediaItem picks remote URLs
     lastNotedCastItem = null
+    sleepMarkUid = null
+    staleSleepMarks.clear()
+    castSkipPlaysOnUntilMs = 0L
     streamOffsetsMs.clear()
     NitroPlayerLogger.note("cast hand-off to the receiver: id=${currentTrack?.id} at=${NitroPlayerLogger.formatSeconds(positionMs)}s resumes=$canResumePosition playing=$wasPlaying")
     // Each session asks for fresh Cast URLs; resume where local playback was once the current one arrives.
@@ -96,6 +99,7 @@ internal fun TrackPlayerCore.switchToCastPlayer() {
         checkUpcomingTracksForUrls(lookaheadCount)
     }
 
+    applySleepTimer()
     notifyCastStateChange(CastState.CONNECTED, controller.currentDeviceName())
 }
 
@@ -148,6 +152,7 @@ internal fun TrackPlayerCore.switchToLocalPlayer() {
         controller.localPlayer.prepare()
     }
 
+    applySleepTimer()
     notifyCastStateChange(controller.getCastState(), controller.currentDeviceName())
 }
 

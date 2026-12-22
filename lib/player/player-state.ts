@@ -158,6 +158,11 @@ type PlayerState = {
    */
   endedAtQueueEnd: boolean;
   /**
+   * A sleep timer stopped the player, so nothing that carries on after the
+   * queue's end may start it. Until something plays.
+   */
+  stoppedToSleep: boolean;
+  /**
    * Progress at whole-second resolution. The engine ticks several times a
    * second; replacing this snapshot only when a display would change keeps
    * the progress hook's consumers to one render per second.
@@ -206,6 +211,7 @@ export const player: PlayerState = {
   queueAlbumContext: null,
   playbackState: "stopped",
   endedAtQueueEnd: false,
+  stoppedToSleep: false,
   progressSnapshot: { position: 0, duration: 0 },
   pendingRestoreSeek: null,
   lastSavedPosition: 0,

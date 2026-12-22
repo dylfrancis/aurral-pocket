@@ -57,6 +57,9 @@ import {
 } from "@/components/player/player-colors";
 import { QueueList } from "@/components/player/QueueList";
 import { Scrubber } from "@/components/player/Scrubber";
+import { SleepTimerChip } from "@/components/player/SleepTimerChip";
+import { SleepTimerSheet } from "@/components/player/SleepTimerSheet";
+import { ADD_MINUTES } from "@/components/player/sleep-timer-types";
 import { TrackMenu } from "@/components/player/TrackMenu";
 import type {
   TrackMenuAction,
@@ -90,6 +93,10 @@ import { usePlayingTint } from "@/hooks/player/use-playing-cover";
 import { useDragToClose } from "@/hooks/player/use-drag-to-close";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
 import { useLyricsKeepAwake } from "@/hooks/player/use-lyrics-keep-awake";
+import {
+  useRunningSleepTimer,
+  useSleepChoices,
+} from "@/hooks/player/use-sleep-timer-menu";
 import { useSwipeToSkip } from "@/hooks/player/use-swipe-to-skip";
 import { useTrackLyrics } from "@/hooks/player/use-track-lyrics";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
@@ -100,12 +107,14 @@ import {
 import type { TrackFavorite } from "@/lib/api/library";
 import { inTab } from "@/lib/app-navigation";
 import {
+  addSleepMinutes,
   next,
   previous,
   queuedTrack,
   setRepeatMode,
   setShuffle,
   togglePlayback,
+  turnOffSleepTimer,
   useCastDeviceName,
   useControlledDevice,
   useCurrentTrack,
@@ -387,6 +396,13 @@ export function NowPlayingScreen() {
       ]
     : [];
 
+  const [showSleepSheet, setShowSleepSheet] = useState(false);
+  const allSleepChoices = useSleepChoices(() => setShowSleepSheet(true));
+  // Aurral can't stop another device for it, and a clip is over in seconds.
+  const sleepChoices =
+    track && !track.isPreview && !controlled ? allSleepChoices : undefined;
+  const sleepTimer = useRunningSleepTimer(track);
+
   const onMenuAction = (id: TrackMenuActionId) => {
     if (!track) return;
     // Saved as the file it is, not the conversion it may be playing as.
@@ -608,15 +624,17 @@ export function NowPlayingScreen() {
                     </View>
                   )}
                   <View style={[styles.actionSlot, styles.actionSlotEnd]}>
-                    {menuActions.length +
-                      pluginActions.length +
-                      trailingActions.length >
-                      0 && (
+                    {(sleepChoices ||
+                      menuActions.length +
+                        pluginActions.length +
+                        trailingActions.length >
+                        0) && (
                       <TrackMenu
                         actions={menuActions}
                         onAction={onMenuAction}
                         pluginActions={pluginActions}
                         trailingActions={trailingActions}
+                        sleepChoices={sleepChoices}
                         triggerColor={colors.text}
                       />
                     )}
@@ -690,6 +708,22 @@ export function NowPlayingScreen() {
                     activeColor={colors.brand}
                   />
                   <View style={styles.toolbarSpacer} />
+                  {sleepTimer && (
+                    <SleepTimerChip
+                      label={sleepTimer.label}
+                      accessibilityLabel={sleepTimer.accessibilityLabel}
+                      heading={sleepTimer.heading}
+                      onAddTime={
+                        sleepTimer.canAddTime
+                          ? () => addSleepMinutes(ADD_MINUTES)
+                          : undefined
+                      }
+                      choices={allSleepChoices}
+                      onTurnOff={turnOffSleepTimer}
+                      color={colors.text}
+                      fill={colors.separator}
+                    />
+                  )}
                   <Pressable
                     onPress={() => {
                       setShowQueue(false);
@@ -769,6 +803,9 @@ export function NowPlayingScreen() {
         onClose={addToPlaylist.close}
       />
       <ShareSheet target={share.target} onClose={share.close} />
+      {showSleepSheet && (
+        <SleepTimerSheet onDismiss={() => setShowSleepSheet(false)} />
+      )}
     </GestureHandlerRootView>
   );
 }

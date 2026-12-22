@@ -179,6 +179,27 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun sleepAfter(seconds: Double, fadeSeconds: Double): Promise<Unit>
+  
+  @DoNotStrip
+  @Keep
+  abstract fun sleepAtTrackEnd(trackId: String?): Promise<Unit>
+  
+  @DoNotStrip
+  @Keep
+  abstract fun clearSleepTimer(): Promise<Unit>
+  
+  abstract fun onSleepTimerEnd(callback: () -> Unit): Unit
+  
+  @DoNotStrip
+  @Keep
+  private fun onSleepTimerEnd_cxx(callback: Func_void): Unit {
+    val __result = onSleepTimerEnd(callback)
+    return __result
+  }
+  
+  @DoNotStrip
+  @Keep
   abstract fun updateTracks(tracks: Array<TrackItem>): Promise<Unit>
   
   @DoNotStrip

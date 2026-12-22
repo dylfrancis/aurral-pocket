@@ -81,6 +81,21 @@ final class CastSessionManager: NSObject {
   /// A session that can't resume, away from its network, must not keep the controls.
   private static let resumeWait: TimeInterval = 5
 
+  // MARK: - Sleep timer (main thread only, see CastSleepPlan)
+
+  private var sleepStop: SleepStop?
+  /// Where the receiver was told to pause.
+  private var sleepMark: CastSleepMark?
+  /// Items the receiver still pauses on, though the timer no longer stops there. The playing one waits until it's over.
+  private var staleSleepMarks: Set<CastItemID> = []
+  /// The time came while nothing was known of the receiver.
+  private var isSleepDue = false
+  /// The song being skipped, until the receiver moves on: marking its next one again would pause the skip.
+  private var sleepSkipsFrom: CastItemID?
+  private var isInBackground = false
+  private var requestedRepeatMode = RepeatMode.off
+  private var holdsRepeatOff = false
+
   private var isSuspended: Bool {
     if case .none = suspension { return false }
     return true
@@ -287,7 +302,12 @@ final class CastSessionManager: NSObject {
 
   func skipToNext() {
     #if canImport(GoogleCast)
-    onMain { self.whenReachable { self.remoteClient?.queueNextItem() } }
+    onMain {
+      self.whenReachable {
+        self.unmarkForSkip()
+        self.remoteClient?.queueNextItem()
+      }
+    }
     #endif
   }
 
@@ -306,13 +326,34 @@ final class CastSessionManager: NSObject {
   func setQueueRepeatMode(_ mode: RepeatMode) {
     #if canImport(GoogleCast)
     onMain {
-      let gckMode: GCKMediaRepeatMode
-      switch mode {
-      case .track: gckMode = .single
-      case .playlist: gckMode = .all
-      default: gckMode = .off
+      self.requestedRepeatMode = mode
+      self.whenReachable {
+        self.sendRepeatMode()
+        self.syncSleepMark()
       }
-      self.whenReachable { self.remoteClient?.queueSetRepeatMode(gckMode) }
+    }
+    #endif
+  }
+
+  // MARK: - Sleep timer
+
+  func setSleepStop(_ stop: SleepStop?) {
+    #if canImport(GoogleCast)
+    onMain {
+      self.sleepStop = stop
+      self.isSleepDue = false
+      self.syncSleepMark()
+    }
+    #endif
+  }
+
+  /// A timed stop came due. The song playing finishes first, as it would have with the app suspended.
+  func sleepDeadlinePassed() {
+    #if canImport(GoogleCast)
+    onMain {
+      guard case .at? = self.sleepStop else { return }
+      self.isSleepDue = true
+      if !self.isSuspended, !self.awaitsFirstStatus { self.settleDueSleep(resumed: false) }
     }
     #endif
   }
@@ -413,7 +454,7 @@ final class CastSessionManager: NSObject {
     return GCKCastContext.sharedInstance().sessionManager.currentCastSession?.remoteMediaClient
   }
 
-  private func makeQueueItem(for track: TrackItem, autoplay: Bool) -> GCKMediaQueueItem? {
+  private func makeQueueItem(for track: TrackItem) -> GCKMediaQueueItem? {
     // The receiver fetches media itself — only remote URLs are playable (callers pre-filter with isTrackCastable).
     // When the app supplies Cast URLs, a track without one is not loadable (never fall back to the phone's URL)
     let urlString = castUrl(for: track.id) ?? ((core?.suppliesCastUrls ?? false) ? "" : track.url)
@@ -437,7 +478,8 @@ final class CastSessionManager: NSObject {
 
     let itemBuilder = GCKMediaQueueItemBuilder()
     itemBuilder.mediaInformation = infoBuilder.build()
-    itemBuilder.autoplay = autoplay
+    // The receiver pauses on reaching an item that doesn't autoplay
+    itemBuilder.autoplay = true
     itemBuilder.preloadTime = 5
     return itemBuilder.build()
   }
@@ -614,7 +656,7 @@ extension CastSessionManager {
     case .insert(let trackIds):
       let tracks = trackIds.compactMap { catalog[$0] }
       guard tracks.count == trackIds.count else { return recover("catalog miss") }
-      let items = tracks.compactMap { makeQueueItem(for: $0, autoplay: true) }
+      let items = tracks.compactMap { makeQueueItem(for: $0) }
       guard items.count == tracks.count else { return recover("uncastable item") }
       track(client.queueInsert(items, beforeItemWithID: kGCKMediaQueueInvalidItemID))
     case .moveToEnd(let trackIds):
@@ -632,19 +674,27 @@ extension CastSessionManager {
 
   private func sendLoad(_ load: CastQueueLoad) {
     guard let client = remoteClient else { return recover("no client") }
+    // New items, none of them marked
+    forgetSleepMarks()
+    requestedRepeatMode = load.repeatMode
     let autoplay = playIntentDuringLoad ?? load.autoplay
     playIntentDuringLoad = nil
-    let items = load.tracks.compactMap { makeQueueItem(for: $0, autoplay: autoplay) }
+    let items = load.tracks.compactMap { makeQueueItem(for: $0) }
     guard items.count == load.tracks.count else { return recover("uncastable item") }
-    let options = GCKMediaQueueLoadOptions()
-    options.startIndex = UInt(load.startIndex)
-    options.playPosition = load.position.isFinite ? max(0, load.position) : 0
+    let queueData = GCKMediaQueueDataBuilder(queueType: .generic)
+    queueData.items = items
+    queueData.startIndex = UInt(load.startIndex)
     switch load.repeatMode {
-    case .track: options.repeatMode = .single
-    case .playlist: options.repeatMode = .all
-    default: options.repeatMode = .off
+    case .track: queueData.repeatMode = .single
+    case .playlist: queueData.repeatMode = .all
+    default: queueData.repeatMode = .off
     }
-    let request = client.queueLoad(items, with: options)
+    let loadRequest = GCKMediaLoadRequestDataBuilder()
+    loadRequest.queueData = queueData.build()
+    loadRequest.autoplay = NSNumber(value: autoplay)
+    // Not on the queue data, where the receiver ignores it
+    loadRequest.startTime = load.position.isFinite ? max(0, load.position) : 0
+    let request = client.loadMedia(with: loadRequest.build())
     loadRequestId = request.requestID
     track(request)
   }
@@ -718,6 +768,7 @@ extension CastSessionManager {
 
 extension CastSessionManager: GCKRequestDelegate {
   func requestDidComplete(_ request: GCKRequest) {
+    defer { syncSleepMark() }
     watchdog?.cancel()
     watchdog = nil
     run(reconciler.requestCompleted(request.requestID))
@@ -755,6 +806,7 @@ extension CastSessionManager: GCKRequestDelegate {
 extension CastSessionManager: GCKMediaQueueDelegate {
   func mediaQueueDidChange(_ queue: GCKMediaQueue) {
     if let client = remoteClient { observeReceiverQueue(client) }
+    syncSleepMark()
   }
 
   func mediaQueue(_ queue: GCKMediaQueue, didUpdateItemsAtIndexes indexes: [NSNumber]) {
@@ -762,6 +814,7 @@ extension CastSessionManager: GCKMediaQueueDelegate {
       verify(queue.item(at: index.uintValue, fetchIfNeeded: false))
     }
     if reconciler.isAdopting { sweepVerification(queue) }
+    syncSleepMark()
   }
 }
 
@@ -834,6 +887,9 @@ extension CastSessionManager: GCKSessionManagerListener {
   }
 
   private func handleSessionLeft(_ session: GCKSession?) {
+    // Left while suspended, the receiver may have stopped for the timer since
+    if isSleepDue || (isSuspended && sleepMark.map { $0.reachedAt <= Date() } ?? false) { finishSleep(playing: false) }
+    forgetSleepMarks()
     stopProgressTimer()
     (session as? GCKCastSession)?.remoteMediaClient?.remove(self)
     (session as? GCKCastSession)?.remoteMediaClient?.mediaQueue.remove(self)
@@ -872,6 +928,7 @@ extension CastSessionManager: GCKSessionManagerListener {
     if resumed {
       run(reconciler.sessionResumed())
     } else {
+      forgetSleepMarks()
       reconciler.sessionEnded()
       catalog = [:]
       heldCommands = []
@@ -889,6 +946,8 @@ extension CastSessionManager: GCKSessionManagerListener {
 extension CastSessionManager {
 
   @objc fileprivate func appDidEnterBackground() {
+    isInBackground = true
+    syncSleepMark()
     stopWaitingToLeave()
     if isSuspended {
       // Stale by the time the app is next open
@@ -909,6 +968,8 @@ extension CastSessionManager {
   }
 
   @objc fileprivate func appWillEnterForeground() {
+    isInBackground = false
+    syncSleepMark()
     suspendWork?.cancel()
     endBackgroundTask()
     leaveUnlessResumed()
@@ -1010,6 +1071,9 @@ extension CastSessionManager: GCKRemoteMediaClientListener {
       }
     }
 
+    // Before the state, which the app would take for the end of the queue
+    noticeSleepStop(client, mediaStatus)
+
     // Playback state — only forward actual changes (status updates are frequent).
     let stateChanged: Bool = withState {
       guard _lastEmittedPlaybackState != state else { return false }
@@ -1028,6 +1092,142 @@ extension CastSessionManager: GCKRemoteMediaClientListener {
       if needsSync, hasMedia { core.playerQueue.async { core.syncCastQueueAfterCurrent() } }
       needsSync = false
     }
+    syncSleepMark()
+  }
+}
+
+// MARK: - Sleep timer
+
+extension CastSessionManager {
+
+  private func sendRepeatMode() {
+    let mode: GCKMediaRepeatMode
+    switch requestedRepeatMode {
+    case .track: mode = holdsRepeatOff ? .off : .single
+    case .playlist: mode = holdsRepeatOff ? .off : .all
+    default: mode = .off
+    }
+    remoteClient?.queueSetRepeatMode(mode)
+  }
+
+  private func forgetSleepMarks() {
+    sleepMark = nil
+    staleSleepMarks = []
+    sleepSkipsFrom = nil
+    holdsRepeatOff = false
+  }
+
+  /// Tells the receiver where to pause, or no longer to, as the queue, the song and the timer change.
+  fileprivate func syncSleepMark() {
+    guard sleepStop != nil || sleepMark != nil || !staleSleepMarks.isEmpty || holdsRepeatOff,
+      !isSuspended, !awaitsFirstStatus, !reconciler.isAdopting, !reconciler.hasUnfinishedLoad,
+      let client = remoteClient, let status = client.mediaStatus, hasPosition(status),
+      status.loadingItemID == kGCKMediaQueueInvalidItemID
+    else { return }
+    let playing = status.currentItemID
+    if let from = sleepSkipsFrom {
+      guard playing != from else { return }
+      sleepSkipsFrom = nil
+    }
+    let order = reconciler.order
+    let trackOf = reconciler.trackOf
+    let queue = order.map { id -> CastSleepPlan.Item in
+      let trackId = trackOf[id] ?? ""
+      return CastSleepPlan.Item(id: id, trackId: trackId, duration: catalog[trackId]?.duration ?? 0)
+    }
+    let position = client.approximateStreamPosition()
+    let plan = CastSleepPlan.make(
+      stop: sleepStop, queue: queue, currentId: playing, position: position.isFinite ? position : 0,
+      repeatMode: requestedRepeatMode, looksAhead: isInBackground && status.playerState != .paused, now: Date())
+
+    if plan.mark?.item != sleepMark?.item {
+      // Its details can still be on their way, and it's marked once they're here
+      let marked = plan.mark.map { queueItem($0.item, in: client, autoplay: false) }
+      if case .some(.none) = marked { return }
+      if let old = sleepMark?.item { staleSleepMarks.insert(old) }
+      if let new = plan.mark?.item { staleSleepMarks.remove(new) }
+      if let item = marked ?? nil { client.queueUpdate([item]) }
+      NitroPlayerLogger.note("cast sleep mark item=\(plan.mark.map { "\($0.item)" } ?? "none")")
+    }
+    sleepMark = plan.mark
+    if holdsRepeatOff != plan.needsRepeatOff {
+      holdsRepeatOff = plan.needsRepeatOff
+      sendRepeatMode()
+    }
+    unmark(staleSleepMarks.filter { $0 != playing }, in: client)
+  }
+
+  private func queueItem(_ id: CastItemID, in client: GCKRemoteMediaClient, autoplay: Bool) -> GCKMediaQueueItem? {
+    guard let index = reconciler.order.firstIndex(of: id),
+      let item = client.mediaStatus?.queueItem(withItemID: id)
+        ?? client.mediaQueue.item(at: UInt(index), fetchIfNeeded: true)
+    else { return nil }
+    let builder = GCKMediaQueueItemBuilder(mediaQueueItem: item)
+    builder.autoplay = autoplay
+    return builder.build()
+  }
+
+  private func unmark(_ ids: Set<CastItemID>, in client: GCKRemoteMediaClient) {
+    guard !ids.isEmpty else { return }
+    let held = ids.filter { reconciler.order.contains($0) }
+    let items = held.compactMap { queueItem($0, in: client, autoplay: true) }
+    // Ones no longer in the queue have nothing to undo; the rest wait for their details
+    staleSleepMarks.subtract(ids.subtracting(held))
+    staleSleepMarks.subtract(items.map(\.itemID))
+    if !items.isEmpty { client.queueUpdate(items) }
+  }
+
+  /// A skip onto the marked song plays it, and the timer marks a later one.
+  private func unmarkForSkip() {
+    guard let mark = sleepMark, let client = remoteClient, let playing = client.mediaStatus?.currentItemID,
+      mark.before == [playing]
+    else { return }
+    sleepMark = nil
+    staleSleepMarks.insert(mark.item)
+    unmark([mark.item], in: client)
+    sleepSkipsFrom = playing
+    // A skip the receiver never made
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.requestTimeout) { [weak self] in
+      guard let self, self.sleepSkipsFrom == playing else { return }
+      self.sleepSkipsFrom = nil
+      self.syncSleepMark()
+    }
+  }
+
+  /// The receiver got to where it was told to stop.
+  private func noticeSleepStop(_ client: GCKRemoteMediaClient, _ status: GCKMediaStatus?) {
+    guard let stop = sleepStop, let status else { return }
+    let queueOver = status.playerState == .idle && status.idleReason == .finished
+    let endsAnyway: Bool
+    if case .at = stop { endsAnyway = holdsRepeatOff } else { endsAnyway = true }
+    let reached = hasPosition(status) && sleepMark.map { !$0.before.contains(status.currentItemID) } ?? false
+    if reached || (queueOver && endsAnyway) {
+      // Back from a suspension, music that plays was started again by the listener
+      let plays = status.playerState == .playing || status.playerState == .buffering
+      if reached, plays, !awaitsFirstStatus { client.pause() }
+      finishSleep(playing: awaitsFirstStatus && plays)
+    } else if isSleepDue {
+      settleDueSleep(resumed: awaitsFirstStatus)
+    }
+  }
+
+  private func settleDueSleep(resumed: Bool) {
+    isSleepDue = false
+    let state = remoteClient?.mediaStatus?.playerState
+    let plays = state == .playing || state == .buffering
+    // Resumed with no mark, the receiver was never told to stop, and the time is long past
+    guard plays, !resumed || sleepMark != nil else { return finishSleep(playing: plays) }
+    sleepStop = .currentTrackEnd
+    core?.castSleepWaitsForTrackEnd()
+    syncSleepMark()
+  }
+
+  private func finishSleep(playing: Bool) {
+    let stop = sleepStop
+    sleepStop = nil
+    isSleepDue = false
+    core?.castSleepEnded(stop, playing: playing)
+    syncSleepMark()
   }
 }
 #endif

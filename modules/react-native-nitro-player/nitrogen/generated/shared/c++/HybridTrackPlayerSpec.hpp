@@ -106,6 +106,10 @@ namespace margelo::nitro::nitroplayer {
       virtual void onNotificationButtonPress(const std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>& callback) = 0;
       virtual std::shared_ptr<Promise<void>> setVolume(double volume) = 0;
       virtual std::shared_ptr<Promise<void>> setTrackBoosts(const std::unordered_map<std::string, double>& boosts) = 0;
+      virtual std::shared_ptr<Promise<void>> sleepAfter(double seconds, double fadeSeconds) = 0;
+      virtual std::shared_ptr<Promise<void>> sleepAtTrackEnd(const std::optional<std::string>& trackId) = 0;
+      virtual std::shared_ptr<Promise<void>> clearSleepTimer() = 0;
+      virtual void onSleepTimerEnd(const std::function<void()>& callback) = 0;
       virtual std::shared_ptr<Promise<void>> updateTracks(const std::vector<TrackItem>& tracks) = 0;
       virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksById(const std::vector<std::string>& trackIds) = 0;
       virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getTracksNeedingUrls() = 0;

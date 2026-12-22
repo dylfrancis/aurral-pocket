@@ -23,6 +23,7 @@ extension TrackPlayerCore {
 
   func playOnQueue() {
     if isCasting {
+      stoppedToSleep = false
       intendedToPlay = true
       castManager?.play()
       return
@@ -95,7 +96,8 @@ extension TrackPlayerCore {
       return
     }
     let normalized = Float(clamped / 100.0)
-    player?.volume = normalized
+    appVolume = normalized
+    player?.volume = normalized * sleepFadeVolume
     NitroPlayerLogger.log(
       "TrackPlayerCore", "🔊 Volume set to \(Int(clamped))% (normalized: \(normalized))")
   }
@@ -205,6 +207,7 @@ extension TrackPlayerCore {
     NitroPlayerLogger.log("TrackPlayerCore", "▶️ play() called")
     replacePlayerIfFailed(restoringQueue: true)
     activateAudioSessionIfNeeded()
+    settleSleepOnPlay()
     self.intendedToPlay = true
     // An explicit play() is the ground truth for intent — clear any stale
     // interruption flag so a missed AVAudioSession `.ended` can't permanently

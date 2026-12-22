@@ -26,6 +26,9 @@ import com.margelo.nitro.nitroplayer.TrackItem
 import com.margelo.nitro.nitroplayer.media.CastSessionController
 import com.margelo.nitro.nitroplayer.media.NitroMediaItemConverter
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -197,6 +200,93 @@ class CastQueueReplayTest {
         assertTrue("lengths reported: $lengths", lengths.all { it == 200.0 })
     }
 
+    /** Paused from the phone, the next song's first moment would be heard, so the speaker is told ahead to stop there. */
+    @Test
+    fun theSpeakerPausesOnTheSongAfterTheOneASleepTimerStopsAfter() {
+        castWithSleepTimer(SleepStop.CurrentTrackEnd)
+        assertEquals("the speaker is told ahead", listOf("t01"), speaker.pausesOn())
+        speaker.finishSong()
+        assertTrue("it pauses by itself", speaker.isPaused)
+        idle(3_000)
+        assertSleptOn("t01")
+
+        core.playOnQueue()
+        idle(1_000)
+        speaker.finishSong()
+        idle(3_000)
+        assertEquals("t02", speaker.currentTrack())
+        assertFalse("the timer is used once", speaker.isPaused)
+        assertEquals("going back to t01 plays it", emptyList<String>(), speaker.pausesOn())
+    }
+
+    @Test
+    fun aSkipWhileCastingMovesTheSleepTimerAlong() {
+        castWithSleepTimer(SleepStop.CurrentTrackEnd)
+        core.skipToNextOnQueue()
+        idle(3_000)
+        assertEquals("t01", speaker.currentTrack())
+        assertFalse("the skip plays", speaker.isPaused)
+        assertEquals(listOf("t02"), speaker.pausesOn())
+        speaker.finishSong()
+        idle(3_000)
+        assertSleptOn("t02")
+    }
+
+    /** The notification's Next goes straight to the speaker, which pauses on the marked song. */
+    @Test
+    fun aSkipFromTheNotificationPlaysOnPastTheMark() {
+        castWithSleepTimer(SleepStop.CurrentTrackEnd)
+        core.exo.player.seekToNextMediaItem()
+        idle(3_000)
+        assertEquals("t01", speaker.currentTrack())
+        assertFalse("the skip plays", speaker.isPaused)
+        speaker.finishSong()
+        idle(3_000)
+        assertSleptOn("t02")
+        assertEquals("going back to t01 plays it", listOf("t02"), speaker.pausesOn())
+    }
+
+    @Test
+    fun turningASleepTimerOffWhileCastingPlaysOn() {
+        castWithSleepTimer(SleepStop.CurrentTrackEnd)
+        core.setSleepStopOnQueue(null)
+        idle(1_000)
+        assertEquals(emptyList<String>(), speaker.pausesOn())
+        speaker.finishSong()
+        idle(3_000)
+        assertFalse(speaker.isPaused)
+        assertEquals(0, sleeps)
+    }
+
+    /** The phone stays awake for it, so a time pauses the speaker where it is. */
+    @Test
+    fun aTimePausesTheSpeaker() {
+        castWithSleepTimer(SleepStop.At(SystemClock.elapsedRealtime() + 20_000))
+        idle(15_000)
+        assertFalse(speaker.isPaused)
+        idle(5_000)
+        assertSleptOn("t00")
+    }
+
+    private var sleeps = 0
+
+    private fun castWithSleepTimer(stop: SleepStop) {
+        core.addOnSleepTimerEndListener { sleeps++ }
+        // Hands the queue to the speaker, whose session is already there
+        core.castSessionController!!.attachCore(core)
+        idle(3_000)
+        core.setSleepStopOnQueue(stop)
+        idle(1_000)
+    }
+
+    private fun assertSleptOn(track: String) {
+        assertEquals(track, speaker.currentTrack())
+        assertTrue("the speaker plays on", speaker.isPaused)
+        assertFalse("Pocket thinks it plays", core.exo.playWhenReady)
+        assertEquals("the app hears once", 1, sleeps)
+        assertNull(core.sleepStop)
+    }
+
     /** Pocket and the speaker agree on the song, and the speaker holds the songs that follow it. */
     private fun check(moment: String) {
         val onSpeaker = speaker.currentTrack()
@@ -265,13 +355,15 @@ class FakeSpeaker(
         val id: Int,
         val media: MediaInfo,
     ) {
+        /** Off: the speaker pauses on reaching it. */
+        var autoplay = true
         val track: String get() = media.contentId.substringAfter(':')
         val queueItem: MediaQueueItem by lazy {
             mock<MediaQueueItem>().also {
                 whenever(it.itemId).thenReturn(id)
                 whenever(it.media).thenReturn(media)
                 whenever(it.startTime).thenReturn(0.0)
-                whenever(it.autoplay).thenReturn(true)
+                whenever(it.autoplay).thenAnswer { autoplay }
             }
         }
     }
@@ -282,6 +374,8 @@ class FakeSpeaker(
     private var loaded = false
     private var busyUntil = 0L
     private var removalsOnTheirWay = 0
+    var isPaused = false
+        private set
     var droppedInserts = 0
         private set
 
@@ -341,8 +435,8 @@ class FakeSpeaker(
         whenever(client.mediaQueue).thenReturn(mediaQueue)
         whenever(client.currentItem).thenAnswer { current()?.queueItem }
         whenever(client.playerState).thenAnswer { playerState() }
-        whenever(client.isPaused).thenReturn(false)
-        whenever(client.isPlaying).thenAnswer { current() != null }
+        whenever(client.isPaused).thenAnswer { isPaused }
+        whenever(client.isPlaying).thenAnswer { current() != null && !isPaused }
         whenever(client.hasMediaSession()).thenAnswer { loaded }
         doAnswer { statusCallbacks += it.getArgument<RemoteMediaClient.Callback>(0) }
             .whenever(client)
@@ -363,7 +457,22 @@ class FakeSpeaker(
             jump(inv.getArgument(0))
             pending(EDIT_MS + 20)
         }
+        whenever(client.queueUpdateItems(any<Array<MediaQueueItem>>(), anyOrNull<JSONObject>())).thenAnswer { inv ->
+            update(inv.getArgument(0))
+            pending()
+        }
+        whenever(client.play()).thenAnswer {
+            setPaused(false)
+            pending(EDIT_MS + 20)
+        }
+        whenever(client.pause()).thenAnswer {
+            setPaused(true)
+            pending(EDIT_MS + 20)
+        }
     }
+
+    /** The songs it was told to pause on. */
+    fun pausesOn(): List<String> = queue.filter { !it.autoplay }.map { it.track }
 
     fun currentTrack(): String? = current()?.track
 
@@ -376,8 +485,8 @@ class FakeSpeaker(
     fun finishSong() {
         val i = queue.indexOfFirst { it.id == currentId }
         if (i in 0 until queue.size - 1) {
-            currentId = queue[i + 1].id
-            log("plays ${current()?.track} (the last one ended)")
+            reach(queue[i + 1])
+            log("${if (isPaused) "pauses on" else "plays"} ${current()?.track} (the last one ended)")
             publish(queueChanged = false)
         } else {
             queue.clear()
@@ -400,7 +509,12 @@ class FakeSpeaker(
 
     private fun heard(media: MediaInfo): MediaInfo = media.also { if (!reportsLength) it.writer.setStreamDuration(MediaInfo.UNKNOWN_DURATION) }
 
-    private fun playerState(): Int = if (current() != null) MediaStatus.PLAYER_STATE_PLAYING else MediaStatus.PLAYER_STATE_IDLE
+    private fun playerState(): Int =
+        when {
+            current() == null -> MediaStatus.PLAYER_STATE_IDLE
+            isPaused -> MediaStatus.PLAYER_STATE_PAUSED
+            else -> MediaStatus.PLAYER_STATE_PLAYING
+        }
 
     private fun log(what: String) {
         pendingLog += what
@@ -424,7 +538,7 @@ class FakeSpeaker(
         schedule(LOAD_MS) {
             queue.clear()
             media.forEach { queue += Entry(nextItemId++, it) }
-            currentId = queue[start].id
+            reach(queue[start])
             loaded = true
             log("loaded, plays ${current()?.track}, holds ${queue.size}")
             publish(queueChanged = true)
@@ -457,12 +571,36 @@ class FakeSpeaker(
         }
     }
 
+    private fun reach(entry: Entry) {
+        currentId = entry.id
+        isPaused = !entry.autoplay
+    }
+
+    /** Items are replaced whole, but keep their place and their ID. */
+    private fun update(items: Array<MediaQueueItem>) {
+        items.forEach { item ->
+            log("gets autoplay=${item.autoplay} for ${item.media?.contentId}")
+            schedule(EDIT_MS) {
+                queue.firstOrNull { it.id == item.itemId }?.autoplay = item.autoplay
+                publish(queueChanged = true)
+            }
+        }
+    }
+
+    private fun setPaused(paused: Boolean) {
+        log(if (paused) "gets a pause" else "gets a play")
+        schedule(EDIT_MS) {
+            isPaused = paused
+            publish(queueChanged = false)
+        }
+    }
+
     private fun jump(id: Int) {
         log("gets a jump")
         schedule(EDIT_MS) {
-            if (queue.any { it.id == id }) {
-                currentId = id
-                log("jumped, plays ${current()?.track}")
+            queue.firstOrNull { it.id == id }?.let {
+                reach(it)
+                log("jumped, ${if (isPaused) "pauses on" else "plays"} ${current()?.track}")
                 publish(queueChanged = false)
             }
         }

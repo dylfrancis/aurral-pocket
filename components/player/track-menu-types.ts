@@ -1,3 +1,4 @@
+import type { SleepChoices } from "@/components/player/sleep-timer-types";
 import type { IconKey } from "@/constants/icons";
 import type { PluginMenuItem } from "@/hooks/plugins/use-plugin-actions";
 
@@ -48,5 +49,7 @@ export type TrackMenuProps = {
   pluginActions?: PluginMenuItem[];
   /** Below the plugin actions, as Delete is in every ⋯ menu. */
   trailingActions?: TrackMenuAction[];
+  /** The Sleep Timer submenu, set off below everything about the track. */
+  sleepChoices?: SleepChoices;
   triggerColor: string;
 };
