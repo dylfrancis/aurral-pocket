@@ -5,8 +5,11 @@ jest.mock("@/lib/api/client", () => ({
     get: jest.fn(),
     put: jest.fn(),
     post: jest.fn(),
+    delete: jest.fn(),
   },
 }));
+
+jest.mock("@/lib/api/live-socket", () => require("@/test-support/live-socket"));
 
 jest.mock("burnt", () => ({ toast: jest.fn() }));
 
@@ -19,24 +22,27 @@ import {
 } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { api, ApiError } from "@/lib/api/client";
-import { flowKeys } from "@/lib/query-keys";
+import { flowKeys, libraryKeys, searchKeys } from "@/lib/query-keys";
 import {
   useConvertFlowToStaticPlaylist,
   useCreateFlow,
   useCreateFlowFromTemplate,
   useCreateSharedPlaylist,
+  useDeleteSharedPlaylist,
   useDownloadSavedFlowTracks,
   useSetFlowEnabled,
   useStartFlow,
   useUpdateFlow,
 } from "@/hooks/flow/use-flow-mutations";
 import { playlistJobsQueryOptions } from "@/hooks/flow/use-flow-status";
+import { useLibraryUpdates } from "@/hooks/library/use-library-updates";
 import { newFlowFormValues } from "@/lib/flow-format";
 import type {
   FlowFormValues,
   FlowJob,
   FlowStatusSnapshot,
 } from "@/lib/types/flow";
+import { mockLive } from "@/test-support/live-socket";
 
 const mockGet = api.get as jest.Mock;
 const mockPut = api.put as jest.Mock;
@@ -425,5 +431,81 @@ describe("useDownloadSavedFlowTracks", () => {
     expect(
       client.getQueryData<FlowJob[]>(flowKeys.jobs("flow-1"))?.[0].status,
     ).toBe("pending");
+  });
+});
+
+describe("useDeleteSharedPlaylist", () => {
+  const mockDelete = api.delete as jest.Mock;
+  const SONGS = libraryKeys.songViews();
+  const SEARCH = searchKeys.catalog("weezer");
+  let client: QueryClient;
+
+  const deletePlaylist = async (deleteTracks: boolean) => {
+    const { result } = await renderHook(
+      () => {
+        useLibraryUpdates();
+        return useDeleteSharedPlaylist();
+      },
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await act(() =>
+      result.current.mutateAsync({ playlistId: "pl-1", deleteTracks }),
+    );
+  };
+  const isStale = (key: readonly unknown[]) =>
+    client.getQueryState(key)?.isInvalidated;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockDelete.mockResolvedValue({ success: true, queued: true });
+    client = new QueryClient();
+    client.setQueryData(SONGS, []);
+    client.setQueryData(SEARCH, []);
+  });
+
+  afterEach(() => {
+    client.clear();
+    jest.useRealTimers();
+  });
+
+  it("keeps the songs, and leaves the Library's reads alone", async () => {
+    await deletePlaylist(false);
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
+
+    expect(mockDelete).toHaveBeenCalledWith(
+      "/playlists/static-playlists/pl-1",
+      { params: undefined },
+    );
+    expect(isStale(SONGS)).toBe(false);
+  });
+
+  // The server answers before it deletes them, so a reread then finds them.
+  it("rereads the Library and search once the scan after the songs' deletion reports", async () => {
+    await deletePlaylist(true);
+
+    expect(mockDelete).toHaveBeenCalledWith(
+      "/playlists/static-playlists/pl-1",
+      { params: { deleteTracks: true } },
+    );
+    expect(isStale(SONGS)).toBe(false);
+
+    await act(async () =>
+      mockLive.push({ channel: "library", type: "library_scan_completed" }),
+    );
+
+    expect(isStale(SONGS)).toBe(true);
+    expect(isStale(SEARCH)).toBe(true);
+  });
+
+  it("rereads them after a wait when no scan is heard of", async () => {
+    await deletePlaylist(true);
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
+
+    expect(isStale(SONGS)).toBe(true);
+    expect(isStale(SEARCH)).toBe(true);
   });
 });

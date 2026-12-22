@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { File } from "expo-file-system";
 import { invalidateDownloadState } from "@/hooks/activity/download-state";
+import { rereadLibraryAfterQueuedDelete } from "@/hooks/library/library-lists";
 import { ApiError } from "@/lib/api/client";
 import {
   addSharedPlaylistTracks,
@@ -448,9 +449,20 @@ export function useSavePlaylistEdits() {
 }
 
 export function useDeleteSharedPlaylist() {
+  const queryClient = useQueryClient();
   const invalidate = useFlowInvalidate();
   return useMutation({
-    mutationFn: (playlistId: string) => deleteSharedPlaylist(playlistId),
+    mutationFn: ({
+      playlistId,
+      deleteTracks,
+    }: {
+      playlistId: string;
+      /** Also the songs downloaded for it. */
+      deleteTracks: boolean;
+    }) => deleteSharedPlaylist(playlistId, { deleteTracks }),
+    onSuccess: (_data, { deleteTracks }) => {
+      if (deleteTracks) rereadLibraryAfterQueuedDelete(queryClient);
+    },
     onSettled: invalidate,
     onError: (err) => notifyError("Couldn't delete playlist", err),
   });

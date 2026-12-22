@@ -27,6 +27,13 @@ const SYNC_SOURCES: Record<string, string> = {
   "aurral-mix": "Aurral",
 };
 
+/** One Aurral fills by rules. Its songs come from the Library. */
+export function isSmartPlaylist(
+  playlist: Pick<SharedPlaylist, "importSource">,
+): boolean {
+  return playlist.importSource?.provider === "smart";
+}
+
 /** The web's sync choices. 0 turns syncing off. */
 export const SYNC_INTERVALS = [
   { hours: 0, label: "None" },

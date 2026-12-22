@@ -248,8 +248,19 @@ export async function removeSharedPlaylistTracks(
   });
 }
 
-export async function deleteSharedPlaylist(playlistId: string): Promise<void> {
-  await api.delete(`${FLOW}/static-playlists/${playlistId}`);
+/**
+ * Queued: the server answers before it deletes anything. `deleteTracks` also
+ * deletes the songs it downloaded for the playlist, except those starred or in
+ * other playlists. It needs a delete permission, and a smart playlist's songs
+ * always stay.
+ */
+export async function deleteSharedPlaylist(
+  playlistId: string,
+  { deleteTracks = false }: { deleteTracks?: boolean } = {},
+): Promise<void> {
+  await api.delete(`${FLOW}/static-playlists/${playlistId}`, {
+    params: deleteTracks ? { deleteTracks: true } : undefined,
+  });
 }
 
 export async function deleteSharedPlaylistTrack(

@@ -13,6 +13,7 @@ import { cachedJob } from "@/hooks/flow/use-track-job-controls";
 import {
   invalidateLibraryIndex,
   invalidateOwnership,
+  rereadOwnershipOnNextScan,
 } from "@/hooks/library/library-lists";
 import {
   getActiveLibraryDownloads,
@@ -80,17 +81,6 @@ async function markJobOwned(queryClient: QueryClient, jobId: string) {
   );
 }
 
-// A song can land before the scan that indexes it, so its reads are asked
-// again once that scan reports.
-let ownershipStaleUntilScan = false;
-
-/** After a Library scan, for songs that landed just before it. */
-export function rereadOwnershipAfterScan(queryClient: QueryClient) {
-  if (!ownershipStaleUntilScan) return;
-  ownershipStaleUntilScan = false;
-  void invalidateOwnership(queryClient);
-}
-
 function activeDownloadsOptions(queryClient: QueryClient) {
   return queryOptions({
     queryKey: libraryKeys.activeDownloads(),
@@ -108,7 +98,7 @@ function activeDownloadsOptions(queryClient: QueryClient) {
         // Finished or failed; only a new read of the Library says which. The
         // scan that follows refreshes the Library index too, unless the
         // socket is down.
-        ownershipStaleUntilScan = true;
+        rereadOwnershipOnNextScan();
         void invalidateLibraryIndex(queryClient);
         void invalidateOwnership(queryClient);
         landing.push({ ...gone, until: now + LANDING_MS });
@@ -248,7 +238,7 @@ export async function afterTrackRequests(
   if (owned.length > 0) {
     // A moved file is indexed by the scan that follows.
     if (owned.some(({ result }) => result.reused)) {
-      ownershipStaleUntilScan = true;
+      rereadOwnershipOnNextScan();
     }
     void invalidateOwnership(queryClient, { jobs: false });
     await Promise.all(

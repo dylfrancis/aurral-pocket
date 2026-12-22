@@ -14,6 +14,7 @@ import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import { deleteLibraryTrack } from "@/lib/api/library";
 import { confirmDestructive, notifyDone, notifyError } from "@/lib/feedback";
 import { removeSaved } from "@/lib/offline/saved-library";
+import { canDeleteSongs } from "@/lib/permissions";
 import { removeLibraryTrackFromQueue } from "@/lib/player/player";
 import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
@@ -72,8 +73,7 @@ export function useDeleteLibraryTrack(onDeleted?: () => void) {
   );
 
   return {
-    // The server takes either permission, as the web does.
-    canDelete: hasPermission("deleteTrack") || hasPermission("deleteAlbum"),
+    canDelete: canDeleteSongs(hasPermission),
     confirmDelete,
     isDeleting,
   };
