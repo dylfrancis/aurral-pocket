@@ -66,6 +66,7 @@ let progress: (position: number, duration: number) => void;
 let state: Parameters<typeof manager.subscribeToPlaybackState>[0];
 let castStateChange: () => void;
 let needsCastUrls: (tracks: TrackItem[]) => void;
+let sleepTimerEnd: () => void;
 
 beforeAll(() => {
   setBaseUrl("https://test.example");
@@ -78,6 +79,7 @@ beforeAll(() => {
   state = manager.subscribeToPlaybackState.mock.calls[0][0];
   castStateChange = cast.onCastStateChange.mock.calls[0][0] as never;
   needsCastUrls = cast.onTracksNeedCastUrls.mock.calls[0][0];
+  sleepTimerEnd = player.onSleepTimerEnd.mock.calls[0][0];
 });
 
 const engineTrack = (id: string) => song(id) as unknown as TrackItem;
@@ -237,6 +239,20 @@ it("starts the queue over on the device when it repeats", async () => {
   await jest.advanceTimersByTimeAsync(0);
 
   expect(player.playSong).toHaveBeenCalledWith("1", expect.anything());
+});
+
+it("doesn't start a repeated queue over once a sleep timer stopped it", async () => {
+  connect();
+  await setRepeatMode("all");
+  trackChange(engineTrack("2"));
+  state("playing");
+  progress(299, 300);
+
+  sleepTimerEnd();
+  state("stopped");
+  await jest.advanceTimersByTimeAsync(0);
+
+  expect(player.playSong).not.toHaveBeenCalled();
 });
 
 it("says when the device never starts playing", () => {

@@ -7,6 +7,7 @@ import {
   Text,
 } from "@expo/ui/jetpack-compose";
 import { useState } from "react";
+import { SleepChoiceItems } from "@/components/player/SleepChoiceItems";
 import {
   TRACK_MENU_ICONS,
   type TrackMenuAction,
@@ -25,10 +26,19 @@ export function TrackMenu({
   onAction,
   pluginActions = [],
   trailingActions = [],
+  sleepChoices,
   triggerColor,
 }: TrackMenuProps) {
   const [expanded, setExpanded] = useState(false);
+  // Compose's menu has no submenus, so its items make way for the times.
+  const [choosingSleep, setChoosingSleep] = useState(false);
   const errorColor = useColors().error;
+  const trackItemCount =
+    actions.length + pluginActions.length + trailingActions.length;
+  const close = () => {
+    setExpanded(false);
+    setChoosingSleep(false);
+  };
 
   const actionItem = (action: TrackMenuAction) => (
     <DropdownMenuItem
@@ -40,7 +50,7 @@ export function TrackMenu({
           : undefined
       }
       onClick={() => {
-        setExpanded(false);
+        close();
         onAction(action.id);
       }}
     >
@@ -57,7 +67,7 @@ export function TrackMenu({
     <ThemedHost matchContents>
       <DropdownMenu
         expanded={expanded}
-        onDismissRequest={() => setExpanded(false)}
+        onDismissRequest={close}
         properties={POPUP_PROPERTIES}
       >
         <DropdownMenu.Trigger>
@@ -71,29 +81,56 @@ export function TrackMenu({
           </IconButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
-          {actions.map(actionItem)}
-          {pluginActions.length > 0 && <HorizontalDivider />}
-          {pluginActions.map((action) => (
-            <DropdownMenuItem
-              key={action.key}
-              enabled={!action.running}
-              onClick={() => {
-                setExpanded(false);
-                action.run();
+          {choosingSleep && sleepChoices ? (
+            <SleepChoiceItems
+              choices={sleepChoices}
+              android={{
+                title: "Sleep Timer",
+                onBack: () => setChoosingSleep(false),
+                onPick: close,
               }}
-            >
-              <DropdownMenuItem.Text>
-                <Text>{action.label}</Text>
-              </DropdownMenuItem.Text>
-              <DropdownMenuItem.LeadingIcon>
-                <Icon source={drawable("plugin")} size={24} />
-              </DropdownMenuItem.LeadingIcon>
-            </DropdownMenuItem>
-          ))}
-          {pluginActions.length > 0 && trailingActions.length > 0 && (
-            <HorizontalDivider />
+            />
+          ) : (
+            <>
+              {actions.map(actionItem)}
+              {pluginActions.length > 0 && <HorizontalDivider />}
+              {pluginActions.map((action) => (
+                <DropdownMenuItem
+                  key={action.key}
+                  enabled={!action.running}
+                  onClick={() => {
+                    close();
+                    action.run();
+                  }}
+                >
+                  <DropdownMenuItem.Text>
+                    <Text>{action.label}</Text>
+                  </DropdownMenuItem.Text>
+                  <DropdownMenuItem.LeadingIcon>
+                    <Icon source={drawable("plugin")} size={24} />
+                  </DropdownMenuItem.LeadingIcon>
+                </DropdownMenuItem>
+              ))}
+              {pluginActions.length > 0 && trailingActions.length > 0 && (
+                <HorizontalDivider />
+              )}
+              {trailingActions.map(actionItem)}
+              {sleepChoices && trackItemCount > 0 && <HorizontalDivider />}
+              {sleepChoices && (
+                <DropdownMenuItem onClick={() => setChoosingSleep(true)}>
+                  <DropdownMenuItem.Text>
+                    <Text>Sleep Timer</Text>
+                  </DropdownMenuItem.Text>
+                  <DropdownMenuItem.LeadingIcon>
+                    <Icon source={drawable("sleep")} size={24} />
+                  </DropdownMenuItem.LeadingIcon>
+                  <DropdownMenuItem.TrailingIcon>
+                    <Icon source={drawable("chevronForward")} size={24} />
+                  </DropdownMenuItem.TrailingIcon>
+                </DropdownMenuItem>
+              )}
+            </>
           )}
-          {trailingActions.map(actionItem)}
         </DropdownMenu.Items>
       </DropdownMenu>
     </ThemedHost>

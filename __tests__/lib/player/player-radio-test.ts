@@ -147,6 +147,7 @@ const otherAlbum = [track("61"), track("62")];
 let engine: {
   trackChange: Parameters<typeof manager.subscribeToTrackChange>[0];
   stateChange: Parameters<typeof manager.subscribeToPlaybackState>[0];
+  sleepTimerEnd: Parameters<typeof player.onSleepTimerEnd>[0];
 };
 // A stateful stand-in for the engine playlist, so the tests read the order
 // the queue ends up in.
@@ -174,6 +175,7 @@ beforeAll(() => {
   engine = {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
     stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
+    sleepTimerEnd: player.onSleepTimerEnd.mock.calls[0][0],
   };
 });
 
@@ -622,5 +624,24 @@ describe("Autoplay", () => {
 
     expect(player.playSong).toHaveBeenCalledWith("91", "playlist-1");
     expect(player.play).toHaveBeenCalled();
+  });
+
+  it("stays stopped when a sleep timer ended the queue while Aurral answered", async () => {
+    await playAlbumFromTrack(okComputer, okComputer[0], album);
+    engine.stateChange("playing", undefined);
+    const answer = deferred<LibraryQueueTrack[]>();
+    mockGetLibraryRadio.mockReturnValue(answer.promise);
+    moveTo("73");
+    player.play.mockClear();
+    player.playSong.mockClear();
+
+    engine.sleepTimerEnd();
+    engine.stateChange("stopped", "end");
+    answer.resolve([stationTrack("91")]);
+    await settle();
+
+    expect(playlistIds).toContain("91");
+    expect(player.playSong).not.toHaveBeenCalled();
+    expect(player.play).not.toHaveBeenCalled();
   });
 });

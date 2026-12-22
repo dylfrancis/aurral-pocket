@@ -94,6 +94,11 @@ import {
 } from "@/lib/player/cast-playback";
 import { remoteRoute } from "@/lib/player/remote-route";
 import {
+  followQueueToSleep,
+  sleepTimerEnded,
+  turnOffSleepTimer,
+} from "@/lib/player/sleep-timer";
+import {
   REPEAT_BUTTON,
   SHUFFLE_BUTTON,
   configureEngine,
@@ -244,6 +249,15 @@ export {
 } from "@/lib/player/lock-screen-favorite";
 export { shelveForCar } from "@/lib/player/car-shelves";
 export {
+  addSleepMinutes,
+  sleepAfter,
+  sleepAtSongEnd,
+  sleepAtSourceEnd,
+  turnOffSleepTimer,
+  useSleepSource,
+  useSleepTimer,
+} from "@/lib/player/sleep-timer";
+export {
   hereOnly,
   setRemoteRoute,
   type RemoteRoute,
@@ -265,8 +279,8 @@ export {
  * The app imports the facade from this module alone. Its other parts sit
  * beside it and come out through here: the shared state (player-state), the
  * hooks and listeners (player-store), track sources, levelling, Google Cast
- * (cast-playback), Android Auto's shelves (car-shelves), the lock-screen
- * favorite and the engine's setup.
+ * (cast-playback), Android Auto's shelves (car-shelves), the sleep timer, the
+ * lock-screen favorite and the engine's setup.
  */
 
 /** The name the engine shows for the current playlist. */
@@ -1208,7 +1222,7 @@ function appendRadioTracks(
     player.queueOrder = [...player.queueOrder, ...items];
     player.originalOrder = [...player.originalOrder, ...items];
     refreshQueueSnapshot();
-    if (ranOut) {
+    if (ranOut && !player.stoppedToSleep) {
       player.endedAtQueueEnd = false;
       player.pendingRestoreSeek = null;
       resetProgress();
@@ -2174,6 +2188,7 @@ function releasePlayedAdded(): void {
 
 function refreshQueueSnapshot(): void {
   publishQueue();
+  followQueueToSleep();
   persistQueue();
   updatePrefetchWindow();
   levelCurrentAndNext();
@@ -2183,6 +2198,7 @@ function refreshQueueSnapshot(): void {
 
 function notifyModesChanged(): void {
   publishModes();
+  followQueueToSleep();
   if (engineConfigureStarted()) showModesOnButtons();
   persistQueue();
   updatePrefetchWindow();
@@ -2661,6 +2677,7 @@ function emptyPlayer(forgetSaved?: () => void): Promise<void> {
   forgetLoudness();
   player.queueClaims++;
   leaveCarShelfAccount();
+  turnOffSleepTimer();
   // An unreachable server takes seconds a track to check a restored queue.
   player.restoreAbort.abort();
   player.restoreAbort = new AbortController();
@@ -2809,6 +2826,7 @@ function wireEngineEvents(): void {
       player.currentEventTrack = started;
       player.lastProgress = null;
       player.endedAtQueueEnd = false;
+      player.stoppedToSleep = false;
       // A new track starts at zero. Without this reset the scrubber keeps
       // the old track's position until the first tick arrives. A restored
       // track is the exception: it starts where it was saved, at a length
@@ -2842,6 +2860,7 @@ function wireEngineEvents(): void {
     },
   );
   callbackManager.subscribeToPlaybackProgressChange(handleProgress);
+  TrackPlayer.onSleepTimerEnd(sleepTimerEnded);
   // A player that isn't playing reports no progress, so a seek, such as Back
   // to the start while paused, is its only word on where it is.
   callbackManager.subscribeToSeek(function handleSeek(position, totalDuration) {
@@ -2940,6 +2959,7 @@ function wireEngineEvents(): void {
         player.playbackState === "playing" ||
         player.playbackState === "buffering";
       player.playbackState = state;
+      if (state === "playing") player.stoppedToSleep = false;
       if (player.playbackHoldCount > 0 && isPlaybackActive()) {
         void pauseHere().catch(() => {});
       } else if (state === "playing") {
@@ -3001,6 +3021,7 @@ function wireEngineEvents(): void {
         player.casting &&
         player.repeatMode === "all" &&
         !player.standIn &&
+        !player.stoppedToSleep &&
         player.queueOrder[0]
       ) {
         void playQueueItemHere(queueEntryId(player.queueOrder[0])).catch(
