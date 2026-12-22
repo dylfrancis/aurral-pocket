@@ -16,7 +16,8 @@ type Props = {
   };
   kind: "flow" | "playlist";
   stats?: PlaylistStats;
-  size: number;
+  /** "fill" is a square as wide as its parent. */
+  size: number | "fill";
   radius: number;
 };
 
@@ -57,12 +58,8 @@ export function CollectionArtwork({
     <View
       style={[
         styles.frame,
-        {
-          width: size,
-          height: size,
-          borderRadius: radius,
-          borderColor: colors.separator,
-        },
+        size === "fill" ? styles.fill : { width: size, height: size },
+        { borderRadius: radius, borderColor: colors.separator },
       ]}
     >
       <FlowArtwork
@@ -90,5 +87,9 @@ const styles = StyleSheet.create({
   frame: {
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
+  },
+  fill: {
+    width: "100%",
+    aspectRatio: 1,
   },
 });

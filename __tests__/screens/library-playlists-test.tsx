@@ -31,6 +31,8 @@ jest.mock("@/hooks/library/use-library-view", () =>
   require("@/test-support/library-view"),
 );
 
+jest.mock("@/hooks/use-view-mode", () => require("@/test-support/view-mode"));
+
 // When each playlist was last played on the phone. Stored and kept per
 // account in lib/playlist-plays, whose own suite covers that.
 let mockPlays: Record<string, number> = {};
@@ -73,7 +75,7 @@ import PlaylistRoute, {
 } from "@/app/(app)/(tabs)/(library,offline,playlists,search)/playlist/[id]";
 import FlowRoute from "@/app/(app)/(tabs)/(flow,library,playlists,search)/flow/[id]";
 import { api } from "@/lib/api/client";
-import { flowFixture } from "@/test-support/flow-status";
+import { flowFixture, statsFixture } from "@/test-support/flow-status";
 import {
   headerMenuItems,
   pressHeaderMenuItem,
@@ -233,6 +235,72 @@ describe("Library > Playlists", () => {
       expect(screen.getByText("The playlist page")).toBeTruthy(),
     );
     expect(screen).toHavePathname("/playlist/pl-1");
+  });
+
+  describe("as a grid", () => {
+    const isOn = (title: string) =>
+      headerMenuItems().find((item) => item.title === title)?.isOn;
+
+    it("opens as a list, and switches between rows and cards", async () => {
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Road Trip")).toBeTruthy());
+      expect(isOn("List")).toBe(true);
+      expect(screen.getByText("0/2 ready")).toBeTruthy();
+
+      await pressHeaderMenuItem("Grid");
+
+      expect(isOn("Grid")).toBe(true);
+      expect(screen.getByText("Road Trip")).toBeTruthy();
+      expect(screen.getByText("2 tracks")).toBeTruthy();
+      expect(screen.queryByText("0/2 ready")).toBeNull();
+
+      await pressHeaderMenuItem("List");
+
+      expect(screen.getByText("0/2 ready")).toBeTruthy();
+    });
+
+    it("opens a playlist's page from its card", async () => {
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Road Trip")).toBeTruthy());
+      await pressHeaderMenuItem("Grid");
+
+      await fireEvent.press(screen.getByText("Road Trip"));
+
+      await waitFor(() => expect(screen).toHavePathname("/playlist/pl-1"));
+    });
+
+    it("marks a flow's card, counts its tracks, and opens its page", async () => {
+      serve({
+        ...statusResponse,
+        flows: [{ ...CHILL, showInLibrary: true }],
+        flowStats: { [CHILL.id]: statsFixture({ total: 28 }) },
+      });
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Chill")).toBeTruthy());
+      await pressHeaderMenuItem("Grid");
+
+      // One mark, so the playlist beside it has none.
+      expect(screen.getByLabelText("Flow")).toBeTruthy();
+      expect(screen.getByText("28 tracks")).toBeTruthy();
+
+      await fireEvent.press(screen.getByText("Chill"));
+
+      await waitFor(() => expect(screen).toHavePathname("/flow/flow-1"));
+    });
+
+    it("says Off for a flow that's off", async () => {
+      serve({
+        ...statusResponse,
+        flows: [{ ...CHILL, showInLibrary: true, enabled: false }],
+      });
+      await open("/playlists");
+      await waitFor(() => expect(screen.getByText("Chill")).toBeTruthy());
+
+      await pressHeaderMenuItem("Grid");
+
+      expect(screen.getByText("Off")).toBeTruthy();
+      expect(screen.queryByText("30 tracks")).toBeNull();
+    });
   });
 
   describe("sorting", () => {

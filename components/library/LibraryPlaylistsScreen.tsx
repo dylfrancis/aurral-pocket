@@ -12,6 +12,8 @@ import { NO_SCROLL_ANCHOR } from "@/components/library/ReleaseGrid";
 import { FlowAccessGate } from "@/components/flow/FlowAccessGate";
 import { NewPlaylistSheet } from "@/components/flow/NewPlaylistSheet";
 import { FlowPlaylistCard, PlaylistCard } from "@/components/flow/PlaylistCard";
+import { PlaylistGridCard } from "@/components/flow/PlaylistGridCard";
+import { GridCell, gridListStyles } from "@/components/ui/GridCell";
 import {
   FILTER_MENU_ICON,
   menuOptionSection,
@@ -19,6 +21,7 @@ import {
 import { nativeIcon } from "@/constants/icons";
 import { useFlowStatusSuspense } from "@/hooks/flow";
 import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
+import { useGridListView } from "@/hooks/use-grid-list-view";
 import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
@@ -39,6 +42,9 @@ export function LibraryPlaylistsScreen() {
 }
 
 type Show = "all" | "saved";
+
+/** One column of rows, or a grid of cards. */
+type Layout = { isGrid: boolean; numColumns: number };
 
 /**
  * A row of the list: a static playlist, or a flow with Show in Library on.
@@ -83,6 +89,10 @@ function LibraryPlaylistsContent() {
   const router = useRouter();
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = usePlaylistSort();
+  const { isGrid, numColumns, viewMenuSection } = useGridListView(
+    "library-playlists",
+    "list",
+  );
   const [isNaming, setIsNaming] = useState(false);
   const isOffline = useIsOffline();
   const showSaved = isOffline || show === "saved";
@@ -114,10 +124,11 @@ function LibraryPlaylistsContent() {
             showSaved ? "saved" : show,
             setShow,
           )}
+          {viewMenuSection}
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
     ),
-    [show, showSaved, sort, setSort, isOffline],
+    [show, showSaved, sort, setSort, isOffline, viewMenuSection],
   );
 
   return (
@@ -125,9 +136,14 @@ function LibraryPlaylistsContent() {
       {toolbar}
       {/* The server's read suspends, and can't answer offline. */}
       {isOffline ? (
-        <SavedPlaylists sort={sort} />
+        <SavedPlaylists sort={sort} isGrid={isGrid} numColumns={numColumns} />
       ) : (
-        <ServerPlaylists sort={sort} showSaved={showSaved} />
+        <ServerPlaylists
+          sort={sort}
+          showSaved={showSaved}
+          isGrid={isGrid}
+          numColumns={numColumns}
+        />
       )}
       {isNaming ? (
         <NewPlaylistSheet
@@ -149,10 +165,11 @@ function LibraryPlaylistsContent() {
 function ServerPlaylists({
   sort,
   showSaved,
+  ...layout
 }: {
   sort: PlaylistSortMode;
   showSaved: boolean;
-}) {
+} & Layout) {
   const colors = useColors();
   // Before the suspending read, so the play times load alongside it.
   const plays = usePlaylistPlays();
@@ -183,6 +200,7 @@ function ServerPlaylists({
 
   return (
     <PlaylistList
+      {...layout}
       entries={entries}
       stats={data.staticPlaylistStats}
       flowStats={data.flowStats}
@@ -204,7 +222,10 @@ function ServerPlaylists({
  * plays from the saved files offline. No server stats: how far the server
  * got with a playlist's downloads isn't known offline.
  */
-function SavedPlaylists({ sort }: { sort: PlaylistSortMode }) {
+function SavedPlaylists({
+  sort,
+  ...layout
+}: { sort: PlaylistSortMode } & Layout) {
   const plays = usePlaylistPlays();
   const saves = useSavedItems();
   const entries = useMemo(
@@ -219,7 +240,14 @@ function SavedPlaylists({ sort }: { sort: PlaylistSortMode }) {
     [saves, sort, plays],
   );
 
-  return <PlaylistList entries={entries} showProgress={false} showSaved />;
+  return (
+    <PlaylistList
+      {...layout}
+      entries={entries}
+      showProgress={false}
+      showSaved
+    />
+  );
 }
 
 function PlaylistList({
@@ -229,6 +257,8 @@ function PlaylistList({
   showProgress,
   showSaved,
   refreshControl,
+  isGrid,
+  numColumns,
 }: {
   entries: Entry[];
   stats?: Record<string, PlaylistStats>;
@@ -236,48 +266,65 @@ function PlaylistList({
   showProgress: boolean;
   showSaved: boolean;
   refreshControl?: ReactElement<typeof RefreshControl>;
-}) {
+} & Layout) {
   const colors = useColors();
   const router = useRouter();
   const renderItem = useCallback(
-    ({ item: entry }: { item: Entry }) => (
-      <View style={styles.cardWrap}>
-        {entry.kind === "flow" ? (
-          <FlowPlaylistCard
-            flow={entry.flow}
-            stats={flowStats?.[entry.id]}
-            onPress={() =>
-              router.push({ pathname: "/flow/[id]", params: { id: entry.id } })
-            }
-          />
-        ) : (
-          <PlaylistCard
-            playlist={entry.playlist}
-            stats={stats?.[entry.id]}
-            showProgress={showProgress}
-            onPress={() =>
-              router.push({
-                pathname: "/playlist/[id]",
-                params: { id: entry.id },
-              })
-            }
-          />
-        )}
-      </View>
-    ),
-    [stats, flowStats, showProgress, router],
+    ({ item: entry }: { item: Entry }) => {
+      const isFlow = entry.kind === "flow";
+      const card = {
+        stats: (isFlow ? flowStats : stats)?.[entry.id],
+        onPress: () =>
+          router.push({
+            pathname: isFlow ? "/flow/[id]" : "/playlist/[id]",
+            params: { id: entry.id },
+          }),
+      };
+      if (isGrid) {
+        return (
+          <GridCell>
+            {entry.kind === "flow" ? (
+              <PlaylistGridCard kind="flow" collection={entry.flow} {...card} />
+            ) : (
+              <PlaylistGridCard
+                kind="playlist"
+                collection={entry.playlist}
+                {...card}
+              />
+            )}
+          </GridCell>
+        );
+      }
+      return (
+        <View style={styles.cardWrap}>
+          {entry.kind === "flow" ? (
+            <FlowPlaylistCard flow={entry.flow} {...card} />
+          ) : (
+            <PlaylistCard
+              playlist={entry.playlist}
+              showProgress={showProgress}
+              {...card}
+            />
+          )}
+        </View>
+      );
+    },
+    [stats, flowStats, showProgress, isGrid, router],
   );
 
   return (
     <FlashList
+      key={isGrid ? "grid" : "list"}
       data={entries}
       renderItem={renderItem}
       keyExtractor={(entry) => entry.id}
       getItemType={(entry) => entry.kind}
+      numColumns={numColumns}
       // A new sort opens at the top; see NO_SCROLL_ANCHOR.
       maintainVisibleContentPosition={NO_SCROLL_ANCHOR}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{
+        ...(isGrid ? gridListStyles.grid : styles.rows),
         ...styles.listContent,
         backgroundColor: colors.background,
       }}
@@ -302,9 +349,11 @@ function PlaylistList({
 }
 
 const styles = StyleSheet.create({
-  listContent: {
+  rows: {
     paddingHorizontal: 16,
     paddingTop: 8,
+  },
+  listContent: {
     paddingBottom: 32,
   },
   cardWrap: {

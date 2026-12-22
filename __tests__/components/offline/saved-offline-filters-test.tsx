@@ -20,6 +20,8 @@ jest.mock("@/components/flow/CollectionArtwork", () => ({
   CollectionArtwork: () => null,
 }));
 
+jest.mock("@/hooks/use-view-mode", () => require("@/test-support/view-mode"));
+
 jest.mock("@/hooks/auth/use-has-permission", () => ({
   useHasPermission: () => () => true,
 }));
@@ -386,5 +388,20 @@ describe("Library › Playlists", () => {
       pathname: "/playlist/[id]",
       params: { id: "pl-1" },
     });
+  });
+
+  it("with no connection, shows the saved playlists as a grid too", async () => {
+    mockOffline = true;
+    await render(<LibraryPlaylistsScreen />);
+    expect(screen.getByText("Playlist")).toBeTruthy();
+
+    await pick("Grid");
+
+    // A card has no kind chip, and keeps the saved mark.
+    expect(screen.queryByText("Playlist")).toBeNull();
+    expect(screen.getByText("Road Trip")).toBeTruthy();
+    expect(screen.getByText("1 track")).toBeTruthy();
+    expect(screen.getByLabelText("Saved offline")).toBeTruthy();
+    expect(screen.queryByText("Gym")).toBeNull();
   });
 });

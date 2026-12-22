@@ -156,7 +156,8 @@ const generateBlobPath = (cx: number, cy: number, r: number, seed: number) => {
 
 type Props = {
   name: string;
-  size: number;
+  /** "fill" covers its parent. */
+  size: number | "fill";
   radius?: number;
   kind?: "flow" | "playlist";
   showText?: boolean;
@@ -169,6 +170,7 @@ export function FlowArtwork({
   kind = "playlist",
   showText = true,
 }: Props) {
+  const side = size === "fill" ? "100%" : size;
   const display = normalizeDisplayName(name) || "Untitled";
   const normalizedKind = normalizeKind(kind);
   const palette = getPalette(display);
@@ -207,11 +209,17 @@ export function FlowArtwork({
 
   return (
     <View
-      style={[styles.wrap, { width: size, height: size, borderRadius: radius }]}
+      style={[
+        styles.wrap,
+        size === "fill"
+          ? StyleSheet.absoluteFill
+          : { width: size, height: size },
+        { borderRadius: radius },
+      ]}
     >
       <Svg
-        width={size}
-        height={size}
+        width={side}
+        height={side}
         viewBox={`0 0 ${ARTWORK_SIZE} ${ARTWORK_SIZE}`}
       >
         <Defs>
