@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createListeners } from "@/lib/listeners";
 import { AppStorage } from "@/lib/storage";
 
 export type ViewMode = "list" | "grid";
@@ -7,6 +8,10 @@ export type ViewMode = "list" | "grid";
 // value after the first load in a session.
 let cache: Record<string, ViewMode> | null = null;
 let pendingLoad: Promise<Record<string, ViewMode>> | null = null;
+
+// Screens open at the same time can share a key, so a change has to reach them
+// all.
+const changes = createListeners<[screenKey: string, mode: ViewMode]>();
 
 function isViewMode(value: unknown): value is ViewMode {
   return value === "list" || value === "grid";
@@ -41,9 +46,17 @@ export function useViewMode(screenKey: string, defaultMode: ViewMode) {
     };
   }, [screenKey]);
 
+  useEffect(
+    () =>
+      changes.add((changedKey, next) => {
+        if (changedKey === screenKey) setModeState(next);
+      }),
+    [screenKey],
+  );
+
   const setMode = useCallback(
     (next: ViewMode) => {
-      setModeState(next);
+      changes.emit(screenKey, next);
       void loadCache().then((loaded) => {
         loaded[screenKey] = next;
         void AppStorage.setViewModes(loaded);
