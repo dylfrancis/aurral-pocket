@@ -28,7 +28,7 @@ type AlbumDownloadSheetProps = {
   /** Every song the page lists has a file. */
   complete: boolean;
   songsStatus: AlbumSongsStatus;
-  /** Absent without the permission to stop it. */
+  /** Absent when Aurral wouldn't let this account stop it. */
   stoppableAlbumId?: string;
   onShowActivity: () => void;
 };

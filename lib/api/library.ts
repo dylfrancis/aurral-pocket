@@ -13,6 +13,7 @@ import type {
   Track,
   CoverArtResponse,
   PreviewTrack,
+  DownloadStatusEntry,
   DownloadStatusMap,
   CanonicalAlbumItem,
   CanonicalArtistItem,
@@ -620,6 +621,11 @@ export async function getDownloadStatuses(albumIds: string[]) {
   return api.get<DownloadStatusMap>("/library/downloads/status", {
     params: { albumIds: albumIds.join(",") },
   });
+}
+
+/** Answers 404 or 409 for an album the map above would leave out. */
+export async function getAlbumDownloadStatus(albumId: string) {
+  return api.get<DownloadStatusEntry>(`/library/albums/${albumId}/status`);
 }
 
 export async function getArtistPreviewTracks(
