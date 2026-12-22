@@ -170,8 +170,11 @@ jobs:
         run: |
           eas build --local --non-interactive --platform android \
             --profile production --output "$RUNNER_TEMP/android.tar.gz"
-          tar -xzf "$RUNNER_TEMP/android.tar.gz" -C "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/bundle/release/app-release.aab" "$RUNNER_TEMP/app.aab"
+          # The folders in EAS's archive change with how many files it holds,
+          # so unpack every file into one folder.
+          mkdir "$RUNNER_TEMP/android"
+          tar -xzf "$RUNNER_TEMP/android.tar.gz" -C "$RUNNER_TEMP/android" --transform='s|.*/||'
+          mv "$RUNNER_TEMP/android/app-release.aab" "$RUNNER_TEMP/app.aab"
 
       # Before Play, so a re-run can fix a failure here. A nightly's tag is the
       # version it reports (v0.19.0-nightly.20261204).
@@ -186,9 +189,9 @@ jobs:
           if [[ "$CHANNEL" == "nightly" ]]; then
             printf '%s\n' "$CHANGELOG" |
               scripts/publish-github-apk.sh nightly "v$APP_VERSION" "$REF" \
-                "$RUNNER_TEMP"/apk/release/app-*-release.apk
+                "$RUNNER_TEMP"/android/app-*-release.apk
           else
-            scripts/publish-github-apk.sh stable "$TAG" "$RUNNER_TEMP"/apk/release/app-*-release.apk
+            scripts/publish-github-apk.sh stable "$TAG" "$RUNNER_TEMP"/android/app-*-release.apk
           fi
 
       - name: Write What's new
