@@ -1,4 +1,5 @@
-import { matchTopTracks } from "@/lib/top-tracks";
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { matchTopTracks, topTrackItem } from "@/lib/top-tracks";
 import type { LibraryQueueTrack, PreviewTrack } from "@/lib/types/library";
 
 const preview = (
@@ -145,5 +146,53 @@ describe("matchTopTracks", () => {
       "No Surprises",
       "Creep",
     ]);
+  });
+});
+
+describe("topTrackItem", () => {
+  const artist = { name: "Radiohead", mbid: "mb-radiohead" };
+
+  beforeEach(() => {
+    setBaseUrl("https://test.example");
+    setAuthToken("t");
+  });
+
+  afterEach(() => {
+    setAuthToken(null);
+    setBaseUrl("");
+  });
+
+  it("previews a song the Library lacks, with or without a clip", () => {
+    const song = {
+      ...preview("Creep", "Pablo Honey", {
+        trackMbid: "rec-creep",
+        albumMbid: "rg-pablo",
+      }),
+      preview_url: null,
+      duration_ms: 238_640,
+    };
+
+    expect(topTrackItem({ preview: song, library: null }, artist)).toEqual(
+      expect.objectContaining({
+        id: "preview:dz-Creep",
+        artist: "Radiohead",
+        duration: 238.64,
+        isPreview: true,
+        trackMbid: "rec-creep",
+        artistMbid: "mb-radiohead",
+        albumMbid: "rg-pablo",
+        clipPath:
+          "/api/deezer/preview?artist=Radiohead&track=Creep&durationMs=238640",
+      }),
+    );
+  });
+
+  it("plays the Library's own file when it has the song", () => {
+    const item = topTrackItem(
+      { preview: preview("Creep"), library: LIBRARY[0] },
+      artist,
+    );
+    expect(item).toMatchObject({ id: "1", streamPath: "/library/stream/1/1" });
+    expect(item?.isPreview).toBeUndefined();
   });
 });

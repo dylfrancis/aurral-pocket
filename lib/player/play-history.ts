@@ -32,10 +32,8 @@ import { onBackOnTailnet } from "@/lib/tailscale";
  * again. Now playing skips the outbox: it is stale by the next track, so a
  * failed send is dropped.
  *
- * Only library, flow and playlist tracks are reported, and a flow or playlist
- * can opt out. A
- * preview clip is a 30-second sample from a discovery surface, not something
- * the user chose to listen to.
+ * A flow or playlist can opt out. A song the Library doesn't have counts when
+ * it played whole, but never as a clip, and it isn't sent as now playing.
  */
 
 /** The value Aurral stores in a play event's `source` column. */
@@ -221,7 +219,7 @@ export async function forgetPlayHistory(userId?: number): Promise<void> {
 
 /** Never retried, like the web player's. */
 function announce({ track, duration }: PlaybackProgress): void {
-  if (!isReported(track)) return;
+  if (!isReported(track) || !track.streamPath) return;
   nextNowPlaying = {
     ...trackFields(track, duration),
     streamPath: track.streamPath,
@@ -252,10 +250,9 @@ function toPlayEvent({
   };
 }
 
-function isReported(
-  track: PlayerTrack,
-): track is PlayerTrack & { streamPath: string } {
-  return !!track.streamPath && track.recordHistory !== false;
+function isReported(track: PlayerTrack): boolean {
+  if (track.recordHistory === false) return false;
+  return track.isPreview ? !track.isClip : !!track.streamPath;
 }
 
 function trackFields(track: PlayerTrack, duration: number) {

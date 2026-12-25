@@ -5,15 +5,20 @@ import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { PreviewTag } from "@/components/ui/PreviewTag";
 import { TrackTitle } from "@/components/ui/TrackTitle";
 import { Text } from "@/components/ui/Text";
 import { useColors } from "@/hooks/use-colors";
+import { UNPLAYABLE_OPACITY } from "@/constants/theme";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
+import { useNoPreview } from "@/hooks/player/use-no-preview";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
-import type { EditorialTrackItem } from "./EditorialTrackRow";
+import {
+  editorialPlayerId,
+  type EditorialTrackItem,
+} from "@/lib/discover/editorial-queue";
 
 const COVER_SIZE = 44;
-const MISSING_OPACITY = 0.45;
 
 export type TrackDownloadState = "idle" | "sending" | "queued";
 
@@ -22,13 +27,10 @@ type Props = {
   position: number;
   /** The list's highest number, which sets how wide the number's slot is. */
   highestNumber: number;
-  /** The id the player knows the row's sound by. */
-  playerId: string;
+  /** While Go to Album or Go to Artist looks the page up by name. */
   isLookingUpLink: boolean;
   onPress: (item: EditorialTrackItem) => void;
   onOpenActions: (item: EditorialTrackItem) => void;
-  onOpenArtist: (item: EditorialTrackItem) => void;
-  onOpenAlbum: (item: EditorialTrackItem) => void;
   /** From a swipe on the row. Omitted, the row doesn't swipe. */
   onQueue?: (item: EditorialTrackItem, place: QueuePlace) => void;
   /** Omit when the listener can't ask for downloads. */
@@ -36,17 +38,14 @@ type Props = {
   downloadState?: TrackDownloadState;
 };
 
-/** One the Library doesn't have is grayed, with a ↓ to download it. */
+/** A song the Library doesn't have plays its preview, with a ↓ to download it. */
 export const BrowseTrackRow = React.memo(function BrowseTrackRow({
   item,
   position,
   highestNumber,
-  playerId,
   isLookingUpLink,
   onPress,
   onOpenActions,
-  onOpenArtist,
-  onOpenAlbum,
   onQueue,
   onDownload,
   downloadState = "idle",
@@ -54,29 +53,37 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
   const colors = useColors();
   const { track } = item;
   const owned = !!track.owned;
-  const playable = owned || !!track.preview_url;
-  const { isCurrent, isPlaying } = useTrackPlayback(playerId);
+  const { isCurrent, isPlaying, isLoading } = useTrackPlayback(
+    editorialPlayerId(item),
+  );
+  const { noPreview, orExplain } = useNoPreview(
+    owned
+      ? null
+      : {
+          artist: track.artistName,
+          title: track.trackName,
+          durationMs: track.durationMs,
+        },
+  );
 
   return (
     <SwipeToQueue
       rowKey={item.id}
       onQueue={
-        onQueue && playable ? (place) => onQueue(item, place) : undefined
+        onQueue && !noPreview ? (place) => onQueue(item, place) : undefined
       }
     >
       <View style={[styles.row, { borderBottomColor: colors.separator }]}>
         {/* The ↓ and ⋯ sit outside the pressable, so they can't also play. */}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={
-            owned ? track.trackName : `${track.trackName}, not in your Library`
-          }
-          onPress={() => onPress(item)}
+          accessibilityLabel={`${track.trackName}, ${track.artistName}${owned ? "" : ", preview"}`}
+          onPress={() => orExplain(() => onPress(item))}
           onLongPress={() => onOpenActions(item)}
-          disabled={!playable}
           style={({ pressed }) => [
             styles.content,
-            { opacity: owned ? (pressed ? 0.6 : 1) : MISSING_OPACITY },
+            noPreview ? { opacity: UNPLAYABLE_OPACITY } : null,
+            pressed ? { opacity: 0.6 } : null,
           ]}
         >
           <TrackIndexSlot
@@ -84,6 +91,7 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
             highestNumber={highestNumber}
             isCurrent={isCurrent}
             isPlaying={isPlaying}
+            isLoading={!owned && isLoading}
           />
           <CoverArtImage
             type="album"
@@ -94,22 +102,11 @@ export const BrowseTrackRow = React.memo(function BrowseTrackRow({
           />
           <View style={styles.body}>
             <TrackTitle title={track.trackName} isCurrent={isCurrent} />
-            <View style={styles.links}>
-              <TrackLink
-                label={track.artistName}
-                accessibilityLabel={`Open artist ${track.artistName}`}
-                onPress={() => onOpenArtist(item)}
-              />
-              {track.albumName ? (
-                <>
-                  <Text variant="caption"> · </Text>
-                  <TrackLink
-                    label={track.albumName}
-                    accessibilityLabel={`Open album ${track.albumName}`}
-                    onPress={() => onOpenAlbum(item)}
-                  />
-                </>
-              ) : null}
+            <View style={styles.captionLine}>
+              {owned ? null : <PreviewTag />}
+              <Text variant="caption" numberOfLines={1} style={styles.caption}>
+                {track.artistName}
+              </Text>
             </View>
           </View>
           {isLookingUpLink ? (
@@ -173,30 +170,6 @@ function DownloadButton({
   );
 }
 
-function TrackLink({
-  label,
-  accessibilityLabel,
-  onPress,
-}: {
-  label: string;
-  accessibilityLabel: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={{ top: 8, bottom: 8 }}
-      accessibilityRole="link"
-      accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.link, { opacity: pressed ? 0.5 : 1 }]}
-    >
-      <Text variant="caption" numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
@@ -216,11 +189,12 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  links: {
+  captionLine: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 6,
   },
-  link: {
+  caption: {
     flexShrink: 1,
   },
   download: {

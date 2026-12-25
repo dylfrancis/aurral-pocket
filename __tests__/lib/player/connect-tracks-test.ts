@@ -23,7 +23,7 @@ import {
   toConnectTrack,
   transferPayloadOf,
 } from "@/lib/player/connect-tracks";
-import type { PlayerTrack } from "@/lib/player/track-item";
+import { type PlayerTrack } from "@/lib/player/track-item";
 import type {
   ConnectTrack,
   ConnectTransferPayload,
@@ -197,6 +197,22 @@ describe("playableConnectTrack", () => {
       url: `${SERVER}/api/deezer/preview/9?token=secret`,
       isPreview: true,
       recordHistory: false,
+    });
+  });
+
+  it("plays another host's clip from where this server finds one", () => {
+    expect(
+      playableConnectTrack(
+        connectTrack("p1", {
+          src: "https://cdn.example/clip.mp3",
+          isPreview: true,
+        }),
+      ),
+    ).toMatchObject({
+      isPreview: true,
+      duration: 240,
+      clipPath:
+        "/api/deezer/preview?artist=Portishead&track=Track%20p1&durationMs=240000",
     });
   });
 

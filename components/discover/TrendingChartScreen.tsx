@@ -6,21 +6,22 @@ import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
 import {
-  rowPlayerId,
   useChartRowActions,
-  usePreviewRows,
-} from "@/hooks/discover/use-preview-rows";
+  useEditorialPlayback,
+  useRowLinks,
+} from "@/hooks/discover/use-editorial-rows";
 import {
   isChartNotLoaded,
   useTrendingCharts,
   useTrendingGenreChart,
 } from "@/hooks/discover/use-trending";
+import {
+  editorialContext,
+  type EditorialTrackItem,
+} from "@/lib/discover/editorial-queue";
 import { formatChartsMeta } from "@/lib/discover/trending-format";
 import type { TrendingChartSong, TrendingSong } from "@/lib/types/search";
-import {
-  EditorialTrackRow,
-  type EditorialTrackItem,
-} from "./EditorialTrackRow";
+import { EditorialTrackRow } from "./EditorialTrackRow";
 import { SaveChartButton } from "./SaveChartButton";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
@@ -48,7 +49,6 @@ export function TrendingChartScreen() {
 
 function SongsChart() {
   const { data, isPending, isFetching, refetch } = useTrendingCharts();
-  const rows = usePreviewRows();
   const songs = data?.songs;
 
   const items = useMemo<ChartItem[]>(
@@ -73,9 +73,8 @@ function SongsChart() {
     <ChartList
       title="Top Songs"
       meta={formatChartsMeta(data.region, data.updatedAt)}
-      action={<SaveChartButton songs={songs} onLeave={rows.stopPreview} />}
+      action={<SaveChartButton songs={songs} />}
       items={items}
-      rows={rows}
     />
   );
 }
@@ -83,7 +82,6 @@ function SongsChart() {
 function GenreChart({ genreId, name }: { genreId: string; name?: string }) {
   const { data, error, isPending, isFetching, refetch } =
     useTrendingGenreChart(genreId);
-  const rows = usePreviewRows();
   const title = `Top ${data?.name ?? name ?? "Genre"}`;
 
   const items = useMemo<ChartItem[]>(
@@ -109,7 +107,6 @@ function GenreChart({ genreId, name }: { genreId: string; name?: string }) {
       title={title}
       meta={formatChartsMeta(data.region, data.updatedAt)}
       items={items}
-      rows={rows}
     />
   );
 }
@@ -119,46 +116,37 @@ function ChartList({
   meta,
   action,
   items,
-  rows,
 }: {
   title: string;
   meta: string | null;
   action?: ReactNode;
   items: ChartItem[];
-  rows: ReturnType<typeof usePreviewRows>;
 }) {
   const colors = useColors();
-  const { playingId, loadingId, lookupRowId, togglePreview } = rows;
-  const { openRowActions, queueRow, actions } = useChartRowActions(title, rows);
+  const context = useMemo(() => editorialContext({ name: title }), [title]);
+  const { playRow } = useEditorialPlayback(items, context);
+  const links = useRowLinks();
+  const { lookupRowId } = links;
+  const { openRowActions, queueRow, actions } = useChartRowActions(
+    context,
+    links,
+  );
   useBackSwipeStrip();
 
   const renderItem = useCallback(
-    ({ item }: { item: ChartItem }) => {
-      const playerId = rowPlayerId(item);
-      return (
-        <EditorialTrackRow
-          item={item}
-          playerId={playerId}
-          rank={item.track.position}
-          movement={"movement" in item.track ? item.track.movement : undefined}
-          isPlaying={playingId === playerId}
-          isLoading={loadingId === playerId}
-          isLookingUpLink={lookupRowId === item.id}
-          onTogglePreview={togglePreview}
-          onOpenActions={openRowActions}
-          onQueue={queueRow}
-          offerLibraryAdd
-        />
-      );
-    },
-    [
-      playingId,
-      loadingId,
-      lookupRowId,
-      togglePreview,
-      openRowActions,
-      queueRow,
-    ],
+    ({ item }: { item: ChartItem }) => (
+      <EditorialTrackRow
+        item={item}
+        rank={item.track.position}
+        movement={"movement" in item.track ? item.track.movement : undefined}
+        isLookingUpLink={lookupRowId === item.id}
+        onPress={playRow}
+        onOpenActions={openRowActions}
+        onQueue={queueRow}
+        offerLibraryAdd
+      />
+    ),
+    [lookupRowId, playRow, openRowActions, queueRow],
   );
 
   return (

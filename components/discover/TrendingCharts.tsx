@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AlbumCategorySkeleton } from "@/components/artist/AlbumCategorySkeleton";
@@ -8,13 +8,15 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ShowAllLink } from "@/components/ui/ShowAllLink";
 import { Text } from "@/components/ui/Text";
 import {
-  rowPlayerId,
   useChartRowActions,
-  usePreviewPlayback,
+  useEditorialPlayback,
   useRowLinks,
-} from "@/hooks/discover/use-preview-rows";
+} from "@/hooks/discover/use-editorial-rows";
 import { useTrendingCharts } from "@/hooks/discover/use-trending";
-import { stopPreviewClip } from "@/hooks/library/use-audio-preview";
+import {
+  editorialContext,
+  type EditorialTrackItem,
+} from "@/lib/discover/editorial-queue";
 import { formatChartsMeta } from "@/lib/discover/trending-format";
 import type {
   TrendingAlbum,
@@ -24,10 +26,7 @@ import type {
   TrendingSongsChart,
 } from "@/lib/types/search";
 import { ChartPlaceholder } from "./ChartPlaceholder";
-import {
-  EditorialTrackRow,
-  type EditorialTrackItem,
-} from "./EditorialTrackRow";
+import { EditorialTrackRow } from "./EditorialTrackRow";
 import { SaveChartButton } from "./SaveChartButton";
 import { TrendingAlbumRail } from "./TrendingAlbumRail";
 import { TrendingArtistRail } from "./TrendingArtistRail";
@@ -38,6 +37,8 @@ import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
 
 const LAST_LISTED_RANK = 10;
+
+const TOP_SONGS = editorialContext({ name: "Top Songs" });
 
 const songRowId = (song: TrendingChartSong) => `trending-song-${song.key}`;
 
@@ -52,17 +53,10 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
   const router = useRouter();
   const openArtistPage = useOpenArtist();
   const { data, isPending, isFetching, refetch } = useTrendingCharts();
-  useEffect(() => {
-    if (!active) stopPreviewClip();
-  }, [active]);
-  useEffect(() => () => stopPreviewClip(), []);
-  // TopSongs subscribes to the player itself, so a playback tick doesn't
-  // re-render every rail.
-  const links = useRowLinks(stopPreviewClip, active);
+  const links = useRowLinks(active);
   const { openAlbum } = links;
 
   const openFullChart = useCallback(() => {
-    stopPreviewClip();
     router.push({
       pathname: "/trending/[chart]",
       params: { chart: "songs" },
@@ -71,7 +65,6 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
 
   const openGenre = useCallback(
     (genre: TrendingGenre) => {
-      stopPreviewClip();
       router.push({
         pathname: "/trending/[chart]",
         params: { chart: String(genre.id), name: genre.name },
@@ -82,7 +75,6 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
 
   const openArtist = useCallback(
     (artist: TrendingArtist & { mbid: string }) => {
-      stopPreviewClip();
       openArtistPage({ mbid: artist.mbid, name: artist.name });
     },
     [openArtistPage],
@@ -165,6 +157,7 @@ export function TrendingCharts({ active = true }: { active?: boolean }) {
   );
 }
 
+/** Follows the player itself, so a new song doesn't re-render every rail. */
 const TopSongs = memo(function TopSongs({
   songs,
   links,
@@ -174,14 +167,12 @@ const TopSongs = memo(function TopSongs({
   links: ReturnType<typeof useRowLinks>;
   onShowAll: () => void;
 }) {
-  const { playingId, loadingId, togglePreview } = usePreviewPlayback();
   const { lookupRowId } = links;
   const { openRowActions, queueRow, actions } = useChartRowActions(
-    "Top Songs",
+    TOP_SONGS,
     links,
   );
 
-  // Kept between player ticks, so EditorialTrackRow's memo holds.
   const items = useMemo(
     () =>
       songs.items.map<EditorialTrackItem<TrendingChartSong>>((song) => ({
@@ -190,46 +181,39 @@ const TopSongs = memo(function TopSongs({
       })),
     [songs.items],
   );
+  // A tap plays on through the whole chart, not only the rows here.
+  const { playRow } = useEditorialPlayback(items, TOP_SONGS);
   const lead = items[0];
   if (!lead) return <ChartPlaceholder title="Top Songs" />;
-  const leadPlayerId = rowPlayerId(lead);
 
   return (
     <>
       <TrendingSpotlightCard
-        song={lead.track}
+        item={lead}
         spotlight={songs.spotlight}
-        isPlaying={playingId === leadPlayerId}
-        isLoading={loadingId === leadPlayerId}
         isLookingUpLink={lookupRowId === lead.id}
-        onTogglePreview={() => togglePreview(lead)}
+        onPress={() => playRow(lead)}
         onOpenActions={() => openRowActions(lead)}
       />
       <View style={styles.section}>
         <SectionHeader
           title="Top Songs"
           onNavigate={onShowAll}
-          trailing={<SaveChartButton songs={songs} onLeave={stopPreviewClip} />}
+          trailing={<SaveChartButton songs={songs} />}
         />
-        {items.slice(1, LAST_LISTED_RANK).map((item) => {
-          const playerId = rowPlayerId(item);
-          return (
-            <EditorialTrackRow
-              key={item.id}
-              item={item}
-              playerId={playerId}
-              rank={item.track.position}
-              movement={item.track.movement}
-              isPlaying={playingId === playerId}
-              isLoading={loadingId === playerId}
-              isLookingUpLink={lookupRowId === item.id}
-              onTogglePreview={togglePreview}
-              onOpenActions={openRowActions}
-              onQueue={queueRow}
-              offerLibraryAdd
-            />
-          );
-        })}
+        {items.slice(1, LAST_LISTED_RANK).map((item) => (
+          <EditorialTrackRow
+            key={item.id}
+            item={item}
+            rank={item.track.position}
+            movement={item.track.movement}
+            isLookingUpLink={lookupRowId === item.id}
+            onPress={playRow}
+            onOpenActions={openRowActions}
+            onQueue={queueRow}
+            offerLibraryAdd
+          />
+        ))}
         {songs.items.length > LAST_LISTED_RANK ? (
           <ShowAllLink count={songs.items.length} onPress={onShowAll} />
         ) : null}

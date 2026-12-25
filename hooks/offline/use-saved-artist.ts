@@ -90,7 +90,7 @@ function songRow(song: SavedArtistSong): ArtistSong {
     album: song.album,
     coverUrl: song.coverUrl,
     albumMbid: song.albumMbid ?? "",
-    isPreview: false,
+    previewOf: null,
     libraryRequest: null,
     queueable: true,
   };

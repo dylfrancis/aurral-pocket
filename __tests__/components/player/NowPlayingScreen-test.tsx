@@ -650,6 +650,25 @@ describe("NowPlayingScreen", () => {
     expect(getByLabelText("FLAC, 1042 kilobits per second")).toBeTruthy();
   });
 
+  it("shows the Preview tag where a file's quality goes", async () => {
+    const { getByText, queryByText } = await renderScreen();
+    const preview: PlayerTrack = {
+      ...alison,
+      url: "",
+      streamPath: null,
+      clipPath: "/api/deezer/preview/1.mp3",
+      favorite: null,
+      isPreview: true,
+    };
+
+    await act(() => playQueueFrom([preview], preview.id, WEEKLY_FLOW));
+    expect(getByText("Preview")).toBeTruthy();
+
+    await act(() => playAlbumFromTrack(albumTracks, albumTracks[0], album));
+    expect(queryByText("Preview")).toBeNull();
+    expect(getByText("FLAC · 1042 kbps")).toBeTruthy();
+  });
+
   it("names the cache before the format of a song fetched ahead", async () => {
     try {
       const { findByText, queryByText } = await renderPlaying();

@@ -66,6 +66,7 @@ import type {
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
 import { MarqueeText } from "@/components/ui/MarqueeText";
+import { PreviewTag } from "@/components/ui/PreviewTag";
 import { SongMarks } from "@/components/library/SongMarks";
 import { useIsTrackCached } from "@/lib/offline/audio-cache";
 import { useIsOffline } from "@/lib/offline/network";
@@ -400,7 +401,7 @@ export function NowPlayingScreen() {
   const allSleepChoices = useSleepChoices(() => setShowSleepSheet(true));
   // Aurral can't stop another device for it, and a clip is over in seconds.
   const sleepChoices =
-    track && !track.isPreview && !controlled ? allSleepChoices : undefined;
+    track && !track.isClip && !controlled ? allSleepChoices : undefined;
   const sleepTimer = useRunningSleepTimer(track);
 
   const onMenuAction = (id: TrackMenuActionId) => {
@@ -582,7 +583,11 @@ export function NowPlayingScreen() {
                   <View style={[styles.actionSlot, styles.actionSlotStart]}>
                     {favorite}
                   </View>
-                  {track?.conversionFailed ? (
+                  {track.isPreview ? (
+                    <View style={styles.fileQualityCentered}>
+                      <PreviewTag color={colors.subtle} />
+                    </View>
+                  ) : track.conversionFailed ? (
                     <Text
                       variant="caption"
                       numberOfLines={1}
@@ -590,10 +595,10 @@ export function NowPlayingScreen() {
                     >
                       Couldn’t transcode
                     </Text>
-                  ) : track?.converting ? (
+                  ) : track.converting ? (
                     // Its format isn't known until the converted file arrives.
                     <View
-                      style={styles.fileQualityPending}
+                      style={styles.fileQualityCentered}
                       accessible
                       accessibilityLabel="Transcoding"
                     >
@@ -1213,7 +1218,7 @@ const styles = StyleSheet.create({
   fileQualityText: {
     flexShrink: 1,
   },
-  fileQualityPending: {
+  fileQualityCentered: {
     flex: 1,
     alignItems: "center",
   },

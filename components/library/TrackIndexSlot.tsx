@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { PlayingBars } from "@/components/library/PlayingBars";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -16,6 +16,7 @@ export function TrackIndexSlot({
   numberWidth,
   isCurrent,
   isPlaying,
+  isLoading = false,
 }: {
   /**
    * Text, such as "II", from a plugin's album groups. A range such as
@@ -35,10 +36,14 @@ export function TrackIndexSlot({
   numberWidth?: number;
   isCurrent: boolean;
   isPlaying: boolean;
+  /** A preview can take Aurral a few seconds to find. */
+  isLoading?: boolean;
 }) {
   const colors = useColors();
   const numberStyle = [styles.number, { color: colors.subtle }];
-  const label = isCurrent ? (
+  const label = isLoading ? (
+    <ActivityIndicator size="small" color={colors.subtle} />
+  ) : isCurrent ? (
     <PlayingBars animating={isPlaying} color={colors.brand} />
   ) : typeof number === "string" ? (
     // One line each. A range's dash follows its numeral, balanced by an

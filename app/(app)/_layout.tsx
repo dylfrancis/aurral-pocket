@@ -19,6 +19,8 @@ import { useCastFailureToast } from "@/hooks/player/use-cast-failure-toast";
 import { useThemeFollowsAccount } from "@/hooks/me/use-theme-follows-account";
 import { useConversionFailureToast } from "@/hooks/player/use-conversion-failure-toast";
 import { useMissingFileToast } from "@/hooks/player/use-missing-file-toast";
+import { useOwnedPreviewSwap } from "@/hooks/player/use-owned-preview-swap";
+import { usePreviewMissingToast } from "@/hooks/player/use-preview-missing-toast";
 import { useFollowPlayingCover } from "@/hooks/player/use-playing-cover";
 import { usePreviewWatch } from "@/hooks/player/use-preview-watch";
 import { useQueueFollowsSession } from "@/hooks/player/use-queue-follows-session";
@@ -58,7 +60,9 @@ export default function AppLayout() {
   useQueueFollowsSession();
   useConversionFailureToast();
   useMissingFileToast();
+  usePreviewMissingToast();
   usePreviewWatch();
+  useOwnedPreviewSwap();
   useCastFailureToast();
   useQueueSync();
   usePlayerConnect();

@@ -269,10 +269,23 @@ describe("jobToPlayerTrack", () => {
     );
   });
 
-  it.each(["pending", "downloading", "blocked", "failed"] as const)(
-    "doesn't play a %s job",
+  it.each(["saved", "pending", "downloading", "failed"] as const)(
+    "previews a %s job, which has no file yet",
     (status) => {
-      expect(jobToPlayerTrack({ ...job, status }, playlist)).toBeNull();
+      expect(jobToPlayerTrack({ ...job, status }, playlist)).toMatchObject({
+        id: "job-1",
+        title: "Alison",
+        duration: 241,
+        isPreview: true,
+        streamPath: null,
+        recordHistory: false,
+      });
     },
   );
+
+  it("doesn't play a blocked job", () => {
+    expect(
+      jobToPlayerTrack({ ...job, status: "blocked" }, playlist),
+    ).toBeNull();
+  });
 });

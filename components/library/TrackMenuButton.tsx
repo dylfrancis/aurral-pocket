@@ -5,9 +5,6 @@ import { useColors } from "@/hooks/use-colors";
 const ICON_SIZE = 18;
 const LEADING_SPACE = 4;
 
-/** The room the button takes in a row, for rows that hold it empty. */
-export const TRACK_MENU_BUTTON_WIDTH = LEADING_SPACE + ICON_SIZE;
-
 export function TrackMenuButton({
   trackName,
   onPress,

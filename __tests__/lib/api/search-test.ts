@@ -190,6 +190,7 @@ describe("searchCatalog", () => {
           artistMbid: "a-1",
           coverUrl: "https://coverartarchive.org/release/r-1/front.jpg",
           streamPath: null,
+          durationMs: 259_000,
           inLibrary: false,
         },
       ],
@@ -226,6 +227,7 @@ describe("searchCatalog", () => {
           artistMbid: "a-1",
           coverUrl: "https://coverartarchive.org/release/r-1/front.jpg",
           inLibrary: false,
+          durationMs: 259_000,
         },
       ],
     });

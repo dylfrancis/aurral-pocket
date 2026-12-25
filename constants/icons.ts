@@ -86,12 +86,6 @@ export const ICONS = {
   next: { ios: "forward.fill", android: "skip_next", filled: true },
   pause: { ios: "pause.fill", android: "pause", filled: true },
   play: { ios: "play.fill", android: "play_arrow", filled: true },
-  playClip: { ios: "play.circle", android: "play_circle" },
-  pauseClip: {
-    ios: "pause.circle.fill",
-    android: "pause_circle",
-    filled: true,
-  },
   previous: { ios: "backward.fill", android: "skip_previous", filled: true },
   queue: { ios: "list.bullet", android: "queue_music" },
   repeat: { ios: "repeat", android: "repeat" },

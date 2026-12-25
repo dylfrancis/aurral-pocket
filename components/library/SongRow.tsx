@@ -5,7 +5,7 @@ import { albumTrackArtist } from "@/hooks/library/album-track-context";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import type { AlbumTrack } from "@/lib/types/library";
 
-/** A track in a list of many albums: its album's cover, artist and album. */
+/** A track in a list of many albums, with its album's cover. */
 export function SongRow({
   track,
   onPress,
@@ -47,9 +47,7 @@ export function SongRow({
       mbid={track.album?.mbid}
       coverUrl={track.album?.coverUrl}
       title={track.trackName}
-      subtitle={[albumTrackArtist(track), track.album?.albumName]
-        .filter(Boolean)
-        .join(" · ")}
+      subtitle={albumTrackArtist(track)}
       subtitleLeading={hasMarks ? <SongMarks {...marks} /> : undefined}
       onPress={onPress}
       onOpenActions={onOpenActions}

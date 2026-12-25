@@ -1,4 +1,5 @@
 import type { QueryKey } from "@tanstack/react-query";
+import type { OwnedTrackLookup } from "@/lib/api/library";
 import type { SharedPlaylistTrack } from "@/lib/types/flow";
 import type {
   LibraryAlbumsParams,
@@ -111,6 +112,9 @@ export const libraryKeys = {
   // Every Add to Library shares this mutation key, so each menu can tell which
   // songs are being sent.
   addTrack: () => ["library", "addTrack"] as const,
+  /** The Library's copy of the preview playing, once there is one. */
+  ownedTrack: (track: OwnedTrackLookup | null) =>
+    ["library", "ownedTrack", track] as const,
   /** The Library downloads queued or running, polled while there are any. */
   activeDownloads: () => ["library", "activeDownloads"] as const,
   // Shared the same way, for Delete from Library.
@@ -148,6 +152,7 @@ const LIBRARY_INDEX_LISTS = new Set([
   "tracks",
   "genres",
   "favorites",
+  "ownedTrack",
 ]);
 
 /**

@@ -120,11 +120,15 @@ describe("lyricsLookupFor", () => {
     ).toEqual({ artist: "Radiohead", title: "Kid A" });
   });
 
-  it.each([
-    ["a search preview clip", { streamPath: null }],
-    ["a saved job's remote preview", { isPreview: true }],
-  ])("asks nothing for %s, whose times don't match the song", (_, change) => {
-    expect(lyricsLookupFor({ ...libraryTrack, ...change })).toBeNull();
+  it("asks for a preview of the whole song, but not for its clip, whose times don't match", () => {
+    const preview = { ...libraryTrack, streamPath: null, isPreview: true };
+
+    expect(lyricsLookupFor(preview)).toEqual({
+      artist: "Radiohead",
+      title: "Kid A",
+      album: "Kid A",
+    });
+    expect(lyricsLookupFor({ ...preview, isClip: true })).toBeNull();
   });
 });
 

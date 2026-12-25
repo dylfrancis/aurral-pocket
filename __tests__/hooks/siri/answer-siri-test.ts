@@ -263,7 +263,7 @@ describe("findForSiri", () => {
     );
   });
 
-  it("skips a playlist's songs that aren't downloaded", async () => {
+  it("previews a playlist's songs that aren't downloaded", async () => {
     (getFlowStatus as jest.Mock).mockResolvedValue({
       staticPlaylists: [{ id: "pl-1", name: "Road Trip" }],
       flows: [],
@@ -279,8 +279,11 @@ describe("findForSiri", () => {
     await playForSiri({ itemId: itemIdOf(answer) });
 
     expect(playQueueFrom).toHaveBeenCalledWith(
-      [expect.objectContaining({ id: "a" })],
-      "a",
+      [
+        expect.objectContaining({ id: "s", isPreview: true }),
+        expect.objectContaining({ id: "a" }),
+      ],
+      "s",
       expect.objectContaining({ albumTitle: "Road Trip" }),
       expect.anything(),
     );

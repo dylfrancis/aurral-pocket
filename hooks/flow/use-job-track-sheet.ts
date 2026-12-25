@@ -66,9 +66,6 @@ export function useJobTrackSheet(
     (job: FlowJob) =>
       openItem(jobItem(job), playContext, {
         title: job.trackName,
-        // Only a finished track has a file of its own. A saved-for-later
-        // one streams a clip from elsewhere.
-        canSaveOffline: job.status === "done",
         libraryRequest: isLibraryAddableJob(job)
           ? { request: jobLibraryRequest(job), requestKey: job.id }
           : undefined,

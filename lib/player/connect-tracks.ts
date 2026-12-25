@@ -1,9 +1,14 @@
-import { buildAuthenticatedUrl, getServerUrl } from "@/lib/api/client";
+import {
+  authenticatedClipUrl,
+  buildAuthenticatedUrl,
+  getServerUrl,
+} from "@/lib/api/client";
 import {
   favoriteEntityId,
   trackFavoriteOf,
   type TrackFavorite,
 } from "@/lib/api/library";
+import { clipSearchPath } from "@/lib/api/previews";
 import { isRecord } from "@/lib/is-record";
 import type { RadioSeed } from "@/lib/api/radio";
 import { audioFormatLabel } from "@/lib/player/audio-format";
@@ -123,7 +128,9 @@ export function toConnectTrack(
   item: PlayerTrack,
   entryId: string = queueEntryId(item),
 ): ConnectTrack | null {
-  const src = item.streamPath ? `/api${item.streamPath}` : shareable(item.url);
+  const src = item.streamPath
+    ? `/api${item.streamPath}`
+    : shareable(item.clipPath ?? item.url);
   if (!src || src.length > MAX_PATH || entryId.length > MAX_ID) return null;
   if (item.id.length > MAX_ID) return null;
   const ids =
@@ -146,8 +153,7 @@ export function toConnectTrack(
     streamFormat:
       (item.audioFormat && STREAM_FORMATS[item.audioFormat]) ?? null,
     ...(item.isPreview && { isPreview: true }),
-    ...(!!item.streamPath &&
-      !item.isPreview &&
+    ...((item.streamPath || item.clipPath) &&
       item.recordHistory !== false && { recordHistory: true }),
     artistMbid: shortOrNull(item.artistMbid, MAX_MBID),
     albumMbid: shortOrNull(item.albumMbid, MAX_MBID),
@@ -189,17 +195,31 @@ function sharedFields(track: ConnectTrack) {
 }
 
 /**
+ * Where a preview's clip is: as the other player had it, when that's on this
+ * server, or else where the server looks one up.
+ */
+function clipPathOf(track: ConnectTrack): string {
+  const path = apiPathOf(track.src);
+  return path
+    ? `/api${path}`
+    : clipSearchPath(track.artist, track.title, track.durationMs);
+}
+
+/**
  * Another player's track, to play here with this phone's session. Null for
  * one that isn't on this server, or while signed out.
  */
 export function playableConnectTrack(track: ConnectTrack): PlayerTrack | null {
-  const path = apiPathOf(track.src);
-  if (!path) return null;
-  // A clip isn't a stream: it has no path to keep, and loads from the root.
-  const streamPath = track.isPreview ? null : path;
-  const url = buildAuthenticatedUrl(path);
-  if (!url) return null;
-  return { ...sharedFields(track), url, streamPath };
+  if (track.isPreview) {
+    const clipPath = clipPathOf(track);
+    const url = authenticatedClipUrl(clipPath);
+    return url
+      ? { ...sharedFields(track), url, streamPath: null, clipPath }
+      : null;
+  }
+  const streamPath = apiPathOf(track.src);
+  const url = streamPath && buildAuthenticatedUrl(streamPath);
+  return url ? { ...sharedFields(track), url, streamPath } : null;
 }
 
 /**
@@ -214,6 +234,7 @@ export function shownConnectTrack(track: ConnectTrack): PlayerTrack {
     audioFormat: PLAIN_FORMATS[track.streamFormat?.toLowerCase() ?? ""] ?? null,
     url: "",
     streamPath: track.isPreview ? null : apiPathOf(track.src),
+    ...(track.isPreview && { clipPath: clipPathOf(track) }),
     queueId: track.entryId,
   };
 }

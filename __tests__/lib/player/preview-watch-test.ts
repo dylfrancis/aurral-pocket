@@ -2,9 +2,12 @@ type Listener<T extends unknown[] = []> = (...args: T) => void;
 
 jest.mock("@/lib/player/player-log", () => ({ notePlayer: jest.fn() }));
 
+let mockOffline = false;
+jest.mock("@/lib/offline/network", () => ({ isOffline: () => mockOffline }));
+
 jest.mock("@/lib/player/player", () => {
   const listeners = {
-    failed: new Set<Listener>(),
+    loading: new Set<Listener<[string]>>(),
     paused: new Set<Listener>(),
     state: new Set<Listener<[string]>>(),
     progress: new Set<Listener<[object]>>(),
@@ -17,81 +20,40 @@ jest.mock("@/lib/player/player", () => {
       return () => set.delete(listener);
     };
   return {
-    clipInPlaceOfQueue: jest.fn(() => null),
-    controlledDevice: jest.fn(() => null),
-    next: jest.fn(() => Promise.resolve()),
-    pause: jest.fn(() => Promise.resolve()),
-    playInPlaceOfQueue: jest.fn(() => Promise.resolve()),
-    returnToQueue: jest.fn(() => Promise.resolve()),
-    trackHere: jest.fn(() => null),
-    onPlaybackFailed: jest.fn(add(listeners.failed)),
-    onListenerPause: jest.fn(add(listeners.paused)),
-    onPlaybackStateChange: jest.fn(add(listeners.state)),
-    onProgress: jest.fn(add(listeners.progress)),
-    onTrackStarted: jest.fn(add(listeners.started)),
-    /** The engine giving up on a stream, as the facade's listeners hear it. */
-    emitPlaybackFailed: () =>
-      listeners.failed.forEach((listener) => listener()),
+    failPreview: jest.fn(),
+    isPlaybackActive: jest.fn(() => true),
+    onPreviewLoading: add(listeners.loading),
+    onListenerPause: add(listeners.paused),
+    onPlaybackStateChange: add(listeners.state),
+    onProgress: add(listeners.progress),
+    onTrackStarted: add(listeners.started),
+    /** The player handing the engine a preview's stream or clip. */
+    emitLoading: (entryId: string) =>
+      listeners.loading.forEach((listener) => listener(entryId)),
     /** The listener pausing from the app's own controls. */
     emitListenerPause: () => listeners.paused.forEach((listener) => listener()),
     emitPlaybackState: (state: string) =>
       listeners.state.forEach((listener) => listener(state)),
     /** The engine's report of how far a track has played. */
-    emitProgress: (id: string, position: number, isPreview = true) =>
+    emitProgress: (id: string, position: number) =>
       listeners.progress.forEach((listener) =>
-        listener({ track: { id, isPreview }, position, duration: 30 }),
+        listener({ track: { id }, position, duration: 240 }),
       ),
     /** The engine moving onto a track of the queue. */
-    emitTrackStarted: (id: string, isPreview: boolean) =>
-      listeners.started.forEach((listener) => listener({ id, isPreview })),
+    emitTrackStarted: (id: string) =>
+      listeners.started.forEach((listener) => listener({ id })),
   };
 });
 
-import * as Burnt from "burnt";
 import * as player from "@/lib/player/player";
-import {
-  playPreview,
-  stopPreview,
-  watchPreviews,
-} from "@/lib/player/preview-watch";
+import { watchPreviews } from "@/lib/player/preview-watch";
 
 const facade = player as jest.Mocked<typeof player> & {
-  emitPlaybackFailed: () => void;
+  emitLoading: (entryId: string) => void;
   emitListenerPause: () => void;
   emitPlaybackState: (state: string) => void;
-  emitProgress: (id: string, position: number, isPreview?: boolean) => void;
-  emitTrackStarted: (id: string, isPreview: boolean) => void;
-};
-
-function clip(id: string) {
-  return {
-    id,
-    title: "Song",
-    artist: "Artist",
-    album: "Album",
-    duration: 0,
-    url: "http://server/api/deezer/preview?artist=Artist&track=Song&token=t",
-    artwork: null,
-  };
-}
-
-/** Plays `id` in the queue's place, and has the player hold it there. */
-function start(id: string) {
-  facade.clipInPlaceOfQueue.mockReturnValue(id);
-  facade.trackHere.mockReturnValue({ id } as never);
-  void playPreview(clip(id));
-}
-
-/** Has the engine move onto `id`, a song of the queue. */
-function queueMovesTo(id: string, isPreview = true) {
-  facade.trackHere.mockReturnValue({ id, isPreview } as never);
-  facade.emitTrackStarted(id, isPreview);
-}
-
-const failedToast = {
-  title: "Couldn't load preview",
-  message: undefined,
-  preset: "error",
+  emitProgress: (id: string, position: number) => void;
+  emitTrackStarted: (id: string) => void;
 };
 
 beforeAll(() => watchPreviews());
@@ -99,211 +61,105 @@ beforeAll(() => watchPreviews());
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
-  facade.clipInPlaceOfQueue.mockReturnValue(null);
-  facade.controlledDevice.mockReturnValue(null);
-  facade.trackHere.mockReturnValue(null);
-  // A song that plays ends any run of failed clips.
-  facade.emitProgress("library-song", 5, false);
+  facade.isPlaybackActive.mockReturnValue(true);
+  // Lets go of the last test's preview.
+  facade.emitTrackStarted("library-song");
 });
 
 afterEach(() => {
+  mockOffline = false;
   jest.clearAllTimers();
   jest.useRealTimers();
 });
 
-describe("a clip in the queue's place", () => {
-  it("plays in the queue's place", () => {
-    start("clip-1");
+it("gives up on a preview with no sound in 8 s", () => {
+  facade.emitLoading("song");
 
-    expect(facade.playInPlaceOfQueue).toHaveBeenCalledWith(clip("clip-1"));
-  });
+  jest.advanceTimersByTime(7_999);
+  expect(facade.failPreview).not.toHaveBeenCalled();
 
-  it("gives up with no sound in 5 s, says so and gives the queue back", () => {
-    start("clip-2");
-
-    jest.advanceTimersByTime(4_999);
-    expect(facade.returnToQueue).not.toHaveBeenCalled();
-
-    jest.advanceTimersByTime(1);
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.returnToQueue).toHaveBeenCalledWith("clip-2");
-  });
-
-  it("plays on once a second of its sound has played", () => {
-    start("clip-3");
-
-    facade.emitProgress("clip-3", 1);
-    jest.advanceTimersByTime(30_000);
-
-    expect(Burnt.toast).not.toHaveBeenCalled();
-    expect(facade.returnToQueue).not.toHaveBeenCalled();
-  });
-
-  it("gives up on a clip that only flickered into playing", () => {
-    start("clip-4");
-
-    facade.emitProgress("clip-4", 0.4);
-    // The song it took the place of, reporting late.
-    facade.emitProgress("queue-song", 42, false);
-    jest.advanceTimersByTime(5_000);
-
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.returnToQueue).toHaveBeenCalledWith("clip-4");
-  });
-
-  it("gives up as soon as the engine stops a clip it was loading", () => {
-    start("clip-10");
-
-    // A stream that can't load flickers into playing, then stops.
-    facade.emitPlaybackState("buffering");
-    facade.emitPlaybackState("playing");
-    facade.emitPlaybackState("paused");
-
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.returnToQueue).toHaveBeenCalledWith("clip-10");
-  });
-
-  it("pays no mind to a stop before the clip began loading", () => {
-    start("clip-11");
-
-    // The song it took the place of, stopping.
-    facade.emitPlaybackState("paused");
-    facade.emitPlaybackState("buffering");
-    facade.emitPlaybackState("playing");
-    facade.emitProgress("clip-11", 1);
-    jest.advanceTimersByTime(30_000);
-
-    expect(Burnt.toast).not.toHaveBeenCalled();
-    expect(facade.returnToQueue).not.toHaveBeenCalled();
-  });
-
-  it("waits on a clip the listener paused before it played, then gives it its time anew", () => {
-    start("clip-9");
-
-    facade.emitPlaybackState("buffering");
-    facade.emitListenerPause();
-    // The engine reports the pause as it would a stream that stopped.
-    facade.emitPlaybackState("paused");
-    jest.advanceTimersByTime(60_000);
-    expect(Burnt.toast).not.toHaveBeenCalled();
-
-    facade.emitPlaybackState("playing");
-    jest.advanceTimersByTime(4_999);
-    expect(Burnt.toast).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(1);
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.returnToQueue).toHaveBeenCalledWith("clip-9");
-  });
-
-  it("says so once when the engine fails it, and gives the queue back", () => {
-    start("clip-5");
-
-    facade.emitPlaybackState("buffering");
-    facade.emitPlaybackFailed();
-    // The engine's stop with its error comes too.
-    facade.emitPlaybackState("stopped");
-    jest.advanceTimersByTime(30_000);
-
-    expect(Burnt.toast).toHaveBeenCalledTimes(1);
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.returnToQueue).toHaveBeenCalledTimes(1);
-    expect(facade.returnToQueue).toHaveBeenCalledWith("clip-5");
-    expect(facade.next).not.toHaveBeenCalled();
-  });
-
-  it("says so and gives the queue back when it can't be started", async () => {
-    facade.playInPlaceOfQueue.mockRejectedValueOnce(new Error("engine"));
-    facade.clipInPlaceOfQueue.mockReturnValue("clip-6");
-
-    await playPreview(clip("clip-6"));
-
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.returnToQueue).toHaveBeenCalledWith("clip-6");
-    expect(facade.next).not.toHaveBeenCalled();
-  });
-
-  it("stays quiet once something else has taken its place", () => {
-    start("clip-7");
-    facade.clipInPlaceOfQueue.mockReturnValue("review-job-1");
-    facade.trackHere.mockReturnValue({ id: "review-job-1" } as never);
-
-    facade.emitPlaybackFailed();
-    jest.advanceTimersByTime(5_000);
-
-    expect(Burnt.toast).not.toHaveBeenCalled();
-    expect(facade.returnToQueue).not.toHaveBeenCalled();
-  });
-
-  it("doesn't time out a clip a controlled device plays", () => {
-    facade.controlledDevice.mockReturnValue({
-      clientId: "client-1",
-      writerId: "writer-1",
-      name: "Kitchen",
-      kind: "web",
-      canSetVolume: true,
-      volume: 1,
-      reconnecting: false,
-    });
-    start("clip-8");
-
-    jest.advanceTimersByTime(30_000);
-
-    expect(Burnt.toast).not.toHaveBeenCalled();
-  });
-
-  it("stops only a page's own clip, and only while it still plays", () => {
-    start("page-a-clip");
-    stopPreview("page-b-");
-    expect(facade.returnToQueue).not.toHaveBeenCalled();
-
-    facade.clipInPlaceOfQueue.mockReturnValue(null);
-    stopPreview("page-a-");
-    expect(facade.returnToQueue).not.toHaveBeenCalled();
-
-    start("page-a-clip");
-    stopPreview("page-a-");
-    expect(facade.returnToQueue).toHaveBeenCalledWith("page-a-clip");
-  });
+  jest.advanceTimersByTime(1);
+  expect(facade.failPreview).toHaveBeenCalledTimes(1);
+  expect(facade.failPreview).toHaveBeenCalledWith("song");
 });
 
-describe("a clip in a queue", () => {
-  it("moves on to the next song with no sound in 5 s, and says so", () => {
-    queueMovesTo("top-1");
+it("leaves one alone once a second of it has played", () => {
+  facade.emitLoading("song");
 
-    jest.advanceTimersByTime(5_000);
+  facade.emitProgress("song", 1);
+  jest.advanceTimersByTime(60_000);
 
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.next).toHaveBeenCalled();
-    expect(facade.returnToQueue).not.toHaveBeenCalled();
-  });
+  expect(facade.failPreview).not.toHaveBeenCalled();
+});
 
-  it("moves on when the engine fails it", () => {
-    queueMovesTo("top-2");
+it("gives up on one that only flickered into playing", () => {
+  facade.emitLoading("song");
 
-    facade.emitPlaybackFailed();
+  facade.emitProgress("song", 0.4);
+  // The song before it, reporting late.
+  facade.emitProgress("last-song", 42);
+  jest.advanceTimersByTime(8_000);
 
-    expect(Burnt.toast).toHaveBeenCalledWith(failedToast);
-    expect(facade.next).toHaveBeenCalledTimes(1);
-  });
+  expect(facade.failPreview).toHaveBeenCalledWith("song");
+});
 
-  it("pauses at the third clip in a row that fails", () => {
-    for (const id of ["top-3", "top-4", "top-5"]) {
-      queueMovesTo(id);
-      facade.emitPlaybackFailed();
-    }
+it("gives a song's clip its own 8 s once its stream has failed", () => {
+  facade.emitLoading("song");
+  jest.advanceTimersByTime(8_000);
 
-    expect(facade.next).toHaveBeenCalledTimes(2);
-    expect(facade.pause).toHaveBeenCalledTimes(1);
-  });
+  facade.emitLoading("song");
+  jest.advanceTimersByTime(7_999);
+  expect(facade.failPreview).toHaveBeenCalledTimes(1);
+  jest.advanceTimersByTime(1);
+  expect(facade.failPreview).toHaveBeenCalledTimes(2);
+});
 
-  it("leaves a Library song that's slow to start alone", () => {
-    queueMovesTo("top-6");
-    queueMovesTo("library-song", false);
+it("lets go of one the player has moved on from", () => {
+  facade.emitLoading("song");
 
-    jest.advanceTimersByTime(30_000);
-    facade.emitPlaybackFailed();
+  facade.emitTrackStarted("next-song");
+  jest.advanceTimersByTime(60_000);
 
-    expect(Burnt.toast).not.toHaveBeenCalled();
-    expect(facade.next).not.toHaveBeenCalled();
-  });
+  expect(facade.failPreview).not.toHaveBeenCalled();
+});
+
+it("waits on one the listener paused, then gives it its time anew", () => {
+  facade.emitLoading("song");
+  jest.advanceTimersByTime(5_000);
+
+  facade.emitListenerPause();
+  facade.emitPlaybackState("paused");
+  jest.advanceTimersByTime(60_000);
+  expect(facade.failPreview).not.toHaveBeenCalled();
+
+  facade.emitPlaybackState("buffering");
+  jest.advanceTimersByTime(7_999);
+  expect(facade.failPreview).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(1);
+  expect(facade.failPreview).toHaveBeenCalledWith("song");
+});
+
+it("waits on one paused outside the app, as from the lock screen", () => {
+  facade.emitLoading("song");
+  facade.isPlaybackActive.mockReturnValue(false);
+
+  jest.advanceTimersByTime(60_000);
+  expect(facade.failPreview).not.toHaveBeenCalled();
+
+  facade.isPlaybackActive.mockReturnValue(true);
+  facade.emitPlaybackState("playing");
+  jest.advanceTimersByTime(8_000);
+  expect(facade.failPreview).toHaveBeenCalledWith("song");
+});
+
+it("waits out a lost connection", () => {
+  facade.emitLoading("song");
+  mockOffline = true;
+
+  jest.advanceTimersByTime(20_000);
+  expect(facade.failPreview).not.toHaveBeenCalled();
+
+  mockOffline = false;
+  jest.advanceTimersByTime(8_000);
+  expect(facade.failPreview).toHaveBeenCalledWith("song");
 });

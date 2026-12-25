@@ -2,7 +2,11 @@ import { discOf, sortByDisc } from "@/lib/album-discs";
 import type { AlbumEdition, ReleaseGroupTrack } from "@/lib/api/library";
 import { releaseYear } from "@/lib/date-time";
 import { formatTrackCount } from "@/lib/discover/format";
-import { clipPlayerTrack, type PlayerTrack } from "@/lib/player/track-item";
+import {
+  previewPlayerTrack,
+  type PlayerAlbumContext,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
 /** "Standard" reads as "Standard edition". A name that ends in edition stays. */
@@ -128,9 +132,9 @@ function matchEdition(
 }
 
 /**
- * The artist an edition track's clip plays under: the song's own credit, so a
- * compilation's song isn't named Various Artists, else the album's artist.
- * The web names a clip the same way.
+ * The artist an edition track's preview plays under: the song's own credit, so
+ * a compilation's song isn't named Various Artists, else the album's artist.
+ * The web names a preview the same way.
  */
 export function editionTrackArtist(
   track: Pick<ReleaseGroupTrack, "credits">,
@@ -143,25 +147,28 @@ export function editionTrackArtist(
   return credit || albumArtist;
 }
 
-/**
- * An edition track's clip as a queue item, under the id its row plays the
- * clip by. Null for a track with no clip, or while signed out.
- */
-export function editionClipItem(
+/** The id the player knows an edition track's preview by. */
+export function editionPreviewId(track: ReleaseGroupTrack): string {
+  return track.id || `${discOf(track)}-${track.trackNumber}`;
+}
+
+/** An edition track the Library doesn't have, as the player previews it. */
+export function editionPreviewItem(
   track: ReleaseGroupTrack & { preview_url?: string },
-  album: {
-    artistName: string;
-    albumTitle: string;
-    artwork: string | null;
-    artistMbid?: string | null;
-  },
+  album: PlayerAlbumContext,
 ): PlayerTrack | null {
-  return clipPlayerTrack(track.preview_url, {
-    id: track.id,
+  return previewPlayerTrack({
+    id: editionPreviewId(track),
     title: track.title,
     artist: editionTrackArtist(track, album.artistName),
     album: album.albumTitle,
-    artwork: album.artwork,
-    artistMbid: album.artistMbid || null,
+    artwork: album.artworkUrl,
+    coverPath: album.coverPath,
+    durationMs: track.length,
+    clipPath: track.preview_url,
+    trackMbid: track.id,
+    artistMbid: album.artistMbid,
+    albumMbid: album.albumMbid,
+    albumRef: album.albumRef,
   });
 }

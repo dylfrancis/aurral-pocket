@@ -1,8 +1,3 @@
-import {
-  clipPlayerTrack,
-  queueTrackToPlayerTrack,
-  type PlayerTrack,
-} from "@/lib/player/track-item";
 import { songPageLinks, type SongPageLinks } from "@/lib/song-links";
 import type {
   FlowJob,
@@ -16,20 +11,15 @@ export const SHOWN_RECOMMENDATIONS = 10;
 /** A suggestion as a row, under its song's id. */
 export type RecommendationRow = { id: string; track: PlaylistRecommendation };
 
-/** What a playlist's suggestions' ids, and so their clips' ids, begin with. */
-export function recommendationIdPrefix(playlistId: string) {
-  return `recommended-${playlistId}-`;
-}
-
 /**
- * A suggestion's id, from the song, so a clip queued from one set still names
- * its own song in the next.
+ * A suggestion's id, from the song, so a preview queued from one set still
+ * names its own song in the next.
  */
 export function recommendationId(
   playlistId: string,
   track: PlaylistRecommendation,
 ) {
-  return `${recommendationIdPrefix(playlistId)}${encodeURIComponent(songKey(track))}`;
+  return `recommended-${playlistId}-${encodeURIComponent(songKey(track))}`;
 }
 
 /** Matches a suggestion to a playlist song by name, as the web does. */
@@ -50,26 +40,6 @@ export function shownRecommendations<T>(rows: T[], offset: number): T[] {
     : [...window, ...rows.slice(0, SHOWN_RECOMMENDATIONS - window.length)];
 }
 
-/**
- * What a row plays and queues: the Library's song when it has one, or else
- * the song's clip. Null for a song with neither.
- */
-export function recommendationItem({
-  id,
-  track,
-}: RecommendationRow): PlayerTrack | null {
-  if (track.owned)
-    return queueTrackToPlayerTrack(track.owned, track.artworkUrl);
-  return clipPlayerTrack(track.preview_url, {
-    id,
-    title: track.trackName,
-    artist: track.artistName,
-    album: track.albumName ?? "",
-    artwork: track.artworkUrl,
-    artistMbid: track.artistMbid,
-  });
-}
-
 /** The song as the playlist add sends it. */
 export function recommendationPlaylistTrack(
   track: PlaylistRecommendation,
@@ -87,7 +57,7 @@ export function recommendationPlaylistTrack(
 
 /**
  * The playlist row a suggestion becomes, shown before the server has run the
- * add. Queued, as a new add is, so it doesn't play yet.
+ * add. Queued, as a new add is, so it plays as its preview.
  */
 export function recommendationPendingJob(
   playlistId: string,
@@ -110,7 +80,7 @@ export function recommendationPendingJob(
   };
 }
 
-/** A clip's album and artist pages, from the MBIDs the suggestion carries. */
+/** A preview's album and artist pages, from the MBIDs the suggestion carries. */
 export function recommendationLinks(
   track: PlaylistRecommendation,
 ): SongPageLinks {

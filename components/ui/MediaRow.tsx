@@ -4,7 +4,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { TrackTitle } from "@/components/ui/TrackTitle";
-import { Fonts } from "@/constants/theme";
+import { Fonts, UNPLAYABLE_OPACITY } from "@/constants/theme";
 import type { CoverArtType } from "@/lib/types/library";
 import { useColors } from "@/hooks/use-colors";
 
@@ -13,10 +13,10 @@ type MediaRowProps = {
   imageType?: CoverArtType;
   mbid?: string | null;
   title: string;
-  /** After the title, on its line, such as a Preview tag. */
-  titleAccessory?: React.ReactNode;
   /** Tints the title while the player is on this row. */
   active?: boolean;
+  /** Fades a song that can't play. */
+  dimmed?: boolean;
   subtitle?: string;
   /**
    * Before the subtitle, on its line, such as a song's ♥ and ↓. Given alone,
@@ -48,8 +48,8 @@ export const MediaRow = React.memo(function MediaRow({
   imageType,
   mbid,
   title,
-  titleAccessory,
   active = false,
+  dimmed = false,
   subtitle,
   subtitleLeading,
   detail,
@@ -90,10 +90,7 @@ export const MediaRow = React.memo(function MediaRow({
           )))}
 
       <View style={styles.meta}>
-        <View style={styles.titleLine}>
-          <TrackTitle title={title} isCurrent={active} style={styles.title} />
-          {titleAccessory}
-        </View>
+        <TrackTitle title={title} isCurrent={active} style={styles.title} />
         {(!!subtitle || !!subtitleLeading) && (
           <View style={styles.subtitleLine}>
             {subtitleLeading}
@@ -141,7 +138,9 @@ export const MediaRow = React.memo(function MediaRow({
       onLongPress={onLongPress}
       style={({ pressed }) => [
         styles.container,
-        { borderBottomColor: colors.separator, opacity: pressed ? 0.7 : 1 },
+        { borderBottomColor: colors.separator },
+        dimmed ? { opacity: UNPLAYABLE_OPACITY } : null,
+        pressed ? { opacity: 0.7 } : null,
       ]}
     >
       {content}
@@ -165,14 +164,8 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  titleLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
   title: {
     ...Fonts.medium,
-    flexShrink: 1,
   },
   subtitleLine: {
     flexDirection: "row",

@@ -28,11 +28,6 @@ let mockPlayerStatus: {
   currentId?: string;
 };
 jest.mock("@/lib/player/player", () => ({
-  pause: jest.fn(),
-  pauseClip: jest.fn(),
-  playItem: jest.fn(() => Promise.resolve()),
-  resume: jest.fn(),
-  usePlayerStatus: () => mockPlayerStatus,
   useCurrentTrack: () =>
     mockPlayerStatus.currentId ? { id: mockPlayerStatus.currentId } : null,
   usePlaybackState: () =>

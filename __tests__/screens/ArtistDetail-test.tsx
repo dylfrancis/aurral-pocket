@@ -998,18 +998,11 @@ describe("ArtistDetailScreen", () => {
         expect(queuedIds()).toEqual(["11", "12"]);
       });
 
-      it("leaves previews out of the queue when a Library song is tapped", async () => {
-        const { findByLabelText } = await renderScreen();
-        await fireEvent.press(await findByLabelText("Hit Song"));
-
-        expect(queuedIds()).toEqual(["12"]);
-      });
-
-      it("plays a tapped preview among the top tracks the Library has, and no other preview", async () => {
+      it("plays every top track from the tapped one, with previews of the ones the Library doesn't have", async () => {
         const { findByLabelText } = await renderScreen();
         await fireEvent.press(await findByLabelText("Rarity, preview"));
 
-        expect(queuedIds()).toEqual(["12", "preview:dz-2"]);
+        expect(queuedIds()).toEqual(["12", "preview:dz-2", "preview:dz-3"]);
         expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("preview:dz-2");
         // A tapped song leaves shuffle as it was.
         expect(mockPlayQueueFrom.mock.calls[0][3].shuffle).toBeUndefined();

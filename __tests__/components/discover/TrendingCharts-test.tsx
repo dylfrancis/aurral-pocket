@@ -1,9 +1,3 @@
-// Its own suite covers how a clip plays and what happens when it can't load.
-jest.mock("@/lib/player/preview-watch", () => ({
-  playPreview: jest.fn(() => Promise.resolve()),
-  stopPreview: jest.fn(),
-}));
-
 jest.mock("burnt", () => ({ toast: jest.fn() }));
 
 let mockUser: { role: string; permissions: { accessPlaylists: boolean } };
@@ -39,12 +33,7 @@ let mockPlayerStatus: {
   currentId?: string;
 };
 jest.mock("@/lib/player/player", () => ({
-  pause: jest.fn(),
-  pauseClip: jest.fn(),
-  playItem: jest.fn(() => Promise.resolve()),
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
-  resume: jest.fn(),
-  usePlayerStatus: () => mockPlayerStatus,
   useCurrentTrack: () =>
     mockPlayerStatus.currentId ? { id: mockPlayerStatus.currentId } : null,
   usePlaybackState: () =>
@@ -81,8 +70,7 @@ import {
   getEditorialLinks,
   getTrendingCharts,
 } from "@/lib/api/search";
-import { pauseClip, playQueueFrom } from "@/lib/player/player";
-import { playPreview } from "@/lib/player/preview-watch";
+import { playQueueFrom } from "@/lib/player/player";
 import type { LibraryQueueTrack } from "@/lib/types/library";
 import type {
   TrendingChartSong,
@@ -397,7 +385,7 @@ describe("Save as Playlist", () => {
 });
 
 describe("taps", () => {
-  // A clip's URL carries the session token.
+  // A preview's URL carries the session token.
   beforeEach(() => {
     setBaseUrl("http://server");
     setAuthToken("token");
@@ -408,25 +396,34 @@ describe("taps", () => {
     setAuthToken(null);
   });
 
-  it("plays a song's preview when its row is tapped", async () => {
-    await renderCharts();
+  it("plays the whole chart from the tapped song", async () => {
+    const data = charts();
+    data.songs!.items[0] = song(1, { owned: libraryCopy("42") });
+    await renderCharts(data);
 
     await fireEvent.press(
       await screen.findByLabelText("Song 2, Artist 2, preview"),
     );
 
-    await waitFor(() =>
-      expect(playPreview).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Song 2",
-          artist: "Artist 2",
-          url: expect.stringContaining("/api/deezer/preview/2.mp3"),
-        }),
-      ),
-    );
+    await waitFor(() => expect(playQueueFrom).toHaveBeenCalled());
+    const [queue, startId] = (playQueueFrom as jest.Mock).mock.calls[0];
+    // All 12, though the page lists 10.
+    expect(queue).toHaveLength(12);
+    expect(queue[0]).toMatchObject({
+      id: "42",
+      streamPath: "/library/stream/7/42",
+    });
+    expect(queue[1]).toMatchObject({
+      id: startId,
+      title: "Song 2",
+      artist: "Artist 2",
+      duration: 180,
+      clipPath: "/api/deezer/preview/2.mp3",
+      isPreview: true,
+    });
   });
 
-  it("plays the Library's copy of a No. 1 the Library has, even with no clip", async () => {
+  it("plays the chart from No. 1", async () => {
     const data = charts();
     data.songs!.items[0] = song(1, {
       preview_url: null,
@@ -439,18 +436,8 @@ describe("taps", () => {
     );
 
     await waitFor(() =>
-      expect(playQueueFrom).toHaveBeenCalledWith(
-        [
-          expect.objectContaining({
-            id: "42",
-            url: expect.stringContaining("/library/stream/7/42"),
-          }),
-        ],
-        "42",
-        expect.anything(),
-      ),
+      expect((playQueueFrom as jest.Mock).mock.calls[0][1]).toBe("42"),
     );
-    expect(playPreview).not.toHaveBeenCalled();
   });
 
   // The player knows a Library song by its own id, not the chart row's.
@@ -554,16 +541,6 @@ describe("taps", () => {
     );
 
     expect(mockPush).not.toHaveBeenCalled();
-  });
-
-  it("stops a preview when the tab is hidden", async () => {
-    const { hide } = await renderCharts();
-    await screen.findByText("Song 1");
-    expect(pauseClip).not.toHaveBeenCalled();
-
-    await hide();
-
-    expect(pauseClip).toHaveBeenCalled();
   });
 
   it("opens the full songs chart and each genre's chart", async () => {

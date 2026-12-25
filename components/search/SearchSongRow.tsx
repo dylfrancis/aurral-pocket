@@ -21,9 +21,7 @@ export function SearchSongRow({
       mbid={track.albumMbid}
       coverUrl={track.coverUrl ?? undefined}
       title={track.title}
-      subtitle={[track.artistName, track.albumTitle]
-        .filter(Boolean)
-        .join(" · ")}
+      subtitle={track.artistName}
       onPress={onPress}
       onOpenActions={onOpenActions}
       onQueue={track.streamPath ? onQueue : undefined}

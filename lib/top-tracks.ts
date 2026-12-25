@@ -1,5 +1,5 @@
 import {
-  clipPlayerTrack,
+  previewPlayerTrack,
   queueTrackToPlayerTrack,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -73,15 +73,12 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string) {
   return groups;
 }
 
-/** A clip's queue id, kept apart from the Library's numeric track ids. */
-export function topTrackClipId(preview: PreviewTrack): string {
+/** A preview's queue id, kept apart from the Library's numeric track ids. */
+export function topTrackPreviewId(preview: PreviewTrack): string {
   return `preview:${preview.id}`;
 }
 
-/**
- * Null when the track's URL can't be built now, as when the session has ended,
- * or for a song with no clip.
- */
+/** Null when the track's URL can't be built, as once the session has ended. */
 export function topTrackItem(
   topTrack: TopTrack,
   artist: { name: string; mbid: string },
@@ -90,12 +87,16 @@ export function topTrackItem(
     return queueTrackToPlayerTrack(topTrack.library, null);
   }
   const { preview } = topTrack;
-  return clipPlayerTrack(preview.preview_url, {
-    id: topTrackClipId(preview),
+  return previewPlayerTrack({
+    id: topTrackPreviewId(preview),
     title: preview.title,
     artist: artist.name,
     album: preview.album ?? "",
     artwork: preview.artworkUrl ?? null,
+    durationMs: preview.duration_ms,
+    clipPath: preview.preview_url,
+    trackMbid: preview.trackMbid,
     artistMbid: artist.mbid,
+    albumMbid: preview.albumMbid,
   });
 }

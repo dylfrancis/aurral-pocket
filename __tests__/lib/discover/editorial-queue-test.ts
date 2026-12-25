@@ -1,6 +1,7 @@
 import {
-  editorialClipItem,
+  editorialPlayerId,
   editorialQueue,
+  editorialRows,
 } from "@/lib/discover/editorial-queue";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import type { LibraryQueueTrack } from "@/lib/types/library";
@@ -55,37 +56,33 @@ beforeAll(() => {
 });
 
 describe("editorialQueue", () => {
-  it("queues only the songs the Library has, as their Library files", () => {
-    const queue = editorialQueue(
+  it("queues every song: the Library's from their files, the rest as previews", () => {
+    const rows = editorialRows(
       playlist([
         track("Airbag", { owned }),
-        track("Nude", { preview_url: "/api/deezer/preview/9.mp3" }),
+        track("Nude", {
+          preview_url: "/api/deezer/preview/9.mp3",
+          durationMs: 255_000,
+        }),
+        track("Lift", {}),
       ]),
     );
+
+    const queue = editorialQueue(rows);
 
     expect(queue).toEqual([
       expect.objectContaining({
         id: "30",
         streamPath: "/library/stream/4/30",
       }),
+      expect.objectContaining({
+        title: "Nude",
+        duration: 255,
+        isPreview: true,
+        clipPath: "/api/deezer/preview/9.mp3",
+      }),
+      expect.objectContaining({ title: "Lift", isPreview: true }),
     ]);
-  });
-});
-
-describe("editorialClipItem", () => {
-  it("plays a missing song's clip, and has nothing for a song with none", () => {
-    expect(
-      editorialClipItem(
-        "row-1",
-        track("Nude", { preview_url: "/api/deezer/preview/9.mp3" }),
-      ),
-    ).toMatchObject({
-      id: "row-1",
-      title: "Nude",
-      streamPath: null,
-      isPreview: true,
-      url: "https://music.example/api/deezer/preview/9.mp3?token=token",
-    });
-    expect(editorialClipItem("row-2", track("Lift", {}))).toBeNull();
+    expect(queue.map(({ id }) => id)).toEqual(rows.map(editorialPlayerId));
   });
 });

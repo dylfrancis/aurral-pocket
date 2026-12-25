@@ -11,8 +11,9 @@ import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { TrackTitle } from "@/components/ui/TrackTitle";
 import { PreviewTag } from "@/components/ui/PreviewTag";
 import { Text } from "@/components/ui/Text";
-import { Fonts } from "@/constants/theme";
+import { Fonts, UNPLAYABLE_OPACITY } from "@/constants/theme";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
+import { useNoPreview, type PreviewedRow } from "@/hooks/player/use-no-preview";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { previewTrackRequest } from "@/lib/library-downloads";
 import type { TopTrack } from "@/lib/top-tracks";
@@ -27,8 +28,8 @@ export type ArtistSong = {
   album: string | null;
   coverUrl: string | null | undefined;
   albumMbid: string;
-  /** A clip, not a Library file. */
-  isPreview: boolean;
+  /** Set for a song that plays as a preview, not from a Library file. */
+  previewOf: PreviewedRow | null;
   /** A song the Library doesn't have, which the row offers to add. */
   libraryRequest: LibraryRequest | null;
   queueable: boolean;
@@ -44,8 +45,14 @@ export function topTrackSong(
     album: library?.album || preview.album,
     coverUrl: library?.artworkUrl ?? preview.artworkUrl,
     albumMbid: library?.albumMbid ?? "",
-    isPreview: !library,
-    queueable: !!library || !!preview.preview_url,
+    previewOf: library
+      ? null
+      : {
+          artist: artist.name,
+          title: preview.title,
+          durationMs: preview.duration_ms,
+        },
+    queueable: true,
     libraryRequest: library
       ? null
       : { request: previewTrackRequest(preview, artist) },
@@ -59,7 +66,7 @@ export function librarySong(track: AlbumTrack): ArtistSong {
     album: track.album?.albumName ?? null,
     coverUrl: track.album?.coverUrl,
     albumMbid: track.album?.mbid ?? "",
-    isPreview: false,
+    previewOf: null,
     queueable: !!track.streamPath,
     libraryRequest: null,
   };
@@ -90,28 +97,33 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
   onOpenActions,
   onQueue,
 }: ArtistSongRowProps) {
-  const { isCurrent, isPlaying } = useTrackPlayback(playerId);
+  const { isCurrent, isPlaying, isLoading } = useTrackPlayback(playerId);
+  const isPreview = song.previewOf !== null;
+  const { noPreview, orExplain } = useNoPreview(song.previewOf);
 
   return (
     <SwipeToQueue
       rowKey={song.key}
-      onQueue={song.queueable ? onQueue : undefined}
+      onQueue={song.queueable && !noPreview ? onQueue : undefined}
       bleed={LIST_MARGIN}
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={
-          song.isPreview ? `${song.title}, preview` : song.title
-        }
-        onPress={onPress}
+        accessibilityLabel={isPreview ? `${song.title}, preview` : song.title}
+        onPress={() => orExplain(onPress)}
         onLongPress={onOpenActions}
-        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+        style={({ pressed }) => [
+          styles.row,
+          noPreview ? { opacity: UNPLAYABLE_OPACITY } : null,
+          pressed ? { opacity: 0.7 } : null,
+        ]}
       >
         <TrackIndexSlot
           number={number}
           highestNumber={highestNumber}
           isCurrent={isCurrent}
           isPlaying={isPlaying}
+          isLoading={isPreview && isLoading}
         />
         <CoverArtImage
           type="album"
@@ -121,18 +133,24 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
           borderRadius={4}
         />
         <View style={styles.meta}>
-          <View style={styles.titleLine}>
-            <TrackTitle
-              title={song.title}
-              isCurrent={isCurrent}
-              style={styles.title}
-            />
-            {song.isPreview ? <PreviewTag /> : null}
-          </View>
-          {song.album ? (
-            <Text variant="caption" numberOfLines={1}>
-              {song.album}
-            </Text>
+          <TrackTitle
+            title={song.title}
+            isCurrent={isCurrent}
+            style={styles.title}
+          />
+          {isPreview || song.album ? (
+            <View style={styles.captionLine}>
+              {isPreview ? <PreviewTag /> : null}
+              {song.album ? (
+                <Text
+                  variant="caption"
+                  numberOfLines={1}
+                  style={styles.caption}
+                >
+                  {song.album}
+                </Text>
+              ) : null}
+            </View>
           ) : null}
         </View>
         {song.libraryRequest ? (
@@ -155,13 +173,15 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  titleLine: {
+  title: {
+    ...Fonts.medium,
+  },
+  captionLine: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  title: {
-    ...Fonts.medium,
+  caption: {
     flexShrink: 1,
   },
 });

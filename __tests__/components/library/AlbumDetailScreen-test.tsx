@@ -48,18 +48,17 @@ jest.mock("@/hooks/library/use-cover-art-url", () => ({
   useCoverArtUrl: jest.fn(() => ({ url: null, isLoading: false })),
 }));
 
-jest.mock("@/hooks/library/use-play-track", () => ({
-  usePlayTrack: jest.fn(() => jest.fn()),
+const mockStartQueue = jest.fn();
+jest.mock("@/hooks/player/use-start-queue", () => ({
+  useStartQueue: () => mockStartQueue,
 }));
 
-const mockPlayAlbum = jest.fn();
-const mockShuffleAlbum = jest.fn();
+const mockPlayItemsNext = jest.fn();
 jest.mock("@/hooks/library/use-queue-actions", () => ({
   useQueueActions: jest.fn(() => ({
-    playNext: jest.fn(),
-    addToQueue: jest.fn(),
-    playAlbum: (...args: unknown[]) => mockPlayAlbum(...args),
-    shuffleAlbum: (...args: unknown[]) => mockShuffleAlbum(...args),
+    playItemsNext: (...args: unknown[]) => mockPlayItemsNext(...args),
+    addItemsToQueue: jest.fn(),
+    queueSong: jest.fn(),
   })),
 }));
 
@@ -260,6 +259,11 @@ const album: Album = {
   statistics: { trackCount: 10, sizeOnDisk: 0, percentOfTracks: 0 },
 };
 
+/** What Play, Shuffle or a tapped row last queued. */
+function queuedIds(): string[] {
+  return mockStartQueue.mock.calls[0][0].map((item: { id: string }) => item.id);
+}
+
 function serveQueue(items: ActivityItem[], total = items.length) {
   mockGetActivityPage.mockResolvedValue({ items, total, paused: false });
 }
@@ -300,6 +304,9 @@ beforeEach(async () => {
   mockHasPermission.mockReturnValue(true);
   mockUseLibraryTracks.mockReturnValue({ data: [], isLoading: false });
   mockCanAddToPlaylist = false;
+  // Signed in, so each song has a URL to play.
+  setBaseUrl("https://test.example");
+  setAuthToken("test-token");
   // clearAllMocks keeps a test's edition, which would list rows in the next.
   mockGetReleaseGroupTracks.mockResolvedValue([]);
   mockGetReleaseGroupPreviews.mockResolvedValue({});
@@ -1002,22 +1009,38 @@ describe("AlbumDetailScreen", () => {
 
     await fireEvent.press(screen.getByText("Play"));
 
-    expect(mockPlayAlbum).toHaveBeenCalledWith(
-      expect.any(Array),
+    expect(mockStartQueue).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          id: "1",
+          coverPath: "/api/library/albums/14/cover?v=1",
+        }),
+      ],
       expect.objectContaining({
         coverPath: "/api/library/albums/14/cover?v=1",
       }),
+      { shuffled: false },
     );
   });
 
   it("shuffles the album from the icon-only button", async () => {
-    const tracks = [{ id: "1", trackName: "Nude", hasFile: true }];
-    mockUseLibraryTracks.mockReturnValue({ data: tracks, isLoading: false });
+    mockUseLibraryTracks.mockReturnValue({
+      data: [
+        {
+          id: "1",
+          trackName: "Nude",
+          hasFile: true,
+          streamPath: "/library/stream/14/1",
+        },
+      ],
+      isLoading: false,
+    });
     await openAlbumPage(album);
 
     await fireEvent.press(screen.getByLabelText("Shuffle In Rainbows"));
 
-    expect(mockShuffleAlbum).toHaveBeenCalledWith(tracks, expect.anything());
+    expect(queuedIds()).toEqual(["1"]);
+    expect(mockStartQueue.mock.calls[0][2]).toEqual({ shuffled: true });
   });
 
   it("runs a plugin's album action on the Library album", async () => {
@@ -1124,13 +1147,76 @@ describe("AlbumDetailScreen", () => {
         },
       });
 
-      expect(await screen.findByLabelText("Preview Karma Police")).toBeTruthy();
+      expect(
+        await screen.findByLabelText("Karma Police, preview"),
+      ).toBeTruthy();
       expect(screen.getByText("2007 · 2/3 tracks")).toBeTruthy();
       const count = StyleSheet.flatten(
         screen.getByText("2/3 tracks").props.style,
       );
       expect(count.color).toBe(PLAYER_FOREGROUND.dark.warning);
       expect(screen.getByText("Monitored")).toBeTruthy();
+    });
+
+    it("plays previews of a dropped song and a listed one with no file, in their places", async () => {
+      mockUseLibraryTracks.mockReturnValue({
+        data: [
+          { ...song("100", "Airbag"), mbid: "rec-1" },
+          {
+            ...song("102", "Lucky"),
+            mbid: "rec-3",
+            hasFile: false,
+            streamPath: null,
+          },
+        ],
+        isLoading: false,
+      });
+      mockGetReleaseGroupTracks.mockResolvedValue(
+        ["Airbag", "Karma Police", "Lucky"].map((title, index) => ({
+          id: `rec-${index + 1}`,
+          title,
+          trackNumber: index + 1,
+          discNumber: 1,
+          length: 264000,
+          popular: false,
+        })),
+      );
+      mockGetReleaseGroupPreviews.mockResolvedValue({
+        "rec-2": { preview_url: "/api/deezer/preview/2.mp3" },
+      });
+      await openAlbumPage(album);
+
+      expect(await screen.findAllByText("Preview")).toHaveLength(2);
+      await fireEvent.press(screen.getByLabelText("Karma Police, preview"));
+
+      expect(mockStartQueue).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            id: "100",
+            streamPath: "/library/stream/14/100",
+          }),
+          expect.objectContaining({
+            id: "rec-2",
+            title: "Karma Police",
+            artist: "Radiohead",
+            duration: 264,
+            clipPath: "/api/deezer/preview/2.mp3",
+            isPreview: true,
+          }),
+          expect.objectContaining({
+            id: "102",
+            title: "Lucky",
+            isPreview: true,
+          }),
+        ],
+        expect.objectContaining({ albumTitle: "In Rainbows" }),
+        { startId: "rec-2" },
+      );
+
+      await fireEvent.press(screen.getByText("Play Next"));
+      expect(
+        mockPlayItemsNext.mock.calls[0][0].map(({ id }: { id: string }) => id),
+      ).toEqual(["100", "rec-2", "102"]);
     });
 
     it("asks for a dropped song, and a listed one with no file, in this album", async () => {
@@ -1434,13 +1520,7 @@ describe("AlbumDetailScreen", () => {
       expect(screen.getByText("Bodysnatchers")).toBeTruthy();
       await fireEvent.press(screen.getByText("Play"));
 
-      expect(mockPlayAlbum).toHaveBeenCalledWith(
-        [
-          expect.objectContaining({ id: "1" }),
-          expect.objectContaining({ id: "2" }),
-        ],
-        expect.anything(),
-      );
+      expect(queuedIds()).toEqual(["1", "2"]);
     });
   });
   it("lists and heads the tracks by their places on the Library's edition", async () => {
@@ -1494,14 +1574,7 @@ describe("AlbumDetailScreen", () => {
     expect(screen.getByText("Disc 1 · Originals")).toBeTruthy();
     expect(mockGetReleaseGroupTracks).toHaveBeenCalledWith("rg-1", undefined);
     await fireEvent.press(screen.getByText("Play"));
-    expect(mockPlayAlbum).toHaveBeenCalledWith(
-      [
-        illegal,
-        { ...romeo, trackNumber: 2 },
-        { ...remix, discNumber: 2, trackNumber: 1 },
-      ],
-      expect.anything(),
-    );
+    expect(queuedIds()).toEqual([illegal.id, romeo.id, remix.id]);
   });
 
   it("names each track's artist under its title, else the album's", async () => {
@@ -1708,10 +1781,11 @@ describe("AlbumDetailScreen", () => {
 
       await fireEvent.press(screen.getByText("Play"));
 
-      expect(mockPlayAlbum).toHaveBeenCalledWith(
-        [allegro, andante, overture],
-        expect.anything(),
-      );
+      expect(
+        mockStartQueue.mock.calls[0][0].map(
+          ({ title }: { title: string }) => title,
+        ),
+      ).toEqual([allegro.trackName, andante.trackName, overture.trackName]);
     });
 
     it("switches to By track, and remembers it", async () => {
@@ -1843,35 +1917,30 @@ describe("AlbumDetailScreen", () => {
       expect(screen.queryByText("Side A")).toBeNull();
     });
 
-    it("lists another edition's tracks, and plays the ones the Library has in its order", async () => {
+    it("lists another edition's tracks, and plays them in its order", async () => {
       await previewCollectorsEdition();
 
       expect(mockGetReleaseGroupTracks).toHaveBeenCalledWith("rg-1", "rel-cx");
-      // The missing track offers its clip, with the edition's popular flag, and
-      // a track the Library has never reads as missing.
+      // Only the missing track is a preview, with the edition's popular flag.
       expect(
-        screen.getByLabelText("Preview Lull, Popular on this album"),
+        screen.getByLabelText("Lull, preview, Popular on this album"),
       ).toBeTruthy();
-      expect(
-        screen.queryByLabelText(
-          "Subterranean Homesick Alien, not in your Library",
-        ),
-      ).toBeNull();
+      expect(screen.getAllByText("Preview")).toHaveLength(1);
       // Switching keeps files the edition doesn't list.
       expect(screen.getByText("From Other Editions")).toBeTruthy();
 
       await fireEvent.press(screen.getByText("Play"));
-      expect(mockPlayAlbum).toHaveBeenCalledWith(
-        [paranoid, airbag, alien, bonus],
-        expect.anything(),
-      );
+      expect(queuedIds()).toEqual([
+        paranoid.id,
+        airbag.id,
+        alien.id,
+        "rec-4",
+        bonus.id,
+      ]);
     });
 
     it("adds a missing song to a playlist under the album's artist, not its own credit", async () => {
       mockCanAddToPlaylist = true;
-      // Signed in, so the clip has a URL and the sheet a song to add.
-      setBaseUrl("https://test.example");
-      setAuthToken("test-token");
       mockGetReleaseGroupTracks.mockImplementation(
         async (_mbid: string, release?: string) =>
           release === "rel-cx"

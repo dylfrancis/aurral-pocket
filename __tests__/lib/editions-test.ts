@@ -1,6 +1,7 @@
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import {
-  editionClipItem,
+  editionPreviewId,
+  editionPreviewItem,
   editionRows,
   editionTrackArtist,
   libraryAlbumRows,
@@ -129,32 +130,45 @@ describe("editionTrackArtist", () => {
   });
 });
 
-describe("editionClipItem", () => {
-  it("plays a compilation's clip under the song's credit, keeping the album's artist id", () => {
+describe("editionPreviewItem", () => {
+  const gloryBox = {
+    id: "rec-1",
+    title: "Glory Box",
+    trackNumber: 4,
+    discNumber: 2,
+    length: 305_000,
+    popular: false,
+    credits: [{ name: "Portishead", mbid: "ph", joinPhrase: "" }],
+  };
+
+  it("previews a compilation's song under its own credit, from the album's page", () => {
     setBaseUrl("http://server");
     setAuthToken("token");
 
-    const item = editionClipItem(
-      {
-        id: "rec-1",
-        title: "Glory Box",
-        trackNumber: 1,
-        discNumber: 1,
-        length: null,
-        popular: false,
-        preview_url: "/api/deezer/preview/1.mp3",
-        credits: [{ name: "Portishead", mbid: "ph", joinPhrase: "" }],
-      },
-      {
-        artistName: "Various Artists",
-        albumTitle: "Trip Hop Classics",
-        artwork: null,
-        artistMbid: "va",
-      },
-    );
+    const item = editionPreviewItem(gloryBox, {
+      artistName: "Various Artists",
+      albumTitle: "Trip Hop Classics",
+      coverPath: "/api/covers/9",
+      artworkUrl: null,
+      artistMbid: "va",
+      albumMbid: "rg-1",
+      albumRef: "9",
+    });
 
-    expect(item).toEqual(
-      expect.objectContaining({ artist: "Portishead", artistMbid: "va" }),
-    );
+    expect(item).toMatchObject({
+      id: "rec-1",
+      artist: "Portishead",
+      artistMbid: "va",
+      album: "Trip Hop Classics",
+      duration: 305,
+      coverPath: "/api/covers/9",
+      albumRef: "9",
+      isPreview: true,
+      streamPath: null,
+    });
+  });
+
+  it("tells songs with no recording id apart by their places", () => {
+    expect(editionPreviewId({ ...gloryBox, id: "" })).toBe("2-4");
   });
 });

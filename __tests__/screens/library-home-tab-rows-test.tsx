@@ -9,6 +9,7 @@ jest.mock("@/hooks/auth/use-has-permission", () => ({
 
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(),
+  useCurrentTrack: () => null,
 }));
 
 jest.mock("@/hooks/library/use-library-view", () =>

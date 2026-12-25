@@ -47,7 +47,6 @@ export type RemoteRoute = {
     first: PlayerTrack | null,
   ): Promise<RadioStart>;
   playClip(item: PlayerTrack): Promise<void>;
-  pauseClip(): Promise<void>;
   playInPlaceOfQueue(item: PlayerTrack): Promise<void>;
   returnToQueue(clipId?: string): Promise<void>;
   clipInPlaceOfQueue(): string | null;

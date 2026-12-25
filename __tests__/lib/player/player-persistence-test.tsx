@@ -545,6 +545,92 @@ describe("saving the queue", () => {
   });
 });
 
+describe("songs the Library doesn't have", () => {
+  const PREVIEW = {
+    id: "dz-1",
+    title: "Idioteque",
+    artist: "Radiohead",
+    album: "Kid A",
+    duration: 309,
+    url: "https://test.example/clips/1?token=test-token-123",
+    artwork: null,
+    streamPath: null,
+    coverPath: null,
+    trackMbid: null,
+    artistMbid: null,
+    albumMbid: null,
+    favorite: null,
+    isPreview: true,
+    clipPath: "/clips/1",
+  };
+
+  it("writes them with where their clip is, and never the token", async () => {
+    await facade.playQueueFrom([PREVIEW], "dz-1", album);
+    await flush();
+
+    expect(lastSavedQueue()).toMatchObject({
+      items: [
+        {
+          id: "dz-1",
+          streamPath: null,
+          clipPath: "/clips/1",
+          isPreview: true,
+          duration: 309,
+        },
+      ],
+      currentId: "dz-1",
+    });
+    expect(JSON.stringify(lastSavedQueue())).not.toContain("test-token");
+  });
+
+  it("brings them back paused, with nothing asked until a tap on play", async () => {
+    const { url, ...saved } = PREVIEW;
+    const [library] = JSON.parse(savedRecord()).items;
+    mockStorage.getItem.mockResolvedValue(
+      savedRecord({
+        items: [saved, library],
+        originalIds: ["dz-1", "71"],
+        currentId: "dz-1",
+      }),
+    );
+    const player = await freshFacade();
+
+    await expect(player.restoreSavedQueue()).resolves.toBe(true);
+    await flush();
+
+    expect(queuedTracks()).toEqual([
+      expect.objectContaining({ id: "dz-1", url: "" }),
+      expect.objectContaining({ id: "71" }),
+    ]);
+    expect(mockPlayer.play).not.toHaveBeenCalled();
+    expect(mockFetch.mock.calls.map(([asked]) => asked)).not.toContainEqual(
+      expect.stringMatching(/previews|clips/),
+    );
+  });
+
+  it("finds a clip for one saved by a version that streamed it as a playlist's", async () => {
+    const { url, clipPath, ...saved } = PREVIEW;
+    mockStorage.getItem.mockResolvedValue(
+      savedRecord({
+        items: [{ ...saved, streamPath: "/playlists/stream/job-1" }],
+        originalIds: ["dz-1"],
+        currentId: "dz-1",
+      }),
+    );
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+    await flush();
+
+    expect(lastSavedQueue().items).toEqual([
+      expect.objectContaining({
+        streamPath: null,
+        clipPath: "/api/deezer/preview?artist=Radiohead&track=Idioteque",
+      }),
+    ]);
+  });
+});
+
 describe("restoring the queue", () => {
   it("brings the queue back paused at the saved position", async () => {
     mockStorage.getItem.mockResolvedValue(savedRecord());

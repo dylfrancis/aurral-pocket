@@ -182,8 +182,6 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   next: SkipNext,
   pause: Pause,
   play: PlayArrow,
-  playClip: PlayCircle,
-  pauseClip: PauseCircle,
   previous: SkipPrevious,
   queue: QueueMusic,
   repeat: Repeat,

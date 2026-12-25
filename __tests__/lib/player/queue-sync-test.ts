@@ -115,6 +115,7 @@ import {
   playAlbumFromTrack,
   playInPlaceOfQueue,
   playItem,
+  playQueueFrom,
   restoreSavedQueue,
   seekTo,
 } from "@/lib/player/player";
@@ -124,6 +125,7 @@ import {
   useOtherDevice,
 } from "@/lib/player/queue-sync";
 import { readSavedQueue, saveQueue } from "@/lib/player/saved-queue";
+import { previewPlayerTrack, toPlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 import { PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
@@ -386,6 +388,35 @@ describe("saving the queue to Aurral", () => {
     expect(save.streamPaths).toHaveLength(200);
     expect(save.streamPaths[0]).toBe("/library/stream/12/80");
     expect(save.streamPaths[save.current]).toBe("/library/stream/12/100");
+  });
+
+  it("leaves out songs the Library doesn't have, and waits on one to pass", async () => {
+    const [first, second] = [track("71"), track("72")].map((t) =>
+      toPlayerTrack(t, album)!,
+    );
+    const preview = previewPlayerTrack({
+      id: "dz-1",
+      title: "Idioteque",
+      artist: "Radiohead",
+      album: "Kid A",
+      artwork: null,
+      durationMs: 309_000,
+    })!;
+    startSync();
+
+    await playQueueFrom([first, preview, second], "72", album);
+    await settle();
+    expect(mockSavePlayQueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        streamPaths: ["/library/stream/12/71", "/library/stream/12/72"],
+        current: 1,
+      }),
+    );
+
+    mockSavePlayQueue.mockClear();
+    await playQueueFrom([first, preview, second], "dz-1", album);
+    await settle();
+    expect(mockSavePlayQueue).not.toHaveBeenCalled();
   });
 
   it("leaves Aurral's copy alone when the saved queue comes back at launch", async () => {

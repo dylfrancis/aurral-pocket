@@ -10,8 +10,8 @@ import { activeAccountId } from "@/lib/account-scope";
 import { recordPlaylistPlay } from "@/lib/playlist-plays";
 import {
   collectionPlayerContext,
+  isPlayableJob,
   jobToPlayerTrack,
-  queueableJobs,
   type PlaybackCollection,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -36,7 +36,7 @@ export function usePlaylistPlayback(
       /** Left out, shuffle stays as it is, for a tapped song. */
       shuffled?: boolean;
     }) => {
-      const items = queueableJobs(jobs, collection, startId)
+      const items = jobs
         .map((job) =>
           jobToPlayerTrack(
             job,
@@ -93,7 +93,7 @@ export function usePlaylistPlayback(
   const shuffle = useCallback(() => start({ shuffled: true }), [start]);
 
   return {
-    canPlay: queueableJobs(jobs, collection).length > 0,
+    canPlay: jobs.some(isPlayableJob),
     playFrom,
     playAll,
     shuffle,

@@ -155,6 +155,7 @@ export type CatalogSong = {
   artistMbid: string | null;
   /** The album's cover, an absolute URL. */
   coverUrl: string | null;
+  durationMs: number | null;
   inLibrary: boolean;
 };
 
@@ -164,10 +165,14 @@ export type CatalogSearchWire = {
   status: "ok" | "unavailable";
   artists: SearchArtist[];
   albums: (Omit<SearchAlbum, "id" | "type"> & { id: string | null })[];
-  tracks: (Omit<CatalogSong, "albumMbid" | "artistMbid" | "coverUrl"> & {
+  tracks: (Omit<
+    CatalogSong,
+    "albumMbid" | "artistMbid" | "coverUrl" | "durationMs"
+  > & {
     albumMbid?: string | null;
     artistMbid?: string | null;
     coverUrl?: string | null;
+    durationMs?: number | null;
   })[];
 };
 
@@ -319,8 +324,13 @@ export type EditorialTrack = {
   artistName: string;
   trackName: string;
   albumName: string | null;
-  /** Server-relative. Null when Deezer has no clip for the track. */
+  /** Server-relative. Null when Aurral knows of no clip for the song. */
   preview_url: string | null;
+  durationMs?: number | null;
+  /** Only on songs Aurral picked from MusicBrainz, not on Deezer's. */
+  trackMbid?: string | null;
+  artistMbid?: string | null;
+  albumMbid?: string | null;
   artworkUrl: string | null;
   deezerAlbumId: string | null;
   /** Browse playlist and chart songs only. Set when the Library has the song. */

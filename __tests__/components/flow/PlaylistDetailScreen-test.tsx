@@ -75,24 +75,13 @@ jest.mock("@/lib/api/library", () => ({
 
 let mockCurrentTrackId: string | null = null;
 jest.mock("@/lib/player/player", () => ({
-  pause: jest.fn(),
-  pauseClip: jest.fn(),
-  playItem: jest.fn(),
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   playItemsNext: jest.fn(() => Promise.resolve(1)),
   addItemsToQueue: jest.fn(() => Promise.resolve(1)),
-  resume: jest.fn(),
   setQueuedAlbumCovers: jest.fn(() => Promise.resolve()),
   useCurrentTrack: () =>
     mockCurrentTrackId ? { id: mockCurrentTrackId } : null,
   usePlaybackState: () => "playing",
-  usePlayerStatus: () => ({}),
-}));
-
-// Its own suite covers the clip's deadline, failures and the queue's return.
-jest.mock("@/lib/player/preview-watch", () => ({
-  playPreview: jest.fn(() => Promise.resolve()),
-  stopPreview: jest.fn(),
 }));
 
 jest.mock("@/components/library/PlayingBars", () => ({
@@ -282,13 +271,11 @@ import {
   requestTrackDownload,
 } from "@/lib/api/library";
 import {
-  playItem,
   playItemsNext,
   playQueueFrom,
   setQueuedAlbumCovers,
 } from "@/lib/player/player";
 import { getEditorialLinks } from "@/lib/api/search";
-import { playPreview, stopPreview } from "@/lib/player/preview-watch";
 import type {
   FlowJob,
   FlowStatusSnapshot,
@@ -526,16 +513,12 @@ describe("PlaylistDetailScreen", () => {
     expect(screen.getByText("Downloading")).toBeTruthy();
   });
 
-  it("lists a failed track with its badge, and doesn't queue it", async () => {
+  it("lists a track with no file under its badge and as a preview", async () => {
     serve({ jobs: [job("a"), job("b", { status: "failed" })] });
     await open();
 
     expect(screen.getByText("Failed")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Play"));
-
-    expect(
-      mockPlayQueueFrom.mock.calls[0][0].map((item: { id: string }) => item.id),
-    ).toEqual(["a"]);
+    expect(screen.getAllByText("Preview")).toHaveLength(1);
   });
 
   it("hearts only the tracks starred as this playlist's songs", async () => {
@@ -699,12 +682,12 @@ describe("PlaylistDetailScreen", () => {
     const queuedIds = () =>
       mockPlayQueueFrom.mock.calls[0][0].map((item: { id: string }) => item.id);
 
-    it("plays the ready tracks in order from the first, with shuffle off", async () => {
+    it("plays every track in order from the first, with shuffle off", async () => {
       await open();
 
       await fireEvent.press(screen.getByText("Play"));
 
-      expect(queuedIds()).toEqual(["a", "c"]);
+      expect(queuedIds()).toEqual(["a", "b", "c"]);
       expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("a");
       expect(mockPlayQueueFrom.mock.calls[0][3]).toEqual({ shuffle: false });
       // The context is what keeps the queue playing once the page closes.
@@ -718,47 +701,38 @@ describe("PlaylistDetailScreen", () => {
 
       await fireEvent.press(screen.getByText("Track c"));
 
-      expect(queuedIds()).toEqual(["a", "c"]);
+      expect(queuedIds()).toEqual(["a", "b", "c"]);
       expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("c");
       expect(mockPlayQueueFrom.mock.calls[0][3].shuffle).toBeUndefined();
     });
 
-    // Aurral has no file for a saved track, so it can only play a preview.
-    it("skips a song that isn't downloaded", async () => {
-      serve({
-        jobs: [job("s", { status: "saved" }), job("a"), job("c")],
-      });
-      await open();
+    it.each(["saved", "pending", "downloading", "failed"] as const)(
+      "plays a preview of a tapped %s track",
+      async (status) => {
+        serve({ jobs: [job("a"), job("s", { status })] });
+        await open();
 
-      await fireEvent.press(screen.getByText("Play"));
+        await fireEvent.press(screen.getByText("Track s"));
 
-      expect(queuedIds()).toEqual(["a", "c"]);
-      expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("a");
-    });
+        const [queue, startId] = mockPlayQueueFrom.mock.calls[0];
+        expect(startId).toBe("s");
+        expect(queue[1]).toMatchObject({
+          id: "s",
+          artist: "Artist s",
+          isPreview: true,
+        });
+      },
+    );
 
-    it("previews a song that isn't downloaded when it's the one tapped", async () => {
-      serve({
-        jobs: [
-          job("a"),
-          job("s", { status: "saved" }),
-          job("t", { status: "saved" }),
-          job("c"),
-        ],
-      });
-      await open();
-
-      await fireEvent.press(screen.getByText("Track s"));
-
-      expect(queuedIds()).toEqual(["a", "s", "c"]);
-      expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("s");
-    });
-
-    it("does nothing for a track still downloading", async () => {
+    it("does nothing for a blocked track, and leaves it out of the queue", async () => {
+      serve({ jobs: [job("a"), job("b", { status: "blocked" })] });
       await open();
 
       await fireEvent.press(screen.getByText("Track b"));
-
       expect(mockPlayQueueFrom).not.toHaveBeenCalled();
+
+      await fireEvent.press(screen.getByText("Play"));
+      expect(queuedIds()).toEqual(["a"]);
     });
 
     it("turns shuffle on for the new queue", async () => {
@@ -770,17 +744,14 @@ describe("PlaylistDetailScreen", () => {
       expect(mockPlayQueueFrom.mock.calls[0][3]).toEqual({ shuffle: true });
     });
 
-    it.each(["pending", "saved"] as const)(
-      "can't play a playlist with only %s tracks",
-      async (status) => {
-        serve({ jobs: [job("a", { status })], stats: { done: 0 } });
-        await open();
+    it("can't play a playlist with only blocked tracks", async () => {
+      serve({ jobs: [job("a", { status: "blocked" })], stats: { done: 0 } });
+      await open();
 
-        await fireEvent.press(screen.getByText("Play"));
+      await fireEvent.press(screen.getByText("Play"));
 
-        expect(mockPlayQueueFrom).not.toHaveBeenCalled();
-      },
-    );
+      expect(mockPlayQueueFrom).not.toHaveBeenCalled();
+    });
 
     it("reads the session token when tapped, not when the page opened", async () => {
       await open();
@@ -853,7 +824,7 @@ describe("PlaylistDetailScreen", () => {
         mockPlayQueueFrom.mock.calls[0][0].map(
           (item: { id: string }) => item.id,
         ),
-      ).toEqual(["a", "c"]);
+      ).toEqual(["a", "b", "c"]);
       expect(mockPlayQueueFrom.mock.calls[0][1]).toBe("c");
     });
 
@@ -1270,13 +1241,26 @@ describe("a track's sheet", () => {
     );
   });
 
-  it("offers only the playlist's own actions for a track that can't play yet", async () => {
+  it("queues a preview of a track still downloading", async () => {
+    await open();
+
+    await openTrackSheet("Track b");
+
+    expect(screen.getByText("Stop Download")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Play Next"));
+    expect(playItemsNext).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: "b", isPreview: true })],
+      expect.objectContaining({ albumTitle: "Road Trip" }),
+    );
+  });
+
+  it("offers only the playlist's own actions for a track that can't play", async () => {
+    serve({ jobs: [job("a"), job("b", { status: "blocked" })] });
     await open();
 
     await openTrackSheet("Track b");
 
     expect(screen.queryByText("Play Next")).toBeNull();
-    expect(screen.getByText("Stop Download")).toBeTruthy();
     expect(screen.getByText("Remove Track")).toBeTruthy();
   });
 });
@@ -1502,7 +1486,9 @@ describe("PlaylistDetailScreen's Recommended section", () => {
     });
   });
 
-  it("leaves out the playlist's own songs, and marks the ones that play a clip", async () => {
+  it("leaves out the playlist's own songs, and marks the ones that play a preview", async () => {
+    // With no preview of its own in the playlist.
+    serve({ jobs: [job("a")] });
     suggest([
       suggestion("1"),
       // Track a, already in the playlist under another case.
@@ -1665,39 +1651,27 @@ describe("PlaylistDetailScreen's Recommended section", () => {
     expect(screen.getByLabelText("Add Suggested 1 to Road Trip")).toBeTruthy();
   });
 
-  it("plays only the tapped song: a clip in the queue's place, or the Library's song in full", async () => {
-    suggest([suggestion("1"), ownedSuggestion("2")]);
+  it("plays on from the tapped song through the ones shown", async () => {
+    suggest([...numbered("", 11), ownedSuggestion("12")]);
     await openRecommended();
 
-    await fireEvent.press(await screen.findByLabelText("Suggested 1, preview"));
-    expect(playPreview).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: "Suggested 1",
-        url: expect.stringContaining("/api/preview/1"),
-      }),
-    );
-    expect(playItem).not.toHaveBeenCalled();
-    expect(mockPlayQueueFrom).not.toHaveBeenCalled();
+    await fireEvent.press(await screen.findByLabelText("Suggested 3, preview"));
 
-    await fireEvent.press(screen.getByLabelText("Suggested 2"));
     await waitFor(() => expect(mockPlayQueueFrom).toHaveBeenCalledTimes(1));
-    expect(
-      mockPlayQueueFrom.mock.calls[0][0].map((item: { id: string }) => item.id),
-    ).toEqual(["lib-2"]);
+    const [queue, startId, context] = mockPlayQueueFrom.mock.calls[0];
+    expect(queue.map((item: { title: string }) => item.title)).toEqual(
+      numbered("", 10).map(({ trackName }) => trackName),
+    );
+    expect(queue[2]).toMatchObject({
+      id: startId,
+      clipPath: "/api/preview/3",
+      duration: 180,
+      isPreview: true,
+    });
+    expect(context).toMatchObject({ albumTitle: "Road Trip · Recommended" });
   });
 
-  it("ends its clip when the page goes", async () => {
-    suggest([suggestion("1")]);
-    await openRecommended();
-    await screen.findByText("Suggested 1");
-    expect(stopPreview).not.toHaveBeenCalled();
-
-    await cleanup();
-
-    expect(stopPreview).toHaveBeenCalledWith("recommended-pl-1-");
-  });
-
-  it("looks up a clip's album by name when it has no MusicBrainz id", async () => {
+  it("looks up a preview's album by name when it has no MusicBrainz id", async () => {
     suggest([suggestion("1", { albumMbid: null, deezerAlbumId: "99" })]);
     await openRecommended();
     await screen.findByText("Suggested 1");
