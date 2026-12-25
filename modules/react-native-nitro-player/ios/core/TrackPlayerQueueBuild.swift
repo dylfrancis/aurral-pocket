@@ -120,6 +120,8 @@ extension TrackPlayerCore {
     } ?? false
     if isLazyLoad {
       NitroPlayerLogger.log("TrackPlayerCore", "⏳ Lazy-load mode — player cleared, awaiting URL resolution")
+      // No item arrives to report the track until its URL does, and by then its index hasn't changed
+      if let firstTrack = tracks.first { notifyTrackChange(firstTrack, nil) }
       return
     }
 
@@ -524,6 +526,11 @@ extension TrackPlayerCore {
     return options
   }
 
+  /// The app marks a stream that comes with an index with `extraPayload.pocketHasFragmentIndex`.
+  private func hasFragmentIndex(_ track: TrackItem) -> Bool {
+    (track.extraPayload?.toDictionary()["pocketHasFragmentIndex"] as? Bool) == true
+  }
+
   /// Builds the AVURLAsset for a track URL. Cleartext-`http` remote URLs are routed through
   /// `redirectResolver` so AVFoundation follows http→https redirects it would otherwise drop
   /// (issue #111). HTTPS and local URLs load natively, unchanged. So do converted streams: they
@@ -531,6 +538,9 @@ extension TrackPlayerCore {
   /// resolver, which fails as an unsupported URL.
   func makeAsset(for track: TrackItem, url: URL, isLocal: Bool) -> AVURLAsset {
     let options = assetOptions(for: track, isLocal: isLocal)
+    if !isLocal, hasFragmentIndex(track) {
+      return IndexedStreamLoader.asset(for: url, headers: httpHeaders(for: track), options: options)
+    }
     guard !isLocal, !seeksByTimeOffset(track), let wrappedURL = TrackPlayerRedirectResolver.wrap(url)
     else {
       return AVURLAsset(url: url, options: options)
@@ -586,6 +596,7 @@ extension TrackPlayerCore {
     }
 
     let item = AVPlayerItem(asset: asset)
+    if IndexedStreamLoader.loads(item) { player?.automaticallyWaitsToMinimizeStalling = true }
 
     // Let the system choose the optimal forward buffer size (0 = automatic), except for a
     // converted stream (see forwardBufferDuration).

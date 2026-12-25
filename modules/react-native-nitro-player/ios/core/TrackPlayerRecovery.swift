@@ -13,6 +13,11 @@ extension TrackPlayerCore {
 
   // MARK: - Failed-item recovery
 
+  /// The app marks a track it finds another source for with `extraPayload.pocketFailsToApp`.
+  func failsToApp(_ track: TrackItem) -> Bool {
+    (track.extraPayload?.toDictionary()["pocketFailsToApp"] as? Bool) == true
+  }
+
   /// Recreates a current AVPlayerItem that reached `status == .failed`.
   /// A failed item cannot be revived, so we build a fresh one from the same
   /// track URL, seek back to the last known position and resume if intended.
@@ -38,8 +43,9 @@ extension TrackPlayerCore {
     // A stream asked for partway in that fails before any of it arrives may have been asked for
     // past the end of its audio, which no retry from here can tell from a bad connection. The app
     // can ask the server, so it hears now, not after the retries.
-    if countsAgainstRetryBudget, item.streamOffset > 0, item.loadedTimeRanges.isEmpty,
-      lastPathStatus == .satisfied, seeksByTimeOffset(track) {
+    // Nor does a retry help a track the app has another source for.
+    if countsAgainstRetryBudget, item.loadedTimeRanges.isEmpty, lastPathStatus == .satisfied,
+      (item.streamOffset > 0 && seeksByTimeOffset(track)) || failsToApp(track) {
       NitroPlayerLogger.note(
         "stream failed before it started track=\(trackId) offset=\(Int(item.streamOffset))s, left to the app")
       isRecoveringFromStall = false

@@ -182,13 +182,19 @@ extension TrackPlayerCore {
     track.duration > 0 && item.trackTimeSeconds >= track.duration - streamEndSlack
   }
 
+  private func isOpeningForApp(_ item: AVPlayerItem) -> Bool {
+    item.status != .readyToPlay && item.trackId.flatMap(findTrackById).map(failsToApp) ?? false
+  }
+
   /// A dropped connection ends a converted stream like the end of its song, or with an error, and
   /// the player would move on or drop the item. So it pauses there instead, until the song is
-  /// nearly over and the next one has to follow without a gap. Must be called on playerQueue.
+  /// nearly over and the next one has to follow without a gap. Likewise for a track the app finds
+  /// another source for, until it has opened. Must be called on playerQueue.
   func updateActionAtItemEnd() {
     guard let player else { return }
     let holds = sleepsAtEnd(of: player.currentItem)
       || currentStream().map { !isNearEnd($0.item, of: $0.track) } ?? false
+      || player.currentItem.map(isOpeningForApp) ?? false
     let action: AVPlayer.ActionAtItemEnd = holds ? .pause : .advance
     if player.actionAtItemEnd != action { player.actionAtItemEnd = action }
   }

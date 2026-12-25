@@ -103,7 +103,10 @@ class ServerAwayTest {
         core.playOnQueue()
     }
 
-    private fun streamed(id: String) = song(id, url = server.url("/stream/$id").toString(), durationSeconds = SONG_SECONDS.toDouble())
+    private fun streamed(
+        id: String,
+        payload: Map<String, Any?>? = null,
+    ) = song(id, url = server.url("/stream/$id").toString(), durationSeconds = SONG_SECONDS.toDouble(), payload = payload)
 
     private fun onThePhone(id: String): TrackItem {
         val file = File(app.cacheDir, "$id.wav").apply { writeBytes(WAV) }
@@ -236,6 +239,17 @@ class ServerAwayTest {
         waitUntil { shownWhenHeard != null }
 
         assertEquals(listOf("a", "b"), shownWhenHeard)
+    }
+
+    @Test
+    fun aSongTheAppHasAnotherSourceForIsLeftToIt() {
+        answer = { song, _ -> if (song == "a") status(404) else audio() }
+        play(streamed("a", payload = mapOf("pocketFailsToApp" to true)), streamed("b"))
+
+        waitUntil { toldOfAnError() }
+        letPass(Duration.ofSeconds(5))
+
+        assertEquals(listOf("a"), shownSongs)
     }
 
     @Test

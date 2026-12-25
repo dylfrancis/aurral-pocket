@@ -125,7 +125,7 @@ extension TrackPlayerCore {
     // which would leave stall waiting on (no gapless) for the rest of the session. Time is
     // advancing here, so playback is real.
     if audioFlows(player),
-      isRecoveringFromStall || player.automaticallyWaitsToMinimizeStalling {
+      isRecoveringFromStall || (player.automaticallyWaitsToMinimizeStalling && !needsStallWaiting) {
       clearStallRecovery()
       emitStateChange()
     }
@@ -383,11 +383,17 @@ extension TrackPlayerCore {
     return item.status == .readyToPlay && !item.loadedTimeRanges.isEmpty
   }
 
+  /// With stall waiting off, AVFoundation stops the item playing as soon as one that plays from a
+  /// playlist joins the queue.
+  private var needsStallWaiting: Bool {
+    player?.items().contains(where: IndexedStreamLoader.loads) ?? false
+  }
+
   /// Clears stall-recovery state once playback is actually flowing: disables stall waiting
   /// for gapless inter-track transitions and drops the recovery flag. Must be called on
   /// `playerQueue`.
   func clearStallRecovery() {
-    if player?.automaticallyWaitsToMinimizeStalling == true {
+    if player?.automaticallyWaitsToMinimizeStalling == true, !needsStallWaiting {
       player?.automaticallyWaitsToMinimizeStalling = false
     }
     isRecoveringFromStall = false
