@@ -96,6 +96,15 @@ jest.mock("@/lib/offline/network", () => ({
   },
 }));
 
+/** Whether Aurral finds the whole song, by title, and whether it has a clip. */
+const mockPrepareFullPreview = jest.fn<Promise<boolean>, [{ title: string }]>();
+const mockClipExists = jest.fn<Promise<boolean>, [string]>();
+jest.mock("@/lib/api/previews", () => ({
+  ...jest.requireActual("@/lib/api/previews"),
+  prepareFullPreview: (song: { title: string }) => mockPrepareFullPreview(song),
+  clipExists: (url: string) => mockClipExists(url),
+}));
+
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { fetch } from "expo/fetch";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
@@ -104,6 +113,7 @@ import { authKeys } from "@/lib/query-keys";
 import { setAuthToken, setBaseUrl, setCustomHeaders } from "@/lib/api/client";
 import {
   addToQueue,
+  failPreview,
   forgetQueue,
   holdPlayback,
   moveInQueue,
@@ -111,10 +121,11 @@ import {
   onConversionFailed,
   onMissingFile,
   onPlaybackStateChange,
+  onPreviewLoading,
+  onPreviewMissing,
   onProgress,
   onTrackStarted,
   pause,
-  pauseClip,
   playNextInQueue,
   previous,
   playAlbumFromTrack,
@@ -124,6 +135,7 @@ import {
   removeLibraryTrackFromQueue,
   playInPlaceOfQueue,
   playItem,
+  playOwnedCopy,
   playQueueFrom,
   playQueueItem,
   resume,
@@ -135,6 +147,7 @@ import {
   setShuffle,
   useCurrentTrack,
   useNextTrack,
+  usePlaybackState,
   usePlayerModes,
   useQueue,
 } from "@/lib/player/player";
@@ -142,13 +155,15 @@ import {
   DEFAULT_PLAYBACK_SETTINGS,
   setPlaybackSettings,
 } from "@/lib/player/playback-settings";
-import type { Track } from "@/lib/types/library";
+import { forgetPreviewSources } from "@/lib/player/preview-sources";
+import type { LibraryQueueTrack, Track } from "@/lib/types/library";
 import {
   resetFileSystem,
   writeFakeFile,
 } from "@/test-support/expo-file-system";
 import {
   collectionPlayerContext,
+  previewPlayerTrack,
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import { usePlaylistPlays } from "@/lib/playlist-plays";
@@ -562,41 +577,6 @@ describe("transport", () => {
     await seekTo(87);
 
     expect(player.seek).toHaveBeenCalledWith(87);
-  });
-
-  it("pauseClip leaves album playback alone", async () => {
-    // The preview surfaces fire their stop on blur and on navigation. Album
-    // playback must survive those moments.
-    await playAlbumFromTrack([track()], track(), album);
-
-    await pauseClip();
-
-    expect(player.pause).not.toHaveBeenCalled();
-  });
-
-  it("pauseClip leaves a playlist's queue alone", async () => {
-    const playlistTrack = {
-      ...clip,
-      streamPath: "/playlists/stream/job-1",
-      coverPath: null,
-      trackMbid: null,
-      artistMbid: null,
-      albumMbid: null,
-      favorite: null,
-    };
-    await playQueueFrom([playlistTrack], playlistTrack.id, album);
-
-    await pauseClip();
-
-    expect(player.pause).not.toHaveBeenCalled();
-  });
-
-  it("pauseClip pauses a playing clip", async () => {
-    await playItem(clip);
-
-    await pauseClip();
-
-    expect(player.pause).toHaveBeenCalledTimes(1);
   });
 
   it("jumps to a queued track inside the current playlist", async () => {
@@ -1448,14 +1428,6 @@ describe("playback events", () => {
 
       expect(result.current.shuffle).toBe(true);
       await unmount();
-    });
-
-    it("isn't paused by a preview surface's pauseClip", async () => {
-      await setAside72();
-
-      await pauseClip();
-
-      expect(player.pause).not.toHaveBeenCalled();
     });
   });
 
@@ -2987,6 +2959,363 @@ describe("playback events", () => {
         ]);
       },
     );
+  });
+
+  describe("songs the Library doesn't have", () => {
+    let previews: PlayerTrack[] = [];
+    let playlists = 0;
+    const fullUrl = (id: string) =>
+      expect.stringMatching(
+        new RegExp(
+          `^https://test\\.example/api/previews\\?.*trackName=Song(\\+|%20)${id}&.*durationMs=240000`,
+        ),
+      );
+    const clipUrl = (id: string) =>
+      `https://test.example/clips/${id}?token=test-token-123`;
+
+    beforeEach(async () => {
+      jest.useFakeTimers();
+      setBaseUrl("https://test.example");
+      setAuthToken("test-token-123");
+      forgetPreviewSources();
+      previews = ["1", "2", "3", "4"].map((id) =>
+        previewPlayerTrack({
+          id,
+          title: `Song ${id}`,
+          artist: "Radiohead",
+          album: "Kid A",
+          artwork: null,
+          durationMs: 240_000,
+          clipPath: `/clips/${id}`,
+        })!,
+      );
+      player.getState.mockResolvedValue(playerState({ currentTrack: null }));
+      mockPrepareFullPreview.mockReset().mockResolvedValue(true);
+      mockClipExists.mockReset().mockResolvedValue(true);
+      await forgetQueue();
+      jest.clearAllMocks();
+      // The engine names each playlist anew.
+      queue.createPlaylist.mockImplementation(
+        async () => `preview-playlist-${++playlists}`,
+      );
+    });
+
+    afterEach(async () => {
+      await forgetQueue();
+      await jest.advanceTimersByTimeAsync(60_000);
+      jest.useRealTimers();
+    });
+
+    /** Plays the list from `id`, and has the engine load it and ask. */
+    async function playFrom(id: string) {
+      await playQueueFrom(previews, id, album);
+      await engineMovesTo(id);
+    }
+
+    /** The engine moves onto `id`, which has no source yet, and asks for one. */
+    async function engineMovesTo(id: string) {
+      engine.trackChange({ ...clip, id, url: "" }, "skip");
+      // It takes a track with no source for a stop.
+      engine.stateChange("stopped", undefined);
+      engineNeedsUrls([{ ...clip, id, url: "" }], 0);
+      await jest.advanceTimersByTimeAsync(0);
+    }
+
+    /** The engine gives up on the stream it has. */
+    async function streamFails(at = 0) {
+      engine.stateChange("buffering", undefined);
+      if (at > 0) {
+        engine.stateChange("playing", undefined);
+        engine.progress(at, 240, false);
+      }
+      engine.stateChange("stopped", "error");
+      await jest.advanceTimersByTimeAsync(0);
+    }
+
+    function missing() {
+      const listener = jest.fn();
+      return { listener, stop: onPreviewMissing(listener) };
+    }
+
+    it("plays the whole song, and asks Aurral only about the one it's on", async () => {
+      const loading = jest.fn();
+      const stop = onPreviewLoading(loading);
+      await playFrom("2");
+      stop();
+
+      const [, queued] = queue.addTracksToPlaylist.mock.calls[0];
+      expect(queued.map(({ id, url }) => [id, url])).toEqual([
+        ["1", ""],
+        ["2", ""],
+        ["3", ""],
+        ["4", ""],
+      ]);
+      expect(mockPrepareFullPreview).toHaveBeenCalledTimes(1);
+      expect(player.updateTracks).toHaveBeenLastCalledWith([
+        expect.objectContaining({
+          id: "2",
+          url: fullUrl("2"),
+          duration: 240,
+          extraPayload: expect.objectContaining({
+            pocketFailsToApp: true,
+            pocketHasFragmentIndex: true,
+          }),
+        }),
+      ]);
+      expect(loading).toHaveBeenLastCalledWith("2");
+    });
+
+    it("reads as loading while Aurral looks a song up", async () => {
+      let answer: (found: boolean) => void = () => {};
+      mockPrepareFullPreview.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const { result, unmount } = await renderHook(() => usePlaybackState());
+      try {
+        await act(() => playFrom("1"));
+        expect(result.current).toBe("buffering");
+
+        await act(async () => {
+          answer(true);
+          await jest.advanceTimersByTimeAsync(0);
+          engine.stateChange("playing", undefined);
+        });
+        expect(result.current).toBe("playing");
+      } finally {
+        await unmount();
+      }
+    });
+
+    it("plays the clip of a song Aurral finds no whole copy of", async () => {
+      mockPrepareFullPreview.mockResolvedValue(false);
+      const { result, unmount } = await renderHook(() => useCurrentTrack());
+      try {
+        await act(() => playFrom("1"));
+
+        // The song's own length would be wrong for its clip.
+        expect(player.updateTracks).toHaveBeenLastCalledWith([
+          expect.objectContaining({
+            id: "1",
+            url: clipUrl("1"),
+            duration: 0,
+            extraPayload: expect.not.objectContaining({
+              pocketHasFragmentIndex: true,
+            }),
+          }),
+        ]);
+        expect(result.current).toMatchObject({ id: "1", isClip: true });
+      } finally {
+        await unmount();
+      }
+    });
+
+    it("moves on from a song with neither, and says so", async () => {
+      mockPrepareFullPreview.mockResolvedValue(false);
+      mockClipExists.mockResolvedValue(false);
+      const { listener, stop } = missing();
+
+      await playFrom("1");
+      stop();
+
+      expect(listener).toHaveBeenCalledWith({
+        track: expect.objectContaining({ id: "1" }),
+        paused: false,
+      });
+      expect(player.skipToNext).toHaveBeenCalledTimes(1);
+      expect(player.pause).not.toHaveBeenCalled();
+    });
+
+    it("pauses at the third song in a row with neither", async () => {
+      mockPrepareFullPreview.mockResolvedValue(false);
+      mockClipExists.mockResolvedValue(false);
+      const { listener, stop } = missing();
+
+      await playFrom("1");
+      await engineMovesTo("2");
+      await engineMovesTo("3");
+      stop();
+
+      expect(player.skipToNext).toHaveBeenCalledTimes(2);
+      expect(listener.mock.calls.map(([{ paused }]) => paused)).toEqual([
+        false,
+        false,
+        true,
+      ]);
+      expect(player.pause).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives a whole song that won't play over to its clip, and then the next song", async () => {
+      const { listener, stop } = missing();
+      await playFrom("1");
+      queue.addTracksToPlaylist.mockClear();
+      const loading = jest.fn();
+      const stopLoading = onPreviewLoading(loading);
+
+      await streamFails();
+      stopLoading();
+
+      // The clip gets as long to be heard as the whole song did.
+      expect(loading).toHaveBeenCalledWith("1");
+      // The engine refuses another URL for the track it holds.
+      expect(queue.addTracksToPlaylist).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.arrayContaining([
+          expect.objectContaining({ id: "1", url: clipUrl("1") }),
+        ]),
+      );
+      expect(player.play).toHaveBeenCalled();
+      expect(listener).not.toHaveBeenCalled();
+
+      engine.trackChange({ ...clip, id: "1", url: clipUrl("1") }, "skip");
+      await streamFails();
+      stop();
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(player.skipToNext).toHaveBeenCalledTimes(1);
+      // The engine counts itself paused after a failed stream.
+      expect(player.play.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+        player.skipToNext.mock.invocationCallOrder[0],
+      );
+    });
+
+    it("pauses at the third song in a row whose stream and clip both fail", async () => {
+      const { listener, stop } = missing();
+      await playFrom("1");
+      for (const id of ["1", "2", "3"]) {
+        if (id !== "1") await engineMovesTo(id);
+        await streamFails();
+        engine.trackChange({ ...clip, id, url: clipUrl(id) }, "skip");
+        await streamFails();
+      }
+      stop();
+
+      expect(listener.mock.calls.map(([{ paused }]) => paused)).toEqual([
+        false,
+        false,
+        true,
+      ]);
+    });
+
+    it("moves on from a song that fails partway, whose clip would only start it over", async () => {
+      await playFrom("1");
+      queue.createPlaylist.mockClear();
+
+      await streamFails(90);
+
+      expect(player.skipToNext).toHaveBeenCalledTimes(1);
+      expect(queue.createPlaylist).not.toHaveBeenCalled();
+    });
+
+    it("blames no song for a stream that stops with the connection", async () => {
+      const { listener, stop } = missing();
+      await playFrom("1");
+      queue.createPlaylist.mockClear();
+      mockOffline = true;
+      try {
+        failPreview("1");
+        await jest.advanceTimersByTimeAsync(0);
+      } finally {
+        mockOffline = false;
+        stop();
+      }
+
+      expect(listener).not.toHaveBeenCalled();
+      expect(player.skipToNext).not.toHaveBeenCalled();
+      expect(queue.createPlaylist).not.toHaveBeenCalled();
+    });
+
+    it("looks the next song up once this one is 5 seconds in", async () => {
+      await playFrom("1");
+      engine.stateChange("playing", undefined);
+
+      engine.progress(4, 240, false);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockPrepareFullPreview).toHaveBeenCalledTimes(1);
+
+      engine.progress(5, 240, false);
+      engine.progress(6, 240, false);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(mockPrepareFullPreview).toHaveBeenCalledTimes(2);
+      expect(player.updateTracks).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: "2", url: fullUrl("2") }),
+      ]);
+    });
+
+    describe("once the Library has the song", () => {
+      const OWNED: LibraryQueueTrack = {
+        id: "900",
+        title: "Song 1",
+        artist: "Radiohead",
+        album: "Kid A",
+        streamPath: "/library/stream/12/900",
+        streamFormat: "flac",
+        quality: "FLAC",
+        durationMs: 240_000,
+        artistMbid: null,
+        albumMbid: null,
+        trackMbid: null,
+        libraryTrackId: 900,
+        libraryAlbumId: 12,
+        libraryArtistId: 3,
+        artworkUrl: null,
+        artworkSource: "album",
+      };
+      const FILE =
+        "https://test.example/api/library/stream/12/900?token=test-token-123";
+
+      /** 42 seconds into the first song. */
+      async function listen() {
+        await playFrom("1");
+        engine.stateChange("playing", undefined);
+        engine.progress(42, 240, false);
+        await jest.advanceTimersByTimeAsync(0);
+        jest.clearAllMocks();
+      }
+
+      it("carries on from the same place in its file, in the same place in the queue", async () => {
+        const { result, unmount } = await renderHook(() => useCurrentTrack());
+        try {
+          await act(listen);
+          await act(() => playOwnedCopy("1", OWNED));
+
+          const [, queued] = queue.addTracksToPlaylist.mock.calls[0];
+          expect(queued.map(({ id }) => id)).toEqual(["1", "2", "3", "4"]);
+          expect(queued[0].url).toBe(FILE);
+          expect(player.seek).toHaveBeenCalledWith(42);
+          expect(player.play).toHaveBeenCalled();
+          expect(result.current).toMatchObject({
+            id: "900",
+            queueId: "1",
+            audioFormat: "FLAC",
+          });
+          expect(result.current?.isPreview).toBeUndefined();
+        } finally {
+          await unmount();
+        }
+      });
+
+      it("starts its file from the top after a clip, which is cut from inside the song", async () => {
+        mockPrepareFullPreview.mockResolvedValue(false);
+        await listen();
+
+        await playOwnedCopy("1", OWNED);
+
+        expect(queue.addTracksToPlaylist.mock.calls[0][1][0].url).toBe(FILE);
+        expect(player.seek).not.toHaveBeenCalled();
+      });
+
+      it("leaves the queue alone once another song plays", async () => {
+        await listen();
+        await engineMovesTo("2");
+
+        await playOwnedCopy("1", OWNED);
+
+        expect(queue.createPlaylist).not.toHaveBeenCalled();
+      });
+    });
   });
 });
 

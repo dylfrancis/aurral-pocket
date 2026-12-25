@@ -4,12 +4,7 @@ import { useAddEditorialPlaylist } from "@/hooks/discover/use-editorial-playlist
 import { useOpenPlaylist } from "@/hooks/flow/use-open-playlist";
 import type { TrendingSongsChart } from "@/lib/types/search";
 
-type Props = {
-  songs: TrendingSongsChart;
-  onLeave: () => void;
-};
-
-export function SaveChartButton({ songs, onLeave }: Props) {
+export function SaveChartButton({ songs }: { songs: TrendingSongsChart }) {
   const hasPlaylistAccess = useHasPermission()("accessPlaylists");
   const save = useAddEditorialPlaylist("deezer", songs.playlistId);
   const openPlaylist = useOpenPlaylist();
@@ -24,10 +19,7 @@ export function SaveChartButton({ songs, onLeave }: Props) {
         icon="openInLibrary"
         variant="brand"
         size="md"
-        onPress={() => {
-          onLeave();
-          void openPlaylist(libraryPlaylistId);
-        }}
+        onPress={() => void openPlaylist(libraryPlaylistId)}
       />
     );
   }

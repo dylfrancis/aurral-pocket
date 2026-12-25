@@ -6,17 +6,25 @@ import {
 } from "@/hooks/library/use-queue-actions";
 import { useStartQueue } from "@/hooks/player/use-start-queue";
 import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
-import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
+import {
+  isSongOf,
+  type PlayerAlbumContext,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 import { previewTrackRequest } from "@/lib/library-downloads";
-import { topTrackClipId, topTrackItem, type TopTrack } from "@/lib/top-tracks";
+import {
+  topTrackPreviewId,
+  topTrackItem,
+  type TopTrack,
+} from "@/lib/top-tracks";
 
 /**
- * Plays a list as one queue from any row. `items` runs at the tap, with the
- * tapped row's id, since each URL carries the session token.
+ * Plays a list as one queue from any row. `items` runs at the tap, since each
+ * URL carries the session token.
  */
 export function useQueuePlayback(
   itemIds: string[],
-  items: (startId: string) => PlayerTrack[],
+  items: () => PlayerTrack[],
   context: PlayerAlbumContext,
 ) {
   const startQueue = useStartQueue();
@@ -26,13 +34,13 @@ export function useQueuePlayback(
   const playFrom = useCallback(
     (index: number) => {
       const id = itemIds[index];
-      if (id === currentTrack?.id) {
+      if (isSongOf(currentTrack, id)) {
         void togglePlayback();
         return;
       }
-      void startQueue(items(id), context, { startId: id });
+      void startQueue(items(), context, { startId: id });
     },
-    [itemIds, currentTrack?.id, startQueue, items, context],
+    [itemIds, currentTrack, startQueue, items, context],
   );
 
   return { itemIds, playFrom };
@@ -40,8 +48,8 @@ export function useQueuePlayback(
 
 /**
  * Plays an artist's top tracks as one queue, from any row, and opens a row's
- * actions. A song the Library lacks plays its preview only when it's the one
- * tapped. Render a TrackActionsSheet with `actions`.
+ * actions. A song the Library lacks plays its preview. Render a
+ * TrackActionsSheet with `actions`.
  */
 export function useTopTracksPlayback(
   topTracks: TopTrack[],
@@ -56,6 +64,9 @@ export function useTopTracksPlayback(
       artworkUrl: null,
       albumMbid: null,
       artistMbid: mbid ?? null,
+      page: mbid
+        ? { pathname: "/artist/top-tracks", params: { mbid, artistName } }
+        : null,
     }),
     [artistName, mbid],
   );
@@ -64,17 +75,13 @@ export function useTopTracksPlayback(
       topTracks.map((topTrack) =>
         topTrack.library
           ? topTrack.library.id
-          : topTrackClipId(topTrack.preview),
+          : topTrackPreviewId(topTrack.preview),
       ),
     [topTracks],
   );
   const items = useCallback(
-    (startId: string) =>
+    () =>
       topTracks
-        .filter(
-          ({ library, preview }) =>
-            library || topTrackClipId(preview) === startId,
-        )
         .map((topTrack) =>
           topTrackItem(topTrack, { name: artistName, mbid: mbid ?? "" }),
         )
@@ -95,8 +102,6 @@ export function useTopTracksPlayback(
         context,
         {
           title: topTrack.library?.title ?? topTrack.preview.title,
-          // A clip is only a cut of the song, not a file to keep.
-          canSaveOffline: !!topTrack.library,
           libraryRequest: topTrack.library
             ? undefined
             : {

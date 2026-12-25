@@ -1,5 +1,7 @@
 import { getServerUrl } from "@/lib/api/client";
 import { conversionStreamUrl, flacCopyUrl } from "@/lib/api/transcoding";
+import { isFullPreviewUrl } from "@/lib/api/previews";
+import { knownPreviewSource, previewUrl } from "@/lib/player/preview-sources";
 import type { TranscodeRequest } from "@/lib/player/transcoding";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import { hostOf } from "@/lib/url";
@@ -34,10 +36,12 @@ export function castConversion(
 
 /**
  * Aurral's stream paths have no extension, so the type goes after the URL,
- * where the engine reads it.
+ * where the engine reads it. Null for a preview until Aurral says what it
+ * plays: the device would keep the clip it was given first.
  */
-export function castUrl(item: PlayerTrack): string {
-  if (!item.streamPath || item.isPreview) return item.url;
+export function castUrl(item: PlayerTrack): string | null {
+  if (item.isPreview) return previewCastUrl(item);
+  if (!item.streamPath) return item.url;
   const conversion = castConversion(item);
   const converted =
     conversion && conversionStreamUrl(item.streamPath, conversion);
@@ -48,6 +52,13 @@ export function castUrl(item: PlayerTrack): string {
   // back as it is.
   const copy = flacCopyUrl(item.streamPath);
   return copy ? `${copy}#type=audio/flac` : item.url;
+}
+
+function previewCastUrl(item: PlayerTrack): string | null {
+  const url = previewUrl(item);
+  if (url) return isFullPreviewUrl(url) ? `${url}#type=audio/mp4` : url;
+  // With nothing to play, the clip fails on the device and the queue moves on.
+  return knownPreviewSource(item) === "none" ? item.url : null;
 }
 
 /**

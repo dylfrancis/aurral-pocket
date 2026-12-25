@@ -1,10 +1,12 @@
 import { TrackPlayer, type TrackItem } from "react-native-nitro-player";
 import { IS_IOS } from "@/constants/platform";
 import {
+  authenticatedClipUrl,
   authenticatedImageUrl,
   buildAuthenticatedUrl,
   customHeadersFor,
 } from "@/lib/api/client";
+import { isFullPreviewUrl } from "@/lib/api/previews";
 import { serverListsFeature } from "@/lib/server-health";
 import {
   conversionOfUrl,
@@ -26,9 +28,15 @@ import {
   savedFilePath,
   savedTranscode,
 } from "@/lib/offline/saved-library";
-import { castConversion } from "@/lib/player/cast";
+import { castConversion, castUrl } from "@/lib/player/cast";
 import { getPlaybackSettings } from "@/lib/player/playback-settings";
 import { notePlayer } from "@/lib/player/player-log";
+import {
+  findPreviewSource,
+  isClipUrl,
+  knownPreviewSource,
+  previewUrl,
+} from "@/lib/player/preview-sources";
 import {
   currentAndNext,
   entryIdOf,
@@ -48,8 +56,8 @@ import {
 
 /**
  * Where each queued track plays from: its saved or fetched file, its stream,
- * or its conversion's stream. The engine gets the track with that source, and
- * the player shows it in the format it plays in.
+ * its conversion's stream, or a preview's stream or clip. The engine gets the
+ * track with that source, and the player shows it in the format it plays in.
  */
 
 let queueTranscoding: TranscodingSettings = DEFAULT_TRANSCODING;
@@ -92,15 +100,15 @@ function savedCopyOf(
 
 /**
  * A track's source for the engine: its file, or none yet when the profile
- * asks for a conversion, which the engine asks for when it plays the track,
- * or its stream. Offline too, the original never stands in for a conversion.
+ * asks for a conversion or Aurral hasn't said what a preview plays, which the
+ * engine asks for when it plays the track, or its stream. Offline too, the
+ * original never stands in for a conversion.
  */
 export function toEngineTrack(item: PlayerTrack): TrackItem {
   const local = localFilePath(item);
-  return engineTrackWithUrl(
-    item,
-    local ?? (transcodeFor(item) ? "" : streamUrlOf(item)),
-  );
+  if (local) return engineTrackWithUrl(item, local);
+  if (item.isPreview) return engineTrackWithUrl(item, previewUrl(item) ?? "");
+  return engineTrackWithUrl(item, transcodeFor(item) ? "" : streamUrlOf(item));
 }
 
 /** What the engine streams when no file on the phone has the track. */
@@ -133,17 +141,19 @@ function conversionStreamOf(item: PlayerTrack): TrackItem | null {
   return url ? engineTrackWithUrl(item, url) : null;
 }
 
-/** A source that's ready, or a try at one. */
-export type ConversionStep<T> =
-  { ready: T } | { attempt: () => Promise<T | null> };
+/** A source that's ready, a try at one, or word that there's none to have. */
+export type SourceStep<T> =
+  { ready: T } | { attempt: () => Promise<T | null> } | { missing: true };
 
 /**
  * A track's file, its stream, or its conversion's stream. Offline or without
- * a session the conversion waits: the original would ignore the profile.
+ * a session the conversion waits: the original would ignore the profile. A
+ * preview waits for Aurral to say what it plays.
  */
-export function sourceOf(item: PlayerTrack): ConversionStep<TrackItem> {
+export function sourceOf(item: PlayerTrack): SourceStep<TrackItem> {
   const local = localFilePath(item);
   if (local) return { ready: engineTrackWithUrl(item, local) };
+  if (item.isPreview) return previewSourceOf(item);
   if (!item.streamPath || !transcodeFor(item)) {
     return {
       ready: engineTrackWithUrl(item, streamUrlOf(withCurrentToken(item))),
@@ -153,17 +163,44 @@ export function sourceOf(item: PlayerTrack): ConversionStep<TrackItem> {
   return stream ? { ready: stream } : { attempt: () => Promise.resolve(null) };
 }
 
+function previewSourceOf(item: PlayerTrack): SourceStep<TrackItem> {
+  if (knownPreviewSource(item) === "none") return { missing: true };
+  const url = previewUrl(item);
+  if (url) return { ready: engineTrackWithUrl(item, url) };
+  return {
+    attempt: async () => {
+      if (isOffline() || sessionRefused()) return null;
+      await findPreviewSource(item);
+      const foundUrl = previewUrl(item);
+      return foundUrl ? engineTrackWithUrl(item, foundUrl) : null;
+    },
+  };
+}
+
 /**
  * The first track of a queue being built. One whose conversion waits, as
- * offline, asks for its source once the queue loads.
+ * offline, or a preview Aurral hasn't been asked about, asks for its source
+ * once the queue loads.
  */
 export function startingEngineTrack(item: PlayerTrack): TrackItem {
   const source = sourceOf(item);
   const starting = "ready" in source ? source.ready : toEngineTrack(item);
-  player.streamed = conversionOfUrl(starting.url)
+  player.streamed = isResolvedStream(item, starting.url)
     ? { entryId: starting.id, url: starting.url }
     : null;
   return starting;
+}
+
+/**
+ * Whether `url` is a stream found as the track plays, a conversion's or a
+ * preview's. The queue's item doesn't name it, so the player remembers it.
+ */
+export function isResolvedStream(
+  item: PlayerTrack | undefined,
+  url: string,
+): boolean {
+  if (url === "" || url.startsWith("/")) return false;
+  return conversionOfUrl(url) !== undefined || item?.isPreview === true;
 }
 
 /** Whether a play or seek has to wait for the phone's source of a track. */
@@ -201,30 +238,43 @@ export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
   // A conversion streams as Aurral makes it, with no byte ranges, so the
   // engine seeks past what has arrived by asking for it from there.
   const seeksByTimeOffset = conversionOfUrl(url) !== undefined;
+  // A whole song that won't play leaves its clip to try, which only the app
+  // knows, so the engine doesn't skip it.
+  const failsToApp =
+    item.isPreview === true && url !== "" && !url.startsWith("/");
   return {
     id: queueEntryId(item),
     title: item.title,
     artist: item.artist,
     album: item.album,
-    duration: item.duration,
+    duration: playsClip(item, url) ? 0 : item.duration,
     url,
     artwork,
-    ...(url === "" || hasHeaders || seeksByTimeOffset
+    ...(url === "" || hasHeaders || seeksByTimeOffset || failsToApp
       ? {
           extraPayload: {
             headers,
             artworkHeaders,
             ...(url === "" ? { pocketDeferredUrl: true } : {}),
             ...(seeksByTimeOffset ? { pocketSeeksByTimeOffset: true } : {}),
+            ...(failsToApp ? { pocketFailsToApp: true } : {}),
+            // YouTube's file comes with an index, which the iPhone's engine
+            // opens it by.
+            ...(isFullPreviewUrl(url) ? { pocketHasFragmentIndex: true } : {}),
           },
         }
       : {}),
   };
 }
 
+/** Whether a preview at `url` is only its clip, whose length isn't the song's. */
+function playsClip(item: PlayerTrack, url: string): boolean {
+  return item.isPreview === true && url !== "" && isClipUrl(url);
+}
+
 /**
  * Name the tracks to fetch ahead: the next ones in the queue as it stands, not
- * the one playing. Repeat all wraps around to the top. A preview clip has
+ * the one playing. Repeat all wraps around to the top. A preview has
  * nothing to fetch.
  */
 export function updatePrefetchWindow(): void {
@@ -270,7 +320,11 @@ function toPrefetchTrack(item: PlayerTrack): PrefetchTrack | null {
 
 /** Returns the same object when the URL already holds the current token. */
 export function withCurrentToken(item: PlayerTrack): PlayerTrack {
-  const url = item.streamPath ? buildAuthenticatedUrl(item.streamPath) : null;
+  const url = item.streamPath
+    ? buildAuthenticatedUrl(item.streamPath)
+    : item.clipPath
+      ? authenticatedClipUrl(item.clipPath)
+      : null;
   return url && url !== item.url ? { ...item, url } : item;
 }
 
@@ -282,6 +336,11 @@ export function withCurrentToken(item: PlayerTrack): PlayerTrack {
  */
 export function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
   if (player.casting) {
+    if (queued.isPreview) {
+      return playsClip(queued, castUrl(queued) ?? "")
+        ? { ...queued, isClip: true, duration: 0 }
+        : queued;
+    }
     const conversion = castConversion(queued);
     return conversion
       ? {
@@ -319,8 +378,11 @@ export function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
       bitrateKbps: converted.kbps,
     };
   }
+  if (playsClip(queued, url ?? "")) {
+    return { ...shown, isClip: true, duration: 0 };
+  }
   if (url || !transcodeFor(queued)) return shown;
-  return player.skippedForConversion.has(
+  return player.skippedForSource.has(
     `${player.currentPlaylistId}:${queueEntryId(queued)}`,
   )
     ? { ...queued, conversionFailed: true }

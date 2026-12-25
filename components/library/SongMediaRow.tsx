@@ -13,13 +13,13 @@ import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 export function SongMediaRow({
   playerId,
   title,
-  titleAccessory,
   subtitle,
   subtitleLeading,
   mbid,
   coverUrl,
   image,
   trailing,
+  dimmed,
   onPress,
   onOpenActions,
   onQueue,
@@ -27,7 +27,6 @@ export function SongMediaRow({
   /** The id the player knows the song by. */
   playerId: string;
   title: string;
-  titleAccessory?: ReactNode;
   subtitle: string;
   subtitleLeading?: ReactNode;
   mbid?: string | null;
@@ -36,6 +35,8 @@ export function SongMediaRow({
   image?: ReactNode;
   /** Before ⋯. */
   trailing?: ReactNode;
+  /** Fades a song that can't play. */
+  dimmed?: boolean;
   onPress: () => void;
   onOpenActions: () => void;
   /** From a swipe on the row. Omitted, the row doesn't swipe. */
@@ -50,8 +51,8 @@ export function SongMediaRow({
         coverUrl={coverUrl}
         image={image}
         title={title}
-        titleAccessory={titleAccessory}
         active={isCurrent}
+        dimmed={dimmed}
         subtitle={subtitle}
         subtitleLeading={subtitleLeading}
         showChevron={false}

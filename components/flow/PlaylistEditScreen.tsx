@@ -61,7 +61,6 @@ type Song = {
   jobId: string;
   trackName: string;
   artistName: string;
-  albumName: string | null;
 };
 
 /**
@@ -77,7 +76,6 @@ const toSong = (job: FlowJob): Song => ({
   jobId: job.id,
   trackName: job.trackName,
   artistName: job.artistName,
-  albumName: job.albumName,
 });
 
 export function PlaylistEditScreen() {
@@ -444,9 +442,6 @@ const SongRow = memo(function SongRow({
 }: SongRowProps) {
   const drag = useReorderableDrag();
   const menu = useRowMenuReady(menuGate, song.jobId);
-  const subtitle = song.albumName
-    ? `${song.artistName} · ${song.albumName}`
-    : song.artistName;
 
   const actions: RowMenuAction[] = [
     ...(canReorder
@@ -491,7 +486,7 @@ const SongRow = memo(function SongRow({
         onLongPress={canReorder ? drag : undefined}
         delayLongPress={200}
         style={styles.rowBody}
-        accessibilityLabel={`${song.trackName}, ${subtitle}`}
+        accessibilityLabel={`${song.trackName}, ${song.artistName}`}
       >
         <Text
           variant="body"
@@ -501,7 +496,7 @@ const SongRow = memo(function SongRow({
           {song.trackName}
         </Text>
         <Text variant="caption" numberOfLines={1}>
-          {subtitle}
+          {song.artistName}
         </Text>
       </Pressable>
       <RowMenu

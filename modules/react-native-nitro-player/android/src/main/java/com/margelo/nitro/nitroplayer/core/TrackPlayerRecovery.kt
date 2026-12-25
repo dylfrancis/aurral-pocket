@@ -10,6 +10,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.StuckPlayerException
 import com.margelo.nitro.nitroplayer.Reason
+import com.margelo.nitro.nitroplayer.TrackItem
 import com.margelo.nitro.nitroplayer.TrackPlayerState
 
 // Lost network waits for connectivity and retries the same item; bad sources skip, capped so an unplayable queue stops.
@@ -46,6 +47,11 @@ internal fun TrackPlayerCore.handlePlayerError(error: PlaybackException) {
         awaitNetworkThenRetry()
         return
     }
+    // The app has another source to try for this track, and moves on itself when it has none
+    if (current?.failsToApp() == true) {
+        NitroPlayerLogger.note("source error, left to the app: id=${current.id}")
+        return
+    }
     // Waited for as long as the player waits (see LoadErrorPolicy). The next song would only wait as long again, so the
     // queue stops on this one. An error takes the play button off a car's screen, so the song is left paused instead:
     // it loads if the server comes back soon, and play waits for it again.
@@ -71,6 +77,14 @@ internal fun TrackPlayerCore.handlePlayerError(error: PlaybackException) {
         exo.prepare()
     }
 }
+
+/** The app marks a track it finds another source for with `extraPayload.pocketFailsToApp`. */
+private fun TrackItem.failsToApp(): Boolean =
+    try {
+        extraPayload?.toHashMap()?.get("pocketFailsToApp") == true
+    } catch (_: Exception) {
+        false
+    }
 
 /** Called when playback actually starts, so earlier failures stop counting against the queue. */
 internal fun TrackPlayerCore.onPlaybackHealthy() {

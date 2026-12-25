@@ -3,6 +3,7 @@ import { flowStatusQueryOptions } from "@/hooks/flow/use-flow-status";
 import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import {
   readShuffleSongs,
+  LIBRARY_SHUFFLE,
   songListContext,
 } from "@/hooks/library/use-play-library-songs";
 import {
@@ -54,7 +55,6 @@ import {
   artistPlayerContext,
   collectionPlayerContext,
   jobToPlayerTrack,
-  queueableJobs,
   queueTracksToPlayerTracks,
   searchTrackContext,
   searchTrackToPlayerTrack,
@@ -504,7 +504,10 @@ async function playItem(
     case "genre":
       return playSongs(
         await readShuffleSongs({ genre: playable.genre }),
-        songListContext(playable.genre),
+        songListContext(playable.genre, {
+          pathname: "/genre/[genre]",
+          params: { genre: playable.genre },
+        }),
         true,
       );
     case "anything":
@@ -559,7 +562,7 @@ async function playCollection(
   jobs: FlowJob[],
   shuffle: boolean,
 ): Promise<boolean> {
-  const items = queueableJobs(jobs, collection)
+  const items = jobs
     .map((job) =>
       jobToPlayerTrack(
         job,
@@ -637,11 +640,7 @@ async function playAnything(): Promise<boolean> {
     );
     return result === "started";
   }
-  return playSongs(
-    await readShuffleSongs({}),
-    songListContext("Library"),
-    true,
-  );
+  return playSongs(await readShuffleSongs({}), LIBRARY_SHUFFLE, true);
 }
 
 function isTrack(item: PlayerTrack | null): item is PlayerTrack {

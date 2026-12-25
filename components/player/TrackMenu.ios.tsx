@@ -9,10 +9,10 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { SleepChoiceItems } from "@/components/player/SleepChoiceItems";
 import {
-  TRACK_MENU_ICONS,
   type TrackMenuAction,
   type TrackMenuActionId,
   type TrackMenuProps,
+  trackMenuIcon,
 } from "@/components/player/track-menu-types";
 import { ThemedHost } from "@/components/ui/ThemedHost";
 import { sfSymbol } from "@/constants/icons";
@@ -83,7 +83,7 @@ function actionButton(
     <Button
       key={action.id}
       label={action.title}
-      systemImage={sfSymbol(TRACK_MENU_ICONS[action.id])}
+      systemImage={sfSymbol(trackMenuIcon(action))}
       role={action.destructive ? "destructive" : undefined}
       modifiers={action.disabled ? [disabled(true)] : undefined}
       onPress={() => onAction(action.id)}

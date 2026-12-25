@@ -44,12 +44,12 @@ import { songPageLinks, type SongPageLinks } from "@/lib/song-links";
 import { Fonts } from "@/constants/theme";
 import {
   libraryIdsOf,
-  toPlayerTrack,
+  libraryTrackItem,
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import {
-  TRACK_MENU_ICONS,
+  trackMenuIcon,
   type TrackMenuAction,
   type TrackMenuActionId,
 } from "@/components/player/track-menu-types";
@@ -66,8 +66,6 @@ export type TrackSheetExtras = {
 type ItemOptions = {
   /** Shown when there's no playable item to take it from. */
   title?: string;
-  /** False when the stream isn't the track's own file, as for a clip. */
-  canSaveOffline?: boolean;
   extras?: TrackSheetExtras;
   /** A song the Library doesn't have, offered as Add to Library. */
   libraryRequest?: LibraryRequest;
@@ -236,7 +234,7 @@ function TrackActionsContent({
           }
         : null,
     ) === true;
-  const playerTrack = item ?? (track ? toPlayerTrack(track, album) : null);
+  const playerTrack = item ?? (track ? libraryTrackItem(track, album) : null);
   // An album's track with no file has no stream path, but is still in the
   // Library.
   const libraryTrackId =
@@ -246,9 +244,8 @@ function TrackActionsContent({
     libraryTrackId ? { trackIds: [libraryTrackId] } : null,
   );
   const deletableId = useDeletableTrackId(track, item, deleteTrack.canDelete);
-  const queueTarget = item ? { item, album } : track ? { track, album } : null;
-  const saveAction =
-    options.canSaveOffline === false ? null : songSave.actionFor(playerTrack);
+  const queueTarget = playerTrack ? { item: playerTrack, album } : null;
+  const saveAction = songSave.actionFor(playerTrack);
   const title = item?.title ?? options.title ?? track?.trackName ?? "";
   const quality = item
     ? item.audioFormat
@@ -256,7 +253,7 @@ function TrackActionsContent({
       ? track.quality
       : null;
   const radioSeed = playerTrack ? radioSeedFor([playerTrack]) : null;
-  // A preview is only a cut of the song, so its station doesn't start with it.
+  // As on the web, a station doesn't start with a preview.
   const startTrackRadio =
     playerTrack && radioSeed && hasRadioSeed(radioSeed)
       ? () =>
@@ -385,7 +382,7 @@ function TrackActionsContent({
       ) : null}
       {saveAction && playerTrack ? (
         <SheetAction
-          icon={TRACK_MENU_ICONS[saveAction.id]}
+          icon={trackMenuIcon(saveAction)}
           label={saveAction.title}
           disabled={saveAction.disabled}
           onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
@@ -418,7 +415,7 @@ function TrackActionsContent({
       {options.extras?.actions.map((action) => (
         <SheetAction
           key={action.id}
-          icon={TRACK_MENU_ICONS[action.id]}
+          icon={trackMenuIcon(action)}
           label={action.title}
           destructive={action.destructive}
           disabled={action.disabled}

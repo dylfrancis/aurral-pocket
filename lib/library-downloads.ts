@@ -306,7 +306,7 @@ export function recommendationRequest(
 
 /** A chart song, which carries names and no MusicBrainz ids. */
 export function editorialTrackRequest(
-  track: EditorialTrack & { durationMs?: number | null },
+  track: EditorialTrack,
 ): TrackDownloadRequest {
   return {
     artistName: track.artistName,

@@ -1,6 +1,6 @@
 import { albumRouteParams } from "@/lib/library-read";
 import {
-  clipPlayerTrack,
+  previewPlayerTrack,
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -193,13 +193,8 @@ export function mergePlaylists({
 }
 
 /** A clip's queue id, shared with the same recording's Top Tracks clip. */
-export function catalogSongClipId(song: CatalogSong): string {
+export function catalogSongPreviewId(song: CatalogSong): string {
   return `preview:${song.id}`;
-}
-
-/** The server finds the clip on Deezer by artist and title, as the web asks. */
-export function catalogSongClipPath(song: CatalogSong): string {
-  return `/api/deezer/preview?artist=${encodeURIComponent(song.artistName)}&track=${encodeURIComponent(song.title)}`;
 }
 
 export function catalogSongContext(song: CatalogSong): PlayerAlbumContext {
@@ -213,15 +208,18 @@ export function catalogSongContext(song: CatalogSong): PlayerAlbumContext {
   };
 }
 
-/** A catalog song's clip as a queue item. Null while signed out. */
-export function catalogSongClip(song: CatalogSong): PlayerTrack | null {
-  return clipPlayerTrack(catalogSongClipPath(song), {
-    id: catalogSongClipId(song),
+/** A catalog song's preview as a queue item. Null while signed out. */
+export function catalogSongItem(song: CatalogSong): PlayerTrack | null {
+  return previewPlayerTrack({
+    id: catalogSongPreviewId(song),
     title: song.title,
     artist: song.artistName,
     album: song.albumTitle ?? "",
     artwork: song.coverUrl,
+    durationMs: song.durationMs,
+    trackMbid: song.id,
     artistMbid: song.artistMbid,
+    albumMbid: song.albumMbid,
   });
 }
 

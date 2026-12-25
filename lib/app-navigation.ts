@@ -48,16 +48,17 @@ export function overlaidStackKey(root: State | undefined): string | null {
   return top && top.name !== "(tabs)" ? app.key : null;
 }
 
+/** A page as a bare path, which opens in the tab it's pushed from. */
+export type PageHref = { pathname: string; params: Record<string, string> };
+
 /**
- * A page every tab has, in the tab `group`. A bare path from above the tabs
+ * A page the tab `group` has, in that tab. A bare path from above the tabs
  * would resolve into the first group that has the route.
  */
-export function inTab(
-  group: string,
-  href: { pathname: string; params: Record<string, string> },
-): Href {
+export function inTab(group: string, href: PageHref): Href {
+  const path = href.pathname === "/" ? "" : href.pathname;
   return {
-    pathname: `/(app)/(tabs)/${group}${href.pathname}`,
+    pathname: `/(app)/(tabs)/${group}${path}`,
     params: href.params,
   } as Href;
 }

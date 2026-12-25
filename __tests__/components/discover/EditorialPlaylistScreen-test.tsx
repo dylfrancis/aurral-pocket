@@ -1,9 +1,3 @@
-// Its own suite covers how a clip plays and what happens when it can't load.
-jest.mock("@/lib/player/preview-watch", () => ({
-  playPreview: jest.fn(() => Promise.resolve()),
-  stopPreview: jest.fn(),
-}));
-
 jest.mock("burnt", () => ({ toast: jest.fn() }));
 
 let mockUser: {
@@ -30,17 +24,6 @@ jest.mock("@/lib/api/library", () => ({
   getActiveLibraryDownloads: jest.fn(),
 }));
 
-// The track actions sheet; no test here opens it.
-jest.mock("@/components/library/TrackActionsSheet", () => ({
-  TrackActionsSheet: () => null,
-  useTrackActions: () => ({
-    target: null,
-    open: jest.fn(),
-    openItem: jest.fn(),
-    close: jest.fn(),
-  }),
-}));
-
 jest.mock("@/lib/api/flow", () => ({
   ...jest.requireActual("@/lib/api/flow"),
   getFlowStatus: jest.fn(() =>
@@ -50,8 +33,6 @@ jest.mock("@/lib/api/flow", () => ({
 
 let mockCurrentId: string | null = null;
 jest.mock("@/lib/player/player", () => ({
-  pauseClip: jest.fn(),
-  playItem: jest.fn(() => Promise.resolve()),
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   togglePlayback: jest.fn(() => Promise.resolve()),
   useCurrentTrack: () => (mockCurrentId ? { id: mockCurrentId } : null),
@@ -124,8 +105,12 @@ import {
   getEditorialLinks,
   getEditorialPlaylist,
 } from "@/lib/api/search";
-import { pauseClip, playQueueFrom, togglePlayback } from "@/lib/player/player";
-import { playPreview } from "@/lib/player/preview-watch";
+import { playQueueFrom, togglePlayback } from "@/lib/player/player";
+import {
+  forgetPreviewSources,
+  rejectPreviewSource,
+} from "@/lib/player/preview-sources";
+import { UNPLAYABLE_OPACITY } from "@/constants/theme";
 import { activityKeys, flowKeys, libraryKeys } from "@/lib/query-keys";
 import type { LibraryQueueTrack } from "@/lib/types/library";
 import type { EditorialPlaylist, EditorialTrack } from "@/lib/types/search";
@@ -307,7 +292,7 @@ describe("the page itself", () => {
 });
 
 describe("songs the Library doesn't have", () => {
-  // A clip's URL carries the session token.
+  // A preview's URL carries the session token.
   beforeEach(() => {
     setBaseUrl("http://server");
     setAuthToken("token");
@@ -318,7 +303,17 @@ describe("songs the Library doesn't have", () => {
     setAuthToken(null);
   });
 
-  it("grays them, and a song with no clip can't be tapped", async () => {
+  it("grays only a song Aurral found nothing to play for, whose tap says so", async () => {
+    rejectPreviewSource(
+      {
+        artist: "Nirvana",
+        title: "Polly",
+        album: "Nevermind",
+        duration: 0,
+        trackMbid: null,
+      },
+      "clip",
+    );
     await openPage(
       playlist({
         tracks: [
@@ -328,34 +323,18 @@ describe("songs the Library doesn't have", () => {
       }),
     );
 
-    await fireEvent.press(
-      await screen.findByLabelText("Polly, not in your Library"),
-    );
+    const polly = await screen.findByLabelText("Polly, Nirvana, preview");
+    await fireEvent.press(polly);
 
-    expect(screen.getByLabelText("Lithium, not in your Library")).toBeTruthy();
-    expect(playPreview).not.toHaveBeenCalled();
-  });
-
-  it("plays a tapped song's clip alone, with its details", async () => {
-    await openPage();
-
-    await fireEvent.press(
-      await screen.findByLabelText("Lithium, not in your Library"),
-    );
-
-    await waitFor(() =>
-      expect(playPreview).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Lithium",
-          artist: "Nirvana",
-          album: "Nevermind",
-          artwork: "https://cdn.example/nevermind.jpg",
-          url: expect.stringContaining("/api/deezer/preview/1.mp3"),
-          isPreview: true,
-        }),
-      ),
-    );
+    expect(polly).toHaveStyle({ opacity: UNPLAYABLE_OPACITY });
+    expect(screen.getByLabelText("Lithium, Nirvana, preview")).not.toHaveStyle({
+      opacity: UNPLAYABLE_OPACITY,
+    });
     expect(playQueueFrom).not.toHaveBeenCalled();
+    expect(Burnt.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "No preview for this song" }),
+    );
+    forgetPreviewSources();
   });
 
   it("keeps two rows of the same song apart", async () => {
@@ -369,16 +348,18 @@ describe("songs the Library doesn't have", () => {
       }),
     );
     const [first, second] = await screen.findAllByLabelText(
-      "Same Song, not in your Library",
+      "Same Song, Nirvana, preview",
     );
 
     await fireEvent.press(second);
     expect(togglePlayback).toHaveBeenCalledTimes(1);
-    expect(playPreview).not.toHaveBeenCalled();
+    expect(playQueueFrom).not.toHaveBeenCalled();
 
     await fireEvent.press(first);
-    expect(playPreview).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "deezer-878-0" }),
+    await waitFor(() =>
+      expect((playQueueFrom as jest.Mock).mock.calls[0][1]).toBe(
+        "deezer-878-0",
+      ),
     );
   });
 
@@ -536,20 +517,12 @@ describe("songs the Library doesn't have", () => {
     };
     await openPage();
 
-    await screen.findByLabelText("Lithium, not in your Library");
+    await screen.findByLabelText("Lithium, Nirvana, preview");
     expect(screen.queryByLabelText("Download Lithium")).toBeNull();
-  });
-
-  it("stops the clip when the page closes", async () => {
-    const { view } = await openPage();
-
-    await view.unmount();
-
-    expect(pauseClip).toHaveBeenCalled();
   });
 });
 
-describe("tracks in the Library", () => {
+describe("playing the playlist", () => {
   const owned: LibraryQueueTrack = {
     id: "42",
     title: "Lithium",
@@ -599,13 +572,13 @@ describe("tracks in the Library", () => {
       (item: { id: string }) => item.id,
     );
 
-  it("plays the Library's songs from the tapped one, skipping the rest", async () => {
+  it("plays the whole playlist from the tapped song, with previews of the songs the Library doesn't have", async () => {
     await openPage(mixedPlaylist());
 
-    await fireEvent.press(await screen.findByLabelText("Polly"));
+    await fireEvent.press(await screen.findByLabelText("Polly, Nirvana"));
 
     await waitFor(() => expect(playQueueFrom).toHaveBeenCalled());
-    expect(queuedIds()).toEqual(["42", "43"]);
+    expect(queuedIds()).toEqual(["42", "deezer-878-1", "43"]);
     const [queue, startId, context] = (playQueueFrom as jest.Mock).mock
       .calls[0];
     expect(startId).toBe("43");
@@ -615,11 +588,35 @@ describe("tracks in the Library", () => {
       trackMbid: "track-mbid",
       albumRef: "7",
     });
-    expect(context).toMatchObject({ albumTitle: "90s Hits" });
-    expect(playPreview).not.toHaveBeenCalled();
+    expect(queue[1]).toMatchObject({
+      title: "Breed",
+      artist: "Nirvana",
+      album: "Nevermind",
+      artwork: "https://cdn.example/nevermind.jpg",
+      clipPath: "/api/deezer/preview/1.mp3",
+      isPreview: true,
+    });
+    expect(context).toMatchObject({
+      albumTitle: "90s Hits",
+      page: {
+        pathname: "/editorial/[provider]/[id]",
+        params: { provider: "deezer", id: "878", name: "90s Hits" },
+      },
+    });
   });
 
-  it("plays and shuffles only the Library's songs from the top", async () => {
+  it("plays the song from a tap on its artist's name", async () => {
+    await openPage();
+
+    await fireEvent.press(await screen.findByText("Nirvana"));
+
+    await waitFor(() => expect(playQueueFrom).toHaveBeenCalled());
+    expect(queuedIds()).toEqual(["deezer-878-0"]);
+    expect(mockGetLinks).not.toHaveBeenCalled();
+    expect(screen.queryByText("Nevermind")).toBeNull();
+  });
+
+  it("shuffles the whole playlist from the top", async () => {
     await openPage(mixedPlaylist());
 
     await fireEvent.press(await screen.findByLabelText("Shuffle 90s Hits"));
@@ -628,22 +625,23 @@ describe("tracks in the Library", () => {
     expect((playQueueFrom as jest.Mock).mock.calls[0][3]).toEqual({
       shuffle: true,
     });
-    expect(queuedIds()).toEqual(["42", "43"]);
+    expect(queuedIds()).toEqual(["42", "deezer-878-1", "43"]);
   });
 
-  it("can't play from the top with nothing in the Library", async () => {
+  it("plays from the top with nothing in the Library", async () => {
     await openPage();
 
     await fireEvent.press(await screen.findByLabelText("Play 90s Hits"));
 
-    expect(playQueueFrom).not.toHaveBeenCalled();
+    await waitFor(() => expect(playQueueFrom).toHaveBeenCalled());
+    expect(queuedIds()).toEqual(["deezer-878-0"]);
   });
 
   it("pauses the Library song when it's already playing", async () => {
     mockCurrentId = "42";
     await openPage(playlist({ tracks: [track({ owned })] }));
 
-    await fireEvent.press(await screen.findByLabelText("Lithium"));
+    await fireEvent.press(await screen.findByLabelText("Lithium, Nirvana"));
 
     expect(togglePlayback).toHaveBeenCalled();
     expect(playQueueFrom).not.toHaveBeenCalled();
@@ -751,15 +749,22 @@ describe("the + that saves the playlist", () => {
   );
 });
 
-describe("artist and album links", () => {
+describe("a song's artist and album", () => {
   const artistMbid = "artist-mbid";
   const albumMbid = "album-mbid";
+
+  async function pressMenu(action: "Go to Artist" | "Go to Album") {
+    await fireEvent.press(
+      await screen.findByLabelText("More actions for Lithium"),
+    );
+    await fireEvent.press(await screen.findByText(action));
+  }
 
   it("opens the artist page from the artist's name alone", async () => {
     mockGetLinks.mockResolvedValue({ artistMbid, albumMbid: null });
     await openPage();
 
-    await fireEvent.press(await screen.findByLabelText("Open artist Nirvana"));
+    await pressMenu("Go to Artist");
 
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith({
@@ -772,14 +777,13 @@ describe("artist and album links", () => {
       album: null,
       albumId: null,
     });
-    expect(pauseClip).toHaveBeenCalled();
   });
 
   it("opens the release page for an album", async () => {
     mockGetLinks.mockResolvedValue({ artistMbid, albumMbid });
     await openPage();
 
-    await fireEvent.press(await screen.findByLabelText("Open album Nevermind"));
+    await pressMenu("Go to Album");
 
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith({
@@ -803,7 +807,7 @@ describe("artist and album links", () => {
     mockGetLinks.mockResolvedValue({ artistMbid, albumMbid: null });
     await openPage();
 
-    await fireEvent.press(await screen.findByLabelText("Open album Nevermind"));
+    await pressMenu("Go to Album");
 
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith(
@@ -821,7 +825,7 @@ describe("artist and album links", () => {
     mockGetLinks.mockResolvedValue({ artistMbid: null, albumMbid: null });
     await openPage();
 
-    await fireEvent.press(await screen.findByLabelText("Open artist Nirvana"));
+    await pressMenu("Go to Artist");
 
     await waitFor(() =>
       expect(Burnt.toast).toHaveBeenCalledWith(
@@ -835,7 +839,7 @@ describe("artist and album links", () => {
     mockGetLinks.mockRejectedValue(new ApiError(502, "MusicBrainz is down"));
     await openPage();
 
-    await fireEvent.press(await screen.findByLabelText("Open album Nevermind"));
+    await pressMenu("Go to Album");
 
     await waitFor(() =>
       expect(Burnt.toast).toHaveBeenCalledWith(
@@ -857,14 +861,14 @@ describe("artist and album links", () => {
     );
     await openPage();
 
-    await fireEvent.press(await screen.findByLabelText("Open artist Nirvana"));
+    await pressMenu("Go to Artist");
     mockFocused = false;
     await act(async () => answerLookup({ artistMbid, albumMbid: null }));
 
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("opens one page when a name is tapped twice during the lookup", async () => {
+  it("opens one page when the action is chosen twice during the lookup", async () => {
     let answerLookup: (links: object) => void = () => {};
     mockGetLinks.mockReturnValue(
       new Promise((resolve) => {
@@ -873,18 +877,21 @@ describe("artist and album links", () => {
     );
     await openPage();
 
-    const link = await screen.findByLabelText("Open artist Nirvana");
-    await fireEvent.press(link);
-    await fireEvent.press(link);
+    await pressMenu("Go to Artist");
+    await pressMenu("Go to Artist");
     await act(async () => answerLookup({ artistMbid, albumMbid: null }));
 
     expect(mockPush).toHaveBeenCalledTimes(1);
   });
 
-  it("has no album link for a track with no album", async () => {
+  it("offers no album for a track without one", async () => {
     await openPage(playlist({ tracks: [track({ albumName: null })] }));
 
-    await screen.findByLabelText("Open artist Nirvana");
-    expect(screen.queryByLabelText(/^Open album/)).toBeNull();
+    await fireEvent.press(
+      await screen.findByLabelText("More actions for Lithium"),
+    );
+
+    expect(await screen.findByText("Go to Artist")).toBeTruthy();
+    expect(screen.queryByText("Go to Album")).toBeNull();
   });
 });

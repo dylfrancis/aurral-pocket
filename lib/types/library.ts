@@ -156,7 +156,10 @@ export type Track = {
    * scanner recorded one.
    */
   bitrateKbps?: number | null;
-  /** Canonical read path only. The file's length, when the scanner read one. */
+  /**
+   * Canonical read path only. The file's length, or MusicBrainz's for a track
+   * the Library has no file for.
+   */
   durationMs?: number | null;
   /** Canonical read path only. The scanners that found this track. */
   sources?: LibrarySource[];
@@ -464,8 +467,14 @@ export type CanonicalTrackItem = {
   mbid?: string | null;
   title?: string;
   artistName?: string;
-  /** The file's tags as the scanner read them. A wanted track has none. */
-  metadata?: { tags?: { discsubtitle?: string | string[] } } | null;
+  /**
+   * The file's tags as the scanner read them. A wanted track has none, and
+   * carries MusicBrainz's length instead.
+   */
+  metadata?: {
+    durationMs?: number | null;
+    tags?: { discsubtitle?: string | string[] };
+  } | null;
   albums?: {
     albumId: number | string;
     discNumber?: number | null;

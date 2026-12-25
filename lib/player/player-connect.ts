@@ -1607,9 +1607,6 @@ function routeFor(s: Session): RemoteRoute {
         startTrackId: track.id,
       });
     },
-    pauseClip: async () => {
-      if (currentView()?.track?.isPreview) await send({ type: "pause" });
-    },
     playInPlaceOfQueue: (item) => playClipAside(s, item),
     returnToQueue: async (clipId) => {
       const aside = s.controlled?.aside;

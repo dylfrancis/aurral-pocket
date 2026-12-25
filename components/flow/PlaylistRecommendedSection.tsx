@@ -1,42 +1,33 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  type ComponentProps,
-} from "react";
+import { useCallback, useMemo, useRef, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 import { ListStatus } from "@/components/detail/ListStatus";
 import type { useTrackActions } from "@/components/library/TrackActionsSheet";
-import type { TrackMenuAction } from "@/components/player/track-menu-types";
 import { Chip } from "@/components/ui/Chip";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import {
-  rowPlayerId,
-  usePreviewPlayback,
+  pageLookups,
+  useEditorialPlayback,
   useRowLinks,
-} from "@/hooks/discover/use-preview-rows";
+} from "@/hooks/discover/use-editorial-rows";
 import { useAddSharedPlaylistTracks } from "@/hooks/flow/use-flow-mutations";
 import { usePlaylistRecommendations } from "@/hooks/flow/use-playlist-recommendations";
 import {
   useQueueActions,
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
-import { editorialContext } from "@/lib/discover/editorial-queue";
+import { editorialRowItem, rowsContext } from "@/lib/discover/editorial-queue";
 import { notifyDone, notifyError } from "@/lib/feedback";
-import { stopPreview } from "@/lib/player/preview-watch";
 import { recommendationRequest } from "@/lib/library-downloads";
 import {
   SHOWN_RECOMMENDATIONS,
-  recommendationIdPrefix,
-  recommendationItem,
   recommendationLinks,
   recommendationPendingJob,
   recommendationPlaylistTrack,
   type RecommendationRow,
 } from "@/lib/playlist-recommendations";
+import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import { songPageLinks } from "@/lib/song-links";
 import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 import { RecommendedTrackRow } from "./RecommendedTrackRow";
@@ -56,8 +47,8 @@ type Props = {
 };
 
 /**
- * Songs to add, under a static playlist's own. A tap plays only that song.
- * Hidden when there's nothing to suggest.
+ * Songs to add, under a static playlist's own. A tap plays on through the ones
+ * shown. Hidden when there's nothing to suggest.
  */
 export function PlaylistRecommendedSection({
   playlist,
@@ -77,55 +68,32 @@ export function PlaylistRecommendedSection({
     refresh,
     retry,
   } = usePlaylistRecommendations(playlist.id, jobs, near);
-  // A clip started here ends when the page goes, as on other song pages, and
-  // gives the queue back.
-  const stopOwnPreview = useCallback(
-    () => stopPreview(recommendationIdPrefix(playlist.id)),
-    [playlist.id],
-  );
-  useEffect(() => stopOwnPreview, [stopOwnPreview]);
-  const { lookupRowId, openRowAlbum, openRowArtist } =
-    useRowLinks(stopOwnPreview);
+  const { lookupRowId, openRowAlbum, openRowArtist } = useRowLinks();
   const context = useMemo(
-    () => editorialContext({ name: `${playlist.name} · Recommended` }),
-    [playlist.name],
+    () =>
+      rowsContext(`${playlist.name} · Recommended`, {
+        pathname: "/playlist/[id]",
+        params: { id: playlist.id },
+      }),
+    [playlist.name, playlist.id],
   );
 
   const openRowActions = useCallback(
     (row: RecommendationRow) => {
       const { track } = row;
-      const item = recommendationItem(row);
+      const item = editorialRowItem(row);
       const links =
         track.owned && item
           ? songPageLinks(item, context)
           : recommendationLinks(track);
-      // A song with no MusicBrainz id for its album or artist looks it up by
-      // name, as Trending's rows do.
-      const lookups: TrackMenuAction[] = [
-        ...(!links.album && track.albumName
-          ? [{ id: "album" as const, title: "Go to Album" }]
-          : []),
-        ...(!links.artist
-          ? [{ id: "artist" as const, title: "Go to Artist" }]
-          : []),
-      ];
       openSheet(item, context, {
         title: track.trackName,
-        // A clip is only a cut of the song, not a file to keep.
-        canSaveOffline: !!track.owned,
         libraryRequest: track.owned
           ? undefined
           : { request: recommendationRequest(track) },
         links,
         playlistTrack: recommendationPlaylistTrack(track),
-        extras:
-          lookups.length > 0
-            ? {
-                actions: lookups,
-                onAction: (id) =>
-                  id === "album" ? openRowAlbum(row) : openRowArtist(row),
-              }
-            : undefined,
+        extras: pageLookups(row, links, { openRowAlbum, openRowArtist }),
       });
     },
     [openSheet, context, openRowAlbum, openRowArtist],
@@ -134,7 +102,7 @@ export function PlaylistRecommendedSection({
   const { queueSong } = useQueueActions();
   const queueRow = useCallback(
     (row: RecommendationRow, place: QueuePlace) => {
-      const item = recommendationItem(row);
+      const item = editorialRowItem(row);
       if (item) void queueSong({ item, album: context }, place);
     },
     [queueSong, context],
@@ -211,6 +179,7 @@ export function PlaylistRecommendedSection({
       ) : (
         <RecommendedRows
           rows={shown}
+          context={context}
           playlistName={playlist.name}
           lookupRowId={lookupRowId}
           onAdd={addRow}
@@ -222,29 +191,27 @@ export function PlaylistRecommendedSection({
   );
 }
 
-/**
- * The rows, apart from the section, because following the player re-renders
- * on every tick: nothing above them listens before they show.
- */
+/** Apart from the section, so nothing follows the player before they show. */
 function RecommendedRows({
   rows,
+  context,
   lookupRowId,
   ...handlers
 }: {
   rows: RecommendationRow[];
+  context: PlayerAlbumContext;
   lookupRowId: string | null;
 } & Pick<
   ComponentProps<typeof RecommendedTrackRow>,
   "playlistName" | "onAdd" | "onOpenActions" | "onQueue"
 >) {
-  const { togglePreview } = usePreviewPlayback();
+  const { playRow } = useEditorialPlayback(rows, context);
   return rows.map((row) => (
     <RecommendedTrackRow
       key={row.id}
       row={row}
-      playerId={rowPlayerId(row)}
       isLookingUpLink={lookupRowId === row.id}
-      onPress={togglePreview}
+      onPress={playRow}
       {...handlers}
     />
   ));

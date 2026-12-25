@@ -11,6 +11,7 @@ import { sortByDisc } from "@/lib/album-discs";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
 import { notifyError } from "@/lib/feedback";
 import { libraryTracksRef } from "@/lib/library-read";
+import type { QueuePage } from "@/lib/player/queue-page";
 import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import type {
   Album,
@@ -191,7 +192,10 @@ export function usePlayLibrarySongs() {
 }
 
 /** A queue of songs from many albums, named for where it was started. */
-export function songListContext(title: string): PlayerAlbumContext {
+export function songListContext(
+  title: string,
+  page: QueuePage,
+): PlayerAlbumContext {
   return {
     albumTitle: title,
     artistName: "",
@@ -199,5 +203,11 @@ export function songListContext(title: string): PlayerAlbumContext {
     artworkUrl: null,
     albumMbid: null,
     artistMbid: null,
+    page,
   };
 }
+
+export const LIBRARY_SHUFFLE = songListContext("Library", {
+  pathname: "/",
+  params: {},
+});

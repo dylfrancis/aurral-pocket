@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import type { TrackDownloadState } from "@/components/discover/BrowseTrackRow";
-import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
+import type { EditorialTrackItem } from "@/lib/discover/editorial-queue";
 import {
   afterTrackRequests,
   noteTrackRequests,

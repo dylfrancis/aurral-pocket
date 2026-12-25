@@ -1,10 +1,4 @@
-import React, {
-  Fragment,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
@@ -22,30 +16,32 @@ import {
 } from "@/components/flow/AddToPlaylistSheet";
 import { AlbumSearchStatusBadge } from "@/components/search/AlbumSearchStatusBadge";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import { PlayRow } from "@/components/ui/PlayRow";
 import { Text } from "@/components/ui/Text";
-import {
-  AddToLibraryAction,
-  AddToLibraryButton,
-  type LibraryRequest,
-} from "./AddToLibraryButton";
+import { AddToLibraryAction, type LibraryRequest } from "./AddToLibraryButton";
 import { CoverArtImage } from "./CoverArtImage";
-import { AlbumTrackRow } from "./AlbumTrackRow";
 import { DiscHeading } from "./DiscHeading";
 import { EditionPicker } from "./EditionPicker";
+import { PreviewTrackRow } from "./PreviewTrackRow";
 import { useAddAlbum } from "@/hooks/library/use-add-album";
 import { useCanAddSongs } from "@/hooks/library/use-add-track-to-library";
-import { useAudioPreview } from "@/hooks/library/use-audio-preview";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useAlbumEditions } from "@/hooks/library/use-album-editions";
-import { useTrackPlayback } from "@/hooks/player/use-track-playback";
+import {
+  useStartQueue,
+  type StartQueueOptions,
+} from "@/hooks/player/use-start-queue";
 import {
   useEditionTracks,
   type EditionTrack,
 } from "@/hooks/library/use-edition-tracks";
 import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup";
 import { discHeadings, discOf } from "@/lib/album-discs";
-import { editionTrackArtist } from "@/lib/editions";
+import { editionPreviewId, editionPreviewItem } from "@/lib/editions";
+import { useIsOffline } from "@/lib/offline/network";
+import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
+import { isSongOf, type PlayerAlbumContext } from "@/lib/player/track-item";
 import {
   editionTrackRequest,
   type RequestAlbum,
@@ -76,14 +72,6 @@ type ReleaseRouteParams = {
   status?: string;
 };
 
-function formatDuration(ms: number | null) {
-  if (!ms) return null;
-  const totalSeconds = Math.round(ms / 1000);
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
 /**
  * The page for an album that is not in the library, reached as
  * `/release/[mbid]` from search results and from an artist's release groups.
@@ -94,10 +82,7 @@ function formatDuration(ms: number | null) {
  * their action button, so this keeps the richer of the two: an artist-page
  * release group is simply the case with no library status yet.
  *
- * Its tracks are preview clips, not library files. There is nothing to
- * queue, so the row offers a clip to audition, the song to add to the
- * Library, and a playlist to save it to, and nothing that implies real
- * playback.
+ * Its tracks play as previews, as one queue from any row, like an album's.
  */
 export function ReleaseDetailScreen() {
   const colors = useColors();
@@ -154,11 +139,11 @@ export function ReleaseDetailScreen() {
     }),
     [artistName, params.artistMbid, title, mbid, params.releaseDate],
   );
+  const owned = useMemo(() => new Set(ownedTrackMbids), [ownedTrackMbids]);
   // Adding the album downloads each song, so the rows show that too.
   const libraryRequests = useMemo(() => {
     // Held until the lookup answers, so an owned song never flashes one.
     if (lookupPending) return [];
-    const owned = new Set(ownedTrackMbids);
     return (tracks ?? []).map((track): LibraryRequest | null =>
       owned.has(track.id)
         ? null
@@ -167,34 +152,40 @@ export function ReleaseDetailScreen() {
             albumMbid: mbid,
           },
     );
-  }, [lookupPending, tracks, ownedTrackMbids, requestAlbum, mbid]);
+  }, [lookupPending, tracks, owned, requestAlbum, mbid]);
 
-  const {
-    playingId,
-    loadingId,
-    progress,
-    toggle: toggleAudio,
-    stop: stopPreview,
-  } = useAudioPreview();
-
-  // Leaving the page must not leave a clip playing behind it.
-  useEffect(() => () => stopPreview(), [stopPreview]);
-
-  // For the player and lock screen while a clip plays.
+  // For the player and lock screen.
   const { url: artworkUrl } = useCoverArtUrl({ type: "album", mbid });
-
-  const togglePreview = useCallback(
-    (track: EditionTrack) => {
-      if (!track.preview_url) return;
-      toggleAudio(trackKey(track), track.preview_url, {
-        title: track.title,
-        artist: editionTrackArtist(track, artistName),
-        album: title,
-        artwork: artworkUrl,
-      });
-    },
-    [toggleAudio, artistName, title, artworkUrl],
+  const playContext = useMemo<PlayerAlbumContext>(
+    () => ({
+      albumTitle: title,
+      artistName,
+      coverPath: null,
+      artworkUrl,
+      albumMbid: mbid,
+      artistMbid: params.artistMbid || null,
+      artistId: params.artistId || null,
+    }),
+    [title, artistName, artworkUrl, mbid, params.artistMbid, params.artistId],
   );
+  const offline = useIsOffline();
+  const startQueue = useStartQueue();
+  const currentTrack = useCurrentTrack();
+  // Built at the tap: each URL carries the session token.
+  const playAlbum = (options: StartQueueOptions) =>
+    void startQueue(
+      (tracks ?? []).flatMap(
+        (track) => editionPreviewItem(track, playContext) ?? [],
+      ),
+      playContext,
+      options,
+    );
+  /** The song already playing pauses or resumes instead. */
+  const playFrom = (track: EditionTrack) => {
+    const startId = editionPreviewId(track);
+    if (isSongOf(currentTrack, startId)) void togglePlayback();
+    else playAlbum({ startId });
+  };
 
   const addAlbum = useAddAlbum({
     mbid,
@@ -257,6 +248,10 @@ export function ReleaseDetailScreen() {
       ? `${primaryType} · ${secondaryTypes.join(", ")}`
       : primaryType;
   const trackCount = tracks?.length ?? 0;
+  const highestTrackNumber = Math.max(
+    0,
+    ...(tracks ?? []).map((track) => track.trackNumber),
+  );
 
   const actionForeground = action.disabled
     ? colors.subtle
@@ -300,10 +295,7 @@ export function ReleaseDetailScreen() {
                 editions={editions.editions}
                 selectedId={editions.viewing.id}
                 libraryId={editions.library}
-                onSelect={(id) => {
-                  stopPreview();
-                  editions.view(id);
-                }}
+                onSelect={editions.view}
                 triggerColor={colors.text}
               />
             ) : null}
@@ -312,6 +304,13 @@ export function ReleaseDetailScreen() {
             ) : null}
           </DetailHero>
         </View>
+
+        <PlayRow
+          title={title}
+          disabled={trackCount === 0}
+          onPlay={() => playAlbum({ shuffled: false })}
+          onShuffle={() => playAlbum({ shuffled: true })}
+        />
 
         <View style={styles.actionWrap}>
           <Pressable
@@ -354,28 +353,22 @@ export function ReleaseDetailScreen() {
 
         {!tracksLoading && tracks && tracks.length > 0 ? (
           tracks.map((track, i) => {
-            const key = trackKey(track);
-            const isPlaying = playingId === key;
             const libraryRequest = libraryRequests[i] ?? null;
             const hasActions =
               canAddToPlaylist || (canAddSongs && !!libraryRequest);
             return (
-              <Fragment key={`${key}-${i}`}>
+              <Fragment key={`${editionPreviewId(track)}-${i}`}>
                 <DiscHeading title={headings[i]} first={i === 0} />
                 <PreviewTrackRow
                   track={track}
-                  playerId={key}
-                  hasPreview={!!track.preview_url}
-                  isPlaying={isPlaying}
-                  isLoading={loadingId === key}
-                  progress={isPlaying ? progress : 0}
+                  highestNumber={highestTrackNumber}
+                  albumArtist={artistName}
                   libraryRequest={libraryRequest}
-                  onToggle={() => togglePreview(track)}
-                  onMenuPress={
-                    hasActions
-                      ? () => openTrackActions(track, libraryRequest)
-                      : undefined
-                  }
+                  owned={owned.has(track.id)}
+                  showDuration
+                  unavailable={offline}
+                  onPress={playFrom}
+                  onOpenActions={hasActions ? openTrackActions : undefined}
                 />
               </Fragment>
             );
@@ -439,10 +432,6 @@ export function ReleaseDetailScreen() {
       />
     </View>
   );
-}
-
-function trackKey(track: EditionTrack) {
-  return track.id || `${track.discNumber}-${track.trackNumber}`;
 }
 
 type ActionState = {
@@ -524,100 +513,6 @@ function resolveAction({
   };
 }
 
-const PreviewTrackRow = React.memo(function PreviewTrackRow({
-  track,
-  playerId,
-  hasPreview,
-  isPlaying,
-  isLoading,
-  progress,
-  libraryRequest,
-  onToggle,
-  onMenuPress,
-}: {
-  track: EditionTrack;
-  /** The id the player knows the clip by. */
-  playerId: string;
-  hasPreview: boolean;
-  isPlaying: boolean;
-  isLoading: boolean;
-  progress: number;
-  /** Null for a song the Library already has. */
-  libraryRequest: LibraryRequest | null;
-  onToggle: () => void;
-  onMenuPress?: () => void;
-}) {
-  const colors = useColors();
-  const { isCurrent } = useTrackPlayback(playerId);
-  const duration = formatDuration(track.length);
-
-  return (
-    <AlbumTrackRow
-      leading={
-        hasPreview ? (
-          <Pressable
-            onPress={onToggle}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`${isPlaying ? "Pause" : "Preview"} ${track.title}`}
-            style={({ pressed }) => [
-              styles.playButton,
-              {
-                backgroundColor: isPlaying ? colors.brand : colors.separator,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            {isLoading ? (
-              <ActivityIndicator size="small" color={colors.text} />
-            ) : (
-              <AppIcon
-                name={isPlaying ? "pause" : "play"}
-                size={12}
-                color={isPlaying ? colors.buttonPrimaryText : colors.text}
-                style={isPlaying ? undefined : styles.playIcon}
-              />
-            )}
-          </Pressable>
-        ) : (
-          <View style={styles.playButtonPlaceholder} />
-        )
-      }
-      title={track.title}
-      popular={track.popular}
-      active={isCurrent}
-      titleStyle={styles.trackTitle}
-      below={
-        isPlaying ? (
-          <View
-            style={[styles.progressBar, { backgroundColor: colors.separator }]}
-          >
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${progress * 100}%`, backgroundColor: colors.brand },
-              ]}
-            />
-          </View>
-        ) : null
-      }
-      trailing={
-        <>
-          {libraryRequest ? (
-            <AddToLibraryButton song={libraryRequest} title={track.title} />
-          ) : null}
-          {duration ? (
-            <Text variant="caption" style={{ color: colors.subtle }}>
-              {duration}
-            </Text>
-          ) : null}
-        </>
-      }
-      onMenuPress={onMenuPress}
-    />
-  );
-});
-
 const styles = StyleSheet.create({
   heroTop: {
     paddingTop: 24,
@@ -640,32 +535,6 @@ const styles = StyleSheet.create({
   },
   callout: {
     textAlign: "center",
-  },
-  playButton: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  playButtonPlaceholder: {
-    width: 26,
-  },
-  playIcon: {
-    marginLeft: 1,
-  },
-  trackTitle: {
-    ...Fonts.medium,
-  },
-  progressBar: {
-    height: 2,
-    borderRadius: 1,
-    marginTop: 2,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: 1,
   },
   sheet: {
     paddingHorizontal: 16,

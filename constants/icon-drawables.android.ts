@@ -62,6 +62,7 @@ import KeyboardArrowDown from "@expo/material-symbols/keyboard_arrow_down.xml";
 import KeyboardArrowUp from "@expo/material-symbols/keyboard_arrow_up.xml";
 import Layers from "@expo/material-symbols/layers.xml";
 import LibraryAdd from "@expo/material-symbols/library_add.xml";
+import LibraryBooks from "@expo/material-symbols/library_books.xml";
 import LibraryMusic from "@expo/material-symbols/library_music.xml";
 import Link from "@expo/material-symbols/link.xml";
 import LocalFireDepartment from "@expo/material-symbols/local_fire_department.xml";
@@ -182,8 +183,6 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   next: SkipNext,
   pause: Pause,
   play: PlayArrow,
-  playClip: PlayCircle,
-  pauseClip: PauseCircle,
   previous: SkipPrevious,
   queue: QueueMusic,
   repeat: Repeat,
@@ -233,6 +232,7 @@ export const ANDROID_DRAWABLES: Record<IconKey, ImageSourcePropType> = {
   genre: Sell,
   headphones: Headphones,
   info: Info,
+  library: LibraryBooks,
   location: LocationOn,
   monitoring: Notifications,
   newReleases: CalendarAddOn,

@@ -32,17 +32,10 @@ jest.mock("@/hooks/auth/use-has-permission", () => ({
   useHasPermission: () => () => true,
 }));
 
-jest.mock("@/hooks/library/use-audio-preview", () => ({
-  useAudioPreview: () => ({
-    playingId: null,
-    loadingId: null,
-    progress: 0,
-    toggle: mockToggle,
-    stop: jest.fn(),
-  }),
+const mockStartQueue = jest.fn();
+jest.mock("@/hooks/player/use-start-queue", () => ({
+  useStartQueue: () => mockStartQueue,
 }));
-
-const mockToggle = jest.fn();
 
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
@@ -105,6 +98,8 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Burnt from "burnt";
 import { ReleaseDetailScreen } from "@/components/library/ReleaseDetailScreen";
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { forgetPreviewSources } from "@/lib/player/preview-sources";
 import { libraryKeys } from "@/lib/query-keys";
 import {
   addLibraryAlbum,
@@ -327,84 +322,143 @@ describe("ReleaseDetailScreen", () => {
     });
   });
 
-  it("names the song, artist, album and cover on the player while a clip plays", async () => {
-    mockParams = {
-      mbid: "rg-ok",
-      title: "OK Computer",
-      artistName: "Radiohead",
-    };
-    mockGetReleaseGroupTracks.mockResolvedValue([
-      {
-        id: "rec-0",
-        title: "Airbag",
-        trackNumber: 1,
-        discNumber: 1,
-        length: null,
-        popular: false,
-      },
-    ]);
-    mockGetReleaseGroupPreviews.mockResolvedValue({
-      "rec-0": { preview_url: "/clips/rec-0" },
+  describe("playing", () => {
+    const TRACKS = ["Airbag", "Paranoid Android"].map((title, index) => ({
+      id: `rec-${index}`,
+      title,
+      trackNumber: index + 1,
+      discNumber: 1,
+      length: 284000,
+      popular: false,
+    }));
+
+    beforeEach(() => {
+      setBaseUrl("http://server");
+      setAuthToken("session-token");
+      mockParams = {
+        mbid: "rg-ok",
+        title: "OK Computer",
+        artistName: "Radiohead",
+        artistMbid: "artist-mb",
+      };
+      mockGetReleaseGroupTracks.mockResolvedValue(TRACKS);
     });
-    mockGetAlbumCover.mockResolvedValue({
-      images: [{ front: true, image: "https://covers.example/ok.jpg" }],
+
+    afterEach(() => {
+      setAuthToken(null);
+      setBaseUrl("");
+      forgetPreviewSources();
     });
-    await render(
-      <QueryClientProvider client={client}>
-        <ReleaseDetailScreen />
-      </QueryClientProvider>,
-    );
 
-    const preview = await screen.findByLabelText("Preview Airbag");
-    await waitFor(() =>
-      expect(client.getQueryData(libraryKeys.albumCover("rg-ok"))).toBeTruthy(),
-    );
-    await fireEvent.press(preview);
+    async function renderPage() {
+      await render(
+        <QueryClientProvider client={client}>
+          <ReleaseDetailScreen />
+        </QueryClientProvider>,
+      );
+      await screen.findByLabelText("Paranoid Android, preview");
+    }
 
-    expect(mockToggle).toHaveBeenCalledWith("rec-0", "/clips/rec-0", {
-      title: "Airbag",
-      artist: "Radiohead",
-      album: "OK Computer",
-      artwork: "https://covers.example/ok.jpg",
+    it("queues the whole album from the row tapped, clip or not, with its cover", async () => {
+      mockGetReleaseGroupPreviews.mockResolvedValue({
+        "rec-0": { preview_url: "/clips/rec-0" },
+      });
+      mockGetAlbumCover.mockResolvedValue({
+        images: [{ front: true, image: "https://covers.example/ok.jpg" }],
+      });
+      await renderPage();
+      await waitFor(() =>
+        expect(
+          client.getQueryData(libraryKeys.albumCover("rg-ok")),
+        ).toBeTruthy(),
+      );
+
+      await fireEvent.press(screen.getByLabelText("Paranoid Android, preview"));
+
+      const [items, context, options] = mockStartQueue.mock.calls[0];
+      expect(items).toEqual([
+        expect.objectContaining({
+          id: "rec-0",
+          title: "Airbag",
+          artist: "Radiohead",
+          album: "OK Computer",
+          artwork: "https://covers.example/ok.jpg",
+          duration: 284,
+          trackMbid: "rec-0",
+          albumMbid: "rg-ok",
+          isPreview: true,
+          clipPath: "/clips/rec-0",
+        }),
+        expect.objectContaining({ id: "rec-1", isPreview: true }),
+      ]);
+      expect(context).toMatchObject({
+        albumTitle: "OK Computer",
+        artistName: "Radiohead",
+        albumMbid: "rg-ok",
+      });
+      expect(options).toEqual({ startId: "rec-1" });
     });
-  });
 
-  it("plays a compilation's clip under the song's own artist", async () => {
-    mockParams = {
-      mbid: "rg-va",
-      title: "Trip Hop Classics",
-      artistName: "Various Artists",
-    };
-    mockGetReleaseGroupTracks.mockResolvedValue([
-      {
-        id: "rec-0",
-        title: "Glory Box",
-        trackNumber: 1,
-        discNumber: 1,
-        length: null,
-        popular: false,
-        credits: [{ name: "Portishead", mbid: "ph", joinPhrase: "" }],
-      },
-    ]);
-    mockGetReleaseGroupPreviews.mockResolvedValue({
-      "rec-0": { preview_url: "/clips/rec-0" },
+    it.each([
+      { button: "Play OK Computer", shuffled: false },
+      { button: "Shuffle OK Computer", shuffled: true },
+    ])("$button queues the whole album", async ({ button, shuffled }) => {
+      await renderPage();
+
+      await fireEvent.press(screen.getByLabelText(button));
+
+      const [items, , options] = mockStartQueue.mock.calls[0];
+      expect(items.map(({ id }: { id: string }) => id)).toEqual([
+        "rec-0",
+        "rec-1",
+      ]);
+      expect(options).toEqual({ shuffled });
     });
-    await render(
-      <QueryClientProvider client={client}>
-        <ReleaseDetailScreen />
-      </QueryClientProvider>,
-    );
 
-    await fireEvent.press(await screen.findByLabelText("Preview Glory Box"));
+    it("plays a compilation's song under its own artist", async () => {
+      mockParams = {
+        mbid: "rg-va",
+        title: "Trip Hop Classics",
+        artistName: "Various Artists",
+      };
+      mockGetReleaseGroupTracks.mockResolvedValue([
+        {
+          ...TRACKS[0],
+          title: "Glory Box",
+          credits: [{ name: "Portishead", mbid: "ph", joinPhrase: "" }],
+        },
+      ]);
+      await render(
+        <QueryClientProvider client={client}>
+          <ReleaseDetailScreen />
+        </QueryClientProvider>,
+      );
 
-    expect(mockToggle).toHaveBeenCalledWith(
-      "rec-0",
-      "/clips/rec-0",
-      expect.objectContaining({
-        artist: "Portishead",
-        album: "Trip Hop Classics",
-      }),
-    );
+      await fireEvent.press(await screen.findByLabelText("Glory Box, preview"));
+
+      expect(mockStartQueue.mock.calls[0][0]).toEqual([
+        expect.objectContaining({
+          artist: "Portishead",
+          album: "Trip Hop Classics",
+        }),
+      ]);
+    });
+
+    it("tags every song but one the Library has", async () => {
+      mockLookupLibraryAlbums.mockResolvedValue({
+        "rg-ok": {
+          libraryAlbumId: "41",
+          libraryArtistId: "7",
+          status: "partial",
+          ownedTrackMbids: ["rec-0"],
+        },
+      });
+      await renderPage();
+
+      await waitFor(() =>
+        expect(screen.getAllByText("Preview")).toHaveLength(1),
+      );
+    });
   });
 
   it("says when the tracks can't load, and lists them once a retry works", async () => {

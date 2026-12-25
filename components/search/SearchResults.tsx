@@ -217,6 +217,7 @@ export function SearchResults({
       <SearchCatalogSongRow
         key={result.key}
         song={result.song}
+        onPress={() => songActions.playCatalog(result.song)}
         onOpenActions={() => songActions.openCatalogActions(result.song)}
         onQueue={(place) => songActions.queueCatalog(result.song, place)}
       />

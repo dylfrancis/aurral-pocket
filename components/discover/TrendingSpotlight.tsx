@@ -12,7 +12,13 @@ import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Card } from "@/components/ui/Card";
 import { PreviewTag } from "@/components/ui/PreviewTag";
 import { Text } from "@/components/ui/Text";
-import { Fonts } from "@/constants/theme";
+import { Fonts, UNPLAYABLE_OPACITY } from "@/constants/theme";
+import { useNoPreview } from "@/hooks/player/use-no-preview";
+import { useTrackPlayback } from "@/hooks/player/use-track-playback";
+import {
+  editorialPlayerId,
+  type EditorialTrackItem,
+} from "@/lib/discover/editorial-queue";
 import type { TrendingChartSong, TrendingSpotlight } from "@/lib/types/search";
 import { useColors } from "@/hooks/use-colors";
 
@@ -21,45 +27,50 @@ const LINE_HEIGHT = 56;
 const LINE_PAD = 6;
 
 type Props = {
-  song: TrendingChartSong;
+  item: EditorialTrackItem<TrendingChartSong>;
   spotlight: TrendingSpotlight | null;
-  isPlaying: boolean;
-  isLoading: boolean;
   /** While Go to Album or Go to Artist looks the page up by name. */
   isLookingUpLink: boolean;
-  onTogglePreview: () => void;
+  onPress: () => void;
   /** Opens the song's sheet from ⋯ and from a long press. */
   onOpenActions: () => void;
 };
 
 /** The No. 1 song. A tap plays it, as a chart row does. */
 export function TrendingSpotlightCard({
-  song,
+  item,
   spotlight,
-  isPlaying,
-  isLoading,
   isLookingUpLink,
-  onTogglePreview,
+  onPress,
   onOpenActions,
 }: Props) {
   const colors = useColors();
-  // As on the web: a single's album is named after it, so it says nothing new.
-  const showAlbum = !!song.albumName && song.albumName !== song.trackName;
-  const isClip = !song.owned && !!song.preview_url;
-  const playable = !!song.owned || isClip;
+  const { track: song } = item;
+  const { isPlaying, isLoading } = useTrackPlayback(editorialPlayerId(item));
+  const isPreview = !song.owned;
+  const { noPreview, orExplain } = useNoPreview(
+    isPreview
+      ? {
+          artist: song.artistName,
+          title: song.trackName,
+          durationMs: song.durationMs,
+        }
+      : null,
+  );
 
   return (
     <Card bordered style={styles.card}>
       <View style={styles.top}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`No. 1, ${song.trackName}, ${song.artistName}${isClip ? ", preview" : ""}`}
+          accessibilityLabel={`No. 1, ${song.trackName}, ${song.artistName}${isPreview ? ", preview" : ""}`}
           accessibilityValue={isPlaying ? { text: "Playing" } : undefined}
-          onPress={playable ? onTogglePreview : undefined}
+          onPress={() => orExplain(onPress)}
           onLongPress={onOpenActions}
           style={({ pressed }) => [
             styles.lead,
-            pressed && playable ? { opacity: 0.6 } : null,
+            noPreview ? { opacity: UNPLAYABLE_OPACITY } : null,
+            pressed ? { opacity: 0.6 } : null,
           ]}
         >
           <CoverArtImage
@@ -89,14 +100,9 @@ export function TrendingSpotlightCard({
             <Text variant="caption" numberOfLines={1}>
               {song.artistName}
             </Text>
-            {showAlbum ? (
-              <Text variant="caption" numberOfLines={1}>
-                {song.albumName}
-              </Text>
-            ) : null}
-            {isClip || isLoading || isLookingUpLink ? (
+            {isPreview || isLoading || isLookingUpLink ? (
               <View style={styles.status}>
-                {isClip ? <PreviewTag /> : null}
+                {isPreview ? <PreviewTag /> : null}
                 {isLoading || isLookingUpLink ? (
                   <ActivityIndicator size="small" color={colors.subtle} />
                 ) : null}

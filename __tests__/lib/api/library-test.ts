@@ -555,6 +555,8 @@ describe("getCanonicalLibraryPage", () => {
           title: "Wanted Track",
           albums: [{ albumId: 12, discNumber: 1, trackNumber: 5 }],
           files: [],
+          // MusicBrainz's length, which Aurral needs to find a whole preview.
+          metadata: { durationMs: 255386 },
           sources: ["lidarr"],
           available: false,
         },
@@ -580,7 +582,7 @@ describe("getCanonicalLibraryPage", () => {
         streamPath: null,
         streamFormat: null,
         bitrateKbps: null,
-        durationMs: null,
+        durationMs: 255386,
         sources: ["lidarr"],
         available: false,
         identityKey: "song:wanted",

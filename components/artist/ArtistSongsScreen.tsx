@@ -21,11 +21,12 @@ import {
   type ArtistSongOrder,
 } from "@/hooks/library/use-artist-song-list";
 import { offeredSort, sortsFor } from "@/hooks/library/use-library-view";
-import { usePlaySongs } from "@/hooks/library/use-play-songs";
+import { LIBRARY_SONGS, usePlaySongs } from "@/hooks/library/use-play-songs";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useSavedTrackIds } from "@/lib/offline/saved-library";
+import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import type { AlbumTrack } from "@/lib/types/library";
 
 type RouteParams = {
@@ -79,7 +80,15 @@ export function ArtistSongsScreen() {
   const queryClient = useQueryClient();
   const trackActions = useTrackActions({ showArtist: false });
   const queue = useQueueActions();
-  const playSongs = usePlaySongs();
+  const { artistId } = params;
+  const context = useMemo<PlayerAlbumContext>(
+    () => ({
+      ...LIBRARY_SONGS,
+      page: { pathname: "/artist/songs", params: { artistId } },
+    }),
+    [artistId],
+  );
+  const playSongs = usePlaySongs(context);
   useBackSwipeStrip();
 
   const [show, setShow] = useState<Show>(

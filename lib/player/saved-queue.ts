@@ -1,9 +1,15 @@
 import { fetch } from "expo/fetch";
-import { buildAuthenticatedUrl, customHeadersFor } from "@/lib/api/client";
+import {
+  authenticatedClipUrl,
+  buildAuthenticatedUrl,
+  customHeadersFor,
+} from "@/lib/api/client";
+import { clipSearchPath } from "@/lib/api/previews";
 import { isRecord } from "@/lib/is-record";
 import type { TrackFavorite } from "@/lib/api/library";
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import type { RepeatMode } from "@/lib/player/player";
+import { parseQueuePage } from "@/lib/player/queue-page";
 import type { RadioStation } from "@/lib/player/radio";
 import type {
   LibrarySongIds,
@@ -64,9 +70,15 @@ export type SavedTrack = {
   queueId?: string;
 };
 
+/** A queued song. A preview has where its clip is, and no stream. */
+export type SavedQueueTrack = Omit<SavedTrack, "streamPath"> & {
+  streamPath: string | null;
+  clipPath?: string;
+};
+
 export type SavedQueue = {
   /** The queue in play order, shuffle included. */
-  items: SavedTrack[];
+  items: SavedQueueTrack[];
   /** The album's own order, so unshuffle still works after a restore. */
   originalIds: string[];
   /** The ids here are each entry's queueEntryId, which tells copies apart. */
@@ -167,17 +179,18 @@ export function upgradeStreamPath(path: string): string {
     : path;
 }
 
-function parseTrack(raw: unknown): SavedTrack | null {
+function parseTrack(raw: unknown): SavedQueueTrack | null {
   if (!isRecord(raw)) return null;
-  if (!isString(raw.id) || !isString(raw.streamPath)) return null;
+  if (!isString(raw.id)) return null;
+  const paths = parsePaths(raw);
+  if (!paths) return null;
   return {
     id: raw.id,
     title: isString(raw.title) ? raw.title : "",
     artist: isString(raw.artist) ? raw.artist : "",
     album: isString(raw.album) ? raw.album : "",
     artwork: isString(raw.artwork) ? raw.artwork : null,
-    // A restored queue is written back with the new path.
-    streamPath: upgradeStreamPath(raw.streamPath),
+    ...paths,
     coverPath: isString(raw.coverPath) ? raw.coverPath : null,
     trackMbid: isString(raw.trackMbid) ? raw.trackMbid : null,
     artistMbid: isString(raw.artistMbid) ? raw.artistMbid : null,
@@ -205,6 +218,24 @@ function parseTrack(raw: unknown): SavedTrack | null {
   };
 }
 
+function parsePaths(
+  raw: Record<string, unknown>,
+): Pick<SavedQueueTrack, "streamPath" | "clipPath"> | null {
+  if (raw.isPreview === true) {
+    if (isString(raw.clipPath)) {
+      return { streamPath: null, clipPath: raw.clipPath };
+    }
+    // Saved by a version whose previews were a playlist job's stream.
+    return isString(raw.artist) && isString(raw.title)
+      ? { streamPath: null, clipPath: clipSearchPath(raw.artist, raw.title) }
+      : null;
+  }
+  // A restored queue is written back with the new path.
+  return isString(raw.streamPath)
+    ? { streamPath: upgradeStreamPath(raw.streamPath) }
+    : null;
+}
+
 function parseFavorite(raw: unknown): TrackFavorite | null {
   if (!isRecord(raw) || !isString(raw.key)) return null;
   const kind = TRACK_FAVORITE_KINDS.find((known) => known === raw.kind);
@@ -229,20 +260,38 @@ function parseAlbum(raw: unknown): PlayerAlbumContext | null {
     albumMbid: isString(raw.albumMbid) ? raw.albumMbid : null,
     artistMbid: isString(raw.artistMbid) ? raw.artistMbid : null,
     albumRef: isString(raw.albumRef) ? raw.albumRef : null,
+    page: parseQueuePage(raw.page),
   };
 }
 
+/** Null for a song with no file, such as a preview. */
 export function toSavedTrack(
   item: Omit<PlayerTrack, "url">,
 ): SavedTrack | null {
   if (!item.streamPath) return null;
+  return { ...savedFields(item), streamPath: item.streamPath };
+}
+
+function toSavedQueueTrack(item: PlayerTrack): SavedQueueTrack | null {
+  return item.clipPath
+    ? { ...savedFields(item), streamPath: null, clipPath: item.clipPath }
+    : toSavedTrack(item);
+}
+
+/** The queue's tracks as they're saved, without any that couldn't come back. */
+export function savedQueueTracks(items: PlayerTrack[]): SavedQueueTrack[] {
+  return items.map(toSavedQueueTrack).filter(isPresent);
+}
+
+function savedFields(
+  item: Omit<PlayerTrack, "url">,
+): Omit<SavedTrack, "streamPath"> {
   return {
     id: item.id,
     title: item.title,
     artist: item.artist,
     album: item.album,
     artwork: item.artwork,
-    streamPath: item.streamPath,
     coverPath: item.coverPath,
     trackMbid: item.trackMbid,
     artistMbid: item.artistMbid,
@@ -270,8 +319,12 @@ export function restorableTracks(saved: SavedQueue): PlayerTrack[] {
 }
 
 /** A saved track as the player queues it, with a URL for the current session. */
-export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
-  const url = buildAuthenticatedUrl(saved.streamPath);
+export function toPlayableTrack(saved: SavedQueueTrack): PlayerTrack | null {
+  const url = saved.streamPath
+    ? buildAuthenticatedUrl(saved.streamPath)
+    : saved.clipPath
+      ? authenticatedClipUrl(saved.clipPath)
+      : null;
   if (!url) return null;
   return {
     id: saved.id,
@@ -282,6 +335,7 @@ export function toPlayableTrack(saved: SavedTrack): PlayerTrack | null {
     url,
     artwork: saved.artwork,
     streamPath: saved.streamPath,
+    ...(saved.clipPath ? { clipPath: saved.clipPath } : {}),
     coverPath: saved.coverPath ?? null,
     trackMbid: saved.trackMbid ?? null,
     favorite: saved.favorite ?? null,

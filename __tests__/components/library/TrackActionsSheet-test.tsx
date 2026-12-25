@@ -514,7 +514,6 @@ describe("Go to Album and Go to Artist", () => {
     await renderSheet({
       item: CATALOG_CLIP,
       album: CATALOG_CONTEXT,
-      canSaveOffline: false,
     });
 
     expect(screen.getByRole("button", { name: "Go to Album" })).toBeDisabled();
@@ -589,7 +588,6 @@ describe("Go to Album and Go to Artist", () => {
       await renderSheet({
         item: CATALOG_CLIP,
         album: CATALOG_CONTEXT,
-        canSaveOffline: false,
       });
 
       const goToAlbum = await screen.findByRole("button", {
@@ -676,7 +674,6 @@ describe("Go to Album and Go to Artist", () => {
         target: {
           item: { ...PLAYLIST_JOB, albumMbid: "rg-ok-computer" },
           album: ALBUM,
-          canSaveOffline: false,
         },
       },
     ])("opens $song when it's saved on the phone", async ({ target }) => {
@@ -710,7 +707,6 @@ describe("Go to Album and Go to Artist", () => {
       await renderSheet({
         item: { ...PLAYLIST_JOB, albumMbid: "rg-ok-computer" },
         album: ALBUM,
-        canSaveOffline: false,
       });
 
       await fireEvent.press(
@@ -894,7 +890,7 @@ describe("Delete from Library", () => {
       if (offered) {
         expect(await screen.findByText("Delete from Library")).toBeTruthy();
       } else {
-        expect(await screen.findByText("Play Next")).toBeTruthy();
+        expect(await screen.findByText("Share…")).toBeTruthy();
         expect(screen.queryByText("Delete from Library")).toBeNull();
       }
     },

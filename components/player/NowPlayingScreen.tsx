@@ -60,12 +60,14 @@ import { Scrubber } from "@/components/player/Scrubber";
 import { SleepTimerChip } from "@/components/player/SleepTimerChip";
 import { SleepTimerSheet } from "@/components/player/SleepTimerSheet";
 import { ADD_MINUTES } from "@/components/player/sleep-timer-types";
+import { sourceMenuAction } from "@/components/player/source-menu-action";
 import { TrackMenu } from "@/components/player/TrackMenu";
 import type {
   TrackMenuAction,
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
 import { MarqueeText } from "@/components/ui/MarqueeText";
+import { PreviewTag } from "@/components/ui/PreviewTag";
 import { SongMarks } from "@/components/library/SongMarks";
 import { useIsTrackCached } from "@/lib/offline/audio-cache";
 import { useIsOffline } from "@/lib/offline/network";
@@ -92,6 +94,7 @@ import { useSongSave } from "@/hooks/offline/use-song-save";
 import { usePlayingTint } from "@/hooks/player/use-playing-cover";
 import { useDragToClose } from "@/hooks/player/use-drag-to-close";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
+import { useQueuePage } from "@/hooks/player/use-queue-page";
 import { useLyricsKeepAwake } from "@/hooks/player/use-lyrics-keep-awake";
 import {
   useRunningSleepTimer,
@@ -100,12 +103,9 @@ import {
 import { useSwipeToSkip } from "@/hooks/player/use-swipe-to-skip";
 import { useTrackLyrics } from "@/hooks/player/use-track-lyrics";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
-import {
-  useSongPages,
-  type SongPageHref,
-} from "@/hooks/library/use-song-pages";
+import { useSongPages } from "@/hooks/library/use-song-pages";
 import type { TrackFavorite } from "@/lib/api/library";
-import { inTab } from "@/lib/app-navigation";
+import { inTab, type PageHref } from "@/lib/app-navigation";
 import {
   addSleepMinutes,
   next,
@@ -120,6 +120,7 @@ import {
   useCurrentTrack,
   usePlaybackState,
   usePlayerModes,
+  useQueue,
   type RepeatMode,
 } from "@/lib/player/player";
 import {
@@ -304,6 +305,13 @@ export function NowPlayingScreen() {
   const pages = useSongPages(songPageLinks(track, null));
   const albumHref = pages.album?.href ?? null;
   const artistHref = pages.artist?.href ?? null;
+  // An Autoplay song comes after the queue's source, not from it.
+  const { album: queueSource } = useQueue();
+  const sourceAction =
+    queueSource?.page && !track?.autoplay
+      ? sourceMenuAction(queueSource.page)
+      : null;
+  const sourcePage = useQueuePage(sourceAction ? queueSource : null);
 
   // The player sits over the tabs, so it must go before a page can show. The
   // pages open in the Library tab: a bare /artist/[mbid] resolves into
@@ -311,7 +319,7 @@ export function NowPlayingScreen() {
   // taps must not stack duplicate pages. On Android, Settings can
   // sit between the player and the tabs, so it pops back down to the tabs.
   const leaveFor = useCallback(
-    (page: SongPageHref) =>
+    (page: PageHref) =>
       leave(() => {
         const href = inTab(TAB_GROUPS.library, page);
         if (IS_ANDROID) {
@@ -369,6 +377,7 @@ export function NowPlayingScreen() {
   if (artistHref) {
     menuActions.push({ id: "artist", title: "Go to Artist" });
   }
+  if (sourceAction && sourcePage) menuActions.push(sourceAction);
   const share = useShareSheet();
   // The link comes from the server.
   const offline = useIsOffline();
@@ -400,7 +409,7 @@ export function NowPlayingScreen() {
   const allSleepChoices = useSleepChoices(() => setShowSleepSheet(true));
   // Aurral can't stop another device for it, and a clip is over in seconds.
   const sleepChoices =
-    track && !track.isPreview && !controlled ? allSleepChoices : undefined;
+    track && !track.isClip && !controlled ? allSleepChoices : undefined;
   const sleepTimer = useRunningSleepTimer(track);
 
   const onMenuAction = (id: TrackMenuActionId) => {
@@ -436,6 +445,8 @@ export function NowPlayingScreen() {
       openAlbum();
     } else if (id === "artist") {
       openArtist();
+    } else if (id === "source") {
+      if (sourcePage) leaveFor(sourcePage);
     } else if (id === "share") {
       if (shareTarget) share.open(shareTarget);
     }
@@ -550,7 +561,7 @@ export function NowPlayingScreen() {
               entering={SWAP_FADE}
               style={[styles.queue, sideMargins]}
             >
-              <QueueList />
+              <QueueList onOpenPage={leaveFor} />
             </Animated.View>
           )}
 
@@ -582,7 +593,11 @@ export function NowPlayingScreen() {
                   <View style={[styles.actionSlot, styles.actionSlotStart]}>
                     {favorite}
                   </View>
-                  {track?.conversionFailed ? (
+                  {track.isPreview ? (
+                    <View style={styles.fileQualityCentered}>
+                      <PreviewTag color={colors.subtle} />
+                    </View>
+                  ) : track.conversionFailed ? (
                     <Text
                       variant="caption"
                       numberOfLines={1}
@@ -590,10 +605,10 @@ export function NowPlayingScreen() {
                     >
                       Couldn’t transcode
                     </Text>
-                  ) : track?.converting ? (
+                  ) : track.converting ? (
                     // Its format isn't known until the converted file arrives.
                     <View
-                      style={styles.fileQualityPending}
+                      style={styles.fileQualityCentered}
                       accessible
                       accessibilityLabel="Transcoding"
                     >
@@ -1213,7 +1228,7 @@ const styles = StyleSheet.create({
   fileQualityText: {
     flexShrink: 1,
   },
-  fileQualityPending: {
+  fileQualityCentered: {
     flex: 1,
     alignItems: "center",
   },

@@ -88,7 +88,7 @@ extension TrackPlayerCore {
 
     // If nothing is playing yet, do a full load
     guard isCasting || player?.currentItem != nil else {
-      updatePlayerQueue(tracks: playlist.tracks)
+      if !keepTrackAwaitingURL(in: playlist.tracks) { updatePlayerQueue(tracks: playlist.tracks) }
       checkUpcomingTracksForUrls(lookahead: lookaheadCount)
       return
     }
@@ -103,6 +103,16 @@ extension TrackPlayerCore {
       rebuildAVQueueFromCurrentPosition()
     }
     checkUpcomingTracksForUrls(lookahead: lookaheadCount)
+  }
+
+  /// A current track still waiting for its URL has no player item. A full load would leave it for
+  /// the first track, so it keeps its place, or gives it to the next track if it was removed.
+  private func keepTrackAwaitingURL(in tracks: [TrackItem]) -> Bool {
+    guard !tracks.isEmpty, let current = getCurrentTrack(), !hasPlaybackURL(current) else { return false }
+    if assignCurrentTracks(tracks) == .removed, currentTemporaryType == .none {
+      _ = rebuildQueueFromPlaylistIndex(index: min(currentTrackIndex + 1, currentTracks.count - 1))
+    }
+    return true
   }
 
   func playNextOnQueue(trackId: String) throws {

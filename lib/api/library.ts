@@ -193,7 +193,7 @@ function canonicalTrackToTrack(
         : null,
     streamFormat: file?.format ?? null,
     bitrateKbps: bitrate > 0 ? Math.round(bitrate / 1000) : null,
-    durationMs: file?.durationMs ?? null,
+    durationMs: file?.durationMs ?? item.metadata?.durationMs ?? null,
     sources: item.sources,
     available: streamable,
     artistName: item.artistName,
@@ -677,6 +677,38 @@ export type TrackDownloadResult = {
 /** Ask Aurral to add one song to the Library, as the web's Add to Library does. */
 export async function requestTrackDownload(track: TrackDownloadRequest) {
   return api.post<TrackDownloadResult>("/library/downloads/track", track);
+}
+
+export type OwnedTrackLookup = Pick<
+  TrackDownloadRequest,
+  | "artistName"
+  | "trackName"
+  | "albumName"
+  | "albumMbid"
+  | "artistMbid"
+  | "trackMbid"
+  | "durationMs"
+>;
+
+/** The Library's own copy of a song, or null when it has none. */
+export async function getOwnedTrack(
+  track: OwnedTrackLookup,
+): Promise<LibraryQueueTrack | null> {
+  const { owned } = await api.get<{ owned: LibraryQueueTrack | null }>(
+    "/library/downloads/track",
+    {
+      params: {
+        artistName: track.artistName,
+        trackName: track.trackName,
+        albumName: track.albumName || undefined,
+        albumMbid: track.albumMbid || undefined,
+        artistMbid: track.artistMbid || undefined,
+        trackMbid: track.trackMbid || undefined,
+        durationMs: track.durationMs ? Math.round(track.durationMs) : undefined,
+      },
+    },
+  );
+  return owned;
 }
 
 /** A song a Library download is fetching. */

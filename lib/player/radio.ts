@@ -1,4 +1,5 @@
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
+import { stationPage } from "@/lib/player/queue-page";
 import {
   libraryIdsOf,
   type PlayerAlbumContext,
@@ -55,7 +56,10 @@ export function radioExclude(items: PlayerTrack[]): string[] {
 }
 
 /** Each track carries its own album, so the station's context names only it. */
-export function radioContext(station: RadioStation): PlayerAlbumContext {
+export function radioContext(
+  station: RadioStation,
+  first: PlayerTrack | null = null,
+): PlayerAlbumContext {
   return {
     albumTitle: `${station.label} Radio`,
     artistName: "",
@@ -63,5 +67,6 @@ export function radioContext(station: RadioStation): PlayerAlbumContext {
     artworkUrl: null,
     albumMbid: null,
     artistMbid: null,
+    page: stationPage(station, first),
   };
 }

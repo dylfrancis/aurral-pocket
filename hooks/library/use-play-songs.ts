@@ -14,6 +14,7 @@ export const LIBRARY_SONGS: PlayerAlbumContext = {
   artworkUrl: null,
   albumMbid: null,
   artistMbid: null,
+  page: { pathname: "/songs", params: {} },
 };
 
 /**

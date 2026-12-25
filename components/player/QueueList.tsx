@@ -51,7 +51,9 @@ import { Text } from "@/components/ui/Text";
 import { ThemedHost } from "@/components/ui/ThemedHost";
 import { Fonts } from "@/constants/theme";
 import { toastNotSaved } from "@/hooks/offline/toast-not-saved";
+import { useQueuePage } from "@/hooks/player/use-queue-page";
 import { useSwipeToRemove } from "@/hooks/player/use-swipe-to-remove";
+import type { PageHref } from "@/lib/app-navigation";
 import { useCanPlayNow } from "@/lib/offline/saved-library";
 import {
   clearFromQueue,
@@ -86,7 +88,12 @@ type QueueRow =
   | { kind: "heading"; section: QueueSection; count: number };
 
 /** What plays next, section by section. */
-export function QueueList() {
+export function QueueList({
+  onOpenPage,
+}: {
+  /** From a tap on the heading that names where the queue came from. */
+  onOpenPage: (page: PageHref) => void;
+}) {
   const { items, currentId, album } = useQueue();
   const upNext = useMemo(() => upNextOf(items, currentId), [items, currentId]);
   // A move shows at once, until the player has made it; without this the list
@@ -112,13 +119,20 @@ export function QueueList() {
   const sourceTitle = album?.albumTitle
     ? `Next from ${album.albumTitle}`
     : "Up Next";
+  const sourcePage = useQueuePage(album?.albumTitle ? album : null);
+  const hasSourcePage = sourcePage !== null;
   const menuGate = useRowMenuGate();
   // The row actions read the list as last shown, so they stay the same from
   // render to render, and a change re-renders only the rows it touches.
-  const latest = useRef({ upNext, shown });
+  const latest = useRef({ upNext, shown, sourcePage });
   useLayoutEffect(() => {
-    latest.current = { upNext, shown };
+    latest.current = { upNext, shown, sourcePage };
   });
+
+  const openSource = useCallback(() => {
+    const page = latest.current.sourcePage;
+    if (page) onOpenPage(page);
+  }, [onOpenPage]);
 
   const move = useCallback((item: PlayerTrack, next: UpNext) => {
     const edit = ++editCount.current;
@@ -222,6 +236,7 @@ export function QueueList() {
           <SongsHeading
             title={sourceTitle}
             count={row.count}
+            onOpen={hasSourcePage ? openSource : undefined}
             onClear={clearSource}
           />
         );
@@ -242,6 +257,8 @@ export function QueueList() {
     [
       menuGate,
       sourceTitle,
+      hasSourcePage,
+      openSource,
       playNext,
       moveToEnd,
       remove,
@@ -267,6 +284,7 @@ export function QueueList() {
         <SongsHeading
           title={sourceTitle}
           count={shown.source.length}
+          onOpen={hasSourcePage ? openSource : undefined}
           onClear={clearSource}
           isTop
         />
@@ -407,40 +425,58 @@ function QueueEmptyRow() {
 function SongsHeading({
   title,
   count,
+  onOpen,
   onClear,
   isTop = false,
 }: {
   title: string;
   count: number;
+  /** Opens the page the heading names. Omitted, the heading is plain text. */
+  onOpen?: () => void;
   onClear: () => void;
   isTop?: boolean;
 }) {
   const colors = usePlayerColors();
   const textStyle = [styles.queueHeadingText, { color: colors.text }];
+  const label =
+    count > 0 ? `${title}, ${count} ${count === 1 ? "song" : "songs"}` : title;
+  const words = (
+    <>
+      <Text
+        variant="subtitle"
+        numberOfLines={1}
+        style={[textStyle, styles.headingName]}
+      >
+        {title}
+      </Text>
+      {count > 0 && (
+        <Text variant="subtitle" style={textStyle}>
+          {`(${count})`}
+        </Text>
+      )}
+    </>
+  );
   return (
     <View style={[styles.headingRow, isTop && styles.topHeading]}>
-      <View
-        style={styles.headingTitle}
-        accessible
-        accessibilityLabel={
-          count > 0
-            ? `${title}, ${count} ${count === 1 ? "song" : "songs"}`
-            : title
-        }
-      >
-        <Text
-          variant="subtitle"
-          numberOfLines={1}
-          style={[textStyle, styles.headingName]}
+      {onOpen ? (
+        <Pressable
+          onPress={onOpen}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          style={({ pressed }) => [
+            styles.headingTitle,
+            pressed && styles.pressed,
+          ]}
         >
-          {title}
-        </Text>
-        {count > 0 && (
-          <Text variant="subtitle" style={textStyle}>
-            {`(${count})`}
-          </Text>
-        )}
-      </View>
+          {words}
+          <AppIcon name="chevronForward" size={18} color={colors.subtle} />
+        </Pressable>
+      ) : (
+        <View style={styles.headingTitle} accessible accessibilityLabel={label}>
+          {words}
+        </View>
+      )}
       {count > 0 && (
         <Pressable
           onPress={onClear}
@@ -691,6 +727,7 @@ const styles = StyleSheet.create({
   headingTitle: {
     flexShrink: 1,
     flexDirection: "row",
+    alignItems: "center",
     gap: 5,
   },
   headingName: {

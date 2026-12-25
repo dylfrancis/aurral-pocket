@@ -413,7 +413,7 @@ describe("loadCarList", () => {
     );
   });
 
-  it("leaves a playlist's songs that aren't downloaded out of its list and queue", async () => {
+  it("lists and queues a playlist's songs that aren't downloaded as previews", async () => {
     (getFlowStatus as jest.Mock).mockResolvedValue({
       staticPlaylists: [{ id: "pl-1", name: "Road Trip" }],
       flows: [],
@@ -426,10 +426,13 @@ describe("loadCarList", () => {
     const list = await loadCarList("playlist:pl-1");
     await list.shuffle?.();
 
-    expect(list.rows.map(({ id }) => id)).toEqual(["a"]);
+    expect(list.rows.map(({ id }) => id)).toEqual(["a", "s"]);
     expect(startQueue).toHaveBeenCalledWith(
       queryClient,
-      [expect.objectContaining({ id: "a" })],
+      [
+        expect.objectContaining({ id: "a" }),
+        expect.objectContaining({ id: "s", isPreview: true }),
+      ],
       expect.objectContaining({ albumTitle: "Road Trip" }),
       { shuffled: true },
     );

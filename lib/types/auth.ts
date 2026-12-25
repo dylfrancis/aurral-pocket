@@ -45,6 +45,7 @@ export type ServerFeature =
   | "oidcAppRedirect"
   | "streamFlac"
   | "streamMp4"
+  | "fullPreviews"
   | "communityPlaylists"
   | "nativePlaylists"
   | "editorialCatalog"
@@ -97,7 +98,6 @@ export type ServerFeature =
   | "pluginSearch"
   | "pluginPlayerControl"
   // Reviewed, not adopted: playback and discovery extras pocket doesn't offer.
-  | "fullPreviews"
   | "trackDownloadPrepare"
   | "smartRepeat"
   | "queueResolution"

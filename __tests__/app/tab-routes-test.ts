@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { QUEUE_PAGES } from "@/lib/player/queue-page";
 import { TAB_GROUPS, TAB_IDS } from "@/lib/tab-bar";
 import {
   TABS_DIR as TABS,
@@ -47,6 +48,15 @@ it("Library has every page Discover opens", () => {
   const missing = routesIn("(discover)")
     .filter((path) => path !== "_layout.tsx" && path !== "index.tsx")
     .filter((path) => !library.includes(path));
+  expect(missing).toEqual([]);
+});
+
+// "Next from …" in the queue opens its page in the Library tab.
+it("Library has every page a queue can start from", () => {
+  const library = routesIn("(library)");
+  const missing = QUEUE_PAGES.map((path) =>
+    path === "/" ? "index.tsx" : `${path.slice(1)}.tsx`,
+  ).filter((path) => !library.includes(path));
   expect(missing).toEqual([]);
 });
 

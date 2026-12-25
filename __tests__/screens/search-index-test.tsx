@@ -1,10 +1,4 @@
 let mockSearchLayout: { id: string; enabled: boolean }[] | null = null;
-// Its own suite covers how a clip plays and what happens when it can't load.
-jest.mock("@/lib/player/preview-watch", () => ({
-  playPreview: jest.fn(() => Promise.resolve()),
-  stopPreview: jest.fn(),
-}));
-
 jest.mock("@react-native-async-storage/async-storage", () => ({
   __esModule: true,
   default: {
@@ -79,19 +73,8 @@ jest.mock("@/lib/api/flow", () => ({
 
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
-  playItem: jest.fn(() => Promise.resolve()),
-  pause: jest.fn(),
-  pauseClip: jest.fn(),
-  resume: jest.fn(),
   useCurrentTrack: () => null,
   usePlaybackState: () => "stopped",
-  usePlayerStatus: () => ({
-    currentId: null,
-    isPlaying: false,
-    isPaused: false,
-    isBuffering: false,
-    progress: 0,
-  }),
 }));
 
 const mockUser = { id: 1 };
@@ -240,7 +223,6 @@ import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { getFlowStatus } from "@/lib/api/flow";
 import { getEditorialShelf, getMadeForYou } from "@/lib/api/search";
 import { playQueueFrom } from "@/lib/player/player";
-import { playPreview } from "@/lib/player/preview-watch";
 import { flowKeys, searchKeys } from "@/lib/query-keys";
 import type { FlowStatusSnapshot, SharedPlaylist } from "@/lib/types/flow";
 import type {
@@ -263,7 +245,6 @@ const mockUseTagSuggestions = useTagSuggestions as jest.Mock;
 const mockUseLibraryLookup = useLibraryLookup as jest.Mock;
 const mockUseLibrarySearch = useLibrarySearch as jest.Mock;
 const mockPlayQueueFrom = playQueueFrom as jest.Mock;
-const mockPlayPreview = playPreview as jest.Mock;
 const mockGetMadeForYou = getMadeForYou as jest.Mock;
 const mockGetEditorialShelf = getEditorialShelf as jest.Mock;
 const mockGetFlowStatus = getFlowStatus as jest.Mock;
@@ -300,6 +281,7 @@ function catalogSong(
     artistMbid: null,
     coverUrl: null,
     inLibrary: false,
+    durationMs: 200_000,
   };
 }
 
@@ -498,20 +480,26 @@ describe("SearchScreen", () => {
     await renderSearch();
     await typeQuery("creep");
 
-    expect(screen.getAllByText(/ · /).map((row) => row.props.children)).toEqual(
-      ["Radiohead · OK Computer", "TLC · CrazySexyCool"],
-    );
+    expect(
+      screen.getAllByText(/^(Radiohead|TLC)$/).map((row) => row.props.children),
+    ).toEqual(["Radiohead", "TLC"]);
     expect(screen.getAllByText("Preview")).toHaveLength(1);
     expect(screen.queryByText("Creep (Acoustic)")).toBeNull();
 
-    await fireEvent.press(screen.getByText("TLC · CrazySexyCool"));
-    expect(mockPlayPreview).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "preview:rec-tlc",
-        url: "http://server/api/deezer/preview?artist=TLC&track=Creep&token=token",
-      }),
+    await fireEvent.press(screen.getByText("TLC"));
+    // Only the tapped song, as for the Library's.
+    expect(mockPlayQueueFrom).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          id: "preview:rec-tlc",
+          artist: "TLC",
+          duration: 200,
+          isPreview: true,
+        }),
+      ],
+      "preview:rec-tlc",
+      expect.anything(),
     );
-    expect(mockPlayQueueFrom).not.toHaveBeenCalled();
 
     await fireEvent.press(
       screen.getAllByLabelText("More actions for Creep")[1],

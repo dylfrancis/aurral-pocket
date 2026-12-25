@@ -7,6 +7,9 @@ export const Radius = {
   round: 9999,
 };
 
+/** A song's row while it can't play. */
+export const UNPLAYABLE_OPACITY = 0.4;
+
 /** Weight-only styles for the platform system font. Spread into a text style. */
 export const Fonts = {
   regular: { fontWeight: "400" },

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { TrackPlayer, useNowPlaying } from "react-native-nitro-player";
+import { TrackPlayer } from "react-native-nitro-player";
 // Internal to the engine; player.ts says why the facade reaches into it.
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 import { IS_ANDROID } from "@/constants/platform";
@@ -48,6 +48,11 @@ export const listenerPauseListeners = createListeners();
 /** A track moved past, or paused on, because its conversion never came. */
 export type ConversionFailure = { track: PlayerTrack; paused: boolean };
 export const conversionFailedListeners = createListeners<[ConversionFailure]>();
+/** A preview moved past, or paused on, because Aurral has nothing to play. */
+export type PreviewMissing = { track: PlayerTrack; paused: boolean };
+export const previewMissingListeners = createListeners<[PreviewMissing]>();
+/** The preview the player is on has its source, by queue entry. */
+export const previewLoadingListeners = createListeners<[entryId: string]>();
 /** A track passed over, or paused on, because its file is gone. */
 export type MissingFile = { track: PlayerTrack; paused: boolean };
 export const missingFileListeners = createListeners<[MissingFile]>();
@@ -99,6 +104,22 @@ export function onPlaybackStateChange(
 export function onPlaybackFailed(listener: () => void): () => void {
   wireEngineEvents();
   return playbackFailedListeners.add(listener);
+}
+
+/** Hear about a preview the player found nothing to play for. Returns unsubscribe. */
+export function onPreviewMissing(
+  listener: Listener<PreviewMissing>,
+): () => void {
+  return previewMissingListeners.add(listener);
+}
+
+/**
+ * Hear each time the player is given a preview's stream or clip to play, for
+ * the watch on whether it's heard. Returns unsubscribe.
+ */
+export function onPreviewLoading(listener: Listener<string>): () => void {
+  wireEngineEvents();
+  return previewLoadingListeners.add(listener);
 }
 
 /**
@@ -363,58 +384,9 @@ export function shownPosition(): number {
   return remotePlayer ? remotePosition(remotePlayer.anchor) : currentPosition();
 }
 
-export type PlayerStatus = {
-  /** The id of the queued item that is loaded, or null when nothing is. */
-  currentId: string | null;
-  isPlaying: boolean;
-  isBuffering: boolean;
-  /**
-   * Paused mid-item, so resume continues it. A finished item is not paused —
-   * it sits stopped at its end, and resuming there produces silence. Reload
-   * instead when every flag is false.
-   */
-  isPaused: boolean;
-  /** How far through the item, from 0 to 1. Zero while the length is unknown. */
-  progress: number;
-};
-
-export function usePlayerStatus(): PlayerStatus {
-  const state = useNowPlaying();
-  const remote = useSyncExternalStore(
-    subscribeControlled,
-    remotePlayerShown,
-    remotePlayerShown,
-  );
-  const remoteTrack = useCurrentTrack();
-  const remoteState = usePlaybackState();
-  const remoteProgressNow = useProgress();
-  if (remote) {
-    return {
-      // The song's own id, which a clip is started by.
-      currentId: remoteTrack?.id ?? null,
-      isPlaying: remoteState === "playing",
-      isBuffering: remoteState === "buffering",
-      isPaused: remoteState === "paused",
-      progress:
-        remoteProgressNow.duration > 0
-          ? remoteProgressNow.position / remoteProgressNow.duration
-          : 0,
-    };
-  }
-  return {
-    currentId: state.currentTrack?.id ?? null,
-    isPlaying: state.currentState === "playing",
-    isBuffering: state.currentState === "buffering",
-    isPaused: state.currentState === "paused",
-    progress:
-      state.totalDuration > 0 ? state.currentPosition / state.totalDuration : 0,
-  };
-}
-
 /*
- * The hooks below each subscribe to one kind of change. usePlayerStatus
- * re-renders its consumer on every progress tick; these do not. The player
- * bar and transport controls read track, state, queue, and modes, so a tick
+ * The hooks below each subscribe to one kind of change. The player bar and
+ * transport controls read track, state, queue, and modes, so a progress tick
  * only reaches the components that display progress.
  */
 

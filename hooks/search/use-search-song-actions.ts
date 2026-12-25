@@ -7,19 +7,27 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { cachedAlbumCover } from "@/hooks/player/queue-covers";
-import { playQueueFrom } from "@/lib/player/player";
 import {
+  playQueueFrom,
+  togglePlayback,
+  useCurrentTrack,
+} from "@/lib/player/player";
+import {
+  isSongOf,
   searchTrackContext,
   searchTrackToPlayerTrack,
 } from "@/lib/player/track-item";
 import { catalogSongRequest } from "@/lib/library-downloads";
-import { catalogSongClip, catalogSongContext } from "@/lib/search-results";
+import {
+  catalogSongPreviewId,
+  catalogSongContext,
+  catalogSongItem,
+} from "@/lib/search-results";
 import type { CatalogSong, LibrarySearchTrack } from "@/lib/types/search";
 
 /**
- * A Library song in search results plays on its own, as on the web, and
- * Autoplay carries on after it. A catalog song's actions act on its clip, as a
- * Top Tracks clip's do.
+ * A song in search results plays on its own, as on the web, and Autoplay
+ * carries on after it. A catalog song plays and queues as its preview.
  */
 export function useSearchSongActions() {
   const queryClient = useQueryClient();
@@ -46,6 +54,25 @@ export function useSearchSongActions() {
     [playerItem],
   );
 
+  const current = useCurrentTrack();
+  const playCatalog = useCallback(
+    (song: CatalogSong) => {
+      // The song already playing pauses or resumes instead.
+      if (isSongOf(current, catalogSongPreviewId(song))) {
+        void togglePlayback();
+        return;
+      }
+      void playOrExplain(async () => {
+        const item = catalogSongItem(song);
+        return (
+          item !== null &&
+          playQueueFrom([item], item.id, catalogSongContext(song))
+        );
+      });
+    },
+    [current],
+  );
+
   const openActions = useCallback(
     (track: LibrarySearchTrack) => {
       const { item, album } = playerItem(track);
@@ -57,10 +84,8 @@ export function useSearchSongActions() {
   const openCatalogActions = useCallback(
     (song: CatalogSong) =>
       // Built at the tap: the URL carries the session token.
-      openItem(catalogSongClip(song), catalogSongContext(song), {
+      openItem(catalogSongItem(song), catalogSongContext(song), {
         title: song.title,
-        // A clip is only a cut of the song, not a file to keep.
-        canSaveOffline: false,
         libraryRequest: { request: catalogSongRequest(song) },
       }),
     [openItem],
@@ -76,7 +101,7 @@ export function useSearchSongActions() {
   );
   const queueCatalog = useCallback(
     (song: CatalogSong, place: QueuePlace) => {
-      const item = catalogSongClip(song);
+      const item = catalogSongItem(song);
       if (item)
         void queueSong({ item, album: catalogSongContext(song) }, place);
     },
@@ -85,6 +110,7 @@ export function useSearchSongActions() {
 
   return {
     play,
+    playCatalog,
     openActions,
     openCatalogActions,
     queue,

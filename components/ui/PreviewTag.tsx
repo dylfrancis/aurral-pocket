@@ -3,13 +3,19 @@ import { Text } from "@/components/ui/Text";
 import { Fonts, Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
-/** Beside a song's title: it plays a thirty-second clip, not a Library file. */
-export function PreviewTag() {
+/** On a song the Library doesn't have, which plays a preview of it. */
+export function PreviewTag({
+  color,
+}: {
+  /** For a background other than the theme's. */
+  color?: string;
+}) {
   const colors = useColors();
+  const drawn = color ?? colors.subtle;
 
   return (
-    <View style={[styles.tag, { borderColor: colors.subtle }]}>
-      <Text variant="caption" style={[styles.label, { color: colors.subtle }]}>
+    <View style={[styles.tag, { borderColor: drawn }]}>
+      <Text variant="caption" style={[styles.label, { color: drawn }]}>
         Preview
       </Text>
     </View>

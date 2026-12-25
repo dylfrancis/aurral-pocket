@@ -45,13 +45,11 @@ jest.mock("@/lib/api/library", () => ({
 
 jest.mock("@/lib/player/player", () => ({
   pause: jest.fn(),
-  pauseClip: jest.fn(),
   playItem: jest.fn(),
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   resume: jest.fn(),
   useCurrentTrack: () => null,
   usePlaybackState: () => "stopped",
-  usePlayerStatus: () => ({}),
 }));
 
 jest.mock("@/components/library/PlayingBars", () => ({
@@ -432,7 +430,7 @@ describe("FlowDetailScreen", () => {
     expect(screen.getByText("Artist b · Trending this week")).toBeTruthy();
   });
 
-  it("names the album when every track has the same reason", async () => {
+  it("names only the artist when every track has the same reason", async () => {
     serve({
       jobs: [
         job("a", { reason: "Trending this week" }),
@@ -442,7 +440,7 @@ describe("FlowDetailScreen", () => {
 
     await open();
 
-    expect(screen.getByText("Artist a · Album a")).toBeTruthy();
+    expect(screen.getByText("Artist a")).toBeTruthy();
   });
 
   it("lists failed and cancelled tracks, and retries one from its menu", async () => {
@@ -486,8 +484,7 @@ describe("FlowDetailScreen", () => {
     await open();
 
     expect(screen.queryByText(/^Download \d/)).toBeNull();
-    // Retry was all the failed track had.
-    expect(screen.queryByLabelText("More actions for Track b")).toBeNull();
+    expect(await sheetAction("Track b", "Retry Download")).toBeNull();
     expect(await sheetAction("Track s", "Download")).toBeNull();
     expect(await sheetAction("Track d", "Restart Download")).toBeNull();
     expect(screen.getByRole("button", { name: "Stop Download" })).toBeTruthy();
@@ -498,7 +495,7 @@ describe("FlowDetailScreen", () => {
       serve({ jobs: [job("a"), job("s", { status: "saved" })] });
     });
 
-    it("previews one alongside the downloaded tracks, without counting a play", async () => {
+    it("previews one alongside the downloaded tracks", async () => {
       await open();
       expect(screen.getByText("Not downloaded")).toBeTruthy();
 
@@ -507,28 +504,28 @@ describe("FlowDetailScreen", () => {
       const [items, startId] = mockPlayQueueFrom.mock.calls[0];
       expect(items.map((item: { id: string }) => item.id)).toEqual(["a", "s"]);
       expect(startId).toBe("s");
-      expect(items[0].recordHistory).not.toBe(false);
-      expect(items[1].recordHistory).toBe(false);
+      expect(items[1]).toMatchObject({ isPreview: true });
     });
 
-    it.each([
-      ["skips them once a pick is downloaded", [job("a")], ["a"]],
-      ["plays them while nothing is downloaded", [], ["s", "t"]],
-    ])("%s", async (_, downloaded, queued) => {
+    it("plays them in their places among the downloaded ones", async () => {
       serve({
         jobs: [
           job("s", { status: "saved" }),
-          ...downloaded,
+          job("a"),
           job("t", { status: "saved" }),
         ],
       });
-      await renderPage();
+      await open();
 
-      await fireEvent.press(await screen.findByText("Play"));
+      await fireEvent.press(screen.getByText("Play"));
 
       const [items, startId] = mockPlayQueueFrom.mock.calls[0];
-      expect(items.map((item: { id: string }) => item.id)).toEqual(queued);
-      expect(startId).toBe(queued[0]);
+      expect(items.map((item: { id: string }) => item.id)).toEqual([
+        "s",
+        "a",
+        "t",
+      ]);
+      expect(startId).toBe("s");
     });
 
     it("downloads one from its menu", async () => {
@@ -601,13 +598,13 @@ describe("FlowDetailScreen", () => {
   });
 
   describe("playing", () => {
-    it("queues the ready tracks under the flow's name", async () => {
+    it("queues its tracks under the flow's name", async () => {
       await open();
 
       await fireEvent.press(screen.getByText("Play"));
 
       const [items, startId, context] = mockPlayQueueFrom.mock.calls[0];
-      expect(items.map((item: { id: string }) => item.id)).toEqual(["a"]);
+      expect(items.map((item: { id: string }) => item.id)).toEqual(["a", "b"]);
       expect(startId).toBe("a");
       expect(context).toMatchObject({ albumTitle: "Chill" });
     });

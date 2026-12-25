@@ -134,11 +134,11 @@ function titleColor(title: string) {
 }
 
 describe("Library › Songs", () => {
-  it("lists the playable songs, each with its album's artist and title", async () => {
+  it("lists the playable songs, each with its artist", async () => {
     await openSongs();
 
-    expect(screen.getAllByText("Radiohead · Kid A")).toHaveLength(2);
-    expect(screen.getByText("Local Band · Garage Tape")).toBeTruthy();
+    expect(screen.getAllByText("Radiohead")).toHaveLength(2);
+    expect(screen.getByText("Local Band")).toBeTruthy();
     expect(mockGetCanonicalLibraryPage).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "tracks", availableOnly: true }),
     );

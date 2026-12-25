@@ -94,6 +94,7 @@ export async function searchCatalog(
       albumMbid: song.albumMbid ?? null,
       artistMbid: song.artistMbid ?? null,
       coverUrl: song.coverUrl ?? null,
+      durationMs: song.durationMs ?? null,
       inLibrary: song.inLibrary,
     })),
   };

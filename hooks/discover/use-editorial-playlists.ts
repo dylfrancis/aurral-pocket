@@ -157,7 +157,7 @@ export function useAddEditorialPlaylist(
  * Deezer tracks carry no MBIDs, so a tap looks them up first. As on the web, an
  * album that can't be found opens its artist instead.
  */
-export function useEditorialTrackLinks(onLeave: () => void, active = true) {
+export function useEditorialTrackLinks(active = true) {
   const router = useRouter();
   const openArtistPage = useOpenArtist();
   const navigation = useNavigation();
@@ -209,7 +209,6 @@ export function useEditorialTrackLinks(onLeave: () => void, active = true) {
           return;
         }
 
-        onLeave();
         if (albumName && albumMbid) {
           router.push({
             pathname: "/release/[mbid]",
@@ -237,7 +236,7 @@ export function useEditorialTrackLinks(onLeave: () => void, active = true) {
         setLookupRowId(null);
       }
     },
-    [navigation, onLeave, queryClient, router, openArtistPage],
+    [navigation, queryClient, router, openArtistPage],
   );
 
   const openArtist = useCallback(

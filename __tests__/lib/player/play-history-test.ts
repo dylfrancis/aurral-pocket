@@ -370,8 +370,7 @@ describe("startPlayHistory", () => {
     expect(mockRecord).not.toHaveBeenCalled();
   });
 
-  // A preview clip is a 30-second sample the user did not choose to hear.
-  it("ignores a preview clip", async () => {
+  it("ignores a review's sound, which has no stream of Aurral's", async () => {
     const { listen } = start();
 
     listen(0, 200, { playing: track({ streamPath: null }) });
@@ -380,6 +379,24 @@ describe("startPlayHistory", () => {
     expect(mockRecord).not.toHaveBeenCalled();
     expect(mockNowPlaying).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { heard: "played whole", clip: {}, plays: ["77"] },
+    { heard: "only as a clip", clip: { isClip: true as const }, plays: [] },
+  ])(
+    "for a song the Library doesn't have, $heard, reports $plays and no now playing",
+    async ({ clip, plays }) => {
+      const { listen } = start();
+
+      listen(0, 200, {
+        playing: track({ streamPath: null, isPreview: true, ...clip }),
+      });
+      await settle();
+
+      expect(sentTrackIds()).toEqual(plays);
+      expect(mockNowPlaying).not.toHaveBeenCalled();
+    },
+  );
 
   it("ignores a track from a playlist that opted out", async () => {
     const { listen } = start();

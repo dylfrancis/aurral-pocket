@@ -8,7 +8,6 @@ import {
   SheetNote,
 } from "@/components/actions/ActionsSheet";
 import { EditorialArtwork } from "@/components/discover/EditorialArtwork";
-import type { EditorialTrackItem } from "@/components/discover/EditorialTrackRow";
 import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
@@ -20,16 +19,15 @@ import {
 import { usePlaylistDownloads } from "@/hooks/discover/use-playlist-downloads";
 import { useOpenPlaylist } from "@/hooks/flow/use-open-playlist";
 import { useQueueActions } from "@/hooks/library/use-queue-actions";
-import { useStartQueue } from "@/hooks/player/use-start-queue";
+import { useEditorialPlayback } from "@/hooks/discover/use-editorial-rows";
 import {
   editorialContext,
   editorialQueue,
+  editorialRows,
 } from "@/lib/discover/editorial-queue";
 import { formatTrackCount } from "@/lib/discover/format";
-import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
 import { playlistShareTarget, type ShareTarget } from "@/lib/share-links";
-import type { PlayerTrack } from "@/lib/player/track-item";
 import type {
   EditorialPlaylist,
   EditorialPlaylistSummary,
@@ -80,7 +78,6 @@ export function PlaylistActionsSheet({
       ) : playlist ? (
         <PlaylistActions
           target={target}
-          songs={editorialQueue(playlist)}
           playlist={playlist}
           onShare={onShare}
           closeThen={closeThen}
@@ -96,33 +93,23 @@ export function PlaylistActionsSheet({
 
 function PlaylistActions({
   target,
-  songs,
   playlist,
   onShare,
   closeThen,
 }: {
   target: PlaylistActionsTarget;
-  /** The playlist's songs the Library has, which are all that play. */
-  songs: PlayerTrack[];
   playlist: EditorialPlaylist;
   onShare: (target: ShareTarget) => void;
   closeThen: CloseThen;
 }) {
   const hasPermission = useHasPermission();
   const hasAccount = useHasUserAccount();
-  const startQueue = useStartQueue();
   const queue = useQueueActions();
   const addPlaylist = useAddEditorialPlaylist(target.provider, target.id);
   const openInLibrary = useOpenPlaylist();
   const context = editorialContext(playlist);
-  const items = useMemo<EditorialTrackItem[]>(
-    () =>
-      playlist.tracks.map((track, index) => ({
-        id: `${target.provider}-${target.id}-${index}`,
-        track,
-      })),
-    [playlist.tracks, target.provider, target.id],
-  );
+  const items = useMemo(() => editorialRows(playlist), [playlist]);
+  const { play } = useEditorialPlayback(items, context);
   // A song asked for on the page is asked for again here; the server reuses
   // the request it has.
   const downloads = usePlaylistDownloads(items);
@@ -136,36 +123,26 @@ function PlaylistActions({
         )
       : null;
 
-  // Nothing else plays, so with none of its songs the sheet says why.
-  const withSongs = (run: (songs: PlayerTrack[]) => unknown) =>
-    closeThen(() => {
-      if (songs.length === 0) {
-        notifyError("None of these songs are in your Library");
-        return;
-      }
-      void run(songs);
-    });
-
   return (
     <>
       <PlayShuffleButtons
         title={playlist.name}
-        onPlay={withSongs((list) =>
-          startQueue(list, context, { shuffled: false }),
-        )}
-        onShuffle={withSongs((list) =>
-          startQueue(list, context, { shuffled: true }),
-        )}
+        onPlay={closeThen(() => play({ shuffled: false }))}
+        onShuffle={closeThen(() => play({ shuffled: true }))}
       />
       <SheetAction
         icon="playNext"
         label="Play Next"
-        onPress={withSongs((list) => queue.playItemsNext(list, context))}
+        onPress={closeThen(
+          () => void queue.playItemsNext(editorialQueue(items), context),
+        )}
       />
       <SheetAction
         icon="addToQueue"
         label="Add to Queue"
-        onPress={withSongs((list) => queue.addItemsToQueue(list, context))}
+        onPress={closeThen(
+          () => void queue.addItemsToQueue(editorialQueue(items), context),
+        )}
       />
       {hasPermission("accessPlaylists") ? (
         playlist.libraryPlaylistId ? (

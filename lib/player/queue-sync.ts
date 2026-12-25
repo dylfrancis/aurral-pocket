@@ -22,7 +22,7 @@ import {
   type QueueSaved,
 } from "@/lib/player/player";
 import { deviceLabel, playerDeviceName } from "@/lib/player/player-device";
-import type { SavedQueue } from "@/lib/player/saved-queue";
+import type { SavedQueue, SavedQueueTrack } from "@/lib/player/saved-queue";
 import {
   queueEntryId,
   queueTrackToPlayerTrack,
@@ -236,22 +236,23 @@ function heardSave(s: Sync, { queue, playing, baseline }: QueueSaved): void {
 
 /**
  * The queue as the server takes it: up to 200 tracks around the current one,
- * with the current one's place in them. Null when no track is current.
+ * with the current one's place in them. It keeps only songs with a file, so
+ * previews stay out. Null when no track is current, or it's a preview.
  */
 function remoteSaveFor(queue: SavedQueue): RemoteSave | null {
   const index = queue.items.findIndex(
     (item) => queueEntryId(item) === queue.currentId,
   );
-  if (index < 0) return null;
+  if (index < 0 || !queue.items[index].streamPath) return null;
   const start = Math.max(
     0,
     Math.min(index - HISTORY_KEPT, queue.items.length - MAX_TRACKS),
   );
+  const pathsOf = (items: SavedQueueTrack[]) =>
+    items.flatMap((item) => item.streamPath ?? []);
   return {
-    streamPaths: queue.items
-      .slice(start, start + MAX_TRACKS)
-      .map((item) => item.streamPath),
-    current: index - start,
+    streamPaths: pathsOf(queue.items.slice(start, start + MAX_TRACKS)),
+    current: pathsOf(queue.items.slice(start, index)).length,
     positionMs: Math.round(queue.positionSeconds * 1000),
   };
 }

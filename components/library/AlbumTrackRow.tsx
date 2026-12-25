@@ -4,27 +4,24 @@ import {
   StyleSheet,
   View,
   type AccessibilityRole,
-  type StyleProp,
-  type TextStyle,
 } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
-import {
-  TRACK_MENU_BUTTON_WIDTH,
-  TrackMenuButton,
-} from "@/components/library/TrackMenuButton";
+import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { TrackTitle } from "@/components/ui/TrackTitle";
+import { UNPLAYABLE_OPACITY } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 type AlbumTrackRowProps = {
-  /** Before the title: the track number, or a play button. */
+  /** Before the title: the track number. */
   leading: React.ReactNode;
   title: string;
   /** Marks one of the album's popular tracks with a flame after its title. */
   popular?: boolean;
-  /** Tints the title while the player or a clip is on this track. */
+  /** After the title, on its line, such as a Preview tag. */
+  titleAccessory?: React.ReactNode;
+  /** Tints the title while the player is on this track. */
   active?: boolean;
-  titleStyle?: StyleProp<TextStyle>;
   /** A second line under the title, such as the track's artist. */
   subtitle?: string;
   /**
@@ -32,17 +29,10 @@ type AlbumTrackRowProps = {
    * it makes that line by itself.
    */
   subtitleLeading?: React.ReactNode;
-  /** Under the title, such as a clip's progress. */
-  below?: React.ReactNode;
   /** After the title, before the ⋯ button. */
   trailing?: React.ReactNode;
   /** Opens the track's actions. Omitted, the row shows no ⋯ button. */
   onMenuPress?: () => void;
-  /**
-   * Keeps the ⋯ button's room on a row without one, so its trailing icons
-   * stay in a column with the rows that have it.
-   */
-  holdMenuSpace?: boolean;
   onPress?: () => void;
   onLongPress?: () => void;
   /** Fades a track that can't play right now. */
@@ -61,14 +51,12 @@ export function AlbumTrackRow({
   leading,
   title,
   popular = false,
+  titleAccessory,
   active = false,
-  titleStyle,
   subtitle,
   subtitleLeading,
-  below,
   trailing,
   onMenuPress,
-  holdMenuSpace = false,
   onPress,
   onLongPress,
   dimmed = false,
@@ -103,11 +91,7 @@ export function AlbumTrackRow({
       {leading}
       <View style={styles.body}>
         <View style={styles.titleLine}>
-          <TrackTitle
-            title={title}
-            isCurrent={active}
-            style={[styles.title, titleStyle]}
-          />
+          <TrackTitle title={title} isCurrent={active} style={styles.title} />
           {popular ? (
             <AppIcon
               name="popular"
@@ -116,6 +100,7 @@ export function AlbumTrackRow({
               accessibilityLabel={POPULAR_LABEL}
             />
           ) : null}
+          {titleAccessory}
         </View>
         {subtitle || subtitleLeading ? (
           <View style={styles.subtitleLine}>
@@ -125,13 +110,10 @@ export function AlbumTrackRow({
             </Text>
           </View>
         ) : null}
-        {below}
       </View>
       {trailing}
       {onMenuPress ? (
         <TrackMenuButton trackName={title} onPress={onMenuPress} />
-      ) : holdMenuSpace ? (
-        <View style={styles.menuSpace} />
       ) : null}
     </Pressable>
   );
@@ -174,9 +156,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   dimmed: {
-    opacity: 0.4,
-  },
-  menuSpace: {
-    width: TRACK_MENU_BUTTON_WIDTH,
+    opacity: UNPLAYABLE_OPACITY,
   },
 });

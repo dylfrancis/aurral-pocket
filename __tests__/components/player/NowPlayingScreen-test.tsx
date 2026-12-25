@@ -284,8 +284,10 @@ import {
   requestTrackDownload,
   updateLibraryFavorites,
 } from "@/lib/api/library";
+import { LIBRARY_SHUFFLE } from "@/hooks/library/use-play-library-songs";
 import { getLyrics } from "@/lib/api/lyrics";
 import { getPluginActions, runPluginAction } from "@/lib/api/plugins";
+import { chartContext, editorialContext } from "@/lib/discover/editorial-queue";
 import {
   addItemsToQueue,
   addToQueue,
@@ -304,7 +306,10 @@ import {
   setPlaybackSettings,
 } from "@/lib/player/playback-settings";
 import {
+  artistPlayerContext,
+  collectionPlayerContext,
   queueTrackToPlayerTrack,
+  type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import type { FlowJob } from "@/lib/types/flow";
@@ -648,6 +653,25 @@ describe("NowPlayingScreen", () => {
 
     expect(getByText("FLAC · 1042 kbps")).toBeTruthy();
     expect(getByLabelText("FLAC, 1042 kilobits per second")).toBeTruthy();
+  });
+
+  it("shows the Preview tag where a file's quality goes", async () => {
+    const { getByText, queryByText } = await renderScreen();
+    const preview: PlayerTrack = {
+      ...alison,
+      url: "",
+      streamPath: null,
+      clipPath: "/api/deezer/preview/1.mp3",
+      favorite: null,
+      isPreview: true,
+    };
+
+    await act(() => playQueueFrom([preview], preview.id, WEEKLY_FLOW));
+    expect(getByText("Preview")).toBeTruthy();
+
+    await act(() => playAlbumFromTrack(albumTracks, albumTracks[0], album));
+    expect(queryByText("Preview")).toBeNull();
+    expect(getByText("FLAC · 1042 kbps")).toBeTruthy();
   });
 
   it("names the cache before the format of a song fetched ahead", async () => {
@@ -1282,6 +1306,218 @@ describe("NowPlayingScreen", () => {
 
     await fireEvent.press(getByLabelText("Pause"));
     expect(player.pause).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("NowPlayingScreen Next from", () => {
+  const inLibrary = (path: string) => `/(app)/(tabs)/(library)${path}`;
+  const second = { ...alison, id: "job-2", title: "Souvlaki Space Station" };
+
+  async function openQueue(context: PlayerAlbumContext) {
+    const utils = await renderScreen();
+    await act(() => playQueueFrom([{ ...alison }, second], "job-1", context));
+    await fireEvent.press(utils.getByLabelText("Queue"));
+    return utils;
+  }
+
+  afterEach(() => {
+    mockOffline = false;
+  });
+
+  it.each([
+    [
+      "flow",
+      collectionPlayerContext({ kind: "flow", id: "f1", name: "Weekly" }),
+      { pathname: inLibrary("/flow/[id]"), params: { id: "f1" } },
+    ],
+    [
+      "playlist",
+      collectionPlayerContext({ kind: "shared", id: "p1", name: "Gym" }),
+      { pathname: inLibrary("/playlist/[id]"), params: { id: "p1" } },
+    ],
+    [
+      "artist",
+      artistPlayerContext("Slowdive", "slowdive-mb"),
+      {
+        pathname: inLibrary("/artist/[mbid]"),
+        params: { mbid: "slowdive-mb", name: "Slowdive" },
+      },
+    ],
+    [
+      "Discover playlist",
+      editorialContext({
+        provider: "discovery",
+        id: "genre-rock",
+        name: "Rock For You",
+      }),
+      {
+        pathname: inLibrary("/editorial/[provider]/[id]"),
+        params: {
+          provider: "discovery",
+          id: "genre-rock",
+          name: "Rock For You",
+        },
+      },
+    ],
+    [
+      "chart",
+      chartContext("132", "Top Pop"),
+      { pathname: inLibrary("/trending/[chart]"), params: { chart: "132" } },
+    ],
+    [
+      "shuffled Library",
+      LIBRARY_SHUFFLE,
+      { pathname: inLibrary(""), params: {} },
+    ],
+    [
+      "Library album",
+      album,
+      {
+        pathname: inLibrary("/album/[ref]"),
+        params: expect.objectContaining({
+          ref: "canonical-album-1",
+          title: "Kid A",
+        }),
+      },
+    ],
+  ])("opens the %s the queue came from", async (_case, context, href) => {
+    const { getByRole } = await openQueue(context);
+
+    await fireEvent.press(
+      getByRole("button", { name: `Next from ${context.albumTitle}, 1 song` }),
+    );
+
+    expectLeftFor(href);
+  });
+
+  it("opens it from the heading under songs added to the queue", async () => {
+    const context = collectionPlayerContext({
+      kind: "flow",
+      id: "f1",
+      name: "Weekly",
+    });
+    const { getByRole, getByLabelText } = await openQueue(context);
+    await act(() => addItemsToQueue([{ ...second, id: "job-3" }], context));
+    expect(getByLabelText("Your Queue, 1 song")).toBeTruthy();
+
+    await fireEvent.press(
+      getByRole("button", { name: "Next from Weekly, 1 song" }),
+    );
+
+    expectLeftFor({
+      pathname: inLibrary("/flow/[id]"),
+      params: { id: "f1" },
+    });
+  });
+
+  it("is plain text for a queue with no page", async () => {
+    const { getByLabelText, queryByRole } = await openQueue(WEEKLY_FLOW);
+
+    expect(getByLabelText("Next from Weekly Flow, 1 song")).toBeTruthy();
+    expect(queryByRole("button", { name: /^Next from/ })).toBeNull();
+  });
+
+  it("is plain text offline for a playlist that isn't on the phone", async () => {
+    const { getByLabelText, queryByRole } = await openQueue(
+      collectionPlayerContext({ kind: "shared", id: "p1", name: "Gym" }),
+    );
+    mockOffline = true;
+    // Closed and opened again, which reads the connection afresh.
+    await fireEvent.press(getByLabelText("Queue"));
+    await fireEvent.press(getByLabelText("Queue"));
+
+    expect(getByLabelText("Next from Gym, 1 song")).toBeTruthy();
+    expect(queryByRole("button", { name: /^Next from/ })).toBeNull();
+  });
+});
+
+describe("NowPlayingScreen Go to the queue's source", () => {
+  const inLibrary = (path: string) => `/(app)/(tabs)/(library)${path}`;
+  const GYM = collectionPlayerContext({
+    kind: "shared",
+    id: "p1",
+    name: "Gym",
+  });
+
+  async function renderFrom(
+    context: PlayerAlbumContext,
+    song: PlayerTrack = alison,
+  ) {
+    const utils = await renderScreen();
+    await act(() => playQueueFrom([{ ...song }], song.id, context));
+    return utils;
+  }
+
+  afterEach(() => {
+    mockOffline = false;
+  });
+
+  it.each([
+    [
+      "Go to Playlist",
+      GYM,
+      { pathname: inLibrary("/playlist/[id]"), params: { id: "p1" } },
+    ],
+    [
+      "Go to Playlist",
+      editorialContext({ provider: "mix", id: "daily-1", name: "Daily Mix 1" }),
+      {
+        pathname: inLibrary("/editorial/[provider]/[id]"),
+        params: { provider: "mix", id: "daily-1", name: "Daily Mix 1" },
+      },
+    ],
+    [
+      "Go to Flow",
+      collectionPlayerContext({ kind: "flow", id: "f1", name: "Weekly" }),
+      { pathname: inLibrary("/flow/[id]"), params: { id: "f1" } },
+    ],
+    [
+      "Go to Chart",
+      chartContext("132", "Top Pop"),
+      { pathname: inLibrary("/trending/[chart]"), params: { chart: "132" } },
+    ],
+    ["Go to Library", LIBRARY_SHUFFLE, { pathname: inLibrary(""), params: {} }],
+  ])("%s opens where the queue came from", async (title, context, href) => {
+    const { getByLabelText } = await renderFrom(context);
+
+    await fireEvent.press(getByLabelText(title));
+
+    expectLeftFor(href);
+  });
+
+  // Each would sit beside the song's own Go to Album and Go to Artist.
+  it.each([
+    ["an album", album],
+    ["an artist", artistPlayerContext("Slowdive", "slowdive-mb")],
+  ])("adds nothing for %s", async (_case, context) => {
+    const { getAllByText } = await renderFrom(context);
+
+    const titles = getAllByText(/^Go to /).map((item) => item.props.children);
+    expect(new Set(titles).size).toBe(titles.length);
+    for (const title of titles) {
+      expect(["Go to Album", "Go to Artist"]).toContain(title);
+    }
+  });
+
+  it("leaves it out for a song Autoplay added", async () => {
+    const { queryByLabelText } = await renderFrom(GYM, {
+      ...alison,
+      autoplay: true,
+    });
+
+    expect(queryByLabelText("More actions")).toBeTruthy();
+    expect(queryByLabelText("Go to Playlist")).toBeNull();
+  });
+
+  it("leaves it out offline for a playlist that isn't on the phone", async () => {
+    const { getByLabelText, queryByLabelText } = await renderFrom(GYM);
+    expect(getByLabelText("Go to Playlist")).toBeTruthy();
+    mockOffline = true;
+    // Any render reads the connection afresh.
+    await fireEvent.press(getByLabelText("Queue"));
+
+    expect(getByLabelText("More actions")).toBeTruthy();
+    expect(queryByLabelText("Go to Playlist")).toBeNull();
   });
 });
 

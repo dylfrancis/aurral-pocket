@@ -27,6 +27,7 @@ export const SAVED_SONGS: PlayerAlbumContext = {
   artworkUrl: null,
   albumMbid: null,
   artistMbid: null,
+  page: { pathname: "/offline", params: {} },
 };
 
 /** Play the songs saved on their own, in their order, from one of them. */

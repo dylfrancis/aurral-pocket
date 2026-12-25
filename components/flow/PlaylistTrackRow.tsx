@@ -5,15 +5,19 @@ import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { PreviewTag } from "@/components/ui/PreviewTag";
 import { TrackTitle } from "@/components/ui/TrackTitle";
 import { Text } from "@/components/ui/Text";
 import { StatusBadge } from "./StatusBadge";
 import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
+import { UNPLAYABLE_OPACITY } from "@/constants/theme";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
+import { useNoPreview } from "@/hooks/player/use-no-preview";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { IS_IOS } from "@/constants/platform";
 import { trackFavoriteOf } from "@/lib/api/library";
 import { jobLibraryRequest } from "@/lib/library-downloads";
+import { isPreviewJob } from "@/lib/player/track-item";
 import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import type { FlowJob } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -34,7 +38,7 @@ type Props = {
   markSaved?: boolean;
   /** Offers Add to Library on a track the Library doesn't have. */
   offerLibraryAdd?: boolean;
-  /** Says why a flow picked the track, in the album's place. */
+  /** Says why a flow picked the track, after the artist. */
   showReason?: boolean;
 };
 
@@ -50,7 +54,17 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   showReason = false,
 }: Props) {
   const colors = useColors();
-  const { isCurrent, isPlaying } = useTrackPlayback(job.id);
+  const { isCurrent, isPlaying, isLoading } = useTrackPlayback(job.id);
+  const isPreview = isPreviewJob(job);
+  const { noPreview, orExplain } = useNoPreview(
+    isPreview
+      ? {
+          artist: job.artistName,
+          title: job.trackName,
+          durationMs: job.durationMs,
+        }
+      : null,
+  );
   // Sent under the job's id, so a moved file marks this row owned.
   const libraryRequest = useMemo(
     () =>
@@ -71,17 +85,20 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
   return (
     <SwipeToQueue
       rowKey={job.id}
-      onQueue={onQueue ? (place) => onQueue(job, place) : undefined}
+      onQueue={
+        onQueue && !noPreview ? (place) => onQueue(job, place) : undefined
+      }
     >
       <View style={[styles.row, { borderBottomColor: colors.separator }]}>
         {/* The menu sits outside the pressable, so opening it can't also play
           the track. */}
         <Pressable
-          onPress={onPress}
+          onPress={onPress ? () => orExplain(onPress) : undefined}
           onLongPress={onMenuPress ? () => onMenuPress(job) : undefined}
           disabled={!onPress && !onMenuPress}
           style={({ pressed }) => [
             styles.content,
+            noPreview ? { opacity: UNPLAYABLE_OPACITY } : null,
             pressed && onPress ? { opacity: 0.6 } : null,
           ]}
         >
@@ -90,6 +107,7 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
             highestNumber={highestNumber}
             isCurrent={isCurrent}
             isPlaying={isPlaying}
+            isLoading={isPreview && isLoading}
           />
           <CoverArtImage
             type="album"
@@ -106,13 +124,11 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
             <TrackTitle title={job.trackName} isCurrent={isCurrent} />
             <View style={styles.captionLine}>
               <SongMarks {...marks} />
+              {isPreview ? <PreviewTag /> : null}
               <Text variant="caption" numberOfLines={1} style={styles.caption}>
-                {[
-                  job.artistName,
-                  showReason && job.reason ? job.reason : job.albumName,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {showReason && job.reason
+                  ? `${job.artistName} · ${job.reason}`
+                  : job.artistName}
               </Text>
             </View>
           </View>

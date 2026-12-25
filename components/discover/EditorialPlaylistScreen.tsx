@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams } from "expo-router";
-import * as Haptics from "expo-haptics";
 
 import { ScrollHeaderTitle } from "@/components/detail/ScrollHeaderTitle";
 import { DetailHero } from "@/components/detail/DetailHero";
@@ -24,30 +23,27 @@ import {
 } from "@/hooks/discover/use-editorial-playlists";
 import { usePlaylistDownloads } from "@/hooks/discover/use-playlist-downloads";
 import {
-  editorialRowItem,
-  rowPlayerId,
+  pageLookups,
+  useEditorialPlayback,
   useRowLinks,
-} from "@/hooks/discover/use-preview-rows";
+} from "@/hooks/discover/use-editorial-rows";
 import { useOpenPlaylist } from "@/hooks/flow/use-open-playlist";
-import { stopPreviewClip } from "@/hooks/library/use-audio-preview";
 import {
   useQueueActions,
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
-import { useStartQueue } from "@/hooks/player/use-start-queue";
 import { ApiError } from "@/lib/api/client";
 import {
-  editorialClipItem,
   editorialContext,
-  editorialQueue,
+  editorialRowItem,
+  editorialRows,
+  type EditorialTrackItem,
 } from "@/lib/discover/editorial-queue";
 import { formatTrackCount } from "@/lib/discover/format";
-import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
-import { playPreview } from "@/lib/player/preview-watch";
+import { songPageLinks } from "@/lib/song-links";
 import type { BrowseProvider } from "@/lib/types/search";
 import { BrowseTrackRow } from "./BrowseTrackRow";
 import { EditorialArtwork } from "./EditorialArtwork";
-import type { EditorialTrackItem } from "./EditorialTrackRow";
 import { useBackSwipeStrip } from "@/hooks/use-back-swipe-strip";
 import { useColors } from "@/hooks/use-colors";
 import { useDetailScroll } from "@/hooks/use-detail-scroll";
@@ -68,7 +64,7 @@ type RouteParams = {
   trackCount?: string;
 };
 
-/** Laid out like an album: Play takes the Library's songs; the rest are grayed. */
+/** Laid out like an album, whose missing songs play as previews. */
 export function EditorialPlaylistScreen() {
   const colors = useColors();
   const coverSize = useHeroCoverSize();
@@ -87,82 +83,39 @@ export function EditorialPlaylistScreen() {
   const hasPlaylistAccess = hasPermission("accessPlaylists");
   const canDownload = hasPermission("addAlbum");
 
-  // Leaving the page must not leave a clip playing behind it.
-  useEffect(() => () => stopPreviewClip(), []);
-  const { lookupRowId, openRowArtist, openRowAlbum } =
-    useRowLinks(stopPreviewClip);
+  const { lookupRowId, openRowArtist, openRowAlbum } = useRowLinks();
 
-  const trackItems = useMemo<EditorialTrackItem[]>(
-    () =>
-      (playlist?.tracks ?? []).map((track, index) => ({
-        id: `${provider}-${id}-${index}`,
-        track,
-      })),
-    [playlist?.tracks, provider, id],
+  const trackItems = useMemo(
+    () => (playlist ? editorialRows(playlist) : []),
+    [playlist],
   );
-  const hasLibrarySongs = trackItems.some(({ track }) => !!track.owned);
-
-  const startQueue = useStartQueue();
-  const playLibrarySongs = useCallback(
-    (options: { shuffled?: boolean; startId?: string } = {}) => {
-      if (!playlist) return;
-      // Built at the tap: each URL carries the session token.
-      void startQueue(
-        editorialQueue(playlist),
-        editorialContext(playlist),
-        options,
-      );
-    },
-    [playlist, startQueue],
+  const name = playlist?.name ?? params.name ?? "";
+  const context = useMemo(
+    () => editorialContext({ provider, id, name }),
+    [provider, id, name],
   );
-
-  const currentId = useCurrentTrack()?.id ?? null;
-  const handleRowPress = useCallback(
-    (item: EditorialTrackItem) => {
-      void Haptics.selectionAsync();
-      const playerId = rowPlayerId(item);
-      if (playerId === currentId) {
-        void togglePlayback();
-        return;
-      }
-      if (item.track.owned) {
-        playLibrarySongs({ startId: playerId });
-        return;
-      }
-      const clip = editorialClipItem(item.id, item.track);
-      if (clip) void playPreview(clip);
-    },
-    [currentId, playLibrarySongs],
-  );
+  const { play, playRow } = useEditorialPlayback(trackItems, context);
 
   const trackActions = useTrackActions();
-  const name = playlist?.name ?? params.name ?? "";
   const openRowActions = useCallback(
-    (item: EditorialTrackItem) => {
-      trackActions.openItem(
-        editorialRowItem(item),
-        editorialContext({ name: name }),
-        {
-          title: item.track.trackName,
-          // A clip is only a cut of the song, not a file to keep.
-          canSaveOffline: !!item.track.owned,
-        },
-      );
+    (row: EditorialTrackItem) => {
+      const item = editorialRowItem(row);
+      const links = songPageLinks(item, context);
+      trackActions.openItem(item, context, {
+        title: row.track.trackName,
+        links,
+        extras: pageLookups(row, links, { openRowAlbum, openRowArtist }),
+      });
     },
-    [trackActions, name],
+    [trackActions, context, openRowAlbum, openRowArtist],
   );
   const { queueSong } = useQueueActions();
   const queueRow = useCallback(
     (row: EditorialTrackItem, place: QueuePlace) => {
       const item = editorialRowItem(row);
-      if (item) {
-        void queueSong(
-          { item, album: editorialContext({ name: name }) },
-          place,
-        );
-      }
+      if (item) void queueSong({ item, album: context }, place);
     },
-    [queueSong, name],
+    [queueSong, context],
   );
   useBackSwipeStrip();
 
@@ -175,13 +128,10 @@ export function EditorialPlaylistScreen() {
         item={item}
         position={index + 1}
         highestNumber={trackItems.length}
-        playerId={rowPlayerId(item)}
         isLookingUpLink={lookupRowId === item.id}
-        onPress={handleRowPress}
+        onPress={playRow}
         onOpenActions={openRowActions}
         onQueue={queueRow}
-        onOpenArtist={openRowArtist}
-        onOpenAlbum={openRowAlbum}
         onDownload={canDownload ? downloadOne : undefined}
         downloadState={downloads.states[item.id]}
       />
@@ -189,11 +139,9 @@ export function EditorialPlaylistScreen() {
     [
       trackItems.length,
       lookupRowId,
-      handleRowPress,
+      playRow,
       openRowActions,
       queueRow,
-      openRowArtist,
-      openRowAlbum,
       canDownload,
       downloadOne,
       downloads.states,
@@ -280,9 +228,9 @@ export function EditorialPlaylistScreen() {
             </DetailHero>
             <PlayRow
               title={name}
-              disabled={!hasLibrarySongs}
-              onPlay={() => playLibrarySongs({ shuffled: false })}
-              onShuffle={() => playLibrarySongs({ shuffled: true })}
+              disabled={trackItems.length === 0}
+              onPlay={() => play({ shuffled: false })}
+              onShuffle={() => play({ shuffled: true })}
             >
               {/* Someone who can't save playlists gets Play and Shuffle
                   pills. */}
@@ -291,10 +239,7 @@ export function EditorialPlaylistScreen() {
                   icon="openInLibrary"
                   size={PLAY_ROW_HEIGHT}
                   accessibilityLabel={`Open ${name} in your Library`}
-                  onPress={() => {
-                    stopPreviewClip();
-                    void openInLibrary(libraryPlaylistId);
-                  }}
+                  onPress={() => void openInLibrary(libraryPlaylistId)}
                 />
               ) : (
                 // Only a loaded playlist says whether this makes a second

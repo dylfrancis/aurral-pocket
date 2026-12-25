@@ -31,7 +31,7 @@ export function useSavedArtist({ mbid, name: linkName }: SongArtistLink) {
   );
 
   const context = useMemo(
-    () => artistPlayerContext(name, isValidMbid(mbid) ? mbid : null),
+    () => artistPlayerContext(name, isValidMbid(mbid) ? mbid : null, mbid),
     [name, mbid],
   );
   const startQueue = useStartQueue();
@@ -90,7 +90,7 @@ function songRow(song: SavedArtistSong): ArtistSong {
     album: song.album,
     coverUrl: song.coverUrl,
     albumMbid: song.albumMbid ?? "",
-    isPreview: false,
+    previewOf: null,
     libraryRequest: null,
     queueable: true,
   };

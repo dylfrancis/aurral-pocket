@@ -2,7 +2,9 @@ import { authenticatedClipUrl, buildAuthenticatedUrl } from "@/lib/api/client";
 import { getFlowArtworkPath, getFlowStreamPath } from "@/lib/api/flow";
 import { trackFavoriteOf, type TrackFavorite } from "@/lib/api/library";
 import type { PlayQueueTrack } from "@/lib/api/play-queue";
+import { clipSearchPath } from "@/lib/api/previews";
 import { audioFormatLabel } from "@/lib/player/audio-format";
+import { artistPage, type QueuePage } from "@/lib/player/queue-page";
 import type { FlowJob } from "@/lib/types/flow";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
 import type { LibrarySearchTrack } from "@/lib/types/search";
@@ -27,8 +29,7 @@ export type PlayerClip = {
 /**
  * A queued track: a clip plus the path its URL was built from, plus the ids a
  * play event carries. The saved queue keeps the path, because the URL's
- * session token does not last. A preview clip has no path and is never
- * restored.
+ * session token does not last. A preview has `clipPath` instead.
  *
  * The MusicBrainz ids ride on the track rather than being read from the queue
  * when a play is reported. A track finishes as the next one starts, and the
@@ -68,8 +69,15 @@ export type PlayerTrack = PlayerClip & {
    * Always Play Saved Copies off does for a smaller saved copy.
    */
   savedCopyUnused?: true;
-  /** A saved playlist job may only have a short remote preview. */
+  /**
+   * A song the Library doesn't have a file for. It plays whole when Aurral
+   * finds it elsewhere, and otherwise as its clip (see preview-sources).
+   */
   isPreview?: boolean;
+  /** Where a preview's thirty-second clip is, which its `url` was built from. */
+  clipPath?: string | null;
+  /** On the track shown while a preview plays its clip, not the whole song. */
+  isClip?: true;
   recordHistory?: boolean;
   /** Queued by Autoplay after the listener's own tracks, not by the listener. */
   autoplay?: boolean;
@@ -93,6 +101,21 @@ export type PlayerTrack = PlayerClip & {
  */
 export function queueEntryId(item: { id: string; queueId?: string }): string {
   return item.queueId ?? item.id;
+}
+
+/**
+ * Whether `item` is the song a row names by `trackId`. A playlist song plays
+ * under its job's id, so it matches a Library row by its Library id. A preview
+ * that became the Library's copy keeps its row's id as its queue id.
+ */
+export function isSongOf(item: PlayerTrack | null, trackId: string): boolean {
+  if (!item) return false;
+  return (
+    item.id === trackId ||
+    item.queueId === trackId ||
+    (libraryIdsOf(item.streamPath) ?? item.librarySong)?.libraryTrackId ===
+      trackId
+  );
 }
 
 /** A Library song and the album it's in, as the server's routes take them. */
@@ -158,6 +181,8 @@ export type PlayerAlbumContext = {
   albumRef?: string | null;
   /** One of the account's playlists, which starting this queue marks as played. */
   playlistId?: string | null;
+  /** Where the queue was started. An album needs none: its ids name its page. */
+  page?: QueuePage | null;
 };
 
 /**
@@ -265,31 +290,73 @@ export function queueTracksToPlayerTracks(
 }
 
 /**
- * A song's thirty-second clip as a queue item. It's a preview with no stream
- * path, so no play of it is reported. Null for a song with no clip, or for a
- * clip on the server while signed out.
+ * A Library album's track as its page plays it: from its file, or as a preview
+ * when it has none.
  */
-export function clipPlayerTrack(
-  clipPath: string | null | undefined,
-  song: Omit<PlayerClip, "duration" | "url"> & { artistMbid?: string | null },
+export function libraryTrackItem(
+  track: Track,
+  album: PlayerAlbumContext,
 ): PlayerTrack | null {
-  const url = clipPath ? authenticatedClipUrl(clipPath) : null;
+  if (track.streamPath) return toPlayerTrack(track, album);
+  const preview = previewPlayerTrack({
+    id: String(track.id),
+    title: track.trackName,
+    artist: track.artistName || album.artistName,
+    album: album.albumTitle,
+    artwork: album.artworkUrl,
+    coverPath: album.coverPath,
+    durationMs: track.durationMs,
+    trackMbid: track.mbid,
+    artistMbid: album.artistMbid,
+    albumMbid: album.albumMbid,
+    albumRef: album.albumRef,
+  });
+  return (
+    preview && {
+      ...preview,
+      favorite: track.identityKey
+        ? { kind: "song", key: track.identityKey }
+        : null,
+    }
+  );
+}
+
+/** A song the Library doesn't have, as the player previews it. */
+export type PreviewSong = Omit<PlayerClip, "duration" | "url"> & {
+  durationMs?: number | null;
+  /** The clip Aurral named with the song, if it did. */
+  clipPath?: string | null;
+  coverPath?: string | null;
+  trackMbid?: string | null;
+  artistMbid?: string | null;
+  albumMbid?: string | null;
+  albumRef?: string | null;
+};
+
+/** Null for a song with no name to look up, or while signed out. */
+export function previewPlayerTrack(song: PreviewSong): PlayerTrack | null {
+  if (!song.artist || !song.title) return null;
+  const clipPath =
+    song.clipPath || clipSearchPath(song.artist, song.title, song.durationMs);
+  const url = authenticatedClipUrl(clipPath);
   if (!url) return null;
   return {
     id: song.id,
     title: song.title,
     artist: song.artist,
     album: song.album,
-    duration: 0,
+    duration: secondsOf(song.durationMs),
     url,
     artwork: song.artwork,
     streamPath: null,
-    coverPath: null,
-    trackMbid: null,
-    artistMbid: song.artistMbid ?? null,
-    albumMbid: null,
+    coverPath: song.coverPath ?? null,
+    trackMbid: song.trackMbid || null,
+    artistMbid: song.artistMbid || null,
+    albumMbid: song.albumMbid || null,
     favorite: null,
+    albumRef: song.albumRef ?? null,
     isPreview: true,
+    clipPath,
   };
 }
 
@@ -364,7 +431,10 @@ export function queueTrackContext(
 export function artistPlayerContext(
   name: string,
   mbid: string | null | undefined,
+  /** The artist page's id, for an artist with no MBID. */
+  libraryArtistId?: string | null,
 ): PlayerAlbumContext {
+  const ref = mbid || libraryArtistId;
   return {
     albumTitle: name,
     artistName: name,
@@ -372,6 +442,7 @@ export function artistPlayerContext(
     artworkUrl: null,
     albumMbid: null,
     artistMbid: mbid ?? null,
+    page: ref ? artistPage(ref, name) : null,
   };
 }
 
@@ -383,32 +454,20 @@ export type PlaybackCollection = {
   recordHistory?: boolean;
 };
 
-/**
- * A saved job has no file yet: its stream path redirects to a 30-second Deezer
- * preview.
- */
-export function isPlayableJob(job: FlowJob) {
-  return job.status === "done" || job.status === "saved";
+const PREVIEWED_JOBS: readonly FlowJob["status"][] = [
+  "saved",
+  "pending",
+  "downloading",
+  "failed",
+];
+
+/** A song Aurral hasn't downloaded plays as its preview. */
+export function isPreviewJob(job: FlowJob): boolean {
+  return PREVIEWED_JOBS.includes(job.status);
 }
 
-/**
- * The jobs a collection's queue holds. It skips a song Aurral hasn't
- * downloaded, which could only play as a preview, unless it's `startId`, the
- * one tapped. A flow with nothing downloaded plays its previews: they're how
- * its picks are heard before they're downloaded.
- */
-export function queueableJobs(
-  jobs: readonly FlowJob[],
-  { kind }: Pick<PlaybackCollection, "kind">,
-  startId?: string,
-): FlowJob[] {
-  const playsPreviews =
-    kind === "flow" && !jobs.some((job) => job.status === "done");
-  return jobs.filter(
-    (job) =>
-      isPlayableJob(job) &&
-      (job.status === "done" || playsPreviews || job.id === startId),
-  );
+export function isPlayableJob(job: FlowJob): boolean {
+  return job.status === "done" || isPreviewJob(job);
 }
 
 /**
@@ -420,7 +479,28 @@ export function jobToPlayerTrack(
   collection: PlaybackCollection,
   albumCover: string | null = null,
 ): PlayerTrack | null {
-  if (!isPlayableJob(job)) return null;
+  if (isPreviewJob(job)) {
+    const preview = previewPlayerTrack({
+      id: job.id,
+      title: job.trackName,
+      artist: job.artistName,
+      album: job.albumName ?? "",
+      artwork: albumCover,
+      coverPath: job.artworkUrl,
+      durationMs: job.durationMs,
+      trackMbid: job.trackMbid,
+      artistMbid: job.artistMbid,
+      albumMbid: job.albumMbid,
+    });
+    return (
+      preview && {
+        ...preview,
+        favorite: trackFavoriteOf(job.favoriteId),
+        recordHistory: collection.recordHistory,
+      }
+    );
+  }
+  if (job.status !== "done") return null;
 
   const streamPath = getFlowStreamPath(job.id);
   const url = buildAuthenticatedUrl(streamPath);
@@ -447,8 +527,7 @@ export function jobToPlayerTrack(
     ...librarySongField(streamPath, job),
     audioFormat: audioFormatLabel(job.qualityFormat, job.streamFormat),
     bitrateKbps: job.qualityBitrateKbps ?? null,
-    ...(job.status === "saved" ? { isPreview: true } : {}),
-    recordHistory: job.status === "saved" ? false : collection.recordHistory,
+    recordHistory: collection.recordHistory,
   };
 }
 
@@ -463,5 +542,9 @@ export function collectionPlayerContext(
     albumMbid: null,
     artistMbid: null,
     playlistId: collection.kind === "shared" ? collection.id : null,
+    page: {
+      pathname: collection.kind === "shared" ? "/playlist/[id]" : "/flow/[id]",
+      params: { id: collection.id },
+    },
   };
 }
