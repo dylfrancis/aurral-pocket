@@ -90,7 +90,10 @@ export function EditorialPlaylistScreen() {
     [playlist],
   );
   const name = playlist?.name ?? params.name ?? "";
-  const context = useMemo(() => editorialContext({ name }), [name]);
+  const context = useMemo(
+    () => editorialContext({ provider, id, name }),
+    [provider, id, name],
+  );
   const { play, playRow } = useEditorialPlayback(trackItems, context);
 
   const trackActions = useTrackActions();

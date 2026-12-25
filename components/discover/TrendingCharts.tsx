@@ -14,7 +14,7 @@ import {
 } from "@/hooks/discover/use-editorial-rows";
 import { useTrendingCharts } from "@/hooks/discover/use-trending";
 import {
-  editorialContext,
+  chartContext,
   type EditorialTrackItem,
 } from "@/lib/discover/editorial-queue";
 import { formatChartsMeta } from "@/lib/discover/trending-format";
@@ -38,7 +38,7 @@ import { useColors } from "@/hooks/use-colors";
 
 const LAST_LISTED_RANK = 10;
 
-const TOP_SONGS = editorialContext({ name: "Top Songs" });
+const TOP_SONGS = chartContext("songs", "Top Songs");
 
 const songRowId = (song: TrendingChartSong) => `trending-song-${song.key}`;
 

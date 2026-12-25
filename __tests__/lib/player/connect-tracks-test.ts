@@ -11,7 +11,9 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { chartContext, editorialContext } from "@/lib/discover/editorial-queue";
 import {
+  albumContextOf,
   arrivingQueue,
   connectSourceOf,
   fitsInMessage,
@@ -23,7 +25,12 @@ import {
   toConnectTrack,
   transferPayloadOf,
 } from "@/lib/player/connect-tracks";
-import { type PlayerTrack } from "@/lib/player/track-item";
+import {
+  artistPlayerContext,
+  collectionPlayerContext,
+  type PlayerAlbumContext,
+  type PlayerTrack,
+} from "@/lib/player/track-item";
 import type {
   ConnectTrack,
   ConnectTransferPayload,
@@ -424,6 +431,30 @@ describe("sources", () => {
       seed: { trackIds: ["81"] },
     });
     expect(connectSourceOf(null, null)).toBeNull();
+  });
+
+  it.each<[string, PlayerAlbumContext]>([
+    [
+      "Discover playlist",
+      editorialContext({ provider: "mix", id: "daily-1", name: "Daily Mix 1" }),
+    ],
+    ["songs chart", chartContext("songs", "Top Songs")],
+    ["genre chart", chartContext("132", "Top Pop")],
+    ["artist", artistPlayerContext("Slowdive", "slowdive-mb")],
+    [
+      "flow",
+      collectionPlayerContext({ kind: "flow", id: "f1", name: "Weekly" }),
+    ],
+    [
+      "playlist",
+      collectionPlayerContext({ kind: "shared", id: "p1", name: "Gym" }),
+    ],
+  ])("keeps the page of a %s on another player", (_case, context) => {
+    expect(context.page).toBeTruthy();
+    expect(albumContextOf(connectSourceOf(context, null))).toMatchObject({
+      albumTitle: context.albumTitle,
+      page: context.page,
+    });
   });
 
   it("takes no station from a seedless source", () => {

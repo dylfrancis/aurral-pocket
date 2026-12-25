@@ -147,6 +147,7 @@ export const ICONS = {
   genre: { ios: "tag", android: "sell" },
   headphones: { ios: "headphones", android: "headphones" },
   info: { ios: "info.circle", android: "info" },
+  library: { ios: "books.vertical", android: "library_books" },
   location: { ios: "location", android: "location_on" },
   monitoring: { ios: "bell", android: "notifications" },
   newReleases: { ios: "calendar.badge.plus", android: "calendar_add_on" },

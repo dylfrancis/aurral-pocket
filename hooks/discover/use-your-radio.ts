@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import {
   readShuffleSongs,
-  songListContext,
+  LIBRARY_SHUFFLE,
   usePlayLibrarySongs,
 } from "@/hooks/library/use-play-library-songs";
 import { useStartRadio } from "@/hooks/player/use-start-radio";
@@ -31,11 +31,9 @@ export function useYourRadio() {
       if (trackIds.length > 0) {
         await startRadio(yourRadio(trackIds));
       } else {
-        await readAndPlay(
-          () => readShuffleSongs({}),
-          songListContext("Library"),
-          { shuffled: true },
-        );
+        await readAndPlay(() => readShuffleSongs({}), LIBRARY_SHUFFLE, {
+          shuffled: true,
+        });
       }
     } catch {
       notifyError("Couldn't start radio");

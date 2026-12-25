@@ -3,7 +3,7 @@ import { songsToPlayerTracks } from "@/hooks/library/album-track-context";
 import {
   readArtistSongs,
   readShuffleSongs,
-  songListContext,
+  LIBRARY_SHUFFLE,
 } from "@/hooks/library/use-play-library-songs";
 import { cachedAlbumCover } from "@/hooks/player/queue-covers";
 import {
@@ -235,7 +235,7 @@ function libraryList(): CarList {
 /** Library home's Shuffle Library: songs from random pages of the Library. */
 async function shuffleLibrary(): Promise<boolean> {
   const songs = songsToPlayerTracks(await readShuffleSongs({}), queryClient);
-  return play(songs, songListContext("Library"), { shuffled: true });
+  return play(songs, LIBRARY_SHUFFLE, { shuffled: true });
 }
 
 /** The account's own playlists and flows, as Siri finds them. */
@@ -335,7 +335,9 @@ async function shuffleArtist(
   const songs = mbid
     ? queueTracksToPlayerTracks(await getArtistQueue(mbid))
     : songsToPlayerTracks(await readArtistSongs(libraryArtistId), queryClient);
-  return play(songs, artistPlayerContext(name, mbid), { shuffled: true });
+  return play(songs, artistPlayerContext(name, mbid, libraryArtistId), {
+    shuffled: true,
+  });
 }
 
 async function recentlyPlayedList(): Promise<CarList> {

@@ -39,7 +39,13 @@ import { useSavedItems } from "@/lib/offline/saved-library";
 import { savedAlbumRoute } from "@/lib/offline/saved-routes";
 import type { Album } from "@/lib/types/library";
 
-const FAVORITE_ALBUMS = songListContext("Favorite Albums");
+const FAVORITE_ALBUMS = songListContext("Favorite Albums", {
+  pathname: "/favorite-albums",
+  params: {},
+});
+
+const genreContext = (genre: string) =>
+  songListContext(genre, { pathname: "/genre/[genre]", params: { genre } });
 
 /**
  * Every album in the library, or in one genre, or every favorite album. No
@@ -168,14 +174,14 @@ export function LibraryAlbumsScreen({
           onPlay={() =>
             void readAndPlay(
               () => readFirstSongs({ genre }, "artist"),
-              songListContext(genre),
+              genreContext(genre),
               { shuffled: false },
             )
           }
           onShuffle={() =>
             void readAndPlay(
               () => readShuffleSongs({ genre }),
-              songListContext(genre),
+              genreContext(genre),
               { shuffled: true },
             )
           }

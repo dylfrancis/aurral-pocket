@@ -13,6 +13,7 @@ import { isRecord } from "@/lib/is-record";
 import type { RadioSeed } from "@/lib/api/radio";
 import { audioFormatLabel } from "@/lib/player/audio-format";
 import { asQueueEntries } from "@/lib/player/queue-edits";
+import { pageSource, sourcePage, stationPage } from "@/lib/player/queue-page";
 import type { RadioStation } from "@/lib/player/radio";
 import {
   libraryIdsOf,
@@ -249,6 +250,10 @@ export function connectSourceOf(
     const name = truncated(station.label, MAX_ID);
     return { type: "radio", id: name, label, seed: station.seed };
   }
+  const source = album.page && pageSource(album.page);
+  if (source && String(source.id).length <= MAX_ID) {
+    return { ...source, label };
+  }
   if (album.playlistId && album.playlistId.length <= MAX_ID) {
     return { type: "playlist", id: album.playlistId, label };
   }
@@ -263,6 +268,7 @@ export function albumContextOf(
   source: ConnectQueueSource | null | undefined,
   fallbackTitle = "",
 ): PlayerAlbumContext {
+  const station = stationOf(source);
   return {
     albumTitle: source?.label || fallbackTitle,
     artistName: "",
@@ -270,6 +276,7 @@ export function albumContextOf(
     artworkUrl: null,
     albumMbid: null,
     artistMbid: null,
+    page: station ? stationPage(station) : source ? sourcePage(source) : null,
   };
 }
 

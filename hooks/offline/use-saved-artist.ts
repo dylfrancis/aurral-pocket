@@ -31,7 +31,7 @@ export function useSavedArtist({ mbid, name: linkName }: SongArtistLink) {
   );
 
   const context = useMemo(
-    () => artistPlayerContext(name, isValidMbid(mbid) ? mbid : null),
+    () => artistPlayerContext(name, isValidMbid(mbid) ? mbid : null, mbid),
     [name, mbid],
   );
   const startQueue = useStartQueue();

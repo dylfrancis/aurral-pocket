@@ -4,6 +4,7 @@ import { trackFavoriteOf, type TrackFavorite } from "@/lib/api/library";
 import type { PlayQueueTrack } from "@/lib/api/play-queue";
 import { clipSearchPath } from "@/lib/api/previews";
 import { audioFormatLabel } from "@/lib/player/audio-format";
+import { artistPage, type QueuePage } from "@/lib/player/queue-page";
 import type { FlowJob } from "@/lib/types/flow";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
 import type { LibrarySearchTrack } from "@/lib/types/search";
@@ -180,6 +181,8 @@ export type PlayerAlbumContext = {
   albumRef?: string | null;
   /** One of the account's playlists, which starting this queue marks as played. */
   playlistId?: string | null;
+  /** Where the queue was started. An album needs none: its ids name its page. */
+  page?: QueuePage | null;
 };
 
 /**
@@ -428,7 +431,10 @@ export function queueTrackContext(
 export function artistPlayerContext(
   name: string,
   mbid: string | null | undefined,
+  /** The artist page's id, for an artist with no MBID. */
+  libraryArtistId?: string | null,
 ): PlayerAlbumContext {
+  const ref = mbid || libraryArtistId;
   return {
     albumTitle: name,
     artistName: name,
@@ -436,6 +442,7 @@ export function artistPlayerContext(
     artworkUrl: null,
     albumMbid: null,
     artistMbid: mbid ?? null,
+    page: ref ? artistPage(ref, name) : null,
   };
 }
 
@@ -535,5 +542,9 @@ export function collectionPlayerContext(
     albumMbid: null,
     artistMbid: null,
     playlistId: collection.kind === "shared" ? collection.id : null,
+    page: {
+      pathname: collection.kind === "shared" ? "/playlist/[id]" : "/flow/[id]",
+      params: { id: collection.id },
+    },
   };
 }

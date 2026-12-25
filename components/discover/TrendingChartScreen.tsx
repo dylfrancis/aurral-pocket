@@ -16,7 +16,7 @@ import {
   useTrendingGenreChart,
 } from "@/hooks/discover/use-trending";
 import {
-  editorialContext,
+  chartContext,
   type EditorialTrackItem,
 } from "@/lib/discover/editorial-queue";
 import { formatChartsMeta } from "@/lib/discover/trending-format";
@@ -71,6 +71,7 @@ function SongsChart() {
 
   return (
     <ChartList
+      chart="songs"
       title="Top Songs"
       meta={formatChartsMeta(data.region, data.updatedAt)}
       action={<SaveChartButton songs={songs} />}
@@ -104,6 +105,7 @@ function GenreChart({ genreId, name }: { genreId: string; name?: string }) {
 
   return (
     <ChartList
+      chart={genreId}
       title={title}
       meta={formatChartsMeta(data.region, data.updatedAt)}
       items={items}
@@ -112,18 +114,20 @@ function GenreChart({ genreId, name }: { genreId: string; name?: string }) {
 }
 
 function ChartList({
+  chart,
   title,
   meta,
   action,
   items,
 }: {
+  chart: string;
   title: string;
   meta: string | null;
   action?: ReactNode;
   items: ChartItem[];
 }) {
   const colors = useColors();
-  const context = useMemo(() => editorialContext({ name: title }), [title]);
+  const context = useMemo(() => chartContext(chart, title), [chart, title]);
   const { playRow } = useEditorialPlayback(items, context);
   const links = useRowLinks();
   const { lookupRowId } = links;

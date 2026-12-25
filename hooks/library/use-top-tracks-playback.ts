@@ -64,6 +64,9 @@ export function useTopTracksPlayback(
       artworkUrl: null,
       albumMbid: null,
       artistMbid: mbid ?? null,
+      page: mbid
+        ? { pathname: "/artist/top-tracks", params: { mbid, artistName } }
+        : null,
     }),
     [artistName, mbid],
   );

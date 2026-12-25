@@ -418,10 +418,18 @@ export function ArtistDetailLayout({
       const items = mbid
         ? queueTracksToPlayerTracks(artistQueue ?? [])
         : songsToPlayerTracks(artistSongs ?? [], queryClient);
-      const context = artistPlayerContext(artistName, mbid);
+      const context = artistPlayerContext(artistName, mbid, artistRef);
       void startQueue(items, context, { shuffled });
     },
-    [artistQueue, artistSongs, artistName, mbid, queryClient, startQueue],
+    [
+      artistQueue,
+      artistSongs,
+      artistName,
+      mbid,
+      artistRef,
+      queryClient,
+      startQueue,
+    ],
   );
 
   const pageLayout = useArtistPageLayout();

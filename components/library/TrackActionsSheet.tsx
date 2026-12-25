@@ -49,7 +49,7 @@ import {
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import {
-  TRACK_MENU_ICONS,
+  trackMenuIcon,
   type TrackMenuAction,
   type TrackMenuActionId,
 } from "@/components/player/track-menu-types";
@@ -382,7 +382,7 @@ function TrackActionsContent({
       ) : null}
       {saveAction && playerTrack ? (
         <SheetAction
-          icon={TRACK_MENU_ICONS[saveAction.id]}
+          icon={trackMenuIcon(saveAction)}
           label={saveAction.title}
           disabled={saveAction.disabled}
           onPress={closeThen(() => songSave.run(saveAction.id, playerTrack))}
@@ -415,7 +415,7 @@ function TrackActionsContent({
       {options.extras?.actions.map((action) => (
         <SheetAction
           key={action.id}
-          icon={TRACK_MENU_ICONS[action.id]}
+          icon={trackMenuIcon(action)}
           label={action.title}
           destructive={action.destructive}
           disabled={action.disabled}

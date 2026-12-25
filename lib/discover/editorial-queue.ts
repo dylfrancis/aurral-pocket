@@ -1,3 +1,4 @@
+import type { QueuePage } from "@/lib/player/queue-page";
 import {
   previewPlayerTrack,
   queueTrackToPlayerTrack,
@@ -58,15 +59,37 @@ export function editorialQueue(
   return rows.flatMap((row) => editorialRowItem(row) ?? []);
 }
 
-export function editorialContext(
-  playlist: Pick<EditorialPlaylist, "name">,
+export function editorialContext({
+  provider,
+  id,
+  name,
+}: Pick<EditorialPlaylist, "provider" | "id" | "name">): PlayerAlbumContext {
+  return rowsContext(name, {
+    pathname: "/editorial/[provider]/[id]",
+    params: { provider, id, name },
+  });
+}
+
+/** `chart` is "songs", or a genre's id. */
+export function chartContext(chart: string, title: string): PlayerAlbumContext {
+  return rowsContext(title, {
+    pathname: "/trending/[chart]",
+    params: { chart },
+  });
+}
+
+/** Rows as a queue named `title`, whose heading opens `page`. */
+export function rowsContext(
+  title: string,
+  page: QueuePage,
 ): PlayerAlbumContext {
   return {
-    albumTitle: playlist.name,
+    albumTitle: title,
     artistName: "",
     coverPath: null,
     artworkUrl: null,
     albumMbid: null,
     artistMbid: null,
+    page,
   };
 }

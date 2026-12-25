@@ -9,9 +9,9 @@ import {
 import { useState } from "react";
 import { SleepChoiceItems } from "@/components/player/SleepChoiceItems";
 import {
-  TRACK_MENU_ICONS,
   type TrackMenuAction,
   type TrackMenuProps,
+  trackMenuIcon,
 } from "@/components/player/track-menu-types";
 import { ThemedHost } from "@/components/ui/ThemedHost";
 import { drawable } from "@/constants/icons";
@@ -58,7 +58,7 @@ export function TrackMenu({
         <Text>{action.title}</Text>
       </DropdownMenuItem.Text>
       <DropdownMenuItem.LeadingIcon>
-        <Icon source={drawable(TRACK_MENU_ICONS[action.id])} size={24} />
+        <Icon source={drawable(trackMenuIcon(action))} size={24} />
       </DropdownMenuItem.LeadingIcon>
     </DropdownMenuItem>
   );

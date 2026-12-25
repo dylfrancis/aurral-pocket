@@ -9,6 +9,7 @@ import { isRecord } from "@/lib/is-record";
 import type { TrackFavorite } from "@/lib/api/library";
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import type { RepeatMode } from "@/lib/player/player";
+import { parseQueuePage } from "@/lib/player/queue-page";
 import type { RadioStation } from "@/lib/player/radio";
 import type {
   LibrarySongIds,
@@ -259,6 +260,7 @@ function parseAlbum(raw: unknown): PlayerAlbumContext | null {
     albumMbid: isString(raw.albumMbid) ? raw.albumMbid : null,
     artistMbid: isString(raw.artistMbid) ? raw.artistMbid : null,
     albumRef: isString(raw.albumRef) ? raw.albumRef : null,
+    page: parseQueuePage(raw.page),
   };
 }
 

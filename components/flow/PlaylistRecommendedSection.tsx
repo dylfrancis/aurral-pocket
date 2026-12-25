@@ -17,10 +17,7 @@ import {
   useQueueActions,
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
-import {
-  editorialContext,
-  editorialRowItem,
-} from "@/lib/discover/editorial-queue";
+import { editorialRowItem, rowsContext } from "@/lib/discover/editorial-queue";
 import { notifyDone, notifyError } from "@/lib/feedback";
 import { recommendationRequest } from "@/lib/library-downloads";
 import {
@@ -73,8 +70,12 @@ export function PlaylistRecommendedSection({
   } = usePlaylistRecommendations(playlist.id, jobs, near);
   const { lookupRowId, openRowAlbum, openRowArtist } = useRowLinks();
   const context = useMemo(
-    () => editorialContext({ name: `${playlist.name} · Recommended` }),
-    [playlist.name],
+    () =>
+      rowsContext(`${playlist.name} · Recommended`, {
+        pathname: "/playlist/[id]",
+        params: { id: playlist.id },
+      }),
+    [playlist.name, playlist.id],
   );
 
   const openRowActions = useCallback(

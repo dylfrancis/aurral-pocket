@@ -7,6 +7,7 @@ export type TrackMenuActionId =
   | "playlist"
   | "album"
   | "artist"
+  | "source"
   | "download"
   | "retry"
   | "stop"
@@ -17,11 +18,12 @@ export type TrackMenuActionId =
   | "share"
   | "delete";
 
-export const TRACK_MENU_ICONS: Record<TrackMenuActionId, IconKey> = {
+const ICON_OF: Record<TrackMenuActionId, IconKey> = {
   library: "addToLibrary",
   playlist: "addToPlaylist",
   album: "album",
   artist: "artist",
+  source: "playlist",
   download: "download",
   retry: "refresh",
   stop: "stopDownload",
@@ -39,7 +41,13 @@ export type TrackMenuAction = {
   destructive?: boolean;
   /** Shown, but can't be picked. */
   disabled?: boolean;
+  /** In place of the id's own, where one id opens several kinds of page. */
+  icon?: IconKey;
 };
+
+export function trackMenuIcon({ id, icon }: TrackMenuAction): IconKey {
+  return icon ?? ICON_OF[id];
+}
 
 export type TrackMenuProps = {
   /** Each platform file gives them their icons. */

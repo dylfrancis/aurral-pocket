@@ -75,6 +75,7 @@ import {
 import { progressLine } from "@/lib/offline/format";
 import { useIsOffline } from "@/lib/offline/network";
 import { savedAlbumRoute } from "@/lib/offline/saved-routes";
+import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import {
   retryFavorites,
   useFavoritesStatus,
@@ -87,7 +88,10 @@ import { useColors } from "@/hooks/use-colors";
 
 /** Cards a row shows before its View All card. */
 const ROW_LIMIT = 20;
-const FAVORITES = songListContext("Favorites");
+const FAVORITES = songListContext("Favorites", {
+  pathname: "/favorites",
+  params: {},
+});
 const FAVORITE_SORTS = FAVORITE_SORT_OPTIONS.map((option) => option.key);
 // Favorites has no Show filter.
 const FAVORITE_SHOWS: LibraryShow[] = ["all"];
@@ -203,11 +207,22 @@ function ServerFavorites({
     refetch,
     "Couldn't refresh favorites",
   );
+  const queueContext = useMemo(
+    () =>
+      artistId
+        ? songListContext("Favorites", {
+            pathname: "/artist/favorites",
+            params: { artistId },
+          })
+        : FAVORITES,
+    [artistId],
+  );
   // Recently Played and Most Played leave out what hasn't been played.
   const playedOnly = sort === "played" || sort === "plays";
   return (
     <FavoritesList
       favorites={favorites}
+      queueContext={queueContext}
       sortOptions={FAVORITE_SORT_OPTIONS}
       sort={sort}
       onSort={onSort}
@@ -279,6 +294,7 @@ function SavedFavorites({ sort, onSort }: SortProps) {
 
 function FavoritesList({
   favorites,
+  queueContext = FAVORITES,
   sortOptions,
   sort,
   onSort,
@@ -293,6 +309,7 @@ function FavoritesList({
   refreshControl,
 }: {
   favorites: FavoriteLists;
+  queueContext?: PlayerAlbumContext;
   sortOptions: readonly (typeof FAVORITE_SORT_OPTIONS)[number][];
   sort: LibrarySongSortMode;
   onSort: (sort: LibrarySongSortMode) => void;
@@ -322,7 +339,7 @@ function FavoritesList({
   const trackActions = useTrackActions({ showArtist });
   const queue = useQueueActions();
   // The list plays on from a tapped song, so Autoplay waits for its end.
-  const playFrom = usePlaySongs(FAVORITES);
+  const playFrom = usePlaySongs(queueContext);
   useBackSwipeStrip();
   const {
     playSongs,
@@ -340,7 +357,7 @@ function FavoritesList({
   const playAlbums = (shuffled: boolean) =>
     void readAndPlay(
       () => readAlbumsSongs(shown.albums, queryClient),
-      FAVORITES,
+      queueContext,
       { shuffled },
     );
   // Stable, because a header rebuild can drop the Android search icon.
@@ -500,10 +517,12 @@ function FavoritesList({
                 underSearchBar
                 style={styles.playRow}
                 onPlay={() =>
-                  void playSongs(shown.tracks, FAVORITES, { shuffled: false })
+                  void playSongs(shown.tracks, queueContext, {
+                    shuffled: false,
+                  })
                 }
                 onShuffle={() =>
-                  void playSongs(shown.tracks, FAVORITES, { shuffled: true })
+                  void playSongs(shown.tracks, queueContext, { shuffled: true })
                 }
               />
             ) : canPlayAlbums && shown.albums.length > 0 ? (

@@ -828,6 +828,19 @@ describe("restoring the queue", () => {
     );
   });
 
+  it("keeps the page the queue was started from through a restart", async () => {
+    const page = { pathname: "/flow/[id]", params: { id: "flow-1" } };
+    mockStorage.getItem.mockResolvedValue(
+      savedRecord({ album: { ...album, page } }),
+    );
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+    await flush();
+
+    expect(lastSavedQueue().album).toMatchObject({ page });
+  });
+
   it("keeps a station and the tracks Autoplay queued through a restart", async () => {
     const station = {
       seed: {

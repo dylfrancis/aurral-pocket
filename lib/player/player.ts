@@ -1299,7 +1299,8 @@ export async function startRadio(
     // count as unhandled.
     answer.catch(() => {});
     const playlistId = await inTurn(async () => {
-      await replaceAndPlay([first], first.id, radioContext(station), station);
+      const context = radioContext(station, first);
+      await replaceAndPlay([first], first.id, context, station);
       // The first batch is already on its way.
       player.lastTopUpKey = topUpKey();
       return player.currentPlaylistId;

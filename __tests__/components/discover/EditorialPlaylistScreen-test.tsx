@@ -596,7 +596,13 @@ describe("playing the playlist", () => {
       clipPath: "/api/deezer/preview/1.mp3",
       isPreview: true,
     });
-    expect(context).toMatchObject({ albumTitle: "90s Hits" });
+    expect(context).toMatchObject({
+      albumTitle: "90s Hits",
+      page: {
+        pathname: "/editorial/[provider]/[id]",
+        params: { provider: "deezer", id: "878", name: "90s Hits" },
+      },
+    });
   });
 
   it("plays the song from a tap on its artist's name", async () => {
