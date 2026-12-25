@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.20.0](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.3...v0.20.0) (2026-12-25)
+
+
+### Features
+
+* **album:** show a plugin's album groups ([#676](https://github.com/dylfrancis/aurral-pocket/issues/676)) (@Collin12-bit) ([dba0e76](https://github.com/dylfrancis/aurral-pocket/commit/dba0e76bfed8d6a165fb256278639b0c586d4100))
+* **album:** show server downloads and phone saves as separate chips ([#639](https://github.com/dylfrancis/aurral-pocket/issues/639)) ([#734](https://github.com/dylfrancis/aurral-pocket/issues/734)) ([@dylfrancis](https://github.com/dylfrancis)) ([a232a5d](https://github.com/dylfrancis/aurral-pocket/commit/a232a5de21cf4f81748826706e990c683d864b85))
+* **artist:** show an artist's saved music on the artist page offline ([#754](https://github.com/dylfrancis/aurral-pocket/issues/754)) ([#756](https://github.com/dylfrancis/aurral-pocket/issues/756)) ([@dylfrancis](https://github.com/dylfrancis)) ([badab36](https://github.com/dylfrancis/aurral-pocket/commit/badab36a27d11af1339e0ac52f979ead97499f66))
+* **discover:** choose how many songs Bridge Two Songs uses ([#757](https://github.com/dylfrancis/aurral-pocket/issues/757)) ([@dylfrancis](https://github.com/dylfrancis)) ([9c18ab4](https://github.com/dylfrancis/aurral-pocket/commit/9c18ab4eeded69f9f3f593ed52cf106682409ae3))
+* **discover:** match For You and Explore to Aurral's new Discover ([#706](https://github.com/dylfrancis/aurral-pocket/issues/706)) ([#714](https://github.com/dylfrancis/aurral-pocket/issues/714)) ([@dylfrancis](https://github.com/dylfrancis)) ([b57e8ff](https://github.com/dylfrancis/aurral-pocket/commit/b57e8ffc58750d5d3427cc5cb7b52986f92dbbac))
+* **favorites:** show favorite artists and albums as rows with View All pages ([#686](https://github.com/dylfrancis/aurral-pocket/issues/686)) ([@dylfrancis](https://github.com/dylfrancis)) ([7474f4f](https://github.com/dylfrancis/aurral-pocket/commit/7474f4f4c7772efca3fe52e865e6cd66b8d8bcb1))
+* **player:** add a sleep timer to Now Playing ([#709](https://github.com/dylfrancis/aurral-pocket/issues/709)) ([#761](https://github.com/dylfrancis/aurral-pocket/issues/761)) ([@dylfrancis](https://github.com/dylfrancis)) ([2778d28](https://github.com/dylfrancis/aurral-pocket/commit/2778d2818e329dcfb08b9b26a93bada7e73245b7))
+* **player:** add Go to Album to Now Playing for flow and playlist songs ([#681](https://github.com/dylfrancis/aurral-pocket/issues/681)) ([#755](https://github.com/dylfrancis/aurral-pocket/issues/755)) ([@dylfrancis](https://github.com/dylfrancis)) ([c81f561](https://github.com/dylfrancis/aurral-pocket/commit/c81f5616c8dba50e0f178231c47206bc8b48cf33))
+* **player:** play whole-song previews of songs the Library doesn't have ([#765](https://github.com/dylfrancis/aurral-pocket/issues/765)) ([@dylfrancis](https://github.com/dylfrancis)) ([984feb6](https://github.com/dylfrancis/aurral-pocket/commit/984feb65edb96a81eabeada403cc85b0a5ad28c3))
+* **player:** scroll long song names in the mini player ([#689](https://github.com/dylfrancis/aurral-pocket/issues/689)) ([@dylfrancis](https://github.com/dylfrancis)) ([f2939b7](https://github.com/dylfrancis/aurral-pocket/commit/f2939b73624463609a3cbed8c4eddd5d855df693))
+* **playlists:** delete a playlist's downloaded songs with it ([#729](https://github.com/dylfrancis/aurral-pocket/issues/729)) ([#762](https://github.com/dylfrancis/aurral-pocket/issues/762)) ([@dylfrancis](https://github.com/dylfrancis)) ([13e7584](https://github.com/dylfrancis/aurral-pocket/commit/13e7584c78be17f7533dc840e7075b2abdcea7f8))
+* **playlists:** show playlists as a grid or a list ([#720](https://github.com/dylfrancis/aurral-pocket/issues/720)) ([#760](https://github.com/dylfrancis/aurral-pocket/issues/760)) ([@dylfrancis](https://github.com/dylfrancis)) ([32ae554](https://github.com/dylfrancis/aurral-pocket/commit/32ae554c35b4fe9db6555127fa983c609f508ede))
+* **settings:** add themes, accent colors and Immersive mode ([#670](https://github.com/dylfrancis/aurral-pocket/issues/670)) ([#708](https://github.com/dylfrancis/aurral-pocket/issues/708)) ([@dylfrancis](https://github.com/dylfrancis)) ([b2d96d4](https://github.com/dylfrancis/aurral-pocket/commit/b2d96d4d37c71ec34041d2b0a155b10169ff8822))
+* **settings:** split Storage into Cache and Saved Offline sections ([#664](https://github.com/dylfrancis/aurral-pocket/issues/664)) ([#748](https://github.com/dylfrancis/aurral-pocket/issues/748)) ([@dylfrancis](https://github.com/dylfrancis)) ([9c76340](https://github.com/dylfrancis/aurral-pocket/commit/9c76340b18c2a8c6c9890c89e3d4568b5fe7cb9a))
+* **shazam:** add a matched song to the Library from its sheet ([#683](https://github.com/dylfrancis/aurral-pocket/issues/683)) ([#758](https://github.com/dylfrancis/aurral-pocket/issues/758)) ([@dylfrancis](https://github.com/dylfrancis)) ([acb9a3b](https://github.com/dylfrancis/aurral-pocket/commit/acb9a3b9974774e80bf18e78cd71ecc1e0f21bc4))
+* **ui:** show Play and Shuffle as pills where a page has no action beside them ([#687](https://github.com/dylfrancis/aurral-pocket/issues/687)) ([@dylfrancis](https://github.com/dylfrancis)) ([695ac2c](https://github.com/dylfrancis/aurral-pocket/commit/695ac2c7cd13d945768fd51a5bedcc796ea07195))
+
+
+### Bug Fixes
+
+* **album:** offer Stop only to accounts Aurral lets stop the download ([#752](https://github.com/dylfrancis/aurral-pocket/issues/752)) ([#763](https://github.com/dylfrancis/aurral-pocket/issues/763)) ([@dylfrancis](https://github.com/dylfrancis)) ([51a627c](https://github.com/dylfrancis/aurral-pocket/commit/51a627c9b86ed1fc61cc9aa227abd606adf6fb30))
+* **permissions:** gate Flows, edits and file sharing on their own permissions ([#731](https://github.com/dylfrancis/aurral-pocket/issues/731)) ([#751](https://github.com/dylfrancis/aurral-pocket/issues/751)) ([@dylfrancis](https://github.com/dylfrancis)) ([3ac3ac0](https://github.com/dylfrancis/aurral-pocket/commit/3ac3ac07e236c17925ceb3d9eec166d725995c37))
+
 ## [0.19.3](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.2...v0.19.3) (2026-12-21)
 
 
