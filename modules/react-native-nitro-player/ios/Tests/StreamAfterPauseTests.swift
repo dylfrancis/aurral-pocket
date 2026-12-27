@@ -8,9 +8,11 @@ import XCTest
 final class StreamAfterPauseTests: XCTestCase {
   private let core = TrackPlayerCore.shared
   private let longAgo = Date(timeIntervalSinceNow: -3600)
+  private var playlistId = ""
 
   override func setUp() {
     super.setUp()
+    playlistId = PlaylistManager.shared.createPlaylist(name: "Stream after a pause")
     onPlayerQueue { self.core.lastPathStatus = .satisfied }
   }
 
@@ -18,10 +20,9 @@ final class StreamAfterPauseTests: XCTestCase {
     onPlayerQueue {
       self.core.pauseInternal()
       self.core.player?.removeAllItems()
-      self.core.currentTracks = []
-      self.core.currentTrackIndex = -1
       self.core.pausedSince = nil
     }
+    _ = PlaylistManager.shared.deletePlaylist(playlistId: playlistId)
     super.tearDown()
   }
 
@@ -206,8 +207,8 @@ final class StreamAfterPauseTests: XCTestCase {
       id: "song", title: "Song", artist: "", album: "", duration: 240,
       url: url, artwork: nil,
       extraPayload: AnyMap.fromJSON(["pocketSeeksByTimeOffset": converted]))
-    core.currentTracks = [track]
-    core.currentTrackIndex = 0
+    // The engine finds it there. A test can't see `currentTracks`: Swift hides lists of C++ types from other modules.
+    _ = PlaylistManager.shared.addTrackToPlaylist(playlistId: playlistId, track: track)
     core.intendedToPlay = false
     let item = converted ? core.makeStreamItem(for: track, startingAt: position) : core.createGaplessPlayerItem(for: track)
     guard let item else {
