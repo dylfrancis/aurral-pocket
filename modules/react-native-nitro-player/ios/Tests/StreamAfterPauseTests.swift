@@ -8,6 +8,7 @@ import XCTest
 final class StreamAfterPauseTests: XCTestCase {
   private let core = TrackPlayerCore.shared
   private let longAgo = Date(timeIntervalSinceNow: -3600)
+  private let silentServer = SilentServer()
   private var playlistId = ""
 
   override func setUp() {
@@ -83,9 +84,9 @@ final class StreamAfterPauseTests: XCTestCase {
     }
   }
 
-  func testASeekAfterALongPauseDoesNotTrustWhatHadLoaded() throws {
-    let before = try loadReadyStream(at: 0)
+  func testASeekAfterALongPauseDoesNotTrustWhatHadLoaded() {
     onPlayerQueue {
+      let before = self.loadReadyStream(at: 0)
       self.core.pausedSince = Date()
       self.core.seekInternal(position: 2)
       XCTAssertTrue(self.core.player?.currentItem === before)
@@ -97,9 +98,9 @@ final class StreamAfterPauseTests: XCTestCase {
     }
   }
 
-  func testAStalledStreamStartsAgainAtItsPlaceOnceTheNetworkIsBack() throws {
-    let before = try loadReadyStream(at: 3)
+  func testAStalledStreamStartsAgainAtItsPlaceOnceTheNetworkIsBack() {
     onPlayerQueue {
+      let before = self.loadReadyStream(at: 3)
       self.core.intendedToPlay = true
       self.core.isInterrupted = false
       self.core.handleNetworkRestored()
@@ -142,10 +143,11 @@ final class StreamAfterPauseTests: XCTestCase {
     }
   }
 
-  func testAPauseIsTimedUntilPlaybackGoesOn() throws {
-    _ = try loadReadyStream(at: 0)
-    waitUntilPausedOnItem()
+  func testAPauseIsTimedUntilPlaybackGoesOn() {
     onPlayerQueue {
+      self.loadReadyStream(at: 0)
+      // Handled here, as the item change resets the clock as well
+      self.core.currentItemDidChange()
       self.core.pausedSince = self.longAgo
       self.core.player?.rate = 1
     }
@@ -168,14 +170,6 @@ final class StreamAfterPauseTests: XCTestCase {
     core.playerQueue.sync(execute: block)
   }
 
-  /// Until the engine has handled the item change, which resets the clock as well.
-  private func waitUntilPausedOnItem() {
-    waitUntil("the player settles") {
-      guard let player = self.core.player, let item = player.currentItem else { return false }
-      return self.core.lastHandledItem === item && player.timeControlStatus == .paused
-    }
-  }
-
   private func waitUntil(_ what: String, _ condition: @escaping () -> Bool) {
     let met = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in self.core.playerQueue.sync(execute: condition) }, object: nil)
@@ -183,49 +177,61 @@ final class StreamAfterPauseTests: XCTestCase {
     wait(for: [met], timeout: 10)
   }
 
-  /// A converted stream whose audio has loaded: ten silent seconds from a file.
-  private func loadReadyStream(at position: Double) throws -> AVPlayerItem? {
-    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
-    addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-    try silentWav(seconds: 10).write(to: file)
-
-    var item: AVPlayerItem?
-    onPlayerQueue { item = self.load(converted: true, at: position, from: file.absoluteString) }
-    waitUntil("the stream is ready") { item?.status == .readyToPlay && item?.loadedTimeRanges.isEmpty == false }
+  /// Puts a paused converted stream on the player that says it has loaded, `position` seconds in.
+  @discardableResult
+  private func loadReadyStream(at position: Double) -> AVPlayerItem {
+    let track = addTrack(converted: true)
+    let asset = AVURLAsset(url: URL(string: "silent-server://song")!)
+    asset.resourceLoader.setDelegate(silentServer, queue: .global())
+    let item = LoadedItem(asset: asset)
+    item.trackId = track.id
+    item.streamOffset = position
+    put(item)
     return item
   }
 
-  /// Written by hand, as `AVAudioFile` can leave the file unfinished when the player opens it. 8 kHz, 16 bit, mono.
-  private func silentWav(seconds: Int) -> Data {
-    let rate = 8000
-    let size = rate * 2 * seconds
-    func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
-
-    var wav = Data("RIFF".utf8) + bytes(36 + size, 4) + Data("WAVEfmt ".utf8) + bytes(16, 4)
-    wav += bytes(1, 2) + bytes(1, 2) + bytes(rate, 4) + bytes(rate * 2, 4) + bytes(2, 2) + bytes(16, 2)
-    wav += Data("data".utf8) + bytes(size, 4)
-    return wav + Data(count: size)
-  }
-
-  /// Puts a paused song on the player, `position` seconds in. Nothing answers at its usual address.
+  /// Puts a paused song on the player, `position` seconds in.
   @discardableResult
-  private func load(
-    converted: Bool, at position: Double, from url: String = "http://127.0.0.1:9/song?format=aac"
-  ) -> AVPlayerItem? {
-    let track = TrackItem(
-      id: "song", title: "Song", artist: "", album: "", duration: 240,
-      url: url, artwork: nil,
-      extraPayload: AnyMap.fromJSON(["pocketSeeksByTimeOffset": converted]))
-    // The engine finds it there. A test can't see `currentTracks`: Swift hides lists of C++ types from other modules.
-    _ = PlaylistManager.shared.addTrackToPlaylist(playlistId: playlistId, track: track)
-    core.intendedToPlay = false
+  private func load(converted: Bool, at position: Double) -> AVPlayerItem? {
+    let track = addTrack(converted: converted)
     let item = converted ? core.makeStreamItem(for: track, startingAt: position) : core.createGaplessPlayerItem(for: track)
     guard let item else {
       XCTFail("no item")
       return nil
     }
-    core.player?.removeAllItems()
-    core.player?.insert(item, after: nil)
+    put(item)
     return item
   }
+
+  /// The engine finds the song in its playlist. A test can't see `currentTracks`: Swift hides lists of C++ types
+  /// from other modules. Nothing answers at the song's address.
+  private func addTrack(converted: Bool) -> TrackItem {
+    let track = TrackItem(
+      id: "song", title: "Song", artist: "", album: "", duration: 240,
+      url: "http://127.0.0.1:9/song?format=aac", artwork: nil,
+      extraPayload: AnyMap.fromJSON(["pocketSeeksByTimeOffset": converted]))
+    _ = PlaylistManager.shared.addTrackToPlaylist(playlistId: playlistId, track: track)
+    return track
+  }
+
+  private func put(_ item: AVPlayerItem) {
+    core.intendedToPlay = false
+    core.player?.removeAllItems()
+    core.player?.insert(item, after: nil)
+  }
+}
+
+/// Says it has loaded ten seconds, as a stream does whose data iOS has dropped. No audio needs to load for it.
+private final class LoadedItem: AVPlayerItem {
+  override var status: AVPlayerItem.Status { .readyToPlay }
+  override var loadedTimeRanges: [NSValue] {
+    [NSValue(timeRange: CMTimeRange(start: .zero, duration: CMTime(seconds: 10, preferredTimescale: 600)))]
+  }
+}
+
+/// Never answers, so an item neither plays nor fails.
+private final class SilentServer: NSObject, AVAssetResourceLoaderDelegate {
+  func resourceLoader(
+    _ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest
+  ) -> Bool { true }
 }
