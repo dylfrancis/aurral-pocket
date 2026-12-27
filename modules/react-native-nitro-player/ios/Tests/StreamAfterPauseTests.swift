@@ -187,15 +187,24 @@ final class StreamAfterPauseTests: XCTestCase {
   private func loadReadyStream(at position: Double) throws -> AVPlayerItem? {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
     addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-    let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
-    let silence = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 80_000))
-    silence.frameLength = silence.frameCapacity
-    try AVAudioFile(forWriting: file, settings: format.settings).write(from: silence)
+    try silentWav(seconds: 10).write(to: file)
 
     var item: AVPlayerItem?
     onPlayerQueue { item = self.load(converted: true, at: position, from: file.absoluteString) }
     waitUntil("the stream is ready") { item?.status == .readyToPlay && item?.loadedTimeRanges.isEmpty == false }
     return item
+  }
+
+  /// Written by hand, as `AVAudioFile` can leave the file unfinished when the player opens it. 8 kHz, 16 bit, mono.
+  private func silentWav(seconds: Int) -> Data {
+    let rate = 8000
+    let size = rate * 2 * seconds
+    func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+
+    var wav = Data("RIFF".utf8) + bytes(36 + size, 4) + Data("WAVEfmt ".utf8) + bytes(16, 4)
+    wav += bytes(1, 2) + bytes(1, 2) + bytes(rate, 4) + bytes(rate * 2, 4) + bytes(2, 2) + bytes(16, 2)
+    wav += Data("data".utf8) + bytes(size, 4)
+    return wav + Data(count: size)
   }
 
   /// Puts a paused song on the player, `position` seconds in. Nothing answers at its usual address.
