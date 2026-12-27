@@ -181,6 +181,7 @@ extension TrackPlayerCore {
         self.emitStateChange()
       } else if keyPath == "timeControlStatus" {
         NitroPlayerLogger.log("TrackPlayerCore", "👀 TimeControlStatus changed to: \(player.timeControlStatus.rawValue)")
+        self.pausedSince = player.timeControlStatus == .paused ? self.pausedSince ?? Date() : nil
         if player.timeControlStatus == .playing {
           self.failedPlayerReplacements = 0
           // Audio is actually flowing, so the buffer has real data in it. Only now is it
@@ -463,6 +464,8 @@ extension TrackPlayerCore {
     LevelBoost.shared.play(trackId: player?.currentItem?.trackId)
     // Clear old item observers
     currentItemObservers.removeAll()
+
+    if pausedSince != nil, player?.currentItem !== lastHandledItem { pausedSince = Date() }
 
     // Reset proactive URL check debounce for the new track
     didRequestUrlsForCurrentItem = false

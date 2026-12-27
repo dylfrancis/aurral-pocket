@@ -295,6 +295,8 @@ extension TrackPlayerCore {
       NitroPlayerLogger.log("TrackPlayerCore", "🌐 Network restored — resuming stalled playback")
       NitroPlayerLogger.note("network restored, resuming stalled track=\(currentItem.trackId ?? "none")")
       isRecoveringFromStall = true
+      // A converted stream that ran dry would be asked for again from its start
+      if currentItem.status == .readyToPlay, restartStreamInPlace(reason: "network restored") { return }
       player.playImmediately(atRate: Float(currentPlaybackSpeed))
     }
   }
@@ -349,7 +351,9 @@ extension TrackPlayerCore {
           NitroPlayerLogger.log("TrackPlayerCore", "❌ Failed to reactivate audio session — \(error)")
         }
         if shouldResume && self.intendedToPlay {
-          self.player?.playImmediately(atRate: Float(self.currentPlaybackSpeed))
+          if !self.restartStreamAfterLongPause() {
+            self.player?.playImmediately(atRate: Float(self.currentPlaybackSpeed))
+          }
         } else if !shouldResume {
           // System says do not resume — treat playback as no longer intended so
           // recovery won't silently restart it. The user must press play again.

@@ -214,7 +214,9 @@ extension TrackPlayerCore {
     // wedge recovery off.
     self.isInterrupted = false
     // A converted stream that failed comes back where it stopped, as a new stream.
-    if player?.currentItem?.status == .failed, restartStream(at: lastKnownPosition, reason: "play on failed item") {
+    let restartedFailedStream =
+      player?.currentItem?.status == .failed && restartStream(at: lastKnownPosition, reason: "play on failed item")
+    if restartedFailedStream || restartStreamAfterLongPause() {
       playerQueue.asyncAfter(deadline: .now() + Constants.stateChangeDelay) { [weak self] in
         self?.emitStateChange()
       }

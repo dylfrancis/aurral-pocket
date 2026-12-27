@@ -118,7 +118,7 @@ extension TrackPlayerCore {
     let loadedEnd = item.loadedTimeRanges
       .map { CMTimeRangeGetEnd($0.timeRangeValue).seconds }.filter { $0.isFinite }.max() ?? 0
     let arrived =
-      item.status == .readyToPlay && local >= 0
+      item.status == .readyToPlay && local >= 0 && !mayHaveLostStream
       && (withinLoaded || (loadedEnd > 0 && local <= loadedEnd * loadedRangeSlack))
     guard arrived else {
       // A stream still opening at the target already starts there. A failed one starts over.
@@ -167,6 +167,8 @@ extension TrackPlayerCore {
     suppressTrackChangeEmit = true
     player.replaceCurrentItem(with: item)
     lastKnownPosition = target
+    // A play already queued can run before the item change is handled
+    if pausedSince != nil { pausedSince = Date() }
     isManuallySeeked = true
     notifySeek(target, current.track.duration)
     showElapsed(target)
@@ -176,6 +178,26 @@ extension TrackPlayerCore {
       player.rate = Float(currentPlaybackSpeed)
     }
     return true
+  }
+
+  /// Whether a pause was long enough for iOS to have dropped what a stream had loaded. The item shows no sign of
+  /// it. Offline there's no new stream to be had, and what's loaded may still be there.
+  private var mayHaveLostStream: Bool {
+    guard let pausedSince, lastPathStatus == .satisfied else { return false }
+    return Date().timeIntervalSince(pausedSince) >= Constants.streamPauseLimit
+  }
+
+  /// AVFoundation asks for a lost stream again from its start, as in `forwardBufferDuration`, so a play after a long
+  /// pause starts a new one at the song's place. False when there's no need. Must be called on playerQueue.
+  func restartStreamAfterLongPause() -> Bool {
+    mayHaveLostStream && restartStreamInPlace(reason: "long pause")
+  }
+
+  /// Must be called on playerQueue.
+  func restartStreamInPlace(reason: String) -> Bool {
+    guard let item = currentStream()?.item else { return false }
+    let position = item.trackTimeSeconds
+    return restartStream(at: position.isFinite ? position : lastKnownPosition, reason: reason)
   }
 
   private func isNearEnd(_ item: AVPlayerItem, of track: TrackItem) -> Bool {
