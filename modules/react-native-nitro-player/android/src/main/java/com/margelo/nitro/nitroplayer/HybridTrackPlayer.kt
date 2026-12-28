@@ -9,6 +9,7 @@ import com.margelo.nitro.NitroModules
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.nitroplayer.core.SleepStop
 import com.margelo.nitro.nitroplayer.core.TrackPlayerCore
+import com.margelo.nitro.nitroplayer.core.audioPathSnapshot
 import com.margelo.nitro.nitroplayer.core.addToUpNextInternal
 import com.margelo.nitro.nitroplayer.core.bufferedAheadSeconds
 import com.margelo.nitro.nitroplayer.core.clearPlayNextOnQueue
@@ -119,6 +120,8 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
 
     override fun getState(): Promise<PlayerState> = enqueue { core.getStateInternal() }
 
+    override fun getAudioPath(): Promise<AudioPathSnapshot?> = enqueue { core.audioPathSnapshot() }
+
     override fun getBufferedAhead(): Promise<Double> = enqueue { core.bufferedAheadSeconds() }
 
     override fun getTracksById(trackIds: Array<String>): Promise<Array<TrackItem>> = enqueue { core.getPlaylistManager().getTracksById(trackIds.toList()).toTypedArray() }
@@ -219,6 +222,10 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
         listenerIds += "onTracksNeedUpdate" to id
     }
 
+    override fun onStreamFormat(callback: (String, String, Double, Double, Double) -> Unit) {
+        listenerIds += "onStreamFormat" to core.streamFormatListeners.add(callback)
+    }
+
     override fun onTimedMetadata(callback: (metadata: TimedMetadata) -> Unit) {
         val id = core.addOnTimedMetadataListener(callback)
         listenerIds += "onTimedMetadata" to id
@@ -251,6 +258,7 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
                 "onTracksNeedUpdate" -> core.removeOnTracksNeedUpdateListener(id)
                 "onTemporaryQueueChange" -> core.removeOnTemporaryQueueChangeListener(id)
                 "onSleepTimerEnd" -> core.removeOnSleepTimerEndListener(id)
+                "onStreamFormat" -> core.streamFormatListeners.remove(id)
                 "onTimedMetadata" -> core.removeOnTimedMetadataListener(id)
                 "appStartedWithNotification" -> core.removeOnNotificationLaunchListener(id)
                 "onNotificationButtonPress" -> core.removeOnNotificationButtonPressListener(id)

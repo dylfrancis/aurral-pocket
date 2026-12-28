@@ -347,6 +347,31 @@ open class HybridTrackPlayerSpec_cxx {
   }
   
   @inline(__always)
+  public final func getAudioPath() -> bridge.Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____ {
+    do {
+      let __result = try self.__implementation.getAudioPath()
+      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_std__optional_AudioPathSnapshot___ in
+        let __promise = bridge.create_std__shared_ptr_Promise_std__optional_AudioPathSnapshot___()
+        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_std__optional_AudioPathSnapshot___(__promise)
+        __result
+          .then({ __result in __promiseHolder.resolve({ () -> bridge.std__optional_AudioPathSnapshot_ in
+              if let __unwrappedValue = __result {
+                return bridge.create_std__optional_AudioPathSnapshot_(__unwrappedValue)
+              } else {
+                return .init()
+              }
+            }()) })
+          .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
+        return __promise
+      }()
+      return bridge.create_Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
   public final func getBufferedAhead() -> bridge.Result_std__shared_ptr_Promise_double___ {
     do {
       let __result = try self.__implementation.getBufferedAhead()
@@ -504,6 +529,22 @@ open class HybridTrackPlayerSpec_cxx {
         let __wrappedFunction = bridge.wrap_Func_void_TimedMetadata(callback)
         return { (__metadata: TimedMetadata) -> Void in
           __wrappedFunction.call(__metadata)
+        }
+      }())
+      return bridge.create_Result_void_()
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_void_(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
+  public final func onStreamFormat(callback: bridge.Func_void_std__string_std__string_double_double_double) -> bridge.Result_void_ {
+    do {
+      try self.__implementation.onStreamFormat(callback: { () -> (String, String, Double, Double, Double) -> Void in
+        let __wrappedFunction = bridge.wrap_Func_void_std__string_std__string_double_double_double(callback)
+        return { (__trackId: String, __codec: String, __bitrateKbps: Double, __sampleRate: Double, __bitsPerSample: Double) -> Void in
+          __wrappedFunction.call(std.string(__trackId), std.string(__codec), __bitrateKbps, __sampleRate, __bitsPerSample)
         }
       }())
       return bridge.create_Result_void_()

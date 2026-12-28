@@ -1,3 +1,4 @@
+import { QualityBadge } from "@/components/library/QualityBadge";
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -134,6 +135,7 @@ export function OfflineScreen() {
         return (
           <SongMediaRow
             playerId={song.track.id}
+            trailing={<QualityBadge track={song.track} />}
             image={<SavedSongArtwork track={song.track} />}
             title={song.track.title}
             subtitle={subtitleOf(save, song.track.artist)}

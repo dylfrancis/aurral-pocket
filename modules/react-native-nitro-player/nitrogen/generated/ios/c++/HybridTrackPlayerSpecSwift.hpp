@@ -20,6 +20,8 @@ namespace margelo::nitro::nitroplayer { struct PlayerState; }
 namespace margelo::nitro::nitroplayer { enum class TrackPlayerState; }
 // Forward declaration of `CurrentPlayingType` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class CurrentPlayingType; }
+// Forward declaration of `AudioPathSnapshot` to properly resolve imports.
+namespace margelo::nitro::nitroplayer { struct AudioPathSnapshot; }
 // Forward declaration of `RepeatMode` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class RepeatMode; }
 // Forward declaration of `PlayerConfig` to properly resolve imports.
@@ -60,6 +62,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
 #include "PlayerState.hpp"
 #include "TrackPlayerState.hpp"
 #include "CurrentPlayingType.hpp"
+#include "AudioPathSnapshot.hpp"
 #include "RepeatMode.hpp"
 #include "PlayerConfig.hpp"
 #include "AndroidAudioFocusMode.hpp"
@@ -215,6 +218,14 @@ namespace margelo::nitro::nitroplayer {
       auto __value = std::move(__result.value());
       return __value;
     }
+    inline std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>> getAudioPath() override {
+      auto __result = _swiftPart.getAudioPath();
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
     inline std::shared_ptr<Promise<double>> getBufferedAhead() override {
       auto __result = _swiftPart.getBufferedAhead();
       if (__result.hasError()) [[unlikely]] {
@@ -273,6 +284,12 @@ namespace margelo::nitro::nitroplayer {
     }
     inline void onTimedMetadata(const std::function<void(const TimedMetadata& /* metadata */)>& callback) override {
       auto __result = _swiftPart.onTimedMetadata(callback);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+    }
+    inline void onStreamFormat(const std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>& callback) override {
+      auto __result = _swiftPart.onStreamFormat(callback);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

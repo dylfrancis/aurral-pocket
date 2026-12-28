@@ -341,6 +341,14 @@ namespace margelo::nitro::nitroplayer::bridge::swift {
     };
   }
   
+  // pragma MARK: std::function<void(const std::optional<AudioPathSnapshot>& /* result */)>
+  Func_void_std__optional_AudioPathSnapshot_ create_Func_void_std__optional_AudioPathSnapshot_(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = NitroPlayer::Func_void_std__optional_AudioPathSnapshot_::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::optional<AudioPathSnapshot>& result) mutable -> void {
+      swiftClosure.call(result);
+    };
+  }
+  
   // pragma MARK: std::function<void(const TrackItem& /* track */, std::optional<Reason> /* reason */)>
   Func_void_TrackItem_std__optional_Reason_ create_Func_void_TrackItem_std__optional_Reason_(void* NON_NULL swiftClosureWrapper) noexcept {
     auto swiftClosure = NitroPlayer::Func_void_TrackItem_std__optional_Reason_::fromUnsafe(swiftClosureWrapper);
@@ -378,6 +386,14 @@ namespace margelo::nitro::nitroplayer::bridge::swift {
     auto swiftClosure = NitroPlayer::Func_void_TimedMetadata::fromUnsafe(swiftClosureWrapper);
     return [swiftClosure = std::move(swiftClosure)](const TimedMetadata& metadata) mutable -> void {
       swiftClosure.call(metadata);
+    };
+  }
+  
+  // pragma MARK: std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>
+  Func_void_std__string_std__string_double_double_double create_Func_void_std__string_std__string_double_double_double(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = NitroPlayer::Func_void_std__string_std__string_double_double_double::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::string& trackId, const std::string& codec, double bitrateKbps, double sampleRate, double bitsPerSample) mutable -> void {
+      swiftClosure.call(trackId, codec, bitrateKbps, sampleRate, bitsPerSample);
     };
   }
   

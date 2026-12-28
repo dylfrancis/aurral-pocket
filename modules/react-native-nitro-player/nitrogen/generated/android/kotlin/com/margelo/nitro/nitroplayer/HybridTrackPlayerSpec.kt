@@ -75,6 +75,10 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun getAudioPath(): Promise<AudioPathSnapshot?>
+  
+  @DoNotStrip
+  @Keep
   abstract fun getBufferedAhead(): Promise<Double>
   
   @DoNotStrip
@@ -131,6 +135,15 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
   @Keep
   private fun onTimedMetadata_cxx(callback: Func_void_TimedMetadata): Unit {
     val __result = onTimedMetadata(callback)
+    return __result
+  }
+  
+  abstract fun onStreamFormat(callback: (trackId: String, codec: String, bitrateKbps: Double, sampleRate: Double, bitsPerSample: Double) -> Unit): Unit
+  
+  @DoNotStrip
+  @Keep
+  private fun onStreamFormat_cxx(callback: Func_void_std__string_std__string_double_double_double): Unit {
+    val __result = onStreamFormat(callback)
     return __result
   }
   

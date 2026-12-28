@@ -49,9 +49,28 @@ describe("playback settings", () => {
       googleCast: false,
       castRelayDevices: [],
       castQuality: "automatic",
+      nowPlayingLayout: [
+        { id: "format", enabled: true },
+        { id: "bitrate", enabled: true },
+        { id: "quality", enabled: false },
+      ],
+      showQualityBadges: false,
       discordTrackLinks: false,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
+  });
+
+  it("keeps the previous audio selections and drops retired fields", async () => {
+    await start(
+      JSON.stringify({
+        nowPlayingFields: ["format", "quality", "album", "size"],
+      }),
+    );
+    expect(settings.getPlaybackSettings().nowPlayingLayout).toEqual([
+      { id: "format", enabled: true },
+      { id: "bitrate", enabled: false },
+      { id: "quality", enabled: true },
+    ]);
   });
 
   it("come back after a restart", async () => {
@@ -68,6 +87,12 @@ describe("playback settings", () => {
       googleCast: true,
       castRelayDevices: ["kitchen"],
       castQuality: "original",
+      nowPlayingLayout: [
+        { id: "quality", enabled: true },
+        { id: "bitrate", enabled: false },
+        { id: "format", enabled: true },
+      ],
+      showQualityBadges: true,
       discordTrackLinks: true,
     });
     const transcoding = {
@@ -98,6 +123,12 @@ describe("playback settings", () => {
       googleCast: true,
       castRelayDevices: ["kitchen"],
       castQuality: "original",
+      nowPlayingLayout: [
+        { id: "quality", enabled: true },
+        { id: "bitrate", enabled: false },
+        { id: "format", enabled: true },
+      ],
+      showQualityBadges: true,
       discordTrackLinks: true,
       transcoding,
     });
@@ -176,6 +207,12 @@ describe("playback settings", () => {
       googleCast: false,
       castRelayDevices: [],
       castQuality: "automatic",
+      nowPlayingLayout: [
+        { id: "format", enabled: true },
+        { id: "bitrate", enabled: true },
+        { id: "quality", enabled: false },
+      ],
+      showQualityBadges: false,
       discordTrackLinks: false,
       transcoding: { ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding, wifi },
     });

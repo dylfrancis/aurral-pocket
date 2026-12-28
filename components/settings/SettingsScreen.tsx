@@ -27,6 +27,7 @@ const ICONS = {
   account: nativeIcon("account"),
   listening: nativeIcon("headphones"),
   playback: nativeIcon("storage"),
+  trackDisplay: nativeIcon("song"),
   appearance: nativeIcon("appearance"),
   tabBar: nativeIcon("tabBar"),
   search: nativeIcon("search"),
@@ -117,6 +118,12 @@ export function SettingsScreen() {
             value: APPEARANCE_LABELS[appearance],
             opensPage: true,
             onPress: () => router.push("/settings/appearance"),
+          })}
+          {row({
+            icon: ICONS.trackDisplay,
+            label: "Track Display",
+            opensPage: true,
+            onPress: () => router.push("/settings/track-display"),
           })}
           {row({
             icon: ICONS.tabBar,

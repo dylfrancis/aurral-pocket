@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getCanonicalAlbumTracks } from "@/lib/api/library";
+import { useIsOffline } from "@/lib/offline/network";
+import type { LibrarySongIds } from "@/lib/player/track-item";
 import { libraryKeys } from "@/lib/query-keys";
 
 /**
@@ -23,4 +25,16 @@ export function useLibraryTracks(albumRef: string | undefined) {
     ...libraryTracksQueryOptions(albumRef!),
     enabled: !!albumRef,
   });
+}
+
+/** Share the album cache between playlist rows and Track Info. */
+export function useLibraryTrack(ids: LibrarySongIds | null | undefined) {
+  const offline = useIsOffline();
+  const { data } = useQuery({
+    ...libraryTracksQueryOptions(ids?.libraryAlbumId ?? ""),
+    enabled: !!ids && !offline,
+    select: (tracks) =>
+      tracks.find((track) => String(track.id) === ids?.libraryTrackId),
+  });
+  return data;
 }

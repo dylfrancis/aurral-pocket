@@ -204,6 +204,75 @@ beforeEach(() => {
 afterEach(() => client.clear());
 
 describe("TrackActionsSheet", () => {
+  it("opens Track Info with the search song's library file details", async () => {
+    mockAlbumTracks.mockResolvedValue([
+      {
+        id: "77",
+        hasFile: true,
+        quality: "FLAC",
+        sampleRate: 44100,
+        bitsPerSample: 16,
+        durationMs: 263000,
+        size: 31000000,
+      },
+    ]);
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet
+          target={{ item: SEARCH_SONG, album: ALBUM }}
+          onClose={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await fireEvent.press(await screen.findByText("Track Info"));
+    expect(await screen.findByText("16-bit / 44.1 kHz")).toBeTruthy();
+    for (const value of ["Radiohead", "OK Computer", "4:23", "FLAC", "31 MB"]) {
+      expect(screen.getByText(value)).toBeTruthy();
+    }
+  });
+
+  it.each([
+    { bitsPerSample: 24, sampleRate: null, expected: "24-bit" },
+    { bitsPerSample: 0, sampleRate: 96000, expected: "96 kHz" },
+  ])(
+    "shows $expected alone when only one quality field is known",
+    async ({ bitsPerSample, sampleRate, expected }) => {
+      const track = {
+        ...MISSING_TRACK,
+        hasFile: true,
+        bitsPerSample,
+        sampleRate,
+      };
+      await render(
+        <QueryClientProvider client={client}>
+          <TrackActionsSheet
+            target={{ track, album: ALBUM }}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+      await fireEvent.press(await screen.findByText("Track Info"));
+      expect(await screen.findByText(expected)).toBeTruthy();
+    },
+  );
+
+  it("shows a missing track offline without inventing file details", async () => {
+    mockOffline = true;
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet
+          target={{ track: MISSING_TRACK, album: ALBUM }}
+          onClose={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await fireEvent.press(await screen.findByText("Track Info"));
+    expect(await screen.findByText("OK Computer")).toBeTruthy();
+    expect(screen.queryByText("Quality")).toBeNull();
+    expect(screen.queryByText("File size")).toBeNull();
+    expect(screen.queryByText("Duration")).toBeNull();
+  });
+
   it("offers a Library song's favorite from its album when the song carries no key", async () => {
     await render(
       <QueryClientProvider client={client}>

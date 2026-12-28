@@ -66,7 +66,7 @@ object ExoPlayerBuilder {
                 .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
         return ExoPlayer
-            .Builder(context)
+            .Builder(context, PathRenderersFactory(context))
             .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)
             .setSeekBackIncrementMs(DEFAULT_REMOTE_SKIP_INTERVAL_MS)

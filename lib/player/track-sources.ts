@@ -345,6 +345,7 @@ export function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
     return conversion
       ? {
           ...queued,
+          transcoded: true,
           audioFormat: TRANSCODE_OUTPUT[conversion.format].label,
           bitrateKbps: conversion.kbps,
         }
@@ -374,6 +375,7 @@ export function shownTrack(queued: PlayerTrack, engineUrl = ""): PlayerTrack {
   if (converted) {
     return {
       ...shown,
+      transcoded: true,
       audioFormat: TRANSCODE_OUTPUT[converted.format].label,
       bitrateKbps: converted.kbps,
     };

@@ -1,3 +1,4 @@
+import { QualityBadge } from "@/components/library/QualityBadge";
 import React, { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
@@ -17,7 +18,7 @@ import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { IS_IOS } from "@/constants/platform";
 import { trackFavoriteOf } from "@/lib/api/library";
 import { jobLibraryRequest } from "@/lib/library-downloads";
-import { isPreviewJob } from "@/lib/player/track-item";
+import { isPreviewJob, librarySongField } from "@/lib/player/track-item";
 import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import type { FlowJob } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -132,7 +133,18 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
               </Text>
             </View>
           </View>
-          {job.status !== "done" ? <StatusBadge status={job.status} /> : null}
+          {job.status !== "done" ? (
+            <StatusBadge status={job.status} />
+          ) : (
+            <QualityBadge
+              {...librarySongField(null, job)}
+              track={{
+                quality: job.qualityFormat,
+                streamFormat: job.streamFormat,
+                bitrateKbps: job.qualityBitrateKbps,
+              }}
+            />
+          )}
         </Pressable>
         {/* Outside the pressable too, so adding can't also play the track. */}
         {libraryRequest ? (

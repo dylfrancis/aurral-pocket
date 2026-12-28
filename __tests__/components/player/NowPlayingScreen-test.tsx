@@ -364,6 +364,8 @@ function track(id: string, name: string): Track {
     streamPath: `/stream/12/${id}`,
     streamFormat: "flac",
     bitrateKbps: 1042,
+    sampleRate: 44100,
+    bitsPerSample: 16,
     available: true,
   };
 }
@@ -392,6 +394,7 @@ let engine: {
   trackChange: Parameters<typeof manager.subscribeToTrackChange>[0];
   progress: Parameters<typeof manager.subscribeToPlaybackProgressChange>[0];
   stateChange: Parameters<typeof manager.subscribeToPlaybackState>[0];
+  streamFormat: Parameters<typeof player.onStreamFormat>[0];
   sleepTimerEnd: Parameters<typeof player.onSleepTimerEnd>[0];
 };
 
@@ -404,6 +407,7 @@ beforeAll(() => {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
     progress: manager.subscribeToPlaybackProgressChange.mock.calls[0][0],
     stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
+    streamFormat: player.onStreamFormat.mock.calls[0][0],
     sleepTimerEnd: player.onSleepTimerEnd.mock.calls[0][0],
   };
   castListener = jest.mocked(Cast).onCastStateChange.mock.calls[0][0];
@@ -626,6 +630,115 @@ describe("NowPlayingScreen favorite button", () => {
 });
 
 describe("NowPlayingScreen", () => {
+  it("updates the Now Playing line and its spoken label when the fields change", async () => {
+    const { getByText, getByLabelText, queryByText } = await renderPlaying();
+    try {
+      await act(() =>
+        setPlaybackSettings({
+          nowPlayingLayout: [
+            { id: "quality", enabled: true },
+            { id: "bitrate", enabled: false },
+            { id: "format", enabled: true },
+          ],
+        }),
+      );
+      expect(getByText("16-bit / 44.1 kHz · FLAC")).toBeTruthy();
+      expect(getByLabelText("16-bit / 44.1 kHz, FLAC")).toBeTruthy();
+      expect(queryByText("FLAC · 1042 kbps")).toBeNull();
+      await act(() =>
+        setPlaybackSettings({
+          nowPlayingLayout: DEFAULT_PLAYBACK_SETTINGS.nowPlayingLayout.map(
+            (field) => ({ ...field, enabled: false }),
+          ),
+        }),
+      );
+      expect(queryByText("16-bit / 44.1 kHz · FLAC")).toBeNull();
+    } finally {
+      await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+    }
+  });
+
+  it("falls back to bitrate then format even when only Quality is enabled", async () => {
+    const { findByText, getByLabelText } = await renderScreen();
+    const song = { ...albumTracks[0], sampleRate: null, bitsPerSample: null };
+    try {
+      await act(() =>
+        setPlaybackSettings({
+          nowPlayingLayout: DEFAULT_PLAYBACK_SETTINGS.nowPlayingLayout.map(
+            (field) => ({
+              ...field,
+              enabled: field.id === "quality",
+            }),
+          ),
+        }),
+      );
+      await act(() => playAlbumFromTrack([song], song, album));
+      expect(await findByText("1042 kbps · FLAC")).toBeTruthy();
+      expect(getByLabelText("1042 kilobits per second, FLAC")).toBeTruthy();
+      await act(() => playAlbumFromTrack(albumTracks, albumTracks[0], album));
+      expect(await findByText("16-bit / 44.1 kHz")).toBeTruthy();
+    } finally {
+      await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+    }
+  });
+
+  it("prefers the local stream, clears it on replacement, and ignores other queue entries", async () => {
+    const { getByText } = await renderPlaying();
+    try {
+      await act(() =>
+        setPlaybackSettings({
+          nowPlayingLayout: DEFAULT_PLAYBACK_SETTINGS.nowPlayingLayout.map(
+            (field) => ({ ...field, enabled: true }),
+          ),
+        }),
+      );
+      await act(() => engine.streamFormat("1", "ALAC", 2500, 96000, 24));
+      expect(getByText("ALAC · 2500 kbps · 24-bit / 96 kHz")).toBeTruthy();
+      await act(() => engine.streamFormat("1", "AAC", 192, 48000, 0));
+      expect(getByText("AAC · 192 kbps · 48 kHz")).toBeTruthy();
+      await act(() => engine.streamFormat("1", "", 0, 0, 0));
+      expect(getByText("FLAC · 1042 kbps · 16-bit / 44.1 kHz")).toBeTruthy();
+      await act(() => engine.streamFormat("1#2", "MP3", 128, 44100, 0));
+      expect(getByText("FLAC · 1042 kbps · 16-bit / 44.1 kHz")).toBeTruthy();
+    } finally {
+      await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+    }
+  });
+
+  it("opens the live audio path from the quality badge without a bit-perfect verdict", async () => {
+    player.getAudioPath.mockResolvedValueOnce({
+      entryId: "1",
+      sampleRate: 48000,
+      bitsPerSample: 0,
+      channels: 2,
+      playerVolume: 1,
+      boostDb: 0,
+      speed: 1,
+      equalized: false,
+      systemVolume: 0.75,
+      transport: "USB",
+      device: "Test DAC",
+    });
+    const { getByText, findByText, queryByText } = await renderPlaying();
+    await act(() => {
+      engine.streamFormat("1", "FLAC", 1042, 44100, 16);
+    });
+    await fireEvent.press(getByText("FLAC · 1042 kbps"));
+    expect(await findByText("Audio Path")).toBeTruthy();
+    expect(await findByText("Test DAC · USB")).toBeTruthy();
+    expect(getByText("No processing applied")).toBeTruthy();
+    expect(getByText("48 kHz · 2 ch")).toBeTruthy();
+    expect(getByText("System volume 75%")).toBeTruthy();
+    expect(queryByText(/bit-perfect/i)).toBeNull();
+  });
+
+  it("opens Track Info for the playing song", async () => {
+    const { getByLabelText, findByText } = await renderPlaying();
+    await fireEvent.press(getByLabelText("Track Info"));
+    expect(await findByText("Kid A")).toBeTruthy();
+    expect(await findByText("1042 kbps")).toBeTruthy();
+  });
+
   it("shows the track and transport, with up next behind the queue button", async () => {
     const { getByText, getByLabelText, queryByText } = await renderPlaying();
 

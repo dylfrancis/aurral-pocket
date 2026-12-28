@@ -56,8 +56,14 @@ import {
   usePlayerColors,
 } from "@/components/player/player-colors";
 import { QueueList } from "@/components/player/QueueList";
+import { qualityLabel } from "@/lib/player/audio-format";
+import {
+  usePlaybackSettings,
+  type TrackField,
+} from "@/lib/player/playback-settings";
 import { Scrubber } from "@/components/player/Scrubber";
 import { SleepTimerChip } from "@/components/player/SleepTimerChip";
+import { AudioPathSheet } from "@/components/player/AudioPathSheet";
 import { SleepTimerSheet } from "@/components/player/SleepTimerSheet";
 import { ADD_MINUTES } from "@/components/player/sleep-timer-types";
 import { sourceMenuAction } from "@/components/player/source-menu-action";
@@ -72,6 +78,10 @@ import { SongMarks } from "@/components/library/SongMarks";
 import { useIsTrackCached } from "@/lib/offline/audio-cache";
 import { useIsOffline } from "@/lib/offline/network";
 import { playerTrackShareTarget } from "@/lib/share-links";
+import {
+  TrackInfoSheet,
+  type TrackInfoTarget,
+} from "@/components/library/TrackInfoSheet";
 import { ShareSheet } from "@/components/share/ShareSheet";
 import { useShareSheet } from "@/components/share/use-share-sheet";
 import { useIsTrackSaved } from "@/lib/offline/saved-library";
@@ -118,6 +128,7 @@ import {
   useCastDeviceName,
   useControlledDevice,
   useCurrentTrack,
+  useStreamFormat,
   usePlaybackState,
   usePlayerModes,
   useQueue,
@@ -184,19 +195,28 @@ export function NowPlayingScreen() {
   const modes = usePlayerModes();
   const colors = usePlayerColors();
   const { tint, fadesWithApp } = usePlayingTint();
+  const [showAudioPath, setShowAudioPath] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   // Opening the queue turns lyrics off, so the two are never both open.
   const [lyricsOpen, setLyricsOpen] = useLyricsOpen();
   const lyrics = useTrackLyrics(track);
-  const details = useLibraryTrackDetails(track);
+  const { nowPlayingLayout } = usePlaybackSettings();
+  const nowPlayingFields = nowPlayingLayout
+    .filter((field) => field.enabled)
+    .map((field) => field.id);
+  const needsEntry =
+    !track?.fileInfo?.sampleRate && !track?.fileInfo?.bitsPerSample;
+  const details = useLibraryTrackDetails(track, needsEntry);
   // The player takes a saved copy over a cached one, so a saved song shows
   // only ↓ and the cache is named only when it's what plays. A saved copy
   // passed over for the stream isn't named, nor any file on the phone while a
   // Cast device or another Aurral player plays.
   const isSaved = useIsTrackSaved(track?.id ?? "");
   const isCached = useIsTrackCached(track?.id ?? "");
-  const casting = useCastDeviceName() !== null;
+  const castName = useCastDeviceName();
+  const casting = castName !== null;
   const controlled = useControlledDevice();
+  const stream = useStreamFormat(casting || controlled ? null : track);
   const fileSource =
     casting || controlled
       ? null
@@ -378,7 +398,9 @@ export function NowPlayingScreen() {
     menuActions.push({ id: "artist", title: "Go to Artist" });
   }
   if (sourceAction && sourcePage) menuActions.push(sourceAction);
+  const [info, setInfo] = useState<TrackInfoTarget | null>(null);
   const share = useShareSheet();
+  if (track) menuActions.push({ id: "info", title: "Track Info" });
   // The link comes from the server.
   const offline = useIsOffline();
   const shareTarget = track && !offline ? playerTrackShareTarget(track) : null;
@@ -447,13 +469,20 @@ export function NowPlayingScreen() {
       openArtist();
     } else if (id === "source") {
       if (sourcePage) leaveFor(sourcePage);
+    } else if (id === "info") {
+      setInfo({
+        item: track,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+      });
     } else if (id === "share") {
       if (shareTarget) share.open(shareTarget);
     }
   };
 
   const fileQuality = track
-    ? describeFileQuality(details.audioFormat, details.bitrateKbps, fileSource)
+    ? describeTrackInfo(track, details, nowPlayingFields, fileSource, stream)
     : null;
 
   const favorite =
@@ -615,10 +644,15 @@ export function NowPlayingScreen() {
                       <Skeleton width={96} height={13} borderRadius={4} />
                     </View>
                   ) : (
-                    <View
-                      style={styles.fileQualityLine}
-                      accessible={!!fileQuality}
-                      accessibilityLabel={fileQuality?.spoken}
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.fileQualityLine,
+                        pressed && { opacity: 0.6 },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={fileQuality?.spoken || "Audio Path"}
+                      accessibilityHint="Shows the audio path"
+                      onPress={() => setShowAudioPath(true)}
                     >
                       <SongMarks
                         favorite={false}
@@ -628,7 +662,7 @@ export function NowPlayingScreen() {
                       />
                       <Text
                         variant="caption"
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={[
                           styles.fileQualityText,
                           { color: colors.subtle },
@@ -636,7 +670,8 @@ export function NowPlayingScreen() {
                       >
                         {fileQuality?.shown}
                       </Text>
-                    </View>
+                      <AppIcon name="info" size={14} color={colors.subtle} />
+                    </Pressable>
                   )}
                   <View style={[styles.actionSlot, styles.actionSlotEnd]}>
                     {(sleepChoices ||
@@ -817,7 +852,17 @@ export function NowPlayingScreen() {
         selection={addToPlaylist.selection}
         onClose={addToPlaylist.close}
       />
+      {info && <TrackInfoSheet target={info} onClose={() => setInfo(null)} />}
       <ShareSheet target={share.target} onClose={share.close} />
+      {showAudioPath && track && (
+        <AudioPathSheet
+          track={track}
+          stream={stream}
+          source={fileSource}
+          remote={controlled?.name ?? castName}
+          onDismiss={() => setShowAudioPath(false)}
+        />
+      )}
       {showSleepSheet && (
         <SleepTimerSheet onDismiss={() => setShowSleepSheet(false)} />
       )}
@@ -825,29 +870,46 @@ export function NowPlayingScreen() {
   );
 }
 
-/**
- * Where the file plays from, then its format and bitrate. A saved copy shows
- * as ↓ beside the words, so only the spoken line names it.
- */
-function describeFileQuality(
-  audioFormat: string | null | undefined,
-  bitrateKbps: number | null,
+/** Saved copies have a visible arrow, so only the spoken line names them. */
+function describeTrackInfo(
+  track: PlayerTrack,
+  details: ReturnType<typeof useLibraryTrackDetails>,
+  fields: TrackField[],
   source: "saved" | "cached" | null,
+  stream: ReturnType<typeof useStreamFormat>,
 ) {
-  if (!audioFormat && !bitrateKbps && !source) return null;
-  const rate = bitrateKbps ? `${bitrateKbps} kbps` : null;
-  const spokenRate = bitrateKbps ? `${bitrateKbps} kilobits per second` : null;
+  const { entry } = details;
+  const audioFormat = stream?.codec || details.audioFormat;
+  const bitrateKbps = stream?.bitrateKbps || details.bitrateKbps;
+  // A converted stream can differ from the library file. Never combine a
+  // decoded sample rate with the original file's unrelated bit depth.
+  const quality =
+    (stream && qualityLabel(stream)) ||
+    (entry && qualityLabel(entry)) ||
+    (track.fileInfo && qualityLabel(track.fileInfo));
+  // Missing quality overrides both the enabled fields and their saved order.
+  const displayFields: TrackField[] = quality ? fields : ["bitrate", "format"];
+  const values: Record<TrackField, string | null> = {
+    format: audioFormat,
+    bitrate: bitrateKbps && bitrateKbps > 0 ? `${bitrateKbps} kbps` : null,
+    quality: quality || null,
+  };
   const cached = source === "cached" ? "Cached" : null;
-  const spokenSource =
-    source === "saved"
-      ? "Saved offline"
-      : source === "cached"
-        ? "Cached"
-        : null;
+  const shown = [cached, ...displayFields.map((id) => values[id])]
+    .filter(Boolean)
+    .join(" · ");
+  if (!shown && !source) return null;
+  const spoken = displayFields.map((id) =>
+    id === "bitrate" && values.bitrate
+      ? `${bitrateKbps} kilobits per second`
+      : values[id],
+  );
   return {
     saved: source === "saved",
-    shown: [cached, audioFormat, rate].filter(Boolean).join(" · "),
-    spoken: [spokenSource, audioFormat, spokenRate].filter(Boolean).join(", "),
+    shown,
+    spoken: [source === "saved" ? "Saved offline" : cached, ...spoken]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
@@ -1220,12 +1282,14 @@ const styles = StyleSheet.create({
   },
   fileQualityLine: {
     flex: 1,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
   fileQualityText: {
+    textAlign: "center",
     flexShrink: 1,
   },
   fileQualityCentered: {

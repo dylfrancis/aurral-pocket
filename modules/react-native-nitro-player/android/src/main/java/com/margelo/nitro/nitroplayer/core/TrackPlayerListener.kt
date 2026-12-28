@@ -202,6 +202,15 @@ internal class TrackPlayerEventListener(
         events: Player.Events,
     ) {
         core.reconcileStateChange()
+        if (!core.isCastingField && player === core.exo.player &&
+            events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAYBACK_STATE_CHANGED)
+        ) {
+            val id = player.currentMediaItem?.mediaId?.let { core.extractTrackId(it) }.orEmpty()
+            val format = selectedStreamFormat(player.currentTracks)
+            core.streamFormatListeners.forEach {
+                it(id, format.codec, format.kbps, format.sampleRate, format.bits)
+            }
+        }
         if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) core.noteCastItem()
         if (events.contains(Player.EVENT_TIMELINE_CHANGED)) core.onCastTimelineEvents()
         if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) core.syncCastSleepMark()

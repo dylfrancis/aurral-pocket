@@ -136,6 +136,12 @@ describe("PlaybackStorageScreen", () => {
       googleCast: true,
       castRelayDevices: [],
       castQuality: "automatic",
+      nowPlayingLayout: [
+        { id: "format", enabled: true },
+        { id: "bitrate", enabled: true },
+        { id: "quality", enabled: false },
+      ],
+      showQualityBadges: false,
       discordTrackLinks: false,
       transcoding: DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });

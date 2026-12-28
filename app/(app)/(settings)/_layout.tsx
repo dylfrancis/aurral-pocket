@@ -65,6 +65,10 @@ export default function SettingsLayout() {
         })}
       />
       <Stack.Screen
+        name="settings/track-display"
+        options={{ title: "Track Display", ...opaqueHeaderOptions(colors) }}
+      />
+      <Stack.Screen
         name="settings/appearance"
         options={{ title: "Appearance" }}
       />

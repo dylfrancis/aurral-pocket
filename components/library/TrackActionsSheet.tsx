@@ -12,6 +12,10 @@ import {
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
 import { PluginSheetActions } from "@/components/plugins/PluginMenuActions";
+import {
+  TrackInfoSheet,
+  type TrackInfoTarget,
+} from "@/components/library/TrackInfoSheet";
 import { ShareSheet } from "@/components/share/ShareSheet";
 import { useShareSheet } from "@/components/share/use-share-sheet";
 import { useTargetSheet, type CloseThen } from "@/components/ui/AppSheet";
@@ -163,6 +167,7 @@ export function TrackActionsSheet({
 }) {
   const addToPlaylist = useAddToPlaylist();
   const deleteTrack = useDeleteLibraryTrack(onDeleted);
+  const [info, setInfo] = useState<TrackInfoTarget | null>(null);
   const share = useShareSheet();
 
   return (
@@ -172,6 +177,7 @@ export function TrackActionsSheet({
           target={target}
           canAddToPlaylist={addToPlaylist.canAddToPlaylist}
           onAddToPlaylist={addToPlaylist.open}
+          onInfo={setInfo}
           onShare={share.open}
           deleteTrack={deleteTrack}
           onClose={onClose}
@@ -181,6 +187,7 @@ export function TrackActionsSheet({
         selection={addToPlaylist.selection}
         onClose={addToPlaylist.close}
       />
+      {info && <TrackInfoSheet target={info} onClose={() => setInfo(null)} />}
       <ShareSheet target={share.target} onClose={share.close} />
     </>
   );
@@ -190,6 +197,7 @@ function TrackActionsContent({
   target,
   canAddToPlaylist,
   onAddToPlaylist,
+  onInfo,
   onShare,
   deleteTrack,
   onClose,
@@ -197,6 +205,7 @@ function TrackActionsContent({
   target: TrackActionsTarget;
   canAddToPlaylist: boolean;
   onAddToPlaylist: (track: SharedPlaylistTrack) => void;
+  onInfo: (target: TrackInfoTarget) => void;
   onShare: (target: ShareTarget) => void;
   deleteTrack: ReturnType<typeof useDeleteLibraryTrack>;
   onClose: () => void;
@@ -404,6 +413,23 @@ function TrackActionsContent({
           onPress={closeThen(() => router.push(artistHref))}
         />
       ) : null}
+      <SheetAction
+        icon="info"
+        label="Track Info"
+        onPress={closeThen(() =>
+          onInfo({
+            title,
+            artist: track
+              ? track.artistName || album.artistName
+              : item?.artist || playlistTrack?.artistName,
+            album: track
+              ? album.albumTitle
+              : item?.album || playlistTrack?.albumName,
+            track,
+            item,
+          }),
+        )}
+      />
       {shareTarget ? (
         <SheetAction
           icon="share"

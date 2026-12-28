@@ -712,6 +712,9 @@ extension TrackPlayerCore {
     NitroPlayerLogger.log("TrackPlayerCore", "📱 Setting up item observers")
 
     attachMetadataOutput(to: item)
+    // An item replacement can keep the same queue ID but switch encodings.
+    streamFormatListeners.forEach { $0(item.trackId ?? "", "", 0, 0, 0) }
+    if item.status == .readyToPlay { readStreamFormat(item) }
 
     let statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
       self?.playerQueue.async {
@@ -722,6 +725,7 @@ extension TrackPlayerCore {
           // flaps ready↔failed would bypass `maxFailedItemRetries`. The budget is reset
           // only on a genuine track change (currentItemDidChange) or a real network
           // restore (handleNetworkRestored).
+          self?.readStreamFormat(item)
           self?.setupBoundaryTimeObserver()
           if let position = self?.takePendingSeek(for: item) { self?.seekInternal(position: position) }
           // Update now playing info now that duration is available (captured on playerQueue)

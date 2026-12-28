@@ -17,6 +17,8 @@
 namespace margelo::nitro::nitroplayer { struct TrackItem; }
 // Forward declaration of `PlayerState` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { struct PlayerState; }
+// Forward declaration of `AudioPathSnapshot` to properly resolve imports.
+namespace margelo::nitro::nitroplayer { struct AudioPathSnapshot; }
 // Forward declaration of `RepeatMode` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class RepeatMode; }
 // Forward declaration of `PlayerConfig` to properly resolve imports.
@@ -38,6 +40,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
 #include "TrackItem.hpp"
 #include <vector>
 #include "PlayerState.hpp"
+#include "AudioPathSnapshot.hpp"
 #include "RepeatMode.hpp"
 #include "PlayerConfig.hpp"
 #include "Reason.hpp"
@@ -90,6 +93,7 @@ namespace margelo::nitro::nitroplayer {
       virtual std::shared_ptr<Promise<void>> playNext(const std::string& trackId) = 0;
       virtual std::shared_ptr<Promise<std::vector<TrackItem>>> getActualQueue() = 0;
       virtual std::shared_ptr<Promise<PlayerState>> getState() = 0;
+      virtual std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>> getAudioPath() = 0;
       virtual std::shared_ptr<Promise<double>> getBufferedAhead() = 0;
       virtual std::shared_ptr<Promise<void>> setRepeatMode(RepeatMode mode) = 0;
       virtual RepeatMode getRepeatMode() = 0;
@@ -99,6 +103,7 @@ namespace margelo::nitro::nitroplayer {
       virtual void onSeek(const std::function<void(double /* position */, double /* totalDuration */)>& callback) = 0;
       virtual void onPlaybackProgressChange(const std::function<void(double /* position */, double /* totalDuration */, std::optional<bool> /* isManuallySeeked */)>& callback) = 0;
       virtual void onTimedMetadata(const std::function<void(const TimedMetadata& /* metadata */)>& callback) = 0;
+      virtual void onStreamFormat(const std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>& callback) = 0;
       virtual void appStartedWithNotification(const std::function<void(const TrackItem& /* track */)>& callback) = 0;
       virtual void onAndroidAutoConnectionChange(const std::function<void(bool /* connected */)>& callback) = 0;
       virtual bool isAndroidAutoConnected() = 0;

@@ -24,6 +24,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
   func playNext(trackId: String) throws -> Promise<Void>
   func getActualQueue() throws -> Promise<[TrackItem]>
   func getState() throws -> Promise<PlayerState>
+  func getAudioPath() throws -> Promise<AudioPathSnapshot?>
   func getBufferedAhead() throws -> Promise<Double>
   func setRepeatMode(mode: RepeatMode) throws -> Promise<Void>
   func getRepeatMode() throws -> RepeatMode
@@ -33,6 +34,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
   func onSeek(callback: @escaping (_ position: Double, _ totalDuration: Double) -> Void) throws -> Void
   func onPlaybackProgressChange(callback: @escaping (_ position: Double, _ totalDuration: Double, _ isManuallySeeked: Bool?) -> Void) throws -> Void
   func onTimedMetadata(callback: @escaping (_ metadata: TimedMetadata) -> Void) throws -> Void
+  func onStreamFormat(callback: @escaping (_ trackId: String, _ codec: String, _ bitrateKbps: Double, _ sampleRate: Double, _ bitsPerSample: Double) -> Void) throws -> Void
   func appStartedWithNotification(callback: @escaping (_ track: TrackItem) -> Void) throws -> Void
   func onAndroidAutoConnectionChange(callback: @escaping (_ connected: Bool) -> Void) throws -> Void
   func isAndroidAutoConnected() throws -> Bool

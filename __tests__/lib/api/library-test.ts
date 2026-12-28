@@ -497,7 +497,12 @@ describe("getCanonicalLibraryPage", () => {
               format: "flac",
               size: 31457280,
               durationMs: 318_000,
-              quality: { format: "FLAC", bitrate: 1024000 },
+              quality: {
+                format: "FLAC",
+                bitrate: 1024000,
+                sampleRate: 44100,
+                bitsPerSample: 16,
+              },
               available: true,
             },
           ],
@@ -527,6 +532,8 @@ describe("getCanonicalLibraryPage", () => {
         streamFormat: "flac",
         // The scanner records bits per second.
         bitrateKbps: 1024,
+        sampleRate: 44100,
+        bitsPerSample: 16,
         durationMs: 318_000,
         sources: ["lidarr"],
         available: true,

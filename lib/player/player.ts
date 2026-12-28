@@ -56,6 +56,7 @@ import {
   previewMissingListeners,
   progressListeners,
   publishDisplayedTrack,
+  publishStreamFormat,
   publishModes,
   publishPlaybackState,
   publishQueue,
@@ -227,6 +228,7 @@ export {
   useAndroidAutoConnected,
   useCastDeviceName,
   useCurrentTrack,
+  useStreamFormat,
   useHasQueue,
   useNextTrack,
   usePlaybackState,
@@ -1818,6 +1820,12 @@ export function queuedTrack(shown: PlayerTrack): PlayerTrack {
   return player.queueOrder[entryIndex(entryIdOf(shown))] ?? shown;
 }
 
+/** An older development build may not expose native output readings yet. */
+export async function readAudioPath() {
+  if (player.casting) return undefined;
+  return TrackPlayer.getAudioPath?.();
+}
+
 /**
  * Add tracks to the end of the listener's own queue, which plays before the
  * rest of the album or playlist. Returns how many were queued; zero means no
@@ -2342,6 +2350,7 @@ function setDisplayedTrack(track: PlayerTrack | null): void {
   if (track === player.displayedTrack) return;
   const moved = entryIdOf(track) !== entryIdOf(player.displayedTrack);
   player.displayedTrack = track;
+  if (!track) publishStreamFormat(null);
   if (moved) {
     levelFromTheTop();
     setPlayingTrack(track?.id ?? null);
@@ -3068,6 +3077,17 @@ function wireEngineEvents(): void {
     },
   );
   callbackManager.subscribeToPlaybackProgressChange(handleProgress);
+  // Older development builds keep the library-only display until rebuilt.
+  TrackPlayer.onStreamFormat?.(
+    (entryId, codec, bitrateKbps, sampleRate, bitsPerSample) => {
+      if (player.casting) return;
+      publishStreamFormat(
+        entryId && (codec || bitrateKbps || sampleRate || bitsPerSample)
+          ? { entryId, codec, bitrateKbps, sampleRate, bitsPerSample }
+          : null,
+      );
+    },
+  );
   TrackPlayer.onSleepTimerEnd(sleepTimerEnded);
   // A player that isn't playing reports no progress, so a seek, such as Back
   // to the start while paused, is its only word on where it is.
@@ -3304,6 +3324,7 @@ function readCast(): void {
 function followCast(nowCasting: boolean): void {
   const move = moveCast(nowCasting);
   if (!move) return;
+  if (nowCasting) publishStreamFormat(null);
   const { playing, picked } = move;
   const current =
     player.queueOrder[entryIndex(entryIdOf(player.displayedTrack))];
@@ -3340,6 +3361,7 @@ function showSourceOf(engineTrack: TrackItem): void {
     return;
   }
   if (
+    shown.transcoded !== player.displayedTrack.transcoded ||
     shown.audioFormat !== player.displayedTrack.audioFormat ||
     shown.bitrateKbps !== player.displayedTrack.bitrateKbps ||
     shown.converting !== player.displayedTrack.converting ||
