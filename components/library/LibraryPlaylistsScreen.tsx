@@ -1,4 +1,10 @@
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter } from "expo-router";
@@ -14,19 +20,25 @@ import { NewPlaylistSheet } from "@/components/flow/NewPlaylistSheet";
 import { FlowPlaylistCard, PlaylistCard } from "@/components/flow/PlaylistCard";
 import { PlaylistGridCard } from "@/components/flow/PlaylistGridCard";
 import { GridCell, gridListStyles } from "@/components/ui/GridCell";
+import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import {
   FILTER_MENU_ICON,
   menuOptionSection,
 } from "@/components/ui/MenuOptions";
 import { nativeIcon } from "@/constants/icons";
-import { useFlowStatusSuspense } from "@/hooks/flow";
+import { useFlowStatus } from "@/hooks/flow";
 import { sortPlaylists, usePlaylistSort } from "@/hooks/flow/use-playlist-sort";
 import { useGridListView } from "@/hooks/use-grid-list-view";
 import { notifyError } from "@/lib/feedback";
 import { useIsOffline } from "@/lib/offline/network";
-import { usePlaylistPlays } from "@/lib/playlist-plays";
+import { usePlaylistPlays, type PlaylistPlays } from "@/lib/playlist-plays";
 import { useSavedIds, useSavedItems } from "@/lib/offline/saved-library";
-import type { Flow, PlaylistStats, SharedPlaylist } from "@/lib/types/flow";
+import type {
+  Flow,
+  FlowStatusSnapshot,
+  PlaylistStats,
+  SharedPlaylist,
+} from "@/lib/types/flow";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useColors } from "@/hooks/use-colors";
 
@@ -82,8 +94,27 @@ const flowEntry = (flow: Flow): Entry => {
 };
 
 /**
- * The playlists from the server, or with no connection, the ones saved on the
- * phone, as Library › Albums shows its saved albums by itself offline.
+ * How long the list waits for the server before it shows the saved playlists
+ * alone. Shown at once, they would shift under a tap as the rest arrive.
+ */
+const SERVER_WAIT_MS = 3_000;
+
+/** Stays true from the first time `waiting` lasts SERVER_WAIT_MS. */
+function useHasWaited(waiting: boolean): boolean {
+  const [hasWaited, setHasWaited] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setHasWaited(true), SERVER_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return hasWaited;
+}
+
+/**
+ * The playlists from the server, or the ones saved on the phone, as Library ›
+ * Albums shows its saved albums by itself offline. That's with no connection,
+ * or while the server doesn't answer: a phone on a VPN counts as connected
+ * with no way to reach it.
  */
 function LibraryPlaylistsContent() {
   const router = useRouter();
@@ -94,8 +125,19 @@ function LibraryPlaylistsContent() {
     "list",
   );
   const [isNaming, setIsNaming] = useState(false);
+  // Read here, so the play times load alongside the playlists.
+  const plays = usePlaylistPlays();
   const isOffline = useIsOffline();
-  const showSaved = isOffline || show === "saved";
+  const savedIds = useSavedIds("playlist");
+  const hasSaved = savedIds.size > 0;
+  const { data, refetch } = useFlowStatus({
+    enabled: !isOffline,
+    hasFallback: hasSaved,
+  });
+  const hasWaited = useHasWaited(!data);
+  const savedOnly =
+    isOffline || (!data && hasSaved && (hasWaited || show === "saved"));
+  const showSaved = savedOnly || show === "saved";
 
   const toolbar = useMemo(
     () => (
@@ -103,7 +145,7 @@ function LibraryPlaylistsContent() {
         <Stack.Toolbar.Button
           icon={nativeIcon("add")}
           accessibilityLabel="New Playlist"
-          disabled={isOffline}
+          disabled={savedOnly}
           onPress={() => setIsNaming(true)}
         >
           New Playlist
@@ -117,8 +159,8 @@ function LibraryPlaylistsContent() {
           {menuOptionSection<Show>(
             "Show",
             [
-              // Offline, the server's list can't load.
-              { key: "all", label: "All Playlists", disabled: isOffline },
+              // The server's list can't load.
+              { key: "all", label: "All Playlists", disabled: savedOnly },
               { key: "saved", label: "Saved Offline" },
             ],
             showSaved ? "saved" : show,
@@ -128,22 +170,31 @@ function LibraryPlaylistsContent() {
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
     ),
-    [show, showSaved, sort, setSort, isOffline, viewMenuSection],
+    [show, showSaved, sort, setSort, savedOnly, viewMenuSection],
   );
 
   return (
     <>
       {toolbar}
-      {/* The server's read suspends, and can't answer offline. */}
-      {isOffline ? (
-        <SavedPlaylists sort={sort} isGrid={isGrid} numColumns={numColumns} />
-      ) : (
-        <ServerPlaylists
+      {savedOnly ? (
+        <SavedPlaylists
           sort={sort}
-          showSaved={showSaved}
+          plays={plays}
           isGrid={isGrid}
           numColumns={numColumns}
         />
+      ) : data ? (
+        <ServerPlaylists
+          status={data}
+          refetch={refetch}
+          sort={sort}
+          plays={plays}
+          savedIds={showSaved ? savedIds : null}
+          isGrid={isGrid}
+          numColumns={numColumns}
+        />
+      ) : (
+        <ScreenCenter loading />
       )}
       {isNaming ? (
         <NewPlaylistSheet
@@ -163,32 +214,35 @@ function LibraryPlaylistsContent() {
 }
 
 function ServerPlaylists({
+  status,
+  refetch,
   sort,
-  showSaved,
+  plays,
+  savedIds,
   ...layout
 }: {
+  status: FlowStatusSnapshot;
+  refetch: () => Promise<unknown>;
   sort: PlaylistSortMode;
-  showSaved: boolean;
+  plays: PlaylistPlays;
+  /** Set to list only these, for Saved Offline. */
+  savedIds: ReadonlySet<string> | null;
 } & Layout) {
   const colors = useColors();
-  // Before the suspending read, so the play times load alongside it.
-  const plays = usePlaylistPlays();
-  const { data, refetch } = useFlowStatusSuspense();
-  const savedIds = useSavedIds("playlist");
   const sorted = useMemo(
     () =>
       sortPlaylists(
         [
-          ...data.staticPlaylists.map(playlistEntry),
-          ...data.flows.filter((flow) => flow.showInLibrary).map(flowEntry),
+          ...status.staticPlaylists.map(playlistEntry),
+          ...status.flows.filter((flow) => flow.showInLibrary).map(flowEntry),
         ],
         sort,
         plays,
       ),
-    [data.staticPlaylists, data.flows, sort, plays],
+    [status.staticPlaylists, status.flows, sort, plays],
   );
   // Flows can't be saved offline.
-  const entries = showSaved
+  const entries = savedIds
     ? sorted.filter(
         (entry) => entry.kind === "playlist" && savedIds.has(entry.id),
       )
@@ -202,10 +256,10 @@ function ServerPlaylists({
     <PlaylistList
       {...layout}
       entries={entries}
-      stats={data.staticPlaylistStats}
-      flowStats={data.flowStats}
+      stats={status.staticPlaylistStats}
+      flowStats={status.flowStats}
       showProgress
-      showSaved={showSaved}
+      showSaved={!!savedIds}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -224,9 +278,9 @@ function ServerPlaylists({
  */
 function SavedPlaylists({
   sort,
+  plays,
   ...layout
-}: { sort: PlaylistSortMode } & Layout) {
-  const plays = usePlaylistPlays();
+}: { sort: PlaylistSortMode; plays: PlaylistPlays } & Layout) {
   const saves = useSavedItems();
   const entries = useMemo(
     () =>

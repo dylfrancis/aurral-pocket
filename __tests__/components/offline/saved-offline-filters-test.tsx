@@ -92,19 +92,18 @@ jest.mock("@/hooks/library/use-download-statuses", () => ({
 
 let mockPlaylists: unknown[] = [];
 jest.mock("@/hooks/flow", () => ({
-  useFlowStatusSuspense: () => {
-    // As the real read ends with no connection.
-    if (mockOffline) throw new Error("Network Error");
-    return {
-      data: {
-        flows: [],
-        flowStats: {},
-        staticPlaylists: mockPlaylists,
-        staticPlaylistStats: {},
-      },
-      refetch: jest.fn(),
-    };
-  },
+  useFlowStatus: () => ({
+    // Nothing comes with no connection.
+    data: mockOffline
+      ? undefined
+      : {
+          flows: [],
+          flowStats: {},
+          staticPlaylists: mockPlaylists,
+          staticPlaylistStats: {},
+        },
+    refetch: jest.fn(),
+  }),
 }));
 
 import type { ReactNode } from "react";

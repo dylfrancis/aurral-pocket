@@ -87,15 +87,24 @@ function statusRefreshOptions(isFocused: boolean, isConnected: boolean) {
   } as const;
 }
 
-export function useFlowStatus() {
+/**
+ * Doesn't suspend. A first read that fails throws to the route's error
+ * boundary, unless the screen `hasFallback`, something from the phone to show
+ * while it keeps asking.
+ */
+export function useFlowStatus({
+  enabled: wanted = true,
+  hasFallback = false,
+}: { enabled?: boolean; hasFallback?: boolean } = {}) {
   const { serverUrl, token } = useAuth();
   const isFocused = useIsFocused();
-  const enabled = !!serverUrl && !!token;
+  const enabled = wanted && !!serverUrl && !!token;
   const { isConnected } = usePlaylistStatusPushes(enabled && isFocused);
 
   const query = useQuery({
     ...flowStatusQueryOptions(),
     ...statusRefreshOptions(isFocused, isConnected),
+    ...(hasFallback ? { throwOnError: false } : null),
     enabled,
   });
 
