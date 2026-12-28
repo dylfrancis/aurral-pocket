@@ -1,3 +1,4 @@
+import { QualityBadge } from "@/components/library/QualityBadge";
 import React, { useMemo } from "react";
 import {
   AddToLibraryButton,
@@ -92,7 +93,9 @@ export const TrackRow = React.memo(function TrackRow({
           />
         }
         title={display?.title ?? track.trackName}
-        titleAccessory={isPreview ? <PreviewTag /> : undefined}
+        titleAccessory={
+          isPreview ? <PreviewTag /> : <QualityBadge track={track} />
+        }
         subtitle={artist}
         subtitleLeading={hasMarks ? <SongMarks {...marks} /> : undefined}
         popular={popular}

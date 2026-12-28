@@ -364,6 +364,8 @@ function track(id: string, name: string): Track {
     streamPath: `/stream/12/${id}`,
     streamFormat: "flac",
     bitrateKbps: 1042,
+    sampleRate: 44100,
+    bitsPerSample: 16,
     available: true,
   };
 }
@@ -626,6 +628,22 @@ describe("NowPlayingScreen favorite button", () => {
 });
 
 describe("NowPlayingScreen", () => {
+  it("updates the Now Playing line and its spoken label when the fields change", async () => {
+    const { getByText, getByLabelText, queryByText } = await renderPlaying();
+    try {
+      await act(() =>
+        setPlaybackSettings({ nowPlayingFields: ["quality", "size", "album"] }),
+      );
+      expect(getByText("16-bit / 44.1 kHz · 9 MB · Kid A")).toBeTruthy();
+      expect(getByLabelText("16-bit / 44.1 kHz, 9 MB, Kid A")).toBeTruthy();
+      expect(queryByText("FLAC · 1042 kbps")).toBeNull();
+      await act(() => setPlaybackSettings({ nowPlayingFields: [] }));
+      expect(queryByText("16-bit / 44.1 kHz · 9 MB · Kid A")).toBeNull();
+    } finally {
+      await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+    }
+  });
+
   it("opens Track Info for the playing song", async () => {
     const { getByLabelText, findByText } = await renderPlaying();
     await fireEvent.press(getByLabelText("Track Info"));

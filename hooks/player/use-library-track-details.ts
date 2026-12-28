@@ -5,6 +5,7 @@ import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
 export type LibraryTrackDetails = {
+  entry?: Track;
   favorite: TrackFavorite | null;
   bitrateKbps: number | null;
   /** As the player names it, such as "FLAC". */
@@ -18,6 +19,7 @@ export type LibraryTrackDetails = {
  */
 export function useLibraryTrackDetails(
   track: PlayerTrack | null,
+  includeEntry = false,
 ): LibraryTrackDetails {
   const known: LibraryTrackDetails = {
     favorite: track?.favorite ?? null,
@@ -25,12 +27,22 @@ export function useLibraryTrackDetails(
     audioFormat: track?.audioFormat ?? null,
   };
   const needsFormat = !known.audioFormat || known.audioFormat === "M4A";
-  const found = useAlbumEntry(
-    track,
-    !known.favorite || known.bitrateKbps === null || needsFormat,
-  );
+  const needsAlbum =
+    includeEntry ||
+    !known.favorite ||
+    known.bitrateKbps === null ||
+    needsFormat;
+  const ids = track && needsAlbum ? libraryIdsOf(track.streamPath) : null;
+  const lookup = ids ?? (includeEntry ? track?.librarySong : null);
+  const { data: albumTracks } = useLibraryTracks(lookup?.libraryAlbumId);
+  const found = lookup
+    ? albumTracks?.find((entry) => String(entry.id) === lookup.libraryTrackId)
+    : undefined;
+  // A playlist has its own favorite key and may play a different file.
+  if (!ids) return { ...known, entry: found };
   if (!found) return known;
   return {
+    entry: found,
     favorite: known.favorite ?? songFavorite(found),
     bitrateKbps: known.bitrateKbps ?? found.bitrateKbps ?? null,
     audioFormat: needsFormat
@@ -38,15 +50,6 @@ export function useLibraryTrackDetails(
         known.audioFormat)
       : known.audioFormat,
   };
-}
-
-function useAlbumEntry(track: PlayerTrack | null, shouldReadAlbum: boolean) {
-  const ids = track && shouldReadAlbum ? libraryIdsOf(track.streamPath) : null;
-  const { data: albumTracks } = useLibraryTracks(ids?.libraryAlbumId);
-  const found = ids
-    ? albumTracks?.find((entry) => String(entry.id) === ids.libraryTrackId)
-    : undefined;
-  return found;
 }
 
 export function songFavorite(entry: Track | undefined): TrackFavorite | null {

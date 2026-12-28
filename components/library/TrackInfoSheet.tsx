@@ -9,7 +9,7 @@ import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import { formatBytes } from "@/lib/offline/format";
-import { audioFormatLabel } from "@/lib/player/audio-format";
+import { audioFormatLabel, qualityLabel } from "@/lib/player/audio-format";
 import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 
@@ -39,6 +39,8 @@ export function TrackInfoSheet({
     data?.find((entry) => String(entry.id) === ids?.libraryTrackId);
   const duration = track?.durationMs ? track.durationMs / 1000 : item?.duration;
   const file = track?.hasFile ? track : null;
+  const info = track ? file : item?.fileInfo;
+  const position = track ?? item?.fileInfo;
   const format =
     audioFormatLabel(file?.quality, file?.streamFormat) ??
     file?.quality ??
@@ -49,31 +51,23 @@ export function TrackInfoSheet({
     ["Album", target.album],
     [
       "Disc",
-      track?.discNumber && track.discNumber > 0
-        ? [track.discNumber, track.discTitle].filter(Boolean).join(" · ")
-        : track?.discTitle,
+      position?.discNumber && position.discNumber > 0
+        ? [position.discNumber, position.discTitle].filter(Boolean).join(" · ")
+        : position?.discTitle,
     ],
     [
       "Track",
-      track && track.trackNumber > 0 ? String(track.trackNumber) : null,
+      position && position.trackNumber > 0
+        ? String(position.trackNumber)
+        : null,
     ],
     ["Duration", duration && duration > 0 ? formatTime(duration) : null],
   ];
-  const quality = [
-    file?.bitsPerSample && file.bitsPerSample > 0
-      ? `${file.bitsPerSample}-bit`
-      : null,
-    file?.sampleRate && file.sampleRate > 0
-      ? `${file.sampleRate / 1000} kHz`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" / ");
   const audio: typeof rows = [
     ["Format", format],
     ["Bitrate", bitrate && bitrate > 0 ? `${bitrate} kbps` : null],
-    ["Quality", quality],
-    ["File size", file && file.size > 0 ? formatBytes(file.size) : null],
+    ["Quality", info ? qualityLabel(info) : null],
+    ["File size", info && info.size > 0 ? formatBytes(info.size) : null],
   ];
 
   return (
@@ -89,7 +83,7 @@ export function TrackInfoSheet({
         {audio.some(([, value]) => value) && (
           <>
             <Text accessibilityRole="header" style={styles.heading}>
-              {file ? "Library file" : "Audio"}
+              {info ? "Library file" : "Audio"}
             </Text>
             <InfoRows rows={audio} />
           </>

@@ -49,6 +49,8 @@ describe("playback settings", () => {
       googleCast: false,
       castRelayDevices: [],
       castQuality: "automatic",
+      nowPlayingFields: ["format", "bitrate"],
+      showQualityBadges: false,
       discordTrackLinks: false,
       transcoding: settings.DEFAULT_PLAYBACK_SETTINGS.transcoding,
     });
@@ -68,6 +70,8 @@ describe("playback settings", () => {
       googleCast: true,
       castRelayDevices: ["kitchen"],
       castQuality: "original",
+      nowPlayingFields: ["quality", "album"],
+      showQualityBadges: true,
       discordTrackLinks: true,
     });
     const transcoding = {
@@ -98,6 +102,8 @@ describe("playback settings", () => {
       googleCast: true,
       castRelayDevices: ["kitchen"],
       castQuality: "original",
+      nowPlayingFields: ["quality", "album"],
+      showQualityBadges: true,
       discordTrackLinks: true,
       transcoding,
     });
@@ -176,6 +182,8 @@ describe("playback settings", () => {
       googleCast: false,
       castRelayDevices: [],
       castQuality: "automatic",
+      nowPlayingFields: ["format", "bitrate"],
+      showQualityBadges: false,
       discordTrackLinks: false,
       transcoding: { ...settings.DEFAULT_PLAYBACK_SETTINGS.transcoding, wifi },
     });

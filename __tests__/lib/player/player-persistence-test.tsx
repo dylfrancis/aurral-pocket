@@ -806,6 +806,12 @@ describe("restoring the queue", () => {
           albumRef: "canonical-album-12",
           audioFormat: "FLAC",
           bitrateKbps: 1042,
+          fileInfo: {
+            size: 9000000,
+            trackNumber: 1,
+            sampleRate: 44100,
+            bitsPerSample: 16,
+          },
           duration: 252,
         })),
       }),
@@ -823,6 +829,12 @@ describe("restoring the queue", () => {
         albumRef: "canonical-album-12",
         audioFormat: "FLAC",
         bitrateKbps: 1042,
+        fileInfo: {
+          size: 9000000,
+          trackNumber: 1,
+          sampleRate: 44100,
+          bitsPerSample: 16,
+        },
         duration: 252,
       }),
     );

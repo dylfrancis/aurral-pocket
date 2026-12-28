@@ -80,6 +80,7 @@ describe("toPlayerTrack", () => {
       albumRef: "canonical-album-12",
       audioFormat: "FLAC",
       bitrateKbps: 1042,
+      fileInfo: { size: 9_000_000, trackNumber: 1 },
     });
   });
 

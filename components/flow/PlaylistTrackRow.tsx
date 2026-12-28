@@ -1,3 +1,4 @@
+import { QualityBadge } from "@/components/library/QualityBadge";
 import React, { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AddToLibraryButton } from "@/components/library/AddToLibraryButton";
@@ -132,7 +133,17 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
               </Text>
             </View>
           </View>
-          {job.status !== "done" ? <StatusBadge status={job.status} /> : null}
+          {job.status !== "done" ? (
+            <StatusBadge status={job.status} />
+          ) : (
+            <QualityBadge
+              track={{
+                quality: job.qualityFormat,
+                streamFormat: job.streamFormat,
+                bitrateKbps: job.qualityBitrateKbps,
+              }}
+            />
+          )}
         </Pressable>
         {/* Outside the pressable too, so adding can't also play the track. */}
         {libraryRequest ? (

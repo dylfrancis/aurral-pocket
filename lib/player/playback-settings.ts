@@ -18,6 +18,8 @@ import {
  * about the phone, and the same for every account.
  */
 export type PlaybackSettings = {
+  nowPlayingFields: TrackField[];
+  showQualityBadges: boolean;
   /** Upcoming tracks fetched to disk while one plays. Zero turns it off. */
   prefetchAhead: number;
   /** The most tracks one play loads. Zero means no limit. */
@@ -63,6 +65,21 @@ export type PlaybackSettings = {
 export const CAST_QUALITIES = ["automatic", "original", "mp3"] as const;
 export type CastQuality = (typeof CAST_QUALITIES)[number];
 
+export const TRACK_FIELDS = {
+  format: "Format",
+  bitrate: "Bitrate",
+  quality: "Quality",
+  size: "File Size",
+  duration: "Duration",
+  disc: "Disc",
+  track: "Track Number",
+  album: "Album",
+  artist: "Artist",
+  title: "Title",
+} as const;
+export type TrackField = keyof typeof TRACK_FIELDS;
+export const TRACK_FIELD_IDS = Object.keys(TRACK_FIELDS) as TrackField[];
+
 export const PREFETCH_OPTIONS: readonly number[] = [0, 1, 3, 5, 10];
 export const QUEUE_LIMIT_OPTIONS: readonly number[] = [0, 25, 50, 100, 200];
 /** Decimal, as both platforms count storage and formatBytes shows it. */
@@ -78,6 +95,8 @@ export const CACHE_SIZE_OPTIONS: readonly number[] = [
  * Google Cast waits to be asked for, since its SDK reports to Google.
  */
 export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
+  nowPlayingFields: ["format", "bitrate"],
+  showQualityBadges: false,
   prefetchAhead: 1,
   queueLimit: 0,
   cacheBytes: 1_000_000_000,
@@ -247,7 +266,12 @@ function parse(raw: string | null): PlaybackSettings {
       return DEFAULT_PLAYBACK_SETTINGS;
     }
     const value = parsed as Record<string, unknown>;
+    const fields = value.nowPlayingFields;
     return {
+      nowPlayingFields: Array.isArray(fields)
+        ? TRACK_FIELD_IDS.filter((id) => fields.includes(id))
+        : DEFAULT_PLAYBACK_SETTINGS.nowPlayingFields,
+      showQualityBadges: value.showQualityBadges === true,
       prefetchAhead: oneOf(
         value.prefetchAhead,
         PREFETCH_OPTIONS,

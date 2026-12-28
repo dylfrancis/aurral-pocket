@@ -1,3 +1,4 @@
+import { QualityBadge } from "@/components/library/QualityBadge";
 import { AppIcon } from "@/components/ui/AppIcon";
 import {
   memo,
@@ -652,6 +653,7 @@ const QueueTrackRow = memo(function QueueTrackRow({
               </View>
             </View>
           </Pressable>
+          {!item.isPreview && <QualityBadge track={item} />}
           <RowMenu
             accessibilityLabel={`More for ${item.title}`}
             actions={actions}

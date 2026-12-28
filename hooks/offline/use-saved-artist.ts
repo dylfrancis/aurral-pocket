@@ -86,6 +86,7 @@ function playerTracks(songs: readonly SavedArtistSong[]): PlayerTrack[] {
 function songRow(song: SavedArtistSong): ArtistSong {
   return {
     key: song.id,
+    audio: song.audio,
     title: song.title,
     album: song.album,
     coverUrl: song.coverUrl,

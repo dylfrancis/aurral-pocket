@@ -1,3 +1,4 @@
+import { QualityBadge } from "@/components/library/QualityBadge";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
@@ -16,6 +17,7 @@ import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useNoPreview, type PreviewedRow } from "@/hooks/player/use-no-preview";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { previewTrackRequest } from "@/lib/library-downloads";
+import type { TrackAudio } from "@/lib/player/audio-format";
 import type { TopTrack } from "@/lib/top-tracks";
 import type { AlbumTrack } from "@/lib/types/library";
 
@@ -33,6 +35,7 @@ export type ArtistSong = {
   /** A song the Library doesn't have, which the row offers to add. */
   libraryRequest: LibraryRequest | null;
   queueable: boolean;
+  audio?: TrackAudio | null;
 };
 
 export function topTrackSong(
@@ -41,6 +44,7 @@ export function topTrackSong(
 ): ArtistSong {
   return {
     key: preview.id,
+    audio: library,
     title: library?.title ?? preview.title,
     album: library?.album || preview.album,
     coverUrl: library?.artworkUrl ?? preview.artworkUrl,
@@ -62,6 +66,7 @@ export function topTrackSong(
 export function librarySong(track: AlbumTrack): ArtistSong {
   return {
     key: track.id,
+    audio: track.hasFile ? track : null,
     title: track.trackName,
     album: track.album?.albumName ?? null,
     coverUrl: track.album?.coverUrl,
@@ -153,6 +158,7 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
             </View>
           ) : null}
         </View>
+        {song.audio ? <QualityBadge track={song.audio} /> : null}
         {song.libraryRequest ? (
           <AddToLibraryButton song={song.libraryRequest} title={song.title} />
         ) : null}

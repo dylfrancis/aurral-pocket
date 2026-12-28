@@ -54,6 +54,16 @@ export type PlayerTrack = PlayerClip & {
   /** As the player names it, such as "FLAC". */
   audioFormat?: string | null;
   bitrateKbps?: number | null;
+  /** Original library metadata retained for offline display. */
+  fileInfo?: Pick<
+    Track,
+    | "bitsPerSample"
+    | "sampleRate"
+    | "size"
+    | "trackNumber"
+    | "discNumber"
+    | "discTitle"
+  >;
   /**
    * On the track shown while it waits for its conversion, whose format isn't
    * known until the file arrives.
@@ -239,6 +249,14 @@ export function libraryTrackFields(
     albumRef: album.albumRef ?? null,
     audioFormat: audioFormatLabel(track.quality, track.streamFormat),
     bitrateKbps: track.bitrateKbps ?? null,
+    fileInfo: {
+      bitsPerSample: track.bitsPerSample,
+      sampleRate: track.sampleRate,
+      size: track.size,
+      trackNumber: track.trackNumber,
+      discNumber: track.discNumber,
+      discTitle: track.discTitle,
+    },
   };
 }
 

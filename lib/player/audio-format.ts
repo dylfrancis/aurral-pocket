@@ -23,3 +23,28 @@ export function audioFormatLabel(
   if (ext === "aif" || ext === "aiff") return "AIFF";
   return ext ? ext.toUpperCase() : null;
 }
+
+export type AudioQuality = {
+  bitsPerSample?: number | null;
+  sampleRate?: number | null;
+};
+
+export function qualityLabel({
+  bitsPerSample,
+  sampleRate,
+}: AudioQuality): string {
+  return [
+    bitsPerSample && bitsPerSample > 0 ? `${bitsPerSample}-bit` : null,
+    sampleRate && sampleRate > 0 ? `${sampleRate / 1000} kHz` : null,
+  ]
+    .filter(Boolean)
+    .join(" / ");
+}
+
+export type TrackAudio = AudioQuality & {
+  fileInfo?: AudioQuality;
+  audioFormat?: string | null;
+  quality?: string | null;
+  streamFormat?: string | null;
+  bitrateKbps?: number | null;
+};

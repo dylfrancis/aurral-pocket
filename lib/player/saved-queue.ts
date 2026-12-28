@@ -54,6 +54,7 @@ export type SavedTrack = {
   /** Written since the player shows the file's format and bitrate. */
   audioFormat?: string | null;
   bitrateKbps?: number | null;
+  fileInfo?: PlayerTrack["fileInfo"];
   /**
    * Seconds. Written since a converted song streams with no length of its
    * own; a queue saved before reads back as 0, unknown.
@@ -137,8 +138,8 @@ function parseSavedQueue(parsed: unknown): SavedQueue | null {
     items,
     originalIds: asArray(parsed.originalIds).filter(isString),
     currentId: isString(parsed.currentId) ? parsed.currentId : null,
-    positionSeconds: asSeconds(parsed.positionSeconds),
-    durationSeconds: asSeconds(parsed.durationSeconds),
+    positionSeconds: positiveNumber(parsed.positionSeconds),
+    durationSeconds: positiveNumber(parsed.durationSeconds),
     album,
     shuffle: parsed.shuffle === true,
     repeat: REPEAT_MODES.includes(parsed.repeat as RepeatMode)
@@ -202,6 +203,19 @@ function parseTrack(raw: unknown): SavedQueueTrack | null {
         : null),
     ...parseLibrarySong(raw.librarySong),
     albumRef: isString(raw.albumRef) ? raw.albumRef : null,
+    fileInfo: isRecord(raw.fileInfo)
+      ? {
+          size: positiveNumber(raw.fileInfo.size),
+          trackNumber: positiveNumber(raw.fileInfo.trackNumber),
+          discNumber: positiveNumber(raw.fileInfo.discNumber) || undefined,
+          discTitle: isString(raw.fileInfo.discTitle)
+            ? raw.fileInfo.discTitle
+            : undefined,
+          sampleRate: positiveNumber(raw.fileInfo.sampleRate) || undefined,
+          bitsPerSample:
+            positiveNumber(raw.fileInfo.bitsPerSample) || undefined,
+        }
+      : undefined,
     audioFormat: isString(raw.audioFormat) ? raw.audioFormat : null,
     bitrateKbps:
       typeof raw.bitrateKbps === "number" && raw.bitrateKbps > 0
@@ -299,6 +313,7 @@ function savedFields(
     favorite: item.favorite,
     ...(item.librarySong ? { librarySong: item.librarySong } : {}),
     albumRef: item.albumRef,
+    fileInfo: item.fileInfo,
     audioFormat: item.audioFormat,
     bitrateKbps: item.bitrateKbps,
     ...(item.duration > 0 ? { duration: item.duration } : {}),
@@ -347,6 +362,7 @@ export function toPlayableTrack(saved: SavedQueueTrack): PlayerTrack | null {
     artistMbid: saved.artistMbid ?? null,
     albumMbid: saved.albumMbid ?? null,
     albumRef: saved.albumRef ?? null,
+    fileInfo: saved.fileInfo,
     audioFormat: saved.audioFormat ?? null,
     bitrateKbps: saved.bitrateKbps ?? null,
     ...(saved.queueId ? { queueId: saved.queueId } : {}),
@@ -379,7 +395,7 @@ export async function streamAnswer(
   }
 }
 
-function asSeconds(value: unknown): number {
+function positiveNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? value
     : 0;

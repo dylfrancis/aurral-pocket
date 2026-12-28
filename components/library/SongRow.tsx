@@ -1,3 +1,4 @@
+import { QualityBadge } from "@/components/library/QualityBadge";
 import { useMemo } from "react";
 import { SongMarks, useSongMarks } from "@/components/library/SongMarks";
 import { SongMediaRow } from "@/components/library/SongMediaRow";
@@ -44,6 +45,7 @@ export function SongRow({
   return (
     <SongMediaRow
       playerId={trackId}
+      trailing={track.hasFile ? <QualityBadge track={track} /> : null}
       mbid={track.album?.mbid}
       coverUrl={track.album?.coverUrl}
       title={track.trackName}

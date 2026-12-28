@@ -56,7 +56,13 @@ import {
   usePlayerColors,
 } from "@/components/player/player-colors";
 import { QueueList } from "@/components/player/QueueList";
-import { Scrubber } from "@/components/player/Scrubber";
+import { qualityLabel } from "@/lib/player/audio-format";
+import {
+  usePlaybackSettings,
+  type TrackField,
+} from "@/lib/player/playback-settings";
+import { formatBytes } from "@/lib/offline/format";
+import { formatTime, Scrubber } from "@/components/player/Scrubber";
 import { SleepTimerChip } from "@/components/player/SleepTimerChip";
 import { SleepTimerSheet } from "@/components/player/SleepTimerSheet";
 import { ADD_MINUTES } from "@/components/player/sleep-timer-types";
@@ -192,7 +198,17 @@ export function NowPlayingScreen() {
   // Opening the queue turns lyrics off, so the two are never both open.
   const [lyricsOpen, setLyricsOpen] = useLyricsOpen();
   const lyrics = useTrackLyrics(track);
-  const details = useLibraryTrackDetails(track);
+  const { nowPlayingFields } = usePlaybackSettings();
+  const needsEntry = nowPlayingFields.some(
+    (field) =>
+      (!track?.fileInfo &&
+        ["quality", "size", "disc", "track"].includes(field)) ||
+      (field === "quality" &&
+        !track?.fileInfo?.sampleRate &&
+        !track?.fileInfo?.bitsPerSample) ||
+      (field === "duration" && !track?.duration),
+  );
+  const details = useLibraryTrackDetails(track, needsEntry);
   // The player takes a saved copy over a cached one, so a saved song shows
   // only ↓ and the cache is named only when it's what plays. A saved copy
   // passed over for the stream isn't named, nor any file on the phone while a
@@ -466,7 +482,7 @@ export function NowPlayingScreen() {
   };
 
   const fileQuality = track
-    ? describeFileQuality(details.audioFormat, details.bitrateKbps, fileSource)
+    ? describeTrackInfo(track, details, nowPlayingFields, fileSource)
     : null;
 
   const favorite =
@@ -641,7 +657,7 @@ export function NowPlayingScreen() {
                       />
                       <Text
                         variant="caption"
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={[
                           styles.fileQualityText,
                           { color: colors.subtle },
@@ -839,29 +855,47 @@ export function NowPlayingScreen() {
   );
 }
 
-/**
- * Where the file plays from, then its format and bitrate. A saved copy shows
- * as ↓ beside the words, so only the spoken line names it.
- */
-function describeFileQuality(
-  audioFormat: string | null | undefined,
-  bitrateKbps: number | null,
+/** Saved copies have a visible arrow, so only the spoken line names them. */
+function describeTrackInfo(
+  track: PlayerTrack,
+  {
+    audioFormat,
+    bitrateKbps,
+    entry,
+  }: ReturnType<typeof useLibraryTrackDetails>,
+  fields: TrackField[],
   source: "saved" | "cached" | null,
 ) {
-  if (!audioFormat && !bitrateKbps && !source) return null;
-  const rate = bitrateKbps ? `${bitrateKbps} kbps` : null;
-  const spokenRate = bitrateKbps ? `${bitrateKbps} kilobits per second` : null;
+  const info = entry ?? track.fileInfo;
+  const duration = entry?.durationMs ? entry.durationMs / 1000 : track.duration;
+  const values: Record<TrackField, string | null> = {
+    format: audioFormat,
+    bitrate: bitrateKbps ? `${bitrateKbps} kbps` : null,
+    quality: info ? qualityLabel(info) : null,
+    size: info && info.size > 0 ? formatBytes(info.size) : null,
+    duration: duration > 0 ? formatTime(duration) : null,
+    disc: info?.discNumber ? `Disc ${info.discNumber}` : null,
+    track: info?.trackNumber ? `Track ${info.trackNumber}` : null,
+    album: track.album,
+    artist: track.artist,
+    title: track.title,
+  };
   const cached = source === "cached" ? "Cached" : null;
-  const spokenSource =
-    source === "saved"
-      ? "Saved offline"
-      : source === "cached"
-        ? "Cached"
-        : null;
+  const shown = [cached, ...fields.map((id) => values[id])]
+    .filter(Boolean)
+    .join(" · ");
+  if (!shown && !source) return null;
+  const spoken = fields.map((id) =>
+    id === "bitrate" && bitrateKbps
+      ? `${bitrateKbps} kilobits per second`
+      : values[id],
+  );
   return {
     saved: source === "saved",
-    shown: [cached, audioFormat, rate].filter(Boolean).join(" · "),
-    spoken: [spokenSource, audioFormat, spokenRate].filter(Boolean).join(", "),
+    shown,
+    spoken: [source === "saved" ? "Saved offline" : cached, ...spoken]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
@@ -1240,6 +1274,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   fileQualityText: {
+    textAlign: "center",
     flexShrink: 1,
   },
   fileQualityCentered: {

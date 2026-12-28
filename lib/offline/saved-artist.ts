@@ -1,3 +1,4 @@
+import type { TrackAudio } from "@/lib/player/audio-format";
 import { isLibraryArtistId } from "@/lib/library-read";
 import { savedAlbumContext } from "@/lib/offline/saved-album-context";
 import type { SavedAlbum, SavedItem } from "@/lib/offline/saved-record";
@@ -23,6 +24,7 @@ export type SavedArtistSong = {
   album: string | null;
   coverUrl: string | null;
   albumMbid: string | null;
+  audio: TrackAudio;
   /** Called at the tap: the URL carries the session token. */
   toPlayerTrack: () => PlayerTrack | null;
 };
@@ -197,6 +199,7 @@ function loneSong(track: SongSave): FoundSong {
       (track.librarySong ?? libraryIdsOf(track.streamPath))?.libraryTrackId ??
       null,
     trackMbid: track.trackMbid ?? null,
+    audio: track,
     toPlayerTrack: () => toPlayableTrack(track),
   };
 }
@@ -213,6 +216,11 @@ function playlistSong(
     albumMbid: job.albumMbid,
     libraryTrackId: job.libraryTrackId ? String(job.libraryTrackId) : null,
     trackMbid: job.trackMbid,
+    audio: {
+      quality: job.qualityFormat,
+      streamFormat: job.streamFormat,
+      bitrateKbps: job.qualityBitrateKbps,
+    },
     toPlayerTrack: () => jobToPlayerTrack(job, collection),
   };
 }
@@ -229,6 +237,7 @@ function albumSong(
     albumMbid: album.route.albumMbid || null,
     libraryTrackId: track.id,
     trackMbid: track.mbid || null,
+    audio: track,
     toPlayerTrack: () => toPlayerTrack(track, savedAlbumContext(album)),
   };
 }
