@@ -6,14 +6,21 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.BitmapUtil
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import com.margelo.nitro.nitroplayer.core.NitroPlayerLogger
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -27,6 +34,11 @@ import javax.crypto.spec.SecretKeySpec
  * and they may not reach a server the app reaches: VPN apps such as Tailscale's keep Android Auto off the VPN.
  * Here the app fetches the image on its own connection, with the headers registered for its URL, and hands over
  * the file. Only URIs the app signed are served, so other apps can't make it fetch an address of their own.
+ *
+ * Each cover is redrawn in plain sRGB first. SystemUI decodes the file itself, and on Android 17 (API 37.2) a cover
+ * whose color profile Android can't match, such as a gray one with a dot gain curve, decodes to a bitmap with no
+ * color space. SystemUI crashes on it over and over, until the phone restarts. ImageDecoder's header info doesn't
+ * tell such covers apart.
  */
 class NitroArtworkProvider : ContentProvider() {
     companion object {
@@ -35,9 +47,14 @@ class NitroArtworkProvider : ContentProvider() {
         private const val PARAM_SIGNATURE = "s"
         private const val PREFS_NAME = "NitroPlayerArtwork"
         private const val KEY_SECRET = "secret"
-        private const val CACHE_FOLDER = "nitro-artwork"
+        private const val CACHE_FOLDER = "nitro-artwork-srgb"
+
+        // Where earlier versions kept covers as the server sent them
+        private const val ORIGINALS_FOLDER = "nitro-artwork"
         private const val MAX_CACHED_FILES = 300
         private const val MAX_BYTES = 20L * 1024 * 1024
+        private const val MAX_SIDE = 2048
+        private const val JPEG_QUALITY = 95
 
         @Volatile
         private var secret: ByteArray? = null
@@ -127,6 +144,7 @@ class NitroArtworkProvider : ContentProvider() {
             }
             download(url, file)
         }
+        File(context.cacheDir, ORIGINALS_FOLDER).deleteRecursively()
         prune(folder)
         return file
     }
@@ -139,18 +157,11 @@ class NitroArtworkProvider : ContentProvider() {
         val dataSource = dataSourceFactory.createDataSource()
         try {
             dataSource.open(DataSpec(Uri.parse(url)))
-            var total = 0L
-            partial.outputStream().use { out ->
-                val buffer = ByteArray(16 * 1024)
-                while (true) {
-                    val read = dataSource.read(buffer, 0, buffer.size)
-                    if (read == C.RESULT_END_OF_INPUT) break
-                    total += read
-                    if (total > MAX_BYTES) throw IOException("Artwork is over $MAX_BYTES bytes")
-                    out.write(buffer, 0, read)
-                }
-            }
-            if (total == 0L) throw IOException("Artwork is empty")
+            val cover = decodeInSrgb(readAll(dataSource))
+            val format = if (cover.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            val written = partial.outputStream().use { cover.compress(format, JPEG_QUALITY, it) }
+            cover.recycle()
+            if (!written) throw IOException("Couldn't redraw the artwork")
             if (!partial.renameTo(file)) throw IOException("Couldn't keep the artwork")
         } catch (e: Exception) {
             partial.delete()
@@ -162,6 +173,28 @@ class NitroArtworkProvider : ContentProvider() {
             } catch (_: Exception) {
             }
         }
+    }
+
+    private fun readAll(dataSource: DataSource): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val read = dataSource.read(buffer, 0, buffer.size)
+            if (read == C.RESULT_END_OF_INPUT) break
+            if (bytes.size() + read > MAX_BYTES) throw IOException("Artwork is over $MAX_BYTES bytes")
+            bytes.write(buffer, 0, read)
+        }
+        if (bytes.size() == 0) throw IOException("Artwork is empty")
+        return bytes.toByteArray()
+    }
+
+    /** Media3's decoder, since it also turns a cover its EXIF data calls sideways. */
+    private fun decodeInSrgb(cover: ByteArray): Bitmap {
+        val options = BitmapFactory.Options()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            options.inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+        }
+        return BitmapUtil.decode(cover, cover.size, options, MAX_SIDE)
     }
 
     private fun prune(folder: File) {
