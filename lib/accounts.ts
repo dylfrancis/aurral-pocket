@@ -98,6 +98,9 @@ async function read(): Promise<void> {
   const accounts = stored?.accounts.length
     ? stored.accounts
     : await accountBeforeList();
+  void AppStorage.clearLegacyDlnaAddresses(
+    accounts.map((account) => account.id),
+  );
   nextId = stored?.nextId ?? 2;
   returnId = null;
   const active =

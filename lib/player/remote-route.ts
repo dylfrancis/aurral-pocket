@@ -9,6 +9,7 @@ import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
  * What only the phone hears, such as the engine's own buttons, stays here.
  */
 export type RemoteRoute = {
+  disconnectOutput?(): void;
   togglePlayback(): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;

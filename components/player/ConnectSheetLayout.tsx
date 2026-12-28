@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { AppSheetScrollView } from "@/components/ui/AppSheet";
 import { NativeSlider } from "@/components/ui/NativeSlider";
@@ -15,8 +15,9 @@ import type { PlayerTrack } from "@/lib/player/track-item";
  */
 
 export function ConnectSheetLayout({ children }: { children: ReactNode }) {
+  const { height } = useWindowDimensions();
   return (
-    <View style={styles.content}>
+    <View style={[styles.content, { maxHeight: height * 0.88 }]}>
       <Text style={styles.title} accessibilityRole="header">
         Connect
       </Text>
@@ -155,6 +156,7 @@ const styles = StyleSheet.create({
   },
   // The card and the button around the list take the rest of the sheet.
   devices: {
+    flexShrink: 1,
     maxHeight: 320,
   },
 });

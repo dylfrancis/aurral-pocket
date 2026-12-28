@@ -83,7 +83,7 @@
         "react-native-nitro-player",
         {
           "ios": {
-            "localNetworkUsageDescription": "Allow Aurral to reach your server and find Google Cast devices on your network."
+            "localNetworkUsageDescription": "Allow Aurral to reach your server and find Google Cast and DLNA devices on your network."
           }
         }
       ],

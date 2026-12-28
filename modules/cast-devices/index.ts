@@ -3,6 +3,15 @@ import {
   type EventSubscription,
 } from "expo-modules-core";
 
+import bonjourTypes from "./bonjour.json";
+
+export type BonjourService = {
+  host: string;
+  port: number;
+  type: string;
+  path: string;
+};
+
 export type CastDevice = {
   id: string;
   name: string;
@@ -23,6 +32,11 @@ export type ConnectedCastDevice = { id: string; address: string };
 type CastDevicesNativeModule = {
   /** Android only. */
   connectedDevice?(): Promise<ConnectedCastDevice | null>;
+  discoverBonjour?(types: string[]): Promise<BonjourService[]>;
+  stopBonjour?(): Promise<void>;
+  discoverDlna?(host: string, requests: string[]): Promise<string[]>;
+  discoverWifiDlna?(unused: string[]): Promise<string[]>;
+  stopWifiDlna?(): Promise<void>;
   start(): Promise<void>;
   stop(): Promise<void>;
   /** iOS only. */
@@ -78,4 +92,44 @@ export async function setCastVolume(volume: number): Promise<void> {
 /** Null with no session, and always on iOS. */
 export async function connectedCastDevice(): Promise<ConnectedCastDevice | null> {
   return (await CastDevicesModule?.connectedDevice?.()) ?? null;
+}
+
+export const canSearchDlna = !!CastDevicesModule?.discoverDlna;
+
+export async function discoverBonjour(): Promise<BonjourService[]> {
+  return (await CastDevicesModule?.discoverBonjour?.(bonjourTypes)) ?? [];
+}
+
+export function stopBonjour() {
+  void CastDevicesModule?.stopBonjour?.().catch(() => {});
+}
+
+export async function discoverDlna(
+  host = "239.255.255.250",
+): Promise<string[]> {
+  // Some devices respond only to a service search, or miss the first packet.
+  const requests = ["device:MediaRenderer:1", "service:AVTransport:1"].map(
+    (target) =>
+      [
+        "M-SEARCH * HTTP/1.1",
+        `HOST: ${host}:1900`,
+        'MAN: "ssdp:discover"',
+        "MX: 1",
+        `ST: urn:schemas-upnp-org:${target}`,
+        "",
+        "",
+      ].join("\r\n"),
+  );
+  return (await CastDevicesModule?.discoverDlna?.(host, requests)) ?? [];
+}
+
+export const canSearchWifiDlna = !!CastDevicesModule?.discoverWifiDlna;
+
+export async function discoverWifiDlna(): Promise<string[]> {
+  // Keep the native argument compatible with existing development builds.
+  return (await CastDevicesModule?.discoverWifiDlna?.([])) ?? [];
+}
+
+export function stopWifiDlna() {
+  void CastDevicesModule?.stopWifiDlna?.().catch(() => {});
 }

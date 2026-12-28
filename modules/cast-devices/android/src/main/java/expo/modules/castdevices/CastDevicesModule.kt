@@ -1,5 +1,6 @@
 package expo.modules.castdevices
 
+import android.net.nsd.NsdManager
 import android.os.Handler
 import android.os.Looper
 import androidx.mediarouter.media.MediaRouter
@@ -27,6 +28,7 @@ internal class CastUnavailableException :
 class CastDevicesModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private var isWatching = false
+  private var bonjour: BonjourSearch? = null
 
   /** The router the callback was added to, which is the one to remove it from. */
   private var scannedRouter: MediaRouter? = null
@@ -82,6 +84,31 @@ class CastDevicesModule : Module() {
     ModuleDefinition {
       Name("CastDevices")
 
+      AsyncFunction("discoverBonjour") { types: List<String>, promise: Promise ->
+        bonjour?.finish()
+        val manager = appContext.reactContext?.getSystemService(NsdManager::class.java)
+        if (manager == null) {
+          promise.resolve(emptyList<String>())
+        } else {
+          val search = BonjourSearch(manager) { promise.resolve(it) }
+          bonjour = search
+          search.start(types)
+        }
+      }.runOnQueue(Queues.MAIN)
+
+      AsyncFunction("stopBonjour") {
+        bonjour?.finish()
+        bonjour = null
+      }.runOnQueue(Queues.MAIN)
+
+      AsyncFunction("discoverDlna") { host: String, requests: List<String>, promise: Promise ->
+        kotlin.concurrent.thread {
+          runCatching { discoverRenderers(host, requests) }
+            .onSuccess { promise.resolve(it) }
+            .onFailure { promise.reject("ERR_SSDP", "DLNA discovery failed", it) }
+        }
+      }
+
       Events("onChange")
 
       AsyncFunction("start") {
@@ -124,11 +151,15 @@ class CastDevicesModule : Module() {
 
       // A scan keeps the Wi-Fi radio busy.
       OnActivityEntersBackground {
-        mainHandler.post { stopScan() }
+        mainHandler.post {
+          bonjour?.finish()
+          stopScan()
+        }
       }
 
       OnDestroy {
         mainHandler.post {
+          bonjour?.finish()
           stopScan()
           // The Cast SDK outlives this module and would keep its listener.
           finish(false)
