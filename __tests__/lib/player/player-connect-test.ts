@@ -93,6 +93,7 @@ import {
   playAlbumFromTrack,
   playItem,
   playNextInQueue,
+  playQueueFrom,
   playQueueItem,
   removeFromQueue,
   seekTo,
@@ -117,6 +118,10 @@ import {
   useConnectDevices,
 } from "@/lib/player/player-connect";
 import { fitsAsCommand } from "@/lib/player/connect-tracks";
+import {
+  toPlayerTrack,
+  type PlayerAlbumContext,
+} from "@/lib/player/track-item";
 import type { Track } from "@/lib/types/library";
 import type {
   ConnectCommand,
@@ -979,6 +984,47 @@ describe("controlling another player", () => {
     // Some songs before it stay, for Previous.
     expect(tracks[0].id).not.toBe("500");
     expect(fitsAsCommand(WEB, command)).toBe(true);
+  });
+
+  describe("a song from a Songs list that has only partly loaded", () => {
+    const songs: PlayerAlbumContext = {
+      ...album,
+      albumTitle: "Songs",
+      albumRef: null,
+      songList: { sort: "name", startId: "72", nextOffset: 2 },
+    };
+    const wholeList = { sort: "name", partial: true, hasMore: true };
+
+    async function tapSong() {
+      const items = okComputer.map((song) => toPlayerTrack(song, album)!);
+      await act(async () => {
+        void playQueueFrom(items, "72", songs).catch(() => {});
+        await settle();
+      });
+      return lastCommand().command;
+    }
+
+    it("has a shuffled device draw the rest from the whole list", async () => {
+      await controlling(webState({ isShuffleEnabled: true }));
+
+      expect(await tapSong()).toEqual({
+        type: "start_library_queue",
+        spec: wholeList,
+        label: "Songs",
+        shuffle: true,
+        first: expect.objectContaining({ id: "72" }),
+      });
+    });
+
+    it("tells the device which list to draw from once it shuffles", async () => {
+      await controlling();
+
+      expect(await tapSong()).toMatchObject({
+        type: "play_queue",
+        startTrackId: "72",
+        source: { label: "Songs", libraryQueue: wholeList },
+      });
+    });
   });
 
   it("turns the device's shuffle off for a play that asks for it", async () => {

@@ -5,6 +5,7 @@ import type { PlayQueueTrack } from "@/lib/api/play-queue";
 import { clipSearchPath } from "@/lib/api/previews";
 import { audioFormatLabel } from "@/lib/player/audio-format";
 import { artistPage, type QueuePage } from "@/lib/player/queue-page";
+import type { SongList } from "@/lib/player/song-list";
 import type { FlowJob } from "@/lib/types/flow";
 import type { LibraryQueueTrack, Track } from "@/lib/types/library";
 import type { LibrarySearchTrack } from "@/lib/types/search";
@@ -139,6 +140,16 @@ export function libraryIdsOf(streamPath: string | null): LibrarySongIds | null {
   };
 }
 
+/** The Library track ids of `items`, each once. */
+export function libraryTrackIdsOf(items: readonly PlayerTrack[]): string[] {
+  const ids = new Set<string>();
+  for (const item of items) {
+    const libraryTrackId = libraryIdsOf(item.streamPath)?.libraryTrackId;
+    if (libraryTrackId) ids.add(libraryTrackId);
+  }
+  return [...ids];
+}
+
 /**
  * A track's `librarySong`, from the ids the server sent with it. Empty when
  * the stream path has them already, or the Library doesn't have the file.
@@ -183,6 +194,8 @@ export type PlayerAlbumContext = {
   playlistId?: string | null;
   /** Where the queue was started. An album needs none: its ids name its page. */
   page?: QueuePage | null;
+  /** The list it was started from, when only part of the list had loaded. */
+  songList?: SongList | null;
 };
 
 /**

@@ -7,11 +7,6 @@ import {
   subscribeToLiveChannel,
   subscribeToLiveStatus,
 } from "@/lib/api/live-socket";
-import {
-  getLibraryQueue,
-  LIBRARY_QUEUE_PAGE,
-  type LibraryQueueSpec,
-} from "@/lib/api/library-queue";
 import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import { notifyError } from "@/lib/feedback";
 import { isRecord } from "@/lib/is-record";
@@ -19,6 +14,7 @@ import { createListeners } from "@/lib/listeners";
 import {
   albumContextOf,
   arrivingQueue,
+  connectSongList,
   connectSourceOf,
   fitsAsCommand,
   fitsInMessage,
@@ -74,8 +70,13 @@ import {
   type RemoteRoute,
   type RepeatMode,
 } from "@/lib/player/player";
+import { withoutQueuedIds } from "@/lib/player/queue-edits";
 import {
-  libraryIdsOf,
+  parseLibraryQueueSpec,
+  readLibraryQueue,
+} from "@/lib/player/song-list";
+import {
+  libraryTrackIdsOf,
   queueEntryId,
   queueTracksToPlayerTracks,
   secondsOf,
@@ -118,8 +119,6 @@ const REJOIN_DISCONNECTED_MS = 60_000;
  * anyway. Aurral hands over its last word at once.
  */
 const FIRST_STATE_MS = 3_000;
-/** A Library queue another player starts here stops at this many songs. */
-const LIBRARY_QUEUE_MAX_TRACKS = 500;
 
 const STALE: ConnectCommandOutcome = {
   ok: false,
@@ -963,32 +962,9 @@ function radioSeedOf(raw: Record<string, unknown>): RadioSeed | null {
     : null;
 }
 
-function libraryQueueSpecOf(raw: Record<string, unknown>): LibraryQueueSpec {
-  const word = (value: unknown) =>
-    typeof value === "string" ? value : undefined;
-  const { artistId, favorite, nextOffset } = raw;
-  return {
-    source: word(raw.source),
-    query: word(raw.query),
-    genre: word(raw.genre),
-    status: word(raw.status),
-    artistId:
-      typeof artistId === "string" || typeof artistId === "number"
-        ? artistId
-        : undefined,
-    favorite: typeof favorite === "boolean" ? favorite : undefined,
-    sort: word(raw.sort),
-    direction: word(raw.direction),
-    nextOffset:
-      typeof nextOffset === "number" && Number.isInteger(nextOffset)
-        ? Math.max(0, nextOffset)
-        : undefined,
-  };
-}
-
 /**
  * The web fetches a Library queue page by page as it plays. Here the pages
- * come at once, up to `LIBRARY_QUEUE_MAX_TRACKS`.
+ * come at once.
  */
 async function startLibraryQueueHere(
   command: Extract<ConnectCommand, { type: "start_library_queue" }>,
@@ -1005,32 +981,13 @@ async function startLibraryQueueHere(
       shuffle,
     });
   }
-  const spec = libraryQueueSpecOf(command.spec);
-  const items: PlayerTrack[] = first ? [first] : [];
-  let offset = spec.nextOffset ?? 0;
-  for (;;) {
-    const exclude = shuffle
-      ? items.flatMap((item) => {
-          const id = libraryIdsOf(item.streamPath)?.libraryTrackId;
-          return id ? [id] : [];
-        })
-      : undefined;
-    const page = await getLibraryQueue(spec, { shuffle, offset, exclude });
-    const seen = new Set(items.map((item) => item.id));
-    items.push(
-      ...queueTracksToPlayerTracks(page.tracks).filter(
-        (item) => !seen.has(item.id),
-      ),
-    );
-    offset += LIBRARY_QUEUE_PAGE;
-    if (
-      !page.hasMore ||
-      page.tracks.length === 0 ||
-      items.length >= LIBRARY_QUEUE_MAX_TRACKS
-    ) {
-      break;
-    }
-  }
+  const songs = queueTracksToPlayerTracks(
+    await readLibraryQueue(parseLibraryQueueSpec(command.spec), {
+      shuffle,
+      exclude: first ? libraryTrackIdsOf([first]) : [],
+    }),
+  );
+  const items = first ? [first, ...withoutQueuedIds(songs, [first])] : songs;
   if (items.length === 0) return NOTHING_TO_PLAY;
   const started = await hereOnly(() =>
     // Already in Aurral's shuffled order, and the first track leads.
@@ -1562,6 +1519,24 @@ function routeFor(s: Session): RemoteRoute {
     play: async (items, startId, album, shuffle) => {
       if (shuffle === false && currentView()?.modes.shuffle) {
         await controlOrThrow(s, { type: "set_shuffle", enabled: false });
+      }
+      const start = items.find((item) => item.id === startId);
+      if (
+        album.songList &&
+        start &&
+        (shuffle ?? currentView()?.modes.shuffle)
+      ) {
+        // The device draws the songs after it from the whole list.
+        const first = toConnectTrack(start, `in:${queueEntryId(start)}`);
+        if (!first) return false;
+        await controlOrThrow(s, {
+          type: "start_library_queue",
+          spec: connectSongList(album.songList),
+          label: album.albumTitle,
+          shuffle: true,
+          first,
+        });
+        return true;
       }
       const source = connectSourceOf(album, null);
       const wrap = (tracks: ConnectTrack[]): ConnectCommand => ({

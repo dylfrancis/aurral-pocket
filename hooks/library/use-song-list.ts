@@ -14,6 +14,7 @@ import {
 } from "@/hooks/library/use-library-view";
 import { useDebouncedValue } from "@/hooks/search/use-debounced-value";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
+import type { LibraryQueueSpec } from "@/lib/api/library-queue";
 import { getCanonicalLibraryPage } from "@/lib/api/library";
 import { withPageArtist } from "@/lib/library-read";
 import { serverSort } from "@/lib/library-sorts";
@@ -35,15 +36,26 @@ const SONG_SORTS = LIBRARY_SONG_SORT_OPTIONS.map((option) => option.key);
 const SONG_SHOWS: LibraryShow[] = ["all", "favorites"];
 
 /**
- * Flatten the pages, giving each song the album it streams from, named by the
- * page's related artists as the album grid's cards are. Drops a song an
- * earlier page carried: offsets shift when the library changes between reads.
+ * A page and the list it is from. The last view's songs stay on screen while
+ * the next one loads, so the view's own params can name another list.
  */
-function flattenSongPages(data: InfiniteData<CanonicalPage>): AlbumTrack[] {
-  return songsOfPages(data.pages);
+type SongPage = CanonicalPage & { list: LibraryQueueSpec };
+
+/** The songs, and the list Aurral has more of when they aren't all of it. */
+function readSongPages({ pages }: InfiniteData<SongPage>) {
+  const last = pages.at(-1);
+  return {
+    songs: songsOfPages(pages),
+    partOf: last?.hasMore ? last.list : null,
+  };
 }
 
-/** Songs from pages of `GET /library?kind=tracks`, each with its album. */
+/**
+ * Songs from pages of `GET /library?kind=tracks`, each with the album it
+ * streams from, named by the page's related artists as the album grid's cards
+ * are. Drops a song an earlier page carried: offsets shift when the library
+ * changes between reads.
+ */
 export function songsOfPages(pages: readonly CanonicalPage[]): AlbumTrack[] {
   const seenIds = new Set<string>();
   const songs: AlbumTrack[] = [];
@@ -105,8 +117,8 @@ export function useSongList() {
     refetch,
   } = useInfiniteQuery({
     queryKey: libraryKeys.songs(params),
-    queryFn: ({ pageParam }) =>
-      getCanonicalLibraryPage({
+    queryFn: async ({ pageParam }): Promise<SongPage> => {
+      const page = await getCanonicalLibraryPage({
         kind: "tracks",
         source: "all",
         // Songs with no file can't play, and the web leaves them out too.
@@ -118,11 +130,22 @@ export function useSongList() {
         direction: params.direction,
         status: params.status,
         favorite: params.favorite,
-      }),
+      });
+      return {
+        ...page,
+        list: {
+          query: params.query || undefined,
+          sort: params.sort,
+          direction: params.direction,
+          status: params.status ?? undefined,
+          favorite: params.favorite,
+        },
+      };
+    },
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.hasMore ? lastPage.page + 1 : undefined,
-    select: flattenSongPages,
+    select: readSongPages,
     placeholderData: keepPreviousData,
     throwOnError: (_error, query) => query.state.data === undefined,
     enabled: !!serverUrl && !!token,
@@ -135,10 +158,11 @@ export function useSongList() {
     void fetchNextPage({ cancelRefetch: false });
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  const items = data ?? [];
+  const items = data?.songs ?? [];
 
   return {
     items,
+    partOf: data?.partOf ?? null,
     isLoading: isPending,
     refreshing,
     handleRefresh,

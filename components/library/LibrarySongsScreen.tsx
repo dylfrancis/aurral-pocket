@@ -64,7 +64,7 @@ export function LibrarySongsScreen() {
           track={song}
           // Showing only favorites, every row would carry the heart.
           markFavorite={show !== "favorites"}
-          onPress={() => void playSongs(list.items, song)}
+          onPress={() => void playSongs(list.items, song, list.partOf)}
           onOpenActions={() =>
             trackActions.open(song, albumTrackContext(song, queryClient))
           }

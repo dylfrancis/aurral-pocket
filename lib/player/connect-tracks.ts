@@ -15,6 +15,7 @@ import { audioFormatLabel } from "@/lib/player/audio-format";
 import { asQueueEntries } from "@/lib/player/queue-edits";
 import { pageSource, sourcePage, stationPage } from "@/lib/player/queue-page";
 import type { RadioStation } from "@/lib/player/radio";
+import type { SongList } from "@/lib/player/song-list";
 import {
   libraryIdsOf,
   librarySongField,
@@ -260,7 +261,25 @@ export function connectSourceOf(
   if (album.albumRef && album.albumRef.length <= MAX_ID) {
     return { type: "album", id: album.albumRef, label };
   }
-  return { type: "queue", id: truncated(album.albumTitle, MAX_ID), label };
+  return {
+    type: "queue",
+    id: truncated(album.albumTitle, MAX_ID),
+    label,
+    ...(album.songList && { libraryQueue: connectSongList(album.songList) }),
+  };
+}
+
+/**
+ * A partly loaded Songs list as the web player keeps one, so its Shuffle draws
+ * from the whole list. Without `nextOffset`, it leaves the songs it was sent
+ * alone otherwise.
+ */
+export function connectSongList({
+  startId: _startId,
+  nextOffset: _nextOffset,
+  ...spec
+}: SongList): Record<string, unknown> {
+  return { ...spec, partial: true, hasMore: true };
 }
 
 /** A queue's source as the player names it here, as "Next from …". */
