@@ -25,6 +25,7 @@ namespace margelo::nitro::nitroplayer {
       prototype.registerHybridMethod("playNext", &HybridTrackPlayerSpec::playNext);
       prototype.registerHybridMethod("getActualQueue", &HybridTrackPlayerSpec::getActualQueue);
       prototype.registerHybridMethod("getState", &HybridTrackPlayerSpec::getState);
+      prototype.registerHybridMethod("getAudioPath", &HybridTrackPlayerSpec::getAudioPath);
       prototype.registerHybridMethod("getBufferedAhead", &HybridTrackPlayerSpec::getBufferedAhead);
       prototype.registerHybridMethod("setRepeatMode", &HybridTrackPlayerSpec::setRepeatMode);
       prototype.registerHybridMethod("getRepeatMode", &HybridTrackPlayerSpec::getRepeatMode);

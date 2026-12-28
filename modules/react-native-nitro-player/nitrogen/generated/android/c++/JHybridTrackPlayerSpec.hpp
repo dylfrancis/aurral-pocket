@@ -65,6 +65,7 @@ namespace margelo::nitro::nitroplayer {
     std::shared_ptr<Promise<void>> playNext(const std::string& trackId) override;
     std::shared_ptr<Promise<std::vector<TrackItem>>> getActualQueue() override;
     std::shared_ptr<Promise<PlayerState>> getState() override;
+    std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>> getAudioPath() override;
     std::shared_ptr<Promise<double>> getBufferedAhead() override;
     std::shared_ptr<Promise<void>> setRepeatMode(RepeatMode mode) override;
     RepeatMode getRepeatMode() override;

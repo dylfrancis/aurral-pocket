@@ -253,6 +253,9 @@ class EqualizerCore private constructor(
             false
         }
 
+    internal fun activeBoostDb(): Double =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !isUsingFallbackSession && dynamicsProcessing?.enabled == true) appliedBoostDb.toDouble() else 0.0
+
     fun isEnabled(): Boolean = isEqualizerEnabled
 
     fun getBands(): Array<EqualizerBand> =

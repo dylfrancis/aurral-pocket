@@ -1808,7 +1808,9 @@ export function savedTranscode(trackId: string): TranscodeRequest | undefined {
 export function savedCopyQuality(
   trackId: string,
   path: string,
-): { audioFormat: string; bitrateKbps: number | null } | undefined {
+):
+  | { audioFormat: string; bitrateKbps: number | null; transcoded?: true }
+  | undefined {
   const file = snapshot.files[trackId];
   if (!file || !savedTrackIds.has(trackId)) return undefined;
   const old = retired.get(trackId);
@@ -1819,6 +1821,7 @@ export function savedCopyQuality(
       : undefined;
   if (copy?.transcode) {
     return {
+      transcoded: true,
       audioFormat: TRANSCODE_OUTPUT[copy.transcode.format].label,
       bitrateKbps: copy.transcode.kbps,
     };

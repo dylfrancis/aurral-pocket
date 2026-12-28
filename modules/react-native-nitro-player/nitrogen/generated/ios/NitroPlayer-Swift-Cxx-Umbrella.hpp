@@ -12,6 +12,8 @@
 namespace margelo::nitro::nitroplayer { enum class AndroidAudioFocusMode; }
 // Forward declaration of `AndroidNotificationButton` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { struct AndroidNotificationButton; }
+// Forward declaration of `AudioPathSnapshot` to properly resolve imports.
+namespace margelo::nitro::nitroplayer { struct AudioPathSnapshot; }
 // Forward declaration of `CarPlayButtonType` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class CarPlayButtonType; }
 // Forward declaration of `CarPlayButton` to properly resolve imports.
@@ -114,6 +116,7 @@ namespace margelo::nitro::nitroplayer { enum class TrackPlayerState; }
 // Include C++ defined types
 #include "AndroidAudioFocusMode.hpp"
 #include "AndroidNotificationButton.hpp"
+#include "AudioPathSnapshot.hpp"
 #include "CarPlayButton.hpp"
 #include "CarPlayButtonType.hpp"
 #include "CastState.hpp"

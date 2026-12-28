@@ -1820,6 +1820,12 @@ export function queuedTrack(shown: PlayerTrack): PlayerTrack {
   return player.queueOrder[entryIndex(entryIdOf(shown))] ?? shown;
 }
 
+/** An older development build may not expose native output readings yet. */
+export async function readAudioPath() {
+  if (player.casting) return undefined;
+  return TrackPlayer.getAudioPath?.();
+}
+
 /**
  * Add tracks to the end of the listener's own queue, which plays before the
  * rest of the album or playlist. Returns how many were queued; zero means no
@@ -3355,6 +3361,7 @@ function showSourceOf(engineTrack: TrackItem): void {
     return;
   }
   if (
+    shown.transcoded !== player.displayedTrack.transcoded ||
     shown.audioFormat !== player.displayedTrack.audioFormat ||
     shown.bitrateKbps !== player.displayedTrack.bitrateKbps ||
     shown.converting !== player.displayedTrack.converting ||

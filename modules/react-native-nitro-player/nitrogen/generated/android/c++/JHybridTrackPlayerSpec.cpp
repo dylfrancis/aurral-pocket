@@ -15,6 +15,8 @@ namespace margelo::nitro::nitroplayer { struct PlayerState; }
 namespace margelo::nitro::nitroplayer { enum class TrackPlayerState; }
 // Forward declaration of `CurrentPlayingType` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class CurrentPlayingType; }
+// Forward declaration of `AudioPathSnapshot` to properly resolve imports.
+namespace margelo::nitro::nitroplayer { struct AudioPathSnapshot; }
 // Forward declaration of `RepeatMode` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class RepeatMode; }
 // Forward declaration of `PlayerConfig` to properly resolve imports.
@@ -65,6 +67,8 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
 #include "JTrackPlayerState.hpp"
 #include "CurrentPlayingType.hpp"
 #include "JCurrentPlayingType.hpp"
+#include "AudioPathSnapshot.hpp"
+#include "JAudioPathSnapshot.hpp"
 #include "RepeatMode.hpp"
 #include "JRepeatMode.hpp"
 #include "PlayerConfig.hpp"
@@ -311,6 +315,22 @@ namespace margelo::nitro::nitroplayer {
       __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
         auto __result = jni::static_ref_cast<JPlayerState>(__boxedResult);
         __promise->resolve(__result->toCpp());
+      });
+      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
+        jni::JniException __jniError(__throwable);
+        __promise->reject(std::make_exception_ptr(__jniError));
+      });
+      return __promise;
+    }();
+  }
+  std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>> JHybridTrackPlayerSpec::getAudioPath() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("getAudioPath");
+    auto __result = method(_javaPart);
+    return [&]() {
+      auto __promise = Promise<std::optional<AudioPathSnapshot>>::create();
+      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
+        auto __result = jni::static_ref_cast<JAudioPathSnapshot>(__boxedResult);
+        __promise->resolve(__result != nullptr ? std::make_optional(__result->toCpp()) : std::nullopt);
       });
       __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
         jni::JniException __jniError(__throwable);

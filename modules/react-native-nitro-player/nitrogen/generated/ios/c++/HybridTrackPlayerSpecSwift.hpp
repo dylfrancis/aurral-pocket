@@ -20,6 +20,8 @@ namespace margelo::nitro::nitroplayer { struct PlayerState; }
 namespace margelo::nitro::nitroplayer { enum class TrackPlayerState; }
 // Forward declaration of `CurrentPlayingType` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class CurrentPlayingType; }
+// Forward declaration of `AudioPathSnapshot` to properly resolve imports.
+namespace margelo::nitro::nitroplayer { struct AudioPathSnapshot; }
 // Forward declaration of `RepeatMode` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class RepeatMode; }
 // Forward declaration of `PlayerConfig` to properly resolve imports.
@@ -60,6 +62,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
 #include "PlayerState.hpp"
 #include "TrackPlayerState.hpp"
 #include "CurrentPlayingType.hpp"
+#include "AudioPathSnapshot.hpp"
 #include "RepeatMode.hpp"
 #include "PlayerConfig.hpp"
 #include "AndroidAudioFocusMode.hpp"
@@ -209,6 +212,14 @@ namespace margelo::nitro::nitroplayer {
     }
     inline std::shared_ptr<Promise<PlayerState>> getState() override {
       auto __result = _swiftPart.getState();
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>> getAudioPath() override {
+      auto __result = _swiftPart.getAudioPath();
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

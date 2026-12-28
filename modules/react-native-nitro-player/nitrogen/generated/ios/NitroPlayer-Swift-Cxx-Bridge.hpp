@@ -12,6 +12,8 @@
 namespace margelo::nitro::nitroplayer { enum class AndroidAudioFocusMode; }
 // Forward declaration of `AndroidNotificationButton` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { struct AndroidNotificationButton; }
+// Forward declaration of `AudioPathSnapshot` to properly resolve imports.
+namespace margelo::nitro::nitroplayer { struct AudioPathSnapshot; }
 // Forward declaration of `CarPlayButtonType` to properly resolve imports.
 namespace margelo::nitro::nitroplayer { enum class CarPlayButtonType; }
 // Forward declaration of `CarPlayButton` to properly resolve imports.
@@ -128,6 +130,7 @@ namespace NitroPlayer { class HybridTrackPlayerSpec_cxx; }
 // Include C++ defined types
 #include "AndroidAudioFocusMode.hpp"
 #include "AndroidNotificationButton.hpp"
+#include "AudioPathSnapshot.hpp"
 #include "CarPlayButton.hpp"
 #include "CarPlayButtonType.hpp"
 #include "CastState.hpp"
@@ -1850,6 +1853,55 @@ namespace margelo::nitro::nitroplayer::bridge::swift {
     return Func_void_PlayerState_Wrapper(std::move(value));
   }
   
+  // pragma MARK: std::optional<AudioPathSnapshot>
+  /**
+   * Specialized version of `std::optional<AudioPathSnapshot>`.
+   */
+  using std__optional_AudioPathSnapshot_ = std::optional<AudioPathSnapshot>;
+  inline std::optional<AudioPathSnapshot> create_std__optional_AudioPathSnapshot_(const AudioPathSnapshot& value) noexcept {
+    return std::optional<AudioPathSnapshot>(value);
+  }
+  inline bool has_value_std__optional_AudioPathSnapshot_(const std::optional<AudioPathSnapshot>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline AudioPathSnapshot get_std__optional_AudioPathSnapshot_(const std::optional<AudioPathSnapshot>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>`.
+   */
+  using std__shared_ptr_Promise_std__optional_AudioPathSnapshot___ = std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>;
+  inline std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>> create_std__shared_ptr_Promise_std__optional_AudioPathSnapshot___() noexcept {
+    return Promise<std::optional<AudioPathSnapshot>>::create();
+  }
+  inline PromiseHolder<std::optional<AudioPathSnapshot>> wrap_std__shared_ptr_Promise_std__optional_AudioPathSnapshot___(std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>> promise) noexcept {
+    return PromiseHolder<std::optional<AudioPathSnapshot>>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const std::optional<AudioPathSnapshot>& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const std::optional<AudioPathSnapshot>&)>`.
+   */
+  using Func_void_std__optional_AudioPathSnapshot_ = std::function<void(const std::optional<AudioPathSnapshot>& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::optional<AudioPathSnapshot>& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__optional_AudioPathSnapshot__Wrapper final {
+  public:
+    explicit Func_void_std__optional_AudioPathSnapshot__Wrapper(std::function<void(const std::optional<AudioPathSnapshot>& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::optional<AudioPathSnapshot>& /* result */)>>(std::move(func))) {}
+    inline void call(std::optional<AudioPathSnapshot> result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::optional<AudioPathSnapshot>& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__optional_AudioPathSnapshot_ create_Func_void_std__optional_AudioPathSnapshot_(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__optional_AudioPathSnapshot__Wrapper wrap_Func_void_std__optional_AudioPathSnapshot_(Func_void_std__optional_AudioPathSnapshot_ value) noexcept {
+    return Func_void_std__optional_AudioPathSnapshot__Wrapper(std::move(value));
+  }
+  
   // pragma MARK: std::optional<AndroidAudioFocusMode>
   /**
    * Specialized version of `std::optional<AndroidAudioFocusMode>`.
@@ -2284,6 +2336,15 @@ namespace margelo::nitro::nitroplayer::bridge::swift {
   }
   inline Result_std__shared_ptr_Promise_PlayerState___ create_Result_std__shared_ptr_Promise_PlayerState___(const std::exception_ptr& error) noexcept {
     return Result<std::shared_ptr<Promise<PlayerState>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>>
+  using Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____ = Result<std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>>;
+  inline Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____ create_Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____(const std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____ create_Result_std__shared_ptr_Promise_std__optional_AudioPathSnapshot____(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::optional<AudioPathSnapshot>>>>::withError(error);
   }
   
   // pragma MARK: Result<RepeatMode>

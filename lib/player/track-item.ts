@@ -53,6 +53,8 @@ export type PlayerTrack = PlayerClip & {
   albumRef?: string | null;
   /** As the player names it, such as "FLAC". */
   audioFormat?: string | null;
+  /** Only on the displayed track when its playing copy was transcoded. */
+  transcoded?: true;
   bitrateKbps?: number | null;
   /** Original library metadata retained for offline display. */
   fileInfo?: Pick<

@@ -63,6 +63,7 @@ import {
 } from "@/lib/player/playback-settings";
 import { Scrubber } from "@/components/player/Scrubber";
 import { SleepTimerChip } from "@/components/player/SleepTimerChip";
+import { AudioPathSheet } from "@/components/player/AudioPathSheet";
 import { SleepTimerSheet } from "@/components/player/SleepTimerSheet";
 import { ADD_MINUTES } from "@/components/player/sleep-timer-types";
 import { sourceMenuAction } from "@/components/player/source-menu-action";
@@ -194,6 +195,7 @@ export function NowPlayingScreen() {
   const modes = usePlayerModes();
   const colors = usePlayerColors();
   const { tint, fadesWithApp } = usePlayingTint();
+  const [showAudioPath, setShowAudioPath] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   // Opening the queue turns lyrics off, so the two are never both open.
   const [lyricsOpen, setLyricsOpen] = useLyricsOpen();
@@ -211,7 +213,8 @@ export function NowPlayingScreen() {
   // Cast device or another Aurral player plays.
   const isSaved = useIsTrackSaved(track?.id ?? "");
   const isCached = useIsTrackCached(track?.id ?? "");
-  const casting = useCastDeviceName() !== null;
+  const castName = useCastDeviceName();
+  const casting = castName !== null;
   const controlled = useControlledDevice();
   const stream = useStreamFormat(casting || controlled ? null : track);
   const fileSource =
@@ -641,10 +644,15 @@ export function NowPlayingScreen() {
                       <Skeleton width={96} height={13} borderRadius={4} />
                     </View>
                   ) : (
-                    <View
-                      style={styles.fileQualityLine}
-                      accessible={!!fileQuality}
-                      accessibilityLabel={fileQuality?.spoken}
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.fileQualityLine,
+                        pressed && { opacity: 0.6 },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={fileQuality?.spoken || "Audio Path"}
+                      accessibilityHint="Shows the audio path and bit-perfect assessment"
+                      onPress={() => setShowAudioPath(true)}
                     >
                       <SongMarks
                         favorite={false}
@@ -662,7 +670,8 @@ export function NowPlayingScreen() {
                       >
                         {fileQuality?.shown}
                       </Text>
-                    </View>
+                      <AppIcon name="info" size={14} color={colors.subtle} />
+                    </Pressable>
                   )}
                   <View style={[styles.actionSlot, styles.actionSlotEnd]}>
                     {(sleepChoices ||
@@ -845,6 +854,15 @@ export function NowPlayingScreen() {
       />
       {info && <TrackInfoSheet target={info} onClose={() => setInfo(null)} />}
       <ShareSheet target={share.target} onClose={share.close} />
+      {showAudioPath && track && (
+        <AudioPathSheet
+          track={track}
+          stream={stream}
+          source={fileSource}
+          remote={controlled?.name ?? castName}
+          onDismiss={() => setShowAudioPath(false)}
+        />
+      )}
       {showSleepSheet && (
         <SleepTimerSheet onDismiss={() => setShowSleepSheet(false)} />
       )}
@@ -1264,6 +1282,7 @@ const styles = StyleSheet.create({
   },
   fileQualityLine: {
     flex: 1,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

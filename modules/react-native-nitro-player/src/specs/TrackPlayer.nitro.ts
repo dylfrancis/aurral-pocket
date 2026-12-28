@@ -15,6 +15,21 @@ import type {
   NotificationButtonState,
 } from '../types/NotificationButtons'
 
+/** Local player and system handoff. Zero format values and -1 volume mean unknown. */
+export interface AudioPathSnapshot {
+  entryId: string
+  sampleRate: number
+  bitsPerSample: number
+  channels: number
+  playerVolume: number
+  boostDb: number
+  speed: number
+  equalized: boolean
+  systemVolume: number
+  transport: string
+  device: string
+}
+
 export interface PlayerQueue extends HybridObject<{
   android: 'kotlin'
   ios: 'swift'
@@ -97,6 +112,7 @@ export interface TrackPlayer extends HybridObject<{
   playNext(trackId: string): Promise<void>
   getActualQueue(): Promise<TrackItem[]>
   getState(): Promise<PlayerState>
+  getAudioPath(): Promise<AudioPathSnapshot | undefined>
   /**
    * Seconds of the playing track that have arrived and not yet played. Infinity when it plays from
    * a file, when nothing plays, or when the rest of it has arrived.

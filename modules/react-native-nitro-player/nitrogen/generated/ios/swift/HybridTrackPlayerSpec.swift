@@ -24,6 +24,7 @@ public protocol HybridTrackPlayerSpec_protocol: HybridObject {
   func playNext(trackId: String) throws -> Promise<Void>
   func getActualQueue() throws -> Promise<[TrackItem]>
   func getState() throws -> Promise<PlayerState>
+  func getAudioPath() throws -> Promise<AudioPathSnapshot?>
   func getBufferedAhead() throws -> Promise<Double>
   func setRepeatMode(mode: RepeatMode) throws -> Promise<Void>
   func getRepeatMode() throws -> RepeatMode

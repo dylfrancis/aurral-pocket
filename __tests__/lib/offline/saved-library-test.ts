@@ -1740,6 +1740,7 @@ describe("a song whose file Aurral replaced", () => {
     const copy = "/documents/saved-offline/71_r1_aac-192.aac";
     expect(lib.savedFilePath("71")).toBe(copy);
     expect(lib.savedCopyQuality("71", copy)).toEqual({
+      transcoded: true,
       audioFormat: "AAC",
       bitrateKbps: 192,
     });

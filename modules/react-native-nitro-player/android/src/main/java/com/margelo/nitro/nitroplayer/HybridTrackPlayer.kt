@@ -9,6 +9,7 @@ import com.margelo.nitro.NitroModules
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.nitroplayer.core.SleepStop
 import com.margelo.nitro.nitroplayer.core.TrackPlayerCore
+import com.margelo.nitro.nitroplayer.core.audioPathSnapshot
 import com.margelo.nitro.nitroplayer.core.addToUpNextInternal
 import com.margelo.nitro.nitroplayer.core.bufferedAheadSeconds
 import com.margelo.nitro.nitroplayer.core.clearPlayNextOnQueue
@@ -118,6 +119,8 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
     override fun getActualQueue(): Promise<Array<TrackItem>> = enqueue { core.getActualQueueInternal().toTypedArray() }
 
     override fun getState(): Promise<PlayerState> = enqueue { core.getStateInternal() }
+
+    override fun getAudioPath(): Promise<AudioPathSnapshot?> = enqueue { core.audioPathSnapshot() }
 
     override fun getBufferedAhead(): Promise<Double> = enqueue { core.bufferedAheadSeconds() }
 

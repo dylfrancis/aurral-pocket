@@ -149,6 +149,7 @@ export const TrackPlayer: MockedHybridObject<TrackPlayerType> = {
   playNext: resolved(undefined),
   getActualQueue: resolvedEmpty(),
   getState: mock(async () => ({ ...DEFAULT_PLAYER_STATE })),
+  getAudioPath: resolved(undefined),
   getBufferedAhead: resolved(Infinity),
   setRepeatMode: resolved(undefined),
   getRepeatMode: returns('off'),

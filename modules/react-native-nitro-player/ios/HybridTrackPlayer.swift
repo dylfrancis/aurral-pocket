@@ -162,6 +162,10 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
     enqueue { self.core.getStateInternal() }
   }
 
+  func getAudioPath() throws -> Promise<AudioPathSnapshot?> {
+    enqueue { self.core.audioPathSnapshot() }
+  }
+
   func getBufferedAhead() throws -> Promise<Double> {
     enqueue { self.core.bufferedAheadSeconds() }
   }

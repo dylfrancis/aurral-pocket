@@ -75,6 +75,10 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun getAudioPath(): Promise<AudioPathSnapshot?>
+  
+  @DoNotStrip
+  @Keep
   abstract fun getBufferedAhead(): Promise<Double>
   
   @DoNotStrip
