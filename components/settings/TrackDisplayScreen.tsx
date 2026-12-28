@@ -63,8 +63,8 @@ export function TrackDisplayScreen() {
             Now Playing
           </Text>
           <Text variant="caption">
-            Hold and drag to change the order above the progress bar. Turn off
-            any details you want to hide.
+            Hold and drag to change the order above the progress bar. Tracks
+            without quality data always show bitrate followed by format.
           </Text>
         </>
       }

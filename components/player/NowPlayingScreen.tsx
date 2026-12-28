@@ -202,9 +202,7 @@ export function NowPlayingScreen() {
     .filter((field) => field.enabled)
     .map((field) => field.id);
   const needsEntry =
-    nowPlayingFields.includes("quality") &&
-    !track?.fileInfo?.sampleRate &&
-    !track?.fileInfo?.bitsPerSample;
+    !track?.fileInfo?.sampleRate && !track?.fileInfo?.bitsPerSample;
   const details = useLibraryTrackDetails(track, needsEntry);
   // The player takes a saved copy over a cached one, so a saved song shows
   // only ↓ and the cache is named only when it's what plays. A saved copy
@@ -863,19 +861,23 @@ function describeTrackInfo(
   fields: TrackField[],
   source: "saved" | "cached" | null,
 ) {
-  const info = entry ?? track.fileInfo;
+  const quality =
+    (entry && qualityLabel(entry)) ||
+    (track.fileInfo && qualityLabel(track.fileInfo));
+  // Missing quality overrides both the enabled fields and their saved order.
+  const displayFields: TrackField[] = quality ? fields : ["bitrate", "format"];
   const values: Record<TrackField, string | null> = {
     format: audioFormat,
-    bitrate: bitrateKbps ? `${bitrateKbps} kbps` : null,
-    quality: info ? qualityLabel(info) : null,
+    bitrate: bitrateKbps && bitrateKbps > 0 ? `${bitrateKbps} kbps` : null,
+    quality: quality || null,
   };
   const cached = source === "cached" ? "Cached" : null;
-  const shown = [cached, ...fields.map((id) => values[id])]
+  const shown = [cached, ...displayFields.map((id) => values[id])]
     .filter(Boolean)
     .join(" · ");
   if (!shown && !source) return null;
-  const spoken = fields.map((id) =>
-    id === "bitrate" && bitrateKbps
+  const spoken = displayFields.map((id) =>
+    id === "bitrate" && values.bitrate
       ? `${bitrateKbps} kilobits per second`
       : values[id],
   );

@@ -656,6 +656,30 @@ describe("NowPlayingScreen", () => {
     }
   });
 
+  it("falls back to bitrate then format even when only Quality is enabled", async () => {
+    const { findByText, getByLabelText } = await renderScreen();
+    const song = { ...albumTracks[0], sampleRate: null, bitsPerSample: null };
+    try {
+      await act(() =>
+        setPlaybackSettings({
+          nowPlayingLayout: DEFAULT_PLAYBACK_SETTINGS.nowPlayingLayout.map(
+            (field) => ({
+              ...field,
+              enabled: field.id === "quality",
+            }),
+          ),
+        }),
+      );
+      await act(() => playAlbumFromTrack([song], song, album));
+      expect(await findByText("1042 kbps · FLAC")).toBeTruthy();
+      expect(getByLabelText("1042 kilobits per second, FLAC")).toBeTruthy();
+      await act(() => playAlbumFromTrack(albumTracks, albumTracks[0], album));
+      expect(await findByText("16-bit / 44.1 kHz")).toBeTruthy();
+    } finally {
+      await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+    }
+  });
+
   it("opens Track Info for the playing song", async () => {
     const { getByLabelText, findByText } = await renderPlaying();
     await fireEvent.press(getByLabelText("Track Info"));
