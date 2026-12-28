@@ -21,6 +21,7 @@ final class StreamAfterPauseTests: XCTestCase {
     onPlayerQueue {
       self.core.pauseInternal()
       self.core.player?.removeAllItems()
+      self.core.pausedItem = nil
       self.core.pausedSince = nil
     }
     _ = PlaylistManager.shared.deletePlaylist(playlistId: playlistId)
@@ -30,7 +31,7 @@ final class StreamAfterPauseTests: XCTestCase {
   func testAStreamStartsAgainAtItsPlaceAfterALongPause() {
     onPlayerQueue {
       let before = self.load(converted: true, at: 52)
-      self.core.pausedSince = self.longAgo
+      self.pausedLongAgo()
       self.core.playInternal()
 
       XCTAssertFalse(self.core.player?.currentItem === before)
@@ -43,6 +44,7 @@ final class StreamAfterPauseTests: XCTestCase {
   func testAStreamPlaysOnAfterAShortPause() {
     onPlayerQueue {
       let before = self.load(converted: true, at: 52)
+      self.core.pausedItem = before
       self.core.pausedSince = Date()
       self.core.playInternal()
 
@@ -53,7 +55,7 @@ final class StreamAfterPauseTests: XCTestCase {
   func testAnOriginalPlaysOnAfterALongPause() {
     onPlayerQueue {
       let before = self.load(converted: false, at: 0)
-      self.core.pausedSince = self.longAgo
+      self.pausedLongAgo()
       self.core.playInternal()
 
       XCTAssertTrue(self.core.player?.currentItem === before)
@@ -63,7 +65,7 @@ final class StreamAfterPauseTests: XCTestCase {
   func testAStreamPlaysWhatItHasWhileOffline() {
     onPlayerQueue {
       let before = self.load(converted: true, at: 52)
-      self.core.pausedSince = self.longAgo
+      self.pausedLongAgo()
       self.core.lastPathStatus = .unsatisfied
       self.core.playInternal()
 
@@ -74,7 +76,7 @@ final class StreamAfterPauseTests: XCTestCase {
   func testASeekDuringALongPauseIsWhereThePlayStarts() {
     onPlayerQueue {
       self.load(converted: true, at: 52)
-      self.core.pausedSince = self.longAgo
+      self.pausedLongAgo()
       self.core.seekInternal(position: 100)
       let sought = self.core.player?.currentItem
       self.core.playInternal()
@@ -87,11 +89,12 @@ final class StreamAfterPauseTests: XCTestCase {
   func testASeekAfterALongPauseDoesNotTrustWhatHadLoaded() {
     onPlayerQueue {
       let before = self.loadReadyStream(at: 0)
+      self.core.pausedItem = before
       self.core.pausedSince = Date()
       self.core.seekInternal(position: 2)
       XCTAssertTrue(self.core.player?.currentItem === before)
 
-      self.core.pausedSince = self.longAgo
+      self.pausedLongAgo()
       self.core.seekInternal(position: 5)
       XCTAssertFalse(self.core.player?.currentItem === before)
       XCTAssertEqual(self.position, 5)
@@ -110,14 +113,52 @@ final class StreamAfterPauseTests: XCTestCase {
     }
   }
 
-  func testAnotherSongStartsItsOwnPause() {
+  func testASongPickedAfterALongPauseIsAskedForOnce() {
     onPlayerQueue {
-      self.core.pausedSince = self.longAgo
-      self.load(converted: true, at: 0)
-      // Called here, as the player's own report comes later, after changes that reset the clock as well
+      self.load(converted: true, at: 52)
+      self.pausedLongAgo()
+      // CarPlay changes the song and plays it in one go
+      let picked = self.load(converted: true, at: 0)
+      self.core.playInternal()
+
+      XCTAssertTrue(self.core.player?.currentItem === picked)
+    }
+  }
+
+  func testAPauseIsTimedBeforeTheFirstPlay() {
+    onPlayerQueue {
+      let restored = self.load(converted: true, at: 52)
+      self.core.pausedItem = nil
+      self.core.pausedSince = nil
       self.core.currentItemDidChange()
 
-      XCTAssertNotEqual(self.core.pausedSince, self.longAgo)
+      XCTAssertTrue(self.core.pausedItem === restored)
+      XCTAssertNotNil(self.core.pausedSince)
+    }
+  }
+
+  func testAPlayWithoutAudioDoesNotEndTheLongPause() {
+    // The engine turns stall waiting off once audio has flowed, and the player then reads `.playing` rather than waiting
+    for waits in [true, false] {
+      var before: AVPlayerItem?
+      onPlayerQueue {
+        before = self.loadReadyStream(at: 3)
+        self.core.player?.automaticallyWaitsToMinimizeStalling = waits
+        self.pausedLongAgo()
+        self.core.lastPathStatus = .unsatisfied
+        self.core.playInternal()
+      }
+      waitUntil("the play goes out") { self.core.player?.timeControlStatus != .paused }
+      onPlayerQueue { self.core.pauseInternal() }
+      waitUntil("it is paused again") { self.core.player?.timeControlStatus == .paused }
+      onPlayerQueue {
+        self.core.lastPathStatus = .satisfied
+        self.core.playInternal()
+
+        XCTAssertFalse(self.core.player?.currentItem === before, "stall waiting: \(waits)")
+        XCTAssertEqual(self.position, 3)
+        self.core.pauseInternal()
+      }
     }
   }
 
@@ -125,7 +166,7 @@ final class StreamAfterPauseTests: XCTestCase {
     var before: AVPlayerItem?
     onPlayerQueue { before = self.load(converted: true, at: 52) }
     onPlayerQueue {
-      self.core.pausedSince = self.longAgo
+      self.pausedLongAgo()
       self.core.intendedToPlay = true
       self.core.isInterrupted = true
       // Queued behind this block, so nothing else gets in between
@@ -143,17 +184,45 @@ final class StreamAfterPauseTests: XCTestCase {
     }
   }
 
-  func testAPauseIsTimedUntilPlaybackGoesOn() {
+  func testPausingStartsTheTime() {
+    var item: AVPlayerItem?
+    onPlayerQueue { item = self.loadReadyStream(at: 0) }
+    waitUntil("the item is handled") { self.core.lastHandledItem === item }
     onPlayerQueue {
-      self.loadReadyStream(at: 0)
-      // Handled here, as the item change resets the clock as well
-      self.core.currentItemDidChange()
-      self.core.pausedSince = self.longAgo
+      self.core.pausedItem = nil
+      self.core.pausedSince = nil
+      // The last tick before the pause, always a little short of it
+      self.core.resumedAt = 0
       self.core.player?.rate = 1
     }
-    waitUntil("playing clears it") { self.core.pausedSince == nil }
     onPlayerQueue { self.core.pauseInternal() }
-    waitUntil("pausing sets it") { self.core.pausedSince != nil }
+    waitUntil("pausing sets it") { self.core.pausedItem === item && self.core.pausedSince != nil }
+    onPlayerQueue { XCTAssertNil(self.core.resumedAt, "the first tick after the pause has nothing to compare with") }
+  }
+
+  func testTheSongMovingOnEndsThePause() {
+    onPlayerQueue {
+      let player = self.core.player
+      let item = LoadedItem(url: URL(string: "http://127.0.0.1:9/song")!)
+      self.core.player = PlayingPlayer(playerItem: item)
+      self.core.isManuallySeeked = false
+      self.core.resumedAt = nil
+      self.pausedLongAgo()
+
+      self.core.handleBoundaryTimeCrossed()
+      self.core.handleBoundaryTimeCrossed()
+      XCTAssertNotNil(self.core.pausedSince)
+
+      item.seconds = 40
+      self.core.isManuallySeeked = true
+      self.core.handleBoundaryTimeCrossed()
+      XCTAssertNotNil(self.core.pausedSince)
+
+      item.seconds = 41
+      self.core.handleBoundaryTimeCrossed()
+      XCTAssertNil(self.core.pausedSince)
+      self.core.player = player
+    }
   }
 
   // MARK: - Helpers
@@ -164,6 +233,11 @@ final class StreamAfterPauseTests: XCTestCase {
     guard let asset = core.player?.currentItem?.asset as? AVURLAsset else { return nil }
     return URLComponents(url: asset.url, resolvingAgainstBaseURL: false)?
       .queryItems?.first { $0.name == "timeOffset" }?.value
+  }
+
+  private func pausedLongAgo() {
+    core.pausedItem = core.player?.currentItem
+    core.pausedSince = longAgo
   }
 
   private func onPlayerQueue(_ block: @escaping () -> Void) {
@@ -223,9 +297,20 @@ final class StreamAfterPauseTests: XCTestCase {
 
 /// Says it has loaded ten seconds, as a stream does whose data iOS has dropped. No audio needs to load for it.
 private final class LoadedItem: AVPlayerItem {
+  var seconds = 0.0
+
+  override func currentTime() -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
   override var status: AVPlayerItem.Status { .readyToPlay }
   override var loadedTimeRanges: [NSValue] {
     [NSValue(timeRange: CMTimeRange(start: .zero, duration: CMTime(seconds: 10, preferredTimescale: 600)))]
+  }
+}
+
+private final class PlayingPlayer: AVQueuePlayer {
+  override var timeControlStatus: AVPlayer.TimeControlStatus { .playing }
+  override var rate: Float {
+    get { 1 }
+    set {}
   }
 }
 

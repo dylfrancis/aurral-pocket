@@ -126,8 +126,12 @@ class TrackPlayerCore: NSObject {
   /// Where a track was when the player dropped its item partway through, for the rebuild that
   /// brings it back. The position itself is reset with the item.
   internal var droppedItemResume: (trackId: String, position: Double)?
-  /// Since when the current item has been paused. Wall time, which runs on while iOS suspends the app.
+  /// The item last seen paused, and since when it hasn't played on. Wall time, which runs on while iOS suspends the
+  /// app. See `timePause`.
+  internal weak var pausedItem: AVPlayerItem?
   internal var pausedSince: Date?
+  /// Where the first tick after a pause found the song. See `endPauseOncePlaying`.
+  internal var resumedAt: Double?
   /// Since when audio has flowed without a break on an item that had failed before.
   internal var flowingSince: Date?
   // Per-track retry budget for recreating AVPlayerItems that hit status == .failed.
