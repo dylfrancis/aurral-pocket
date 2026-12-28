@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.1](https://github.com/dylfrancis/aurral-pocket/compare/v0.20.0...v0.20.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **carplay:** keep the app running when CarPlay refuses a call ([#781](https://github.com/dylfrancis/aurral-pocket/issues/781)) ([#787](https://github.com/dylfrancis/aurral-pocket/issues/787)) ([@dylfrancis](https://github.com/dylfrancis)) ([5f86de2](https://github.com/dylfrancis/aurral-pocket/commit/5f86de249ceceb4727eccedaa38f64d3713258d2))
+* **offline:** save from servers Android's downloader can't reach ([#771](https://github.com/dylfrancis/aurral-pocket/issues/771)) ([#785](https://github.com/dylfrancis/aurral-pocket/issues/785)) ([@dylfrancis](https://github.com/dylfrancis)) ([4c2b111](https://github.com/dylfrancis/aurral-pocket/commit/4c2b111edb9375655b2b1a91eb9eed7570cb6764))
+* **player:** redraw Android artwork in sRGB before sharing it ([#768](https://github.com/dylfrancis/aurral-pocket/issues/768)) ([#777](https://github.com/dylfrancis/aurral-pocket/issues/777)) ([@dylfrancis](https://github.com/dylfrancis)) ([e8eee79](https://github.com/dylfrancis/aurral-pocket/commit/e8eee79a0a125b28fa5ccf112ff780eca4b6678a))
+* **player:** resume a stream after a long pause ([#769](https://github.com/dylfrancis/aurral-pocket/issues/769)) ([@alexalex89](https://github.com/alexalex89)) ([2dc3166](https://github.com/dylfrancis/aurral-pocket/commit/2dc316699a95809c89396e51f94db76c1ebfc53a))
+* **player:** shuffle the whole Songs list, not only the loaded songs ([#770](https://github.com/dylfrancis/aurral-pocket/issues/770)) ([#780](https://github.com/dylfrancis/aurral-pocket/issues/780)) ([@dylfrancis](https://github.com/dylfrancis)) ([de7c13b](https://github.com/dylfrancis/aurral-pocket/commit/de7c13bdb2899e43a1f4831a52983c772874e826))
+* **playlists:** open saved playlists while the server can't be reached ([#764](https://github.com/dylfrancis/aurral-pocket/issues/764)) ([#782](https://github.com/dylfrancis/aurral-pocket/issues/782)) ([@dylfrancis](https://github.com/dylfrancis)) ([a5f8c4b](https://github.com/dylfrancis/aurral-pocket/commit/a5f8c4b613465daad96b3673a384a5f5c7d1b7e1))
+
 ## [0.20.0](https://github.com/dylfrancis/aurral-pocket/compare/v0.19.3...v0.20.0) (2026-12-25)
 
 
