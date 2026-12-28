@@ -626,6 +626,13 @@ describe("NowPlayingScreen favorite button", () => {
 });
 
 describe("NowPlayingScreen", () => {
+  it("opens Track Info for the playing song", async () => {
+    const { getByLabelText, findByText } = await renderPlaying();
+    await fireEvent.press(getByLabelText("Track Info"));
+    expect(await findByText("Kid A")).toBeTruthy();
+    expect(await findByText("1042 kbps")).toBeTruthy();
+  });
+
   it("shows the track and transport, with up next behind the queue button", async () => {
     const { getByText, getByLabelText, queryByText } = await renderPlaying();
 

@@ -156,6 +156,8 @@ export type Track = {
    * scanner recorded one.
    */
   bitrateKbps?: number | null;
+  sampleRate?: number | null;
+  bitsPerSample?: number | null;
   /**
    * Canonical read path only. The file's length, or MusicBrainz's for a track
    * the Library has no file for.

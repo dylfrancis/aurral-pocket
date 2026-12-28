@@ -204,6 +204,56 @@ beforeEach(() => {
 afterEach(() => client.clear());
 
 describe("TrackActionsSheet", () => {
+  it("opens Track Info with the search song's library file details", async () => {
+    mockAlbumTracks.mockResolvedValue([
+      {
+        id: "77",
+        hasFile: true,
+        quality: "FLAC",
+        sampleRate: 44100,
+        bitsPerSample: 16,
+        durationMs: 263000,
+        size: 31000000,
+      },
+    ]);
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet
+          target={{ item: SEARCH_SONG, album: ALBUM }}
+          onClose={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await fireEvent.press(await screen.findByText("Track Info"));
+    expect(await screen.findByText("44.1 kHz")).toBeTruthy();
+    for (const value of [
+      "Radiohead",
+      "OK Computer",
+      "4:23",
+      "FLAC",
+      "16 bit",
+      "31 MB",
+    ]) {
+      expect(screen.getByText(value)).toBeTruthy();
+    }
+  });
+
+  it("shows a missing track offline without inventing file details", async () => {
+    mockOffline = true;
+    await render(
+      <QueryClientProvider client={client}>
+        <TrackActionsSheet
+          target={{ track: MISSING_TRACK, album: ALBUM }}
+          onClose={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await fireEvent.press(await screen.findByText("Track Info"));
+    expect(await screen.findByText("OK Computer")).toBeTruthy();
+    expect(screen.queryByText("File size")).toBeNull();
+    expect(screen.queryByText("Duration")).toBeNull();
+  });
+
   it("offers a Library song's favorite from its album when the song carries no key", async () => {
     await render(
       <QueryClientProvider client={client}>

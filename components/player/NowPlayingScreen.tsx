@@ -72,6 +72,10 @@ import { SongMarks } from "@/components/library/SongMarks";
 import { useIsTrackCached } from "@/lib/offline/audio-cache";
 import { useIsOffline } from "@/lib/offline/network";
 import { playerTrackShareTarget } from "@/lib/share-links";
+import {
+  TrackInfoSheet,
+  type TrackInfoTarget,
+} from "@/components/library/TrackInfoSheet";
 import { ShareSheet } from "@/components/share/ShareSheet";
 import { useShareSheet } from "@/components/share/use-share-sheet";
 import { useIsTrackSaved } from "@/lib/offline/saved-library";
@@ -378,7 +382,9 @@ export function NowPlayingScreen() {
     menuActions.push({ id: "artist", title: "Go to Artist" });
   }
   if (sourceAction && sourcePage) menuActions.push(sourceAction);
+  const [info, setInfo] = useState<TrackInfoTarget | null>(null);
   const share = useShareSheet();
+  if (track) menuActions.push({ id: "info", title: "Track Info" });
   // The link comes from the server.
   const offline = useIsOffline();
   const shareTarget = track && !offline ? playerTrackShareTarget(track) : null;
@@ -447,6 +453,13 @@ export function NowPlayingScreen() {
       openArtist();
     } else if (id === "source") {
       if (sourcePage) leaveFor(sourcePage);
+    } else if (id === "info") {
+      setInfo({
+        item: track,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+      });
     } else if (id === "share") {
       if (shareTarget) share.open(shareTarget);
     }
@@ -817,6 +830,7 @@ export function NowPlayingScreen() {
         selection={addToPlaylist.selection}
         onClose={addToPlaylist.close}
       />
+      {info && <TrackInfoSheet target={info} onClose={() => setInfo(null)} />}
       <ShareSheet target={share.target} onClose={share.close} />
       {showSleepSheet && (
         <SleepTimerSheet onDismiss={() => setShowSleepSheet(false)} />
