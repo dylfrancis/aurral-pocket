@@ -137,6 +137,8 @@ extension TrackPlayerCore {
     let rawDuration = trackDurationSeconds(of: currentItem)
     let duration = (rawDuration > 0 && !rawDuration.isNaN && !rawDuration.isInfinite) ? rawDuration : 0.0
 
+    endPauseOncePlaying(at: position)
+
     // Remember the position so we can resume here if the item has to be recreated.
     if position.isFinite && position >= 0 { lastKnownPosition = position }
 
@@ -181,6 +183,7 @@ extension TrackPlayerCore {
         self.emitStateChange()
       } else if keyPath == "timeControlStatus" {
         NitroPlayerLogger.log("TrackPlayerCore", "👀 TimeControlStatus changed to: \(player.timeControlStatus.rawValue)")
+        self.timePause()
         if player.timeControlStatus == .playing {
           self.failedPlayerReplacements = 0
           // Audio is actually flowing, so the buffer has real data in it. Only now is it
@@ -463,6 +466,8 @@ extension TrackPlayerCore {
     LevelBoost.shared.play(trackId: player?.currentItem?.trackId)
     // Clear old item observers
     currentItemObservers.removeAll()
+
+    timePause()
 
     // Reset proactive URL check debounce for the new track
     didRequestUrlsForCurrentItem = false

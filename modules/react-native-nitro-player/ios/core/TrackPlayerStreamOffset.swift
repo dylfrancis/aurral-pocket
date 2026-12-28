@@ -118,7 +118,7 @@ extension TrackPlayerCore {
     let loadedEnd = item.loadedTimeRanges
       .map { CMTimeRangeGetEnd($0.timeRangeValue).seconds }.filter { $0.isFinite }.max() ?? 0
     let arrived =
-      item.status == .readyToPlay && local >= 0
+      item.status == .readyToPlay && local >= 0 && !mayHaveLostStream
       && (withinLoaded || (loadedEnd > 0 && local <= loadedEnd * loadedRangeSlack))
     guard arrived else {
       // A stream still opening at the target already starts there. A failed one starts over.
@@ -176,6 +176,47 @@ extension TrackPlayerCore {
       player.rate = Float(currentPlaybackSpeed)
     }
     return true
+  }
+
+  /// Notes when the current item is first seen paused, also one that was never played. Must be called on playerQueue.
+  func timePause() {
+    guard let player, player.timeControlStatus == .paused else { return }
+    resumedAt = nil
+    if pausedSince == nil || pausedItem !== player.currentItem {
+      pausedItem = player.currentItem
+      pausedSince = Date()
+    }
+  }
+
+  /// Ends the pause once the song moves on from one tick to the next. A play alone doesn't show that the stream is
+  /// still there: the player can wait, or read `.playing` with nothing to play. Must be called on playerQueue.
+  func endPauseOncePlaying(at position: Double) {
+    if let resumedAt, position > resumedAt, !isManuallySeeked {
+      pausedItem = nil
+      pausedSince = nil
+    }
+    resumedAt = position
+  }
+
+  /// Whether a pause was long enough for iOS to have dropped what a stream had loaded. The item shows no sign of
+  /// it. Offline there's no new stream to be had, and what's loaded may still be there. A new item can be current
+  /// before `timePause` hears of it, and the time is then still the old one's.
+  private var mayHaveLostStream: Bool {
+    guard let pausedSince, pausedItem === player?.currentItem, lastPathStatus == .satisfied else { return false }
+    return Date().timeIntervalSince(pausedSince) >= Constants.streamPauseLimit
+  }
+
+  /// AVFoundation asks for a lost stream again from its start, as in `forwardBufferDuration`, so a play after a long
+  /// pause starts a new one at the song's place. False when there's no need. Must be called on playerQueue.
+  func restartStreamAfterLongPause() -> Bool {
+    mayHaveLostStream && restartStreamInPlace(reason: "long pause")
+  }
+
+  /// Must be called on playerQueue.
+  func restartStreamInPlace(reason: String) -> Bool {
+    guard let item = currentStream()?.item else { return false }
+    let position = item.trackTimeSeconds
+    return restartStream(at: position.isFinite ? position : lastKnownPosition, reason: reason)
   }
 
   private func isNearEnd(_ item: AVPlayerItem, of track: TrackItem) -> Bool {

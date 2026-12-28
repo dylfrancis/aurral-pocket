@@ -40,6 +40,9 @@ class TrackPlayerCore: NSObject {
     static let droppedItemEndSlack: Double = 5.0
     /// How long an item that failed has to play on before its retry budget is whole again.
     static let retryRefundPlayTime: TimeInterval = 10.0
+    /// How long a converted stream can be paused before a play asks for it again. Streams have been lost within
+    /// five minutes, and a moment of loading costs less than a song that starts over.
+    static let streamPauseLimit: TimeInterval = 60.0
     /// How long an unanswered Cast URL request waits before the same track is asked for again.
     static let castUrlRequestInterval: TimeInterval = 5.0
 
@@ -123,6 +126,12 @@ class TrackPlayerCore: NSObject {
   /// Where a track was when the player dropped its item partway through, for the rebuild that
   /// brings it back. The position itself is reset with the item.
   internal var droppedItemResume: (trackId: String, position: Double)?
+  /// The item last seen paused, and since when it hasn't played on. Wall time, which runs on while iOS suspends the
+  /// app. See `timePause`.
+  internal weak var pausedItem: AVPlayerItem?
+  internal var pausedSince: Date?
+  /// Where the first tick after a pause found the song. See `endPauseOncePlaying`.
+  internal var resumedAt: Double?
   /// Since when audio has flowed without a break on an item that had failed before.
   internal var flowingSince: Date?
   // Per-track retry budget for recreating AVPlayerItems that hit status == .failed.
