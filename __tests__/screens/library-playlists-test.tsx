@@ -60,6 +60,7 @@ jest.mock("@/components/flow/FlowDetailScreen", () => {
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   renderRouter,
   screen,
@@ -74,7 +75,14 @@ import PlaylistRoute, {
   ErrorBoundary as PlaylistErrorBoundary,
 } from "@/app/(app)/(tabs)/(library,offline,playlists,search)/playlist/[id]";
 import FlowRoute from "@/app/(app)/(tabs)/(flow,library,playlists,search)/flow/[id]";
-import { api } from "@/lib/api/client";
+import { api, setAuthToken, setBaseUrl } from "@/lib/api/client";
+import {
+  forgetSavedLibrary,
+  savePlaylist,
+  setSavedLibraryUser,
+} from "@/lib/offline/saved-library";
+import { downloads } from "@/test-support/expo-file-system";
+import type { FlowJob, SharedPlaylist } from "@/lib/types/flow";
 import { flowFixture, statsFixture } from "@/test-support/flow-status";
 import {
   headerMenuItems,
@@ -235,6 +243,118 @@ describe("Library > Playlists", () => {
       expect(screen.getByText("The playlist page")).toBeTruthy(),
     );
     expect(screen).toHavePathname("/playlist/pl-1");
+  });
+
+  // As with a VPN up in airplane mode, which the phone counts as a connection.
+  describe("while the phone is connected but the server isn't answering", () => {
+    const GYM = { ...ROAD_TRIP, id: "pl-2", name: "Gym" };
+    const isOn = (title: string) =>
+      headerMenuItems().find((item) => item.title === title)?.isOn;
+    const wait = (ms: number) =>
+      act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+
+    /** The status read stays open until the test answers or fails it. */
+    function holdStatus() {
+      const held = {} as {
+        answer: (status: unknown) => void;
+        fail: (error: Error) => void;
+      };
+      const status = new Promise((resolve, reject) => {
+        held.answer = resolve;
+        held.fail = reject;
+      });
+      mockGet.mockImplementation((path: string) =>
+        path === STATUS_PATH ? status : Promise.resolve([]),
+      );
+      return held;
+    }
+
+    async function saveRoadTrip() {
+      savePlaylist({
+        playlist: ROAD_TRIP as unknown as SharedPlaylist,
+        jobs: [{ id: "job-1", status: "done" } as FlowJob],
+      });
+      await wait(0);
+      downloads.shift()!.finish(1_000);
+      await wait(0);
+    }
+
+    beforeEach(async () => {
+      jest.useFakeTimers();
+      setBaseUrl("http://server");
+      setAuthToken("token");
+      setSavedLibraryUser(1);
+      await wait(0);
+    });
+
+    afterEach(async () => {
+      await forgetSavedLibrary();
+      setSavedLibraryUser(null);
+      setAuthToken(null);
+      setBaseUrl("");
+    });
+
+    it("lists the saved playlists after a short wait, then all of them once it answers", async () => {
+      await saveRoadTrip();
+      const status = holdStatus();
+      await open("/playlists");
+
+      // Not at once, or the list would shift under a tap as the rest arrive.
+      await wait(1_000);
+      expect(screen.queryByText("Road Trip")).toBeNull();
+
+      await wait(3_000);
+      expect(screen.getByText("Road Trip")).toBeTruthy();
+      expect(isOn("Saved Offline")).toBe(true);
+
+      await act(async () =>
+        status.answer({
+          ...statusResponse,
+          staticPlaylists: [ROAD_TRIP, GYM],
+        }),
+      );
+      await wait(0);
+      expect(screen.getByText("Gym")).toBeTruthy();
+      expect(isOn("All Playlists")).toBe(true);
+    });
+
+    it("lists the saved playlists at once with Saved Offline picked", async () => {
+      await saveRoadTrip();
+      holdStatus();
+      await open("/playlists");
+
+      await pressHeaderMenuItem("Saved Offline");
+
+      expect(screen.getByText("Road Trip")).toBeTruthy();
+    });
+
+    it("keeps listing the saved playlists when the read fails", async () => {
+      await saveRoadTrip();
+      const status = holdStatus();
+      await open("/playlists");
+
+      await act(async () => status.fail(new Error("Network Error")));
+      await wait(3_000);
+
+      expect(screen.getByText("Road Trip")).toBeTruthy();
+      expect(screen.queryByText("Failed to load playlists")).toBeNull();
+    });
+
+    it("offers Try Again when the read fails with nothing saved", async () => {
+      const status = holdStatus();
+      await open("/playlists");
+
+      await act(async () => status.fail(new Error("Network Error")));
+      await wait(0);
+      expect(screen.getByText("Failed to load playlists")).toBeTruthy();
+
+      serve();
+      await fireEvent.press(screen.getByText("Try Again"));
+      await wait(0);
+      expect(screen.getByText("Road Trip")).toBeTruthy();
+    });
   });
 
   describe("as a grid", () => {

@@ -1468,6 +1468,74 @@ describe("saving a playlist offline", () => {
       { shuffle: false },
     );
   });
+
+  // As with a VPN up in airplane mode, which the phone counts as a connection.
+  describe("while the phone is connected but the server isn't answering", () => {
+    async function reopen() {
+      await open();
+      await saveFromToolbar();
+      await cleanup();
+      jest.clearAllMocks();
+    }
+
+    it("opens the saved copy at once, then takes the server's once it answers", async () => {
+      await reopen();
+      let answer!: (status: unknown) => void;
+      (getFlowStatus as jest.Mock).mockReturnValue(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      (getPlaylistJobs as jest.Mock).mockReturnValue(new Promise(() => {}));
+      await renderPage();
+
+      expect(screen.getByText("Road Trip")).toBeTruthy();
+      expect(screen.getByText("Track a")).toBeTruthy();
+      expect(screen.getByText("Track c")).toBeTruthy();
+      // Suggestions come from the server too.
+      expect(screen.queryByText("Recommended")).toBeNull();
+      await fireEvent.press(screen.getByText("Play"));
+      expect(mockPlayQueueFrom).toHaveBeenCalledWith(
+        expect.any(Array),
+        "a",
+        expect.anything(),
+        { shuffle: false },
+      );
+
+      await act(async () =>
+        answer({
+          flows: [],
+          staticPlaylists: [{ ...PLAYLIST, name: "Long Road Trip" }],
+        }),
+      );
+
+      expect(await screen.findByText("Long Road Trip")).toBeTruthy();
+    });
+
+    it("keeps the saved copy open when the server can't be reached", async () => {
+      await reopen();
+      const unreachable = new ApiError(0, "Unable to reach server.");
+      (getFlowStatus as jest.Mock).mockRejectedValue(unreachable);
+      (getPlaylistJobs as jest.Mock).mockRejectedValue(unreachable);
+      await renderPage();
+      await act(settle);
+
+      expect(getFlowStatus).toHaveBeenCalled();
+      expect(screen.getByText("Track a")).toBeTruthy();
+      expect(screen.queryByText("Recommended")).toBeNull();
+    });
+
+    it("says a saved playlist is gone once the server no longer lists it", async () => {
+      await reopen();
+      (getFlowStatus as jest.Mock).mockResolvedValue({
+        flows: [],
+        staticPlaylists: [],
+      });
+      await renderPage();
+
+      expect(
+        await screen.findByText("This playlist no longer exists"),
+      ).toBeTruthy();
+    });
+  });
 });
 
 describe("PlaylistDetailScreen's Recommended section", () => {

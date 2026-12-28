@@ -23,7 +23,7 @@ import { usePlaylistSettingsMenu } from "./PlaylistSettingsMenu";
 import {
   useDeleteSharedPlaylist,
   useDeleteSharedPlaylistTrack,
-  useFlowStatusSuspense,
+  useFlowStatus,
   usePlaylistJobs,
   useTrackJobMenu,
 } from "@/hooks/flow";
@@ -64,29 +64,35 @@ const COVER_RADIUS = 12;
 
 export function PlaylistDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const isOffline = useIsOffline();
-  const saved = useSavedStatus("playlist", id)?.item;
 
   return (
     <FlowAccessGate
       permission="accessPlaylists"
       message="You don't have access to Playlists"
     >
-      {/* The lookup suspends on the server, which can't answer offline. A
-          saved playlist opens from what the phone kept. */}
-      {isOffline && saved?.kind === "playlist" ? (
-        <PlaylistPage playlist={saved.playlist} />
-      ) : (
-        <PlaylistLookup id={id} />
-      )}
+      <PlaylistLookup id={id} />
     </FlowAccessGate>
   );
 }
 
+/**
+ * The server's playlist. A saved one opens as the phone kept it until the
+ * server answers, which it may never do: a phone on a VPN counts as connected
+ * with no way to reach it.
+ */
 function PlaylistLookup({ id }: { id: string }) {
-  const { data } = useFlowStatusSuspense();
-  const playlist = data.staticPlaylists.find((entry) => entry.id === id);
+  const isOffline = useIsOffline();
+  const savedItem = useSavedStatus("playlist", id)?.item;
+  const saved = savedItem?.kind === "playlist" ? savedItem.playlist : null;
+  const { data } = useFlowStatus({
+    enabled: !(isOffline && saved),
+    hasFallback: !!saved,
+  });
 
+  if (saved && (isOffline || !data)) return <PlaylistPage playlist={saved} />;
+  if (!data) return <ScreenCenter loading />;
+
+  const playlist = data.staticPlaylists.find((entry) => entry.id === id);
   if (!playlist) {
     return (
       <ScreenCenter>
@@ -258,9 +264,10 @@ function PlaylistPage({
   );
 
   // A synced playlist follows its source, so songs can't be added to it. The
-  // songs load first, so opening the page asks for nothing more.
+  // server's songs load first, so opening the page asks for nothing more, and
+  // a saved copy it hasn't answered for offers none.
   const offerRecommendations =
-    !playlist.importSource?.syncEnabled && !isOffline && !jobsLoading;
+    !playlist.importSource?.syncEnabled && !isOffline && !!liveJobs;
   const { openItem: openTrackSheet } = trackActions;
   const recommendations = useCallback(
     (near: boolean) => (
