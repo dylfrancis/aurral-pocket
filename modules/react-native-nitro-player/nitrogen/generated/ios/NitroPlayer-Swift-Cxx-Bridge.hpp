@@ -2113,6 +2113,28 @@ namespace margelo::nitro::nitroplayer::bridge::swift {
     return Func_void_TimedMetadata_Wrapper(std::move(value));
   }
   
+  // pragma MARK: std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>
+  /**
+   * Specialized version of `std::function<void(const std::string&, const std::string&, double, double, double)>`.
+   */
+  using Func_void_std__string_std__string_double_double_double = std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::string& / * trackId * /, const std::string& / * codec * /, double / * bitrateKbps * /, double / * sampleRate * /, double / * bitsPerSample * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__string_std__string_double_double_double_Wrapper final {
+  public:
+    explicit Func_void_std__string_std__string_double_double_double_Wrapper(std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>&& func): _function(std::make_unique<std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>>(std::move(func))) {}
+    inline void call(std::string trackId, std::string codec, double bitrateKbps, double sampleRate, double bitsPerSample) const noexcept {
+      _function->operator()(trackId, codec, bitrateKbps, sampleRate, bitsPerSample);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__string_std__string_double_double_double create_Func_void_std__string_std__string_double_double_double(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__string_std__string_double_double_double_Wrapper wrap_Func_void_std__string_std__string_double_double_double(Func_void_std__string_std__string_double_double_double value) noexcept {
+    return Func_void_std__string_std__string_double_double_double_Wrapper(std::move(value));
+  }
+  
   // pragma MARK: std::optional<std::vector<std::string>>
   /**
    * Specialized version of `std::optional<std::vector<std::string>>`.

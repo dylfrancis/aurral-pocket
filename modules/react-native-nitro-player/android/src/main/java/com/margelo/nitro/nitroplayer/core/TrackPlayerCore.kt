@@ -160,6 +160,7 @@ class TrackPlayerCore private constructor(
         ListenerRegistry<(List<TrackItem>, List<TrackItem>) -> Unit>()
     internal val onAndroidAutoConnectionListeners =
         ListenerRegistry<(Boolean) -> Unit>()
+    internal val streamFormatListeners = ListenerRegistry<(String, String, Double, Double, Double) -> Unit>()
     internal val onTimedMetadataListeners =
         ListenerRegistry<(TimedMetadata) -> Unit>()
     internal val onCastStateChangeListeners =

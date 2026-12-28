@@ -99,6 +99,7 @@ namespace margelo::nitro::nitroplayer {
       virtual void onSeek(const std::function<void(double /* position */, double /* totalDuration */)>& callback) = 0;
       virtual void onPlaybackProgressChange(const std::function<void(double /* position */, double /* totalDuration */, std::optional<bool> /* isManuallySeeked */)>& callback) = 0;
       virtual void onTimedMetadata(const std::function<void(const TimedMetadata& /* metadata */)>& callback) = 0;
+      virtual void onStreamFormat(const std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>& callback) = 0;
       virtual void appStartedWithNotification(const std::function<void(const TrackItem& /* track */)>& callback) = 0;
       virtual void onAndroidAutoConnectionChange(const std::function<void(bool /* connected */)>& callback) = 0;
       virtual bool isAndroidAutoConnected() = 0;

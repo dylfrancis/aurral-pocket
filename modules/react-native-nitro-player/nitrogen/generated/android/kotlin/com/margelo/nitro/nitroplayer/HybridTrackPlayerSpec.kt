@@ -134,6 +134,15 @@ abstract class HybridTrackPlayerSpec: HybridObject() {
     return __result
   }
   
+  abstract fun onStreamFormat(callback: (trackId: String, codec: String, bitrateKbps: Double, sampleRate: Double, bitsPerSample: Double) -> Unit): Unit
+  
+  @DoNotStrip
+  @Keep
+  private fun onStreamFormat_cxx(callback: Func_void_std__string_std__string_double_double_double): Unit {
+    val __result = onStreamFormat(callback)
+    return __result
+  }
+  
   abstract fun appStartedWithNotification(callback: (track: TrackItem) -> Unit): Unit
   
   @DoNotStrip

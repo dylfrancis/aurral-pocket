@@ -158,6 +158,7 @@ export const TrackPlayer: MockedHybridObject<TrackPlayerType> = {
   onSeek: noop(),
   onPlaybackProgressChange: noop(),
   onTimedMetadata: noop(),
+  onStreamFormat: noop(),
   appStartedWithNotification: noop(),
   onAndroidAutoConnectionChange: noop(),
   isAndroidAutoConnected: returns(false),

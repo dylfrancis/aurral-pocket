@@ -397,6 +397,37 @@ export function makeSubscribe(listeners: Listeners) {
   };
 }
 
+/** Native input metadata belongs to one local queue entry, never to the saved song. */
+export type StreamFormat = {
+  entryId: string;
+  codec: string;
+  bitrateKbps: number;
+  sampleRate: number;
+  bitsPerSample: number;
+};
+
+let streamFormat: StreamFormat | null = null;
+const streamFormatListeners = createListeners();
+const subscribeStreamFormat = makeSubscribe(streamFormatListeners);
+const getStreamFormat = () => streamFormat;
+
+export function publishStreamFormat(next: StreamFormat | null) {
+  if (next === streamFormat) return;
+  streamFormat = next;
+  streamFormatListeners.emit();
+}
+
+export function useStreamFormat(
+  track: PlayerTrack | null,
+): StreamFormat | null {
+  const format = useSyncExternalStore(
+    subscribeStreamFormat,
+    getStreamFormat,
+    getStreamFormat,
+  );
+  return track && format?.entryId === queueEntryId(track) ? format : null;
+}
+
 const subscribeDisplayedTrack = makeSubscribe(displayedTrackListeners);
 const subscribePlaybackState = makeSubscribe(playbackStateListeners);
 const subscribeProgressTicks = makeSubscribe(progressTickListeners);

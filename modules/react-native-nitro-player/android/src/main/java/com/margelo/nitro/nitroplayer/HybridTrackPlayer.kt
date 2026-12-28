@@ -219,6 +219,10 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
         listenerIds += "onTracksNeedUpdate" to id
     }
 
+    override fun onStreamFormat(callback: (String, String, Double, Double, Double) -> Unit) {
+        listenerIds += "onStreamFormat" to core.streamFormatListeners.add(callback)
+    }
+
     override fun onTimedMetadata(callback: (metadata: TimedMetadata) -> Unit) {
         val id = core.addOnTimedMetadataListener(callback)
         listenerIds += "onTimedMetadata" to id
@@ -251,6 +255,7 @@ class HybridTrackPlayer : HybridTrackPlayerSpec() {
                 "onTracksNeedUpdate" -> core.removeOnTracksNeedUpdateListener(id)
                 "onTemporaryQueueChange" -> core.removeOnTemporaryQueueChangeListener(id)
                 "onSleepTimerEnd" -> core.removeOnSleepTimerEndListener(id)
+                "onStreamFormat" -> core.streamFormatListeners.remove(id)
                 "onTimedMetadata" -> core.removeOnTimedMetadataListener(id)
                 "appStartedWithNotification" -> core.removeOnNotificationLaunchListener(id)
                 "onNotificationButtonPress" -> core.removeOnNotificationButtonPressListener(id)

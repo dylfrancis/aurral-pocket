@@ -277,6 +277,12 @@ namespace margelo::nitro::nitroplayer {
         std::rethrow_exception(__result.error());
       }
     }
+    inline void onStreamFormat(const std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>& callback) override {
+      auto __result = _swiftPart.onStreamFormat(callback);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+    }
     inline void appStartedWithNotification(const std::function<void(const TrackItem& /* track */)>& callback) override {
       auto __result = _swiftPart.appStartedWithNotification(callback);
       if (__result.hasError()) [[unlikely]] {

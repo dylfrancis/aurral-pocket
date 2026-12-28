@@ -381,6 +381,14 @@ namespace margelo::nitro::nitroplayer::bridge::swift {
     };
   }
   
+  // pragma MARK: std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>
+  Func_void_std__string_std__string_double_double_double create_Func_void_std__string_std__string_double_double_double(void* NON_NULL swiftClosureWrapper) noexcept {
+    auto swiftClosure = NitroPlayer::Func_void_std__string_std__string_double_double_double::fromUnsafe(swiftClosureWrapper);
+    return [swiftClosure = std::move(swiftClosure)](const std::string& trackId, const std::string& codec, double bitrateKbps, double sampleRate, double bitsPerSample) mutable -> void {
+      swiftClosure.call(trackId, codec, bitrateKbps, sampleRate, bitsPerSample);
+    };
+  }
+  
   // pragma MARK: std::function<void(const std::string& /* buttonId */, const TrackItem& /* track */, const NotificationButtonEvent& /* event */)>
   Func_void_std__string_TrackItem_NotificationButtonEvent create_Func_void_std__string_TrackItem_NotificationButtonEvent(void* NON_NULL swiftClosureWrapper) noexcept {
     auto swiftClosure = NitroPlayer::Func_void_std__string_TrackItem_NotificationButtonEvent::fromUnsafe(swiftClosureWrapper);

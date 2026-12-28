@@ -96,6 +96,7 @@ namespace margelo::nitro::nitroplayer { struct NotificationButtonEvent; }
 #include "TimedMetadata.hpp"
 #include "JFunc_void_TimedMetadata.hpp"
 #include "JTimedMetadata.hpp"
+#include "JFunc_void_std__string_std__string_double_double_double.hpp"
 #include "JFunc_void_TrackItem.hpp"
 #include "JFunc_void_bool.hpp"
 #include "NotificationButtonState.hpp"
@@ -388,6 +389,10 @@ namespace margelo::nitro::nitroplayer {
   void JHybridTrackPlayerSpec::onTimedMetadata(const std::function<void(const TimedMetadata& /* metadata */)>& callback) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JFunc_void_TimedMetadata::javaobject> /* callback */)>("onTimedMetadata_cxx");
     method(_javaPart, JFunc_void_TimedMetadata_cxx::fromCpp(callback));
+  }
+  void JHybridTrackPlayerSpec::onStreamFormat(const std::function<void(const std::string& /* trackId */, const std::string& /* codec */, double /* bitrateKbps */, double /* sampleRate */, double /* bitsPerSample */)>& callback) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JFunc_void_std__string_std__string_double_double_double::javaobject> /* callback */)>("onStreamFormat_cxx");
+    method(_javaPart, JFunc_void_std__string_std__string_double_double_double_cxx::fromCpp(callback));
   }
   void JHybridTrackPlayerSpec::appStartedWithNotification(const std::function<void(const TrackItem& /* track */)>& callback) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JFunc_void_TrackItem::javaobject> /* callback */)>("appStartedWithNotification_cxx");

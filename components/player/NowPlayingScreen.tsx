@@ -127,6 +127,7 @@ import {
   useCastDeviceName,
   useControlledDevice,
   useCurrentTrack,
+  useStreamFormat,
   usePlaybackState,
   usePlayerModes,
   useQueue,
@@ -212,6 +213,7 @@ export function NowPlayingScreen() {
   const isCached = useIsTrackCached(track?.id ?? "");
   const casting = useCastDeviceName() !== null;
   const controlled = useControlledDevice();
+  const stream = useStreamFormat(casting || controlled ? null : track);
   const fileSource =
     casting || controlled
       ? null
@@ -477,7 +479,7 @@ export function NowPlayingScreen() {
   };
 
   const fileQuality = track
-    ? describeTrackInfo(track, details, nowPlayingFields, fileSource)
+    ? describeTrackInfo(track, details, nowPlayingFields, fileSource, stream)
     : null;
 
   const favorite =
@@ -853,15 +855,18 @@ export function NowPlayingScreen() {
 /** Saved copies have a visible arrow, so only the spoken line names them. */
 function describeTrackInfo(
   track: PlayerTrack,
-  {
-    audioFormat,
-    bitrateKbps,
-    entry,
-  }: ReturnType<typeof useLibraryTrackDetails>,
+  details: ReturnType<typeof useLibraryTrackDetails>,
   fields: TrackField[],
   source: "saved" | "cached" | null,
+  stream: ReturnType<typeof useStreamFormat>,
 ) {
+  const { entry } = details;
+  const audioFormat = stream?.codec || details.audioFormat;
+  const bitrateKbps = stream?.bitrateKbps || details.bitrateKbps;
+  // A converted stream can differ from the library file. Never combine a
+  // decoded sample rate with the original file's unrelated bit depth.
   const quality =
+    (stream && qualityLabel(stream)) ||
     (entry && qualityLabel(entry)) ||
     (track.fileInfo && qualityLabel(track.fileInfo));
   // Missing quality overrides both the enabled fields and their saved order.

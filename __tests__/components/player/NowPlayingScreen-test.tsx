@@ -394,6 +394,7 @@ let engine: {
   trackChange: Parameters<typeof manager.subscribeToTrackChange>[0];
   progress: Parameters<typeof manager.subscribeToPlaybackProgressChange>[0];
   stateChange: Parameters<typeof manager.subscribeToPlaybackState>[0];
+  streamFormat: Parameters<typeof player.onStreamFormat>[0];
   sleepTimerEnd: Parameters<typeof player.onSleepTimerEnd>[0];
 };
 
@@ -406,6 +407,7 @@ beforeAll(() => {
     trackChange: manager.subscribeToTrackChange.mock.calls[0][0],
     progress: manager.subscribeToPlaybackProgressChange.mock.calls[0][0],
     stateChange: manager.subscribeToPlaybackState.mock.calls[0][0],
+    streamFormat: player.onStreamFormat.mock.calls[0][0],
     sleepTimerEnd: player.onSleepTimerEnd.mock.calls[0][0],
   };
   castListener = jest.mocked(Cast).onCastStateChange.mock.calls[0][0];
@@ -675,6 +677,29 @@ describe("NowPlayingScreen", () => {
       expect(getByLabelText("1042 kilobits per second, FLAC")).toBeTruthy();
       await act(() => playAlbumFromTrack(albumTracks, albumTracks[0], album));
       expect(await findByText("16-bit / 44.1 kHz")).toBeTruthy();
+    } finally {
+      await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
+    }
+  });
+
+  it("prefers the local stream, clears it on replacement, and ignores other queue entries", async () => {
+    const { getByText } = await renderPlaying();
+    try {
+      await act(() =>
+        setPlaybackSettings({
+          nowPlayingLayout: DEFAULT_PLAYBACK_SETTINGS.nowPlayingLayout.map(
+            (field) => ({ ...field, enabled: true }),
+          ),
+        }),
+      );
+      await act(() => engine.streamFormat("1", "ALAC", 2500, 96000, 24));
+      expect(getByText("ALAC · 2500 kbps · 24-bit / 96 kHz")).toBeTruthy();
+      await act(() => engine.streamFormat("1", "AAC", 192, 48000, 0));
+      expect(getByText("AAC · 192 kbps · 48 kHz")).toBeTruthy();
+      await act(() => engine.streamFormat("1", "", 0, 0, 0));
+      expect(getByText("FLAC · 1042 kbps · 16-bit / 44.1 kHz")).toBeTruthy();
+      await act(() => engine.streamFormat("1#2", "MP3", 128, 44100, 0));
+      expect(getByText("FLAC · 1042 kbps · 16-bit / 44.1 kHz")).toBeTruthy();
     } finally {
       await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
     }

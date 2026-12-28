@@ -514,6 +514,22 @@ open class HybridTrackPlayerSpec_cxx {
   }
   
   @inline(__always)
+  public final func onStreamFormat(callback: bridge.Func_void_std__string_std__string_double_double_double) -> bridge.Result_void_ {
+    do {
+      try self.__implementation.onStreamFormat(callback: { () -> (String, String, Double, Double, Double) -> Void in
+        let __wrappedFunction = bridge.wrap_Func_void_std__string_std__string_double_double_double(callback)
+        return { (__trackId: String, __codec: String, __bitrateKbps: Double, __sampleRate: Double, __bitsPerSample: Double) -> Void in
+          __wrappedFunction.call(std.string(__trackId), std.string(__codec), __bitrateKbps, __sampleRate, __bitsPerSample)
+        }
+      }())
+      return bridge.create_Result_void_()
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_void_(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
   public final func appStartedWithNotification(callback: bridge.Func_void_TrackItem) -> bridge.Result_void_ {
     do {
       try self.__implementation.appStartedWithNotification(callback: { () -> (TrackItem) -> Void in

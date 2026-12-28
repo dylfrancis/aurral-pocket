@@ -56,6 +56,7 @@ import {
   previewMissingListeners,
   progressListeners,
   publishDisplayedTrack,
+  publishStreamFormat,
   publishModes,
   publishPlaybackState,
   publishQueue,
@@ -227,6 +228,7 @@ export {
   useAndroidAutoConnected,
   useCastDeviceName,
   useCurrentTrack,
+  useStreamFormat,
   useHasQueue,
   useNextTrack,
   usePlaybackState,
@@ -2342,6 +2344,7 @@ function setDisplayedTrack(track: PlayerTrack | null): void {
   if (track === player.displayedTrack) return;
   const moved = entryIdOf(track) !== entryIdOf(player.displayedTrack);
   player.displayedTrack = track;
+  if (!track) publishStreamFormat(null);
   if (moved) {
     levelFromTheTop();
     setPlayingTrack(track?.id ?? null);
@@ -3068,6 +3071,17 @@ function wireEngineEvents(): void {
     },
   );
   callbackManager.subscribeToPlaybackProgressChange(handleProgress);
+  // Older development builds keep the library-only display until rebuilt.
+  TrackPlayer.onStreamFormat?.(
+    (entryId, codec, bitrateKbps, sampleRate, bitsPerSample) => {
+      if (player.casting) return;
+      publishStreamFormat(
+        entryId && (codec || bitrateKbps || sampleRate || bitsPerSample)
+          ? { entryId, codec, bitrateKbps, sampleRate, bitsPerSample }
+          : null,
+      );
+    },
+  );
   TrackPlayer.onSleepTimerEnd(sleepTimerEnded);
   // A player that isn't playing reports no progress, so a seek, such as Back
   // to the start while paused, is its only word on where it is.
@@ -3304,6 +3318,7 @@ function readCast(): void {
 function followCast(nowCasting: boolean): void {
   const move = moveCast(nowCasting);
   if (!move) return;
+  if (nowCasting) publishStreamFormat(null);
   const { playing, picked } = move;
   const current =
     player.queueOrder[entryIndex(entryIdOf(player.displayedTrack))];

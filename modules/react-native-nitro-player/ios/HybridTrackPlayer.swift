@@ -276,6 +276,10 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
     listenerIds.append(("onTracksNeedUpdate", id))
   }
 
+  func onStreamFormat(callback: @escaping (String, String, Double, Double, Double) -> Void) throws {
+    listenerIds.append(("onStreamFormat", core.streamFormatListeners.add(callback)))
+  }
+
   func onTimedMetadata(callback: @escaping (_ metadata: TimedMetadata) -> Void) throws {
     let id = core.addOnTimedMetadataListener(callback)
     listenerIds.append(("onTimedMetadata", id))
@@ -297,6 +301,7 @@ final class HybridTrackPlayer: HybridTrackPlayerSpec {
       case "onPlaybackProgressChange":_ = core.removeOnProgressListener(id: id)
       case "onTracksNeedUpdate":      _ = core.removeOnTracksNeedUpdateListener(id: id)
       case "onTemporaryQueueChange":  _ = core.removeOnTemporaryQueueChangeListener(id: id)
+      case "onStreamFormat":          _ = core.streamFormatListeners.remove(id: id)
       case "onTimedMetadata":         _ = core.removeOnTimedMetadataListener(id: id)
       case "onNotificationButtonPress": _ = core.removeOnNotificationButtonPressListener(id: id)
       case "onSleepTimerEnd":         _ = core.removeOnSleepTimerEndListener(id: id)
