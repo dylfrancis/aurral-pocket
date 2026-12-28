@@ -59,21 +59,20 @@ export function TrackInfoSheet({
     ],
     ["Duration", duration && duration > 0 ? formatTime(duration) : null],
   ];
+  const quality = [
+    file?.bitsPerSample && file.bitsPerSample > 0
+      ? `${file.bitsPerSample}-bit`
+      : null,
+    file?.sampleRate && file.sampleRate > 0
+      ? `${file.sampleRate / 1000} kHz`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" / ");
   const audio: typeof rows = [
     ["Format", format],
     ["Bitrate", bitrate && bitrate > 0 ? `${bitrate} kbps` : null],
-    [
-      "Sample rate",
-      file?.sampleRate && file.sampleRate > 0
-        ? `${file.sampleRate / 1000} kHz`
-        : null,
-    ],
-    [
-      "Bit depth",
-      file?.bitsPerSample && file.bitsPerSample > 0
-        ? `${file.bitsPerSample} bit`
-        : null,
-    ],
+    ["Quality", quality],
     ["File size", file && file.size > 0 ? formatBytes(file.size) : null],
   ];
 
