@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
-import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
+import { useLibraryTrack } from "@/hooks/library/use-library-tracks";
 import { formatBytes } from "@/lib/offline/format";
 import { audioFormatLabel, qualityLabel } from "@/lib/player/audio-format";
 import { libraryIdsOf, type PlayerTrack } from "@/lib/player/track-item";
@@ -33,10 +33,8 @@ export function TrackInfoSheet({
   const ids = target.track
     ? null
     : (libraryIdsOf(item?.streamPath ?? null) ?? item?.librarySong);
-  const { data } = useLibraryTracks(ids?.libraryAlbumId);
-  const track =
-    target.track ??
-    data?.find((entry) => String(entry.id) === ids?.libraryTrackId);
+  const linkedTrack = useLibraryTrack(ids);
+  const track = target.track ?? linkedTrack;
   const duration = track?.durationMs ? track.durationMs / 1000 : item?.duration;
   const file = track?.hasFile ? track : null;
   const info = track ? file : item?.fileInfo;

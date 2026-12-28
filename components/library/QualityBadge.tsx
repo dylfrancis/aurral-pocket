@@ -1,6 +1,8 @@
 import { StyleSheet } from "react-native";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
+import { useLibraryTrack } from "@/hooks/library/use-library-tracks";
+import type { LibrarySongIds } from "@/lib/player/track-item";
 import { useColors } from "@/hooks/use-colors";
 import {
   audioFormatLabel,
@@ -9,10 +11,25 @@ import {
 } from "@/lib/player/audio-format";
 import { usePlaybackSettings } from "@/lib/player/playback-settings";
 
-export function QualityBadge({ track }: { track: TrackAudio }) {
+type Props = { track: TrackAudio; librarySong?: LibrarySongIds };
+
+export function QualityBadge({ track, librarySong }: Props) {
   const { showQualityBadges } = usePlaybackSettings();
-  const colors = useColors();
   if (!showQualityBadges) return null;
+  return librarySong ? (
+    <LinkedBadge track={track} librarySong={librarySong} />
+  ) : (
+    <Badge track={track} />
+  );
+}
+
+function LinkedBadge({ track, librarySong }: Required<Props>) {
+  const file = useLibraryTrack(librarySong);
+  return <Badge track={file?.hasFile ? { ...track, fileInfo: file } : track} />;
+}
+
+function Badge({ track }: { track: TrackAudio }) {
+  const colors = useColors();
   const label =
     qualityLabel(track.fileInfo ?? track) ||
     track.audioFormat ||

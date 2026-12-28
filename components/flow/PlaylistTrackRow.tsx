@@ -18,7 +18,7 @@ import { useTrackPlayback } from "@/hooks/player/use-track-playback";
 import { IS_IOS } from "@/constants/platform";
 import { trackFavoriteOf } from "@/lib/api/library";
 import { jobLibraryRequest } from "@/lib/library-downloads";
-import { isPreviewJob } from "@/lib/player/track-item";
+import { isPreviewJob, librarySongField } from "@/lib/player/track-item";
 import { isLibraryAddableJob } from "@/lib/track-job-controls";
 import type { FlowJob } from "@/lib/types/flow";
 import { useColors } from "@/hooks/use-colors";
@@ -137,6 +137,7 @@ export const PlaylistTrackRow = React.memo(function PlaylistTrackRow({
             <StatusBadge status={job.status} />
           ) : (
             <QualityBadge
+              {...librarySongField(null, job)}
               track={{
                 quality: job.qualityFormat,
                 streamFormat: job.streamFormat,
