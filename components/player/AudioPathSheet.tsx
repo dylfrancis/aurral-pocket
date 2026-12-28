@@ -9,21 +9,13 @@ import {
 import { Text } from "@/components/ui/Text";
 import type { IconKey } from "@/constants/icons";
 import { IS_IOS } from "@/constants/platform";
-import { Fonts, Radius } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { useAudioOutput } from "@/hooks/player/use-audio-output";
 import { useLibraryTrackDetails } from "@/hooks/player/use-library-track-details";
 import { useColors } from "@/hooks/use-colors";
 import { audioFormatLabel, qualityLabel } from "@/lib/player/audio-format";
-import {
-  assessPath,
-  processingLabels,
-  type OutputReading,
-} from "@/lib/player/audio-path";
-import {
-  queuedTrack,
-  readAudioPath,
-  usePlaybackState,
-} from "@/lib/player/player";
+import { processingLabels, type OutputReading } from "@/lib/player/audio-path";
+import { queuedTrack, readAudioPath } from "@/lib/player/player";
 import type { StreamFormat } from "@/lib/player/player-store";
 import { queueEntryId, type PlayerTrack } from "@/lib/player/track-item";
 
@@ -69,9 +61,7 @@ export function AudioPathSheet({
   remote: string | null;
   onDismiss: () => void;
 }) {
-  const colors = useColors();
   const sheet = useSheet({ presented: true, onClosed: onDismiss });
-  const playing = usePlaybackState() === "playing";
   const route = useAudioOutput();
   const output = useReading(remote ? null : queueEntryId(track));
   const original = remote ? track : queuedTrack(track);
@@ -83,15 +73,6 @@ export function AudioPathSheet({
     (original.transcoded ? null : original.audioFormat);
   const rate =
     file?.bitrateKbps ?? (original.transcoded ? null : original.bitrateKbps);
-  const assessment = assessPath({
-    ios: IS_IOS,
-    source: info,
-    stream,
-    output,
-    playing,
-    transcoded: !!track.transcoded,
-    remote: !!remote,
-  });
   const effects = output ? processingLabels(output) : [];
   const input =
     source === "saved"
@@ -100,11 +81,6 @@ export function AudioPathSheet({
         ? "Cached copy"
         : "Player input";
   const device = output?.device || route?.name || remote;
-  const title = assessment.changed
-    ? "Not bit-perfect"
-    : assessment.likely
-      ? "Likely bit-perfect"
-      : "Bit-perfect unverified";
   return (
     <AppSheet sheet={sheet}>
       <AppSheetScrollView contentContainerStyle={styles.body}>
@@ -114,17 +90,6 @@ export function AudioPathSheet({
         <Text variant="caption" numberOfLines={2}>
           {line(track.title, track.artist)}
         </Text>
-        <View style={[styles.verdict, { backgroundColor: colors.card }]}>
-          <Text
-            style={[
-              styles.strong,
-              { color: assessment.changed ? colors.warning : colors.text },
-            ]}
-          >
-            {title}
-          </Text>
-          <Text variant="caption">{assessment.reason}</Text>
-        </View>
         <Stage
           icon="song"
           label="Source file"
@@ -152,7 +117,7 @@ export function AudioPathSheet({
           label="Player processing"
           value={
             output
-              ? effects.join(" · ") || "Unity gain · Flat EQ"
+              ? effects.join(" · ") || "No processing applied"
               : "Unavailable"
           }
         />
@@ -185,17 +150,6 @@ export function AudioPathSheet({
           value={line(device, output?.transport)}
           last
         />
-        <Text variant="caption">
-          {IS_IOS && !remote && "The iOS mixer is excluded from this check. "}
-          {IS_IOS &&
-            !remote &&
-            !!stream?.sampleRate &&
-            !!output?.sampleRate &&
-            stream.sampleRate !== output.sampleRate &&
-            `The iOS session runs at ${output.sampleRate / 1000} kHz while the stream is ${stream.sampleRate / 1000} kHz. `}
-          External DAC processing is excluded. This check cannot prove sample
-          identity.
-        </Text>
       </AppSheetScrollView>
     </AppSheet>
   );
@@ -237,12 +191,6 @@ function Stage({
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 22 },
   title: { ...Fonts.bold, fontSize: 22, lineHeight: 30, marginBottom: 2 },
-  verdict: {
-    borderRadius: Radius.compact,
-    padding: 14,
-    gap: 5,
-    marginVertical: 16,
-  },
   strong: { ...Fonts.semiBold },
   stage: { flexDirection: "row", gap: 12 },
   rail: { alignItems: "center" },

@@ -1,4 +1,4 @@
-import { assessPath } from "@/lib/player/audio-path";
+import { processingLabels } from "@/lib/player/audio-path";
 
 const output = {
   entryId: "1",
@@ -13,91 +13,23 @@ const output = {
   transport: "USB",
   device: "DAC",
 };
-const path = {
-  ios: false,
-  source: { sampleRate: 96000, bitsPerSample: 24 },
-  stream: {
-    entryId: "1",
-    codec: "FLAC",
-    sampleRate: 96000,
-    bitsPerSample: 24,
-    bitrateKbps: 2000,
-  },
-  output,
-  transcoded: false,
-  remote: false,
-  playing: true,
-};
 
-it("reports a likely match independently of the external DAC", () => {
-  expect(assessPath(path).likely).toBe(true);
-  expect(assessPath({ ...path, source: {} }).likely).toBeFalsy();
+it("ignores system volume when listing player effects", () => {
+  expect(processingLabels({ ...output, systemVolume: 0.5 })).toEqual([]);
 });
 
-it("excludes the iOS mixer but checks player gain and stream quality", () => {
-  const ios = {
-    ...path,
-    ios: true,
-    output: {
+it("lists active player effects in playback order", () => {
+  expect(
+    processingLabels({
       ...output,
-      sampleRate: 48000,
-      bitsPerSample: 0,
-      systemVolume: 0.5,
-    },
-  };
-  expect(assessPath(ios).likely).toBe(true);
-  expect(
-    assessPath({ ...ios, output: { ...ios.output, playerVolume: 0.5 } })
-      .changed,
-  ).toBe(true);
-  expect(
-    assessPath({ ...ios, stream: { ...ios.stream, sampleRate: 48000 } })
-      .changed,
-  ).toBe(true);
-  expect(
-    assessPath({ ...ios, stream: { ...ios.stream, bitsPerSample: 16 } })
-      .changed,
-  ).toBe(true);
-  expect(assessPath({ ...ios, output: null }).likely).toBeFalsy();
+      playerVolume: 0.5,
+      boostDb: 3,
+      equalized: true,
+      speed: 1.25,
+    }),
+  ).toEqual(["-6.0 dB gain", "+3.0 dB boost", "EQ active", "1.25× speed"]);
 });
 
-it.each([
-  { sampleRate: 48000 },
-  { bitsPerSample: 16 },
-  { playerVolume: 0.7 },
-  { boostDb: 3 },
-  { equalized: true },
-  { speed: 1.25 },
-])("detects an altered path %o", (change) => {
-  expect(
-    assessPath({ ...path, output: { ...output, ...change } }).changed,
-  ).toBe(true);
-});
-
-it("flags a lossy conversion even if the sample rate is unchanged", () => {
-  expect(assessPath({ ...path, transcoded: true }).changed).toBe(true);
-});
-
-it("distinguishes missing data, Bluetooth and remote playback from proven changes", () => {
-  expect(assessPath({ ...path, stream: null, output: null }).reason).toContain(
-    "could not measure",
-  );
-  expect(
-    assessPath({ ...path, output: { ...output, transport: "Bluetooth A2DP" } })
-      .reason,
-  ).toContain("Bluetooth");
-  expect(
-    assessPath({
-      ...path,
-      output: { ...output, playerVolume: 0 },
-      remote: true,
-    }).changed,
-  ).toBe(false);
-  expect(
-    assessPath({
-      ...path,
-      output: { ...output, playerVolume: 0 },
-      playing: false,
-    }).changed,
-  ).toBe(false);
+it("labels a muted player", () => {
+  expect(processingLabels({ ...output, playerVolume: 0 })).toEqual(["Muted"]);
 });

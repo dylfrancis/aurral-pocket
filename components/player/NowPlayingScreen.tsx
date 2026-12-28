@@ -651,7 +651,7 @@ export function NowPlayingScreen() {
                       ]}
                       accessibilityRole="button"
                       accessibilityLabel={fileQuality?.spoken || "Audio Path"}
-                      accessibilityHint="Shows the audio path and bit-perfect assessment"
+                      accessibilityHint="Shows the audio path"
                       onPress={() => setShowAudioPath(true)}
                     >
                       <SongMarks

@@ -705,7 +705,7 @@ describe("NowPlayingScreen", () => {
     }
   });
 
-  it("opens the live audio path from the quality badge and identifies resampling", async () => {
+  it("opens the live audio path from the quality badge without a bit-perfect verdict", async () => {
     player.getAudioPath.mockResolvedValueOnce({
       entryId: "1",
       sampleRate: 48000,
@@ -719,29 +719,17 @@ describe("NowPlayingScreen", () => {
       transport: "USB",
       device: "Test DAC",
     });
-    const { getByText, findByText } = await renderPlaying();
+    const { getByText, findByText, queryByText } = await renderPlaying();
     await act(() => {
-      engine.stateChange("playing", undefined);
       engine.streamFormat("1", "FLAC", 1042, 44100, 16);
     });
     await fireEvent.press(getByText("FLAC · 1042 kbps"));
     expect(await findByText("Audio Path")).toBeTruthy();
     expect(await findByText("Test DAC · USB")).toBeTruthy();
-    if (require("@/constants/platform").IS_IOS) {
-      expect(getByText(/The iOS mixer is excluded/)).toBeTruthy();
-      expect(getByText(/session runs at 48 kHz/)).toBeTruthy();
-      expect(getByText("Likely bit-perfect")).toBeTruthy();
-    } else {
-      expect(getByText("Not bit-perfect")).toBeTruthy();
-      expect(
-        getByText("The sample rate changes from 44.1 to 48 kHz."),
-      ).toBeTruthy();
-    }
+    expect(getByText("No processing applied")).toBeTruthy();
+    expect(getByText("48 kHz · 2 ch")).toBeTruthy();
     expect(getByText("System volume 75%")).toBeTruthy();
-    await act(() => engine.stateChange("paused", undefined));
-    expect(
-      getByText("Resume playback to check the active audio path."),
-    ).toBeTruthy();
+    expect(queryByText(/bit-perfect/i)).toBeNull();
   });
 
   it("opens Track Info for the playing song", async () => {
