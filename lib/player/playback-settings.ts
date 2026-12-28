@@ -18,7 +18,7 @@ import {
  * about the phone, and the same for every account.
  */
 export type PlaybackSettings = {
-  nowPlayingFields: TrackField[];
+  nowPlayingLayout: TrackFieldSetting[];
   showQualityBadges: boolean;
   /** Upcoming tracks fetched to disk while one plays. Zero turns it off. */
   prefetchAhead: number;
@@ -69,16 +69,38 @@ export const TRACK_FIELDS = {
   format: "Format",
   bitrate: "Bitrate",
   quality: "Quality",
-  size: "File Size",
-  duration: "Duration",
-  disc: "Disc",
-  track: "Track Number",
-  album: "Album",
-  artist: "Artist",
-  title: "Title",
 } as const;
 export type TrackField = keyof typeof TRACK_FIELDS;
-export const TRACK_FIELD_IDS = Object.keys(TRACK_FIELDS) as TrackField[];
+export type TrackFieldSetting = { id: TrackField; enabled: boolean };
+const TRACK_FIELD_IDS = Object.keys(TRACK_FIELDS) as TrackField[];
+
+function readTrackLayout(value: Record<string, unknown>): TrackFieldSetting[] {
+  const layout: TrackFieldSetting[] = [];
+  if (Array.isArray(value.nowPlayingLayout)) {
+    for (const field of value.nowPlayingLayout) {
+      if (
+        field &&
+        TRACK_FIELD_IDS.includes(field.id) &&
+        typeof field.enabled === "boolean" &&
+        !layout.some(({ id }) => id === field.id)
+      ) {
+        layout.push({ id: field.id, enabled: field.enabled });
+      }
+    }
+  }
+  // Earlier versions stored only enabled fields in a fixed order.
+  const legacy = value.nowPlayingFields;
+  for (const field of DEFAULT_PLAYBACK_SETTINGS.nowPlayingLayout) {
+    if (!layout.some(({ id }) => id === field.id)) {
+      layout.push(
+        Array.isArray(legacy)
+          ? { ...field, enabled: legacy.includes(field.id) }
+          : field,
+      );
+    }
+  }
+  return layout;
+}
 
 export const PREFETCH_OPTIONS: readonly number[] = [0, 1, 3, 5, 10];
 export const QUEUE_LIMIT_OPTIONS: readonly number[] = [0, 25, 50, 100, 200];
@@ -95,7 +117,11 @@ export const CACHE_SIZE_OPTIONS: readonly number[] = [
  * Google Cast waits to be asked for, since its SDK reports to Google.
  */
 export const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
-  nowPlayingFields: ["format", "bitrate"],
+  nowPlayingLayout: [
+    { id: "format", enabled: true },
+    { id: "bitrate", enabled: true },
+    { id: "quality", enabled: false },
+  ],
   showQualityBadges: false,
   prefetchAhead: 1,
   queueLimit: 0,
@@ -266,11 +292,8 @@ function parse(raw: string | null): PlaybackSettings {
       return DEFAULT_PLAYBACK_SETTINGS;
     }
     const value = parsed as Record<string, unknown>;
-    const fields = value.nowPlayingFields;
     return {
-      nowPlayingFields: Array.isArray(fields)
-        ? TRACK_FIELD_IDS.filter((id) => fields.includes(id))
-        : DEFAULT_PLAYBACK_SETTINGS.nowPlayingFields,
+      nowPlayingLayout: readTrackLayout(value),
       showQualityBadges: value.showQualityBadges === true,
       prefetchAhead: oneOf(
         value.prefetchAhead,

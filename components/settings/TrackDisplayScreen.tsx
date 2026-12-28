@@ -1,70 +1,94 @@
-import { FieldGroup } from "@expo/ui";
-import { SettingsForm } from "@/components/settings/SettingsForm";
-import {
-  SettingsNote,
-  useSettingsRow,
-} from "@/components/settings/SettingsRows";
-import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
+import { StyleSheet, View } from "react-native";
+import ReorderableList, { reorderItems } from "react-native-reorderable-list";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LayoutRow } from "@/components/settings/SectionLayoutEditor";
+import { Switch } from "@/components/ui/Switch";
+import { Text } from "@/components/ui/Text";
+import { Fonts } from "@/constants/theme";
+import { useColors } from "@/hooks/use-colors";
 import {
   setPlaybackSettings,
   TRACK_FIELDS,
-  TRACK_FIELD_IDS,
   usePlaybackSettings,
 } from "@/lib/player/playback-settings";
 
 export function TrackDisplayScreen() {
-  const row = useSettingsRow();
-  const { nowPlayingFields, showQualityBadges } = usePlaybackSettings();
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { nowPlayingLayout, showQualityBadges } = usePlaybackSettings();
+
+  function toggleField(id: string) {
+    setPlaybackSettings({
+      nowPlayingLayout: nowPlayingLayout.map((field) =>
+        field.id === id ? { ...field, enabled: !field.enabled } : field,
+      ),
+    });
+  }
 
   return (
-    <SettingsForm>
-      <FieldGroup.Section title="Track Lists">
-        {row({
-          label: "Show Quality Badges",
-          trailing: (
-            <SettingsSwitch
+    <ReorderableList
+      data={nowPlayingLayout}
+      keyExtractor={(field) => field.id}
+      onReorder={({ from, to }) =>
+        setPlaybackSettings({
+          nowPlayingLayout: reorderItems(nowPlayingLayout, from, to),
+        })
+      }
+      contentInsetAdjustmentBehavior="never"
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={{
+        paddingHorizontal: 20,
+        paddingBottom: insets.bottom + 24,
+      }}
+      ListHeaderComponent={
+        <>
+          <Text accessibilityRole="header" style={styles.heading}>
+            Track Lists
+          </Text>
+          <View style={styles.row}>
+            <Text style={styles.label}>Show Quality Badges</Text>
+            <Switch
               accessibilityLabel="Show Quality Badges"
               value={showQualityBadges}
-              onChange={(on) => setPlaybackSettings({ showQualityBadges: on })}
+              onValueChange={(on) =>
+                setPlaybackSettings({ showQualityBadges: on })
+              }
             />
-          ),
-        })}
-        <FieldGroup.SectionFooter>
-          <SettingsNote>
+          </View>
+          <Text variant="caption">
             Shows bit depth and sample rate when available, otherwise format or
             bitrate.
-          </SettingsNote>
-        </FieldGroup.SectionFooter>
-      </FieldGroup.Section>
-      <FieldGroup.Section title="Now Playing">
-        {TRACK_FIELD_IDS.map((id) =>
-          row({
-            key: id,
-            label: TRACK_FIELDS[id],
-            subtitle:
-              id === "quality" ? "Bit depth and sample rate" : undefined,
-            trailing: (
-              <SettingsSwitch
-                accessibilityLabel={TRACK_FIELDS[id]}
-                value={nowPlayingFields.includes(id)}
-                onChange={(on) =>
-                  setPlaybackSettings({
-                    nowPlayingFields: TRACK_FIELD_IDS.filter((field) =>
-                      field === id ? on : nowPlayingFields.includes(field),
-                    ),
-                  })
-                }
-              />
-            ),
-          }),
-        )}
-        <FieldGroup.SectionFooter>
-          <SettingsNote>
-            Choose what appears above the progress bar. Missing details are
-            skipped. Long selections may be shortened.
-          </SettingsNote>
-        </FieldGroup.SectionFooter>
-      </FieldGroup.Section>
-    </SettingsForm>
+          </Text>
+          <Text accessibilityRole="header" style={styles.heading}>
+            Now Playing
+          </Text>
+          <Text variant="caption">
+            Hold and drag to change the order above the progress bar. Turn off
+            any details you want to hide.
+          </Text>
+        </>
+      }
+      renderItem={({ item }) => (
+        <LayoutRow
+          section={{ ...item, label: TRACK_FIELDS[item.id] }}
+          switchDisabled={false}
+          onToggle={toggleField}
+          textColor={colors.text}
+          subtleColor={colors.subtle}
+          separatorColor={colors.separator}
+        />
+      )}
+    />
   );
 }
+
+const styles = StyleSheet.create({
+  heading: { ...Fonts.semiBold, fontSize: 18, marginTop: 24, marginBottom: 8 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: 8,
+  },
+  label: { flex: 1, fontSize: 16, ...Fonts.medium },
+});

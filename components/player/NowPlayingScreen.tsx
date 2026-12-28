@@ -61,8 +61,7 @@ import {
   usePlaybackSettings,
   type TrackField,
 } from "@/lib/player/playback-settings";
-import { formatBytes } from "@/lib/offline/format";
-import { formatTime, Scrubber } from "@/components/player/Scrubber";
+import { Scrubber } from "@/components/player/Scrubber";
 import { SleepTimerChip } from "@/components/player/SleepTimerChip";
 import { SleepTimerSheet } from "@/components/player/SleepTimerSheet";
 import { ADD_MINUTES } from "@/components/player/sleep-timer-types";
@@ -198,16 +197,14 @@ export function NowPlayingScreen() {
   // Opening the queue turns lyrics off, so the two are never both open.
   const [lyricsOpen, setLyricsOpen] = useLyricsOpen();
   const lyrics = useTrackLyrics(track);
-  const { nowPlayingFields } = usePlaybackSettings();
-  const needsEntry = nowPlayingFields.some(
-    (field) =>
-      (!track?.fileInfo &&
-        ["quality", "size", "disc", "track"].includes(field)) ||
-      (field === "quality" &&
-        !track?.fileInfo?.sampleRate &&
-        !track?.fileInfo?.bitsPerSample) ||
-      (field === "duration" && !track?.duration),
-  );
+  const { nowPlayingLayout } = usePlaybackSettings();
+  const nowPlayingFields = nowPlayingLayout
+    .filter((field) => field.enabled)
+    .map((field) => field.id);
+  const needsEntry =
+    nowPlayingFields.includes("quality") &&
+    !track?.fileInfo?.sampleRate &&
+    !track?.fileInfo?.bitsPerSample;
   const details = useLibraryTrackDetails(track, needsEntry);
   // The player takes a saved copy over a cached one, so a saved song shows
   // only ↓ and the cache is named only when it's what plays. A saved copy
@@ -867,18 +864,10 @@ function describeTrackInfo(
   source: "saved" | "cached" | null,
 ) {
   const info = entry ?? track.fileInfo;
-  const duration = entry?.durationMs ? entry.durationMs / 1000 : track.duration;
   const values: Record<TrackField, string | null> = {
     format: audioFormat,
     bitrate: bitrateKbps ? `${bitrateKbps} kbps` : null,
     quality: info ? qualityLabel(info) : null,
-    size: info && info.size > 0 ? formatBytes(info.size) : null,
-    duration: duration > 0 ? formatTime(duration) : null,
-    disc: info?.discNumber ? `Disc ${info.discNumber}` : null,
-    track: info?.trackNumber ? `Track ${info.trackNumber}` : null,
-    album: track.album,
-    artist: track.artist,
-    title: track.title,
   };
   const cached = source === "cached" ? "Cached" : null;
   const shown = [cached, ...fields.map((id) => values[id])]

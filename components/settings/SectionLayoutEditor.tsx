@@ -122,7 +122,7 @@ export function SectionLayoutEditor<Section extends LayoutSection>({
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<Section>) => (
-      <Row
+      <LayoutRow
         section={item}
         switchDisabled={!!item.locked || (item.enabled ? atMin : atMax)}
         onToggle={handleToggle}
@@ -189,7 +189,7 @@ type RowProps = {
   separatorColor: string;
 };
 
-const Row = memo(function Row({
+export const LayoutRow = memo(function LayoutRow({
   section,
   switchDisabled,
   onToggle,

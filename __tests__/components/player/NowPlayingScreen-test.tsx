@@ -632,13 +632,25 @@ describe("NowPlayingScreen", () => {
     const { getByText, getByLabelText, queryByText } = await renderPlaying();
     try {
       await act(() =>
-        setPlaybackSettings({ nowPlayingFields: ["quality", "size", "album"] }),
+        setPlaybackSettings({
+          nowPlayingLayout: [
+            { id: "quality", enabled: true },
+            { id: "bitrate", enabled: false },
+            { id: "format", enabled: true },
+          ],
+        }),
       );
-      expect(getByText("16-bit / 44.1 kHz · 9 MB · Kid A")).toBeTruthy();
-      expect(getByLabelText("16-bit / 44.1 kHz, 9 MB, Kid A")).toBeTruthy();
+      expect(getByText("16-bit / 44.1 kHz · FLAC")).toBeTruthy();
+      expect(getByLabelText("16-bit / 44.1 kHz, FLAC")).toBeTruthy();
       expect(queryByText("FLAC · 1042 kbps")).toBeNull();
-      await act(() => setPlaybackSettings({ nowPlayingFields: [] }));
-      expect(queryByText("16-bit / 44.1 kHz · 9 MB · Kid A")).toBeNull();
+      await act(() =>
+        setPlaybackSettings({
+          nowPlayingLayout: DEFAULT_PLAYBACK_SETTINGS.nowPlayingLayout.map(
+            (field) => ({ ...field, enabled: false }),
+          ),
+        }),
+      );
+      expect(queryByText("16-bit / 44.1 kHz · FLAC")).toBeNull();
     } finally {
       await act(() => setPlaybackSettings(DEFAULT_PLAYBACK_SETTINGS));
     }
