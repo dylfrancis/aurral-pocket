@@ -164,11 +164,17 @@ final class CarPlayManager: NSObject {
   }
 
   func pop() {
-    DispatchQueue.main.async { self.interfaceController?.popTemplate(animated: true, completion: nil) }
+    DispatchQueue.main.async {
+      guard let controller = self.interfaceController, Self.canGoBack(controller) else { return }
+      controller.popTemplate(animated: true, completion: Self.noteFailure(of: "pop"))
+    }
   }
 
   func popToRoot() {
-    DispatchQueue.main.async { self.interfaceController?.popToRootTemplate(animated: true, completion: nil) }
+    DispatchQueue.main.async {
+      guard let controller = self.interfaceController, Self.canGoBack(controller) else { return }
+      controller.popToRootTemplate(animated: true, completion: Self.noteFailure(of: "pop to root"))
+    }
   }
 
   func showNowPlaying() {
@@ -280,6 +286,20 @@ final class CarPlayManager: NSObject {
     }
   }
 
+  /// With only the root open there is nothing to close, which CarPlay counts as a failure.
+  private static func canGoBack(_ controller: CPInterfaceController) -> Bool {
+    controller.templates.count > 1
+  }
+
+  /// CarPlay ends the app when a call fails without a completion block, so never pass it nil.
+  private static func noteFailure(of call: String) -> (Bool, Error?) -> Void {
+    { succeeded, error in
+      guard !succeeded else { return }
+      let nsError = error as NSError?
+      NitroPlayerLogger.note("carplay \(call) failed error=\(nsError?.domain ?? "none")/\(nsError?.code ?? 0)")
+    }
+  }
+
   private func push(_ template: CPTemplate) {
     pushMakingRoom(template, upTo: Constants.maximumBrowseDepth)
   }
@@ -290,7 +310,8 @@ final class CarPlayManager: NSObject {
     NitroPlayerLogger.log("CarPlay", "🚗 Now Playing over \(controller.templates.count) template(s)")
     if controller.topTemplate === nowPlayingTemplate { return }
     if controller.templates.contains(where: { $0 === nowPlayingTemplate }) {
-      controller.pop(to: nowPlayingTemplate, animated: true, completion: nil)
+      controller.pop(
+        to: nowPlayingTemplate, animated: true, completion: Self.noteFailure(of: "pop to now playing"))
       return
     }
     pushMakingRoom(nowPlayingTemplate, upTo: Constants.maximumDepth)
@@ -876,12 +897,12 @@ final class CarPlayManager: NSObject {
       return true
     }
     if controller.rootTemplate === old {
-      controller.setRootTemplate(new, animated: false, completion: nil)
+      controller.setRootTemplate(new, animated: false, completion: Self.noteFailure(of: "root swap"))
       return true
     }
     if controller.topTemplate === old {
       controller.popTemplate(animated: false) { _, _ in
-        controller.pushTemplate(new, animated: false, completion: nil)
+        controller.pushTemplate(new, animated: false, completion: Self.noteFailure(of: "screen swap"))
       }
       return true
     }
