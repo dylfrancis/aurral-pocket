@@ -7,7 +7,7 @@ import {
   scopedName,
 } from "@/lib/account-scope";
 import { accountsReady } from "@/lib/accounts";
-import { ApiError, customHeadersFor } from "@/lib/api/client";
+import { ApiError, customHeadersFor, getServerUrl } from "@/lib/api/client";
 import { getFlowStreamPath, getPlaylistJobs } from "@/lib/api/flow";
 import { getStreamLoudness } from "@/lib/api/loudness";
 import { getLyrics } from "@/lib/api/lyrics";
@@ -77,10 +77,14 @@ import {
   withVersion,
 } from "@/lib/offline/saved-versions";
 import {
+  checkSystemDownloads,
   createSystemDownloadTask,
   forgetSystemDownloads,
+  forgetUnfinishedSystemDownloads,
+  hasWholeSystemDownload,
+  onSystemDownloadsOutOfReach,
   sweepSystemDownloads,
-  systemDownloadsAvailable,
+  systemDownloadsUsable,
   takeSystemDownloads,
 } from "@/lib/offline/system-downloads";
 import {
@@ -530,6 +534,12 @@ function wire(): void {
     followSaveVolume(next.saveVolume);
   });
   onVolumesChange(followVolumes);
+  // Pocket saves these files itself from here, with no try spent.
+  onSystemDownloadsOutOfReach(() => {
+    for (const [trackId, download] of [...inFlight]) {
+      if (download.allowMetered !== null) cancelSave(trackId);
+    }
+  });
 }
 
 /**
@@ -1480,7 +1490,14 @@ function nextToSave(): [string, SavedFile] | null {
 /** The system's downloaders take a batch; Pocket's own, one at a time. */
 function filesAtOnce(): number {
   if (isGatewayRunning()) return 1;
-  return IS_IOS || systemDownloadsAvailable() ? BACKGROUND_BATCH : 1;
+  return IS_IOS || systemDownloadsUsable() ? BACKGROUND_BATCH : 1;
+}
+
+/** Whether Android's DownloadManager can take files, on the network of the moment. */
+async function checkDownloader(): Promise<void> {
+  if (!IS_ANDROID || isGatewayRunning() || !nextToSave()) return;
+  await checkSystemDownloads(getServerUrl());
+  if (!systemDownloadsUsable()) forgetUnfinishedSystemDownloads();
 }
 
 type SaveTask = {
@@ -1496,7 +1513,11 @@ function createSaveTask(
   destination: File,
 ): { task: SaveTask; allowMetered: boolean | null } {
   const headers = customHeadersFor(url);
-  if (IS_ANDROID && !isGatewayRunning() && systemDownloadsAvailable()) {
+  if (
+    IS_ANDROID &&
+    !isGatewayRunning() &&
+    (systemDownloadsUsable() || hasWholeSystemDownload(destination))
+  ) {
     // Away from Wi-Fi the system holds the download, even with Pocket
     // stopped.
     const allowMetered = !getPlaybackSettings().wifiOnly;
@@ -1547,6 +1568,7 @@ async function saveWaitingFiles(): Promise<void> {
   try {
     await load();
     await downloadHoldKnown();
+    await checkDownloader();
     while (
       inFlight.size < filesAtOnce() &&
       retryWait === null &&

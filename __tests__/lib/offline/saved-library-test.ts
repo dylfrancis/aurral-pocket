@@ -584,6 +584,158 @@ describe("with Wi-Fi Only on", () => {
   );
 });
 
+// Android's DownloadManager connects as itself, so it can't reach every server
+// Pocket can.
+(IS_ANDROID ? describe : describe.skip)(
+  "with a server DownloadManager can't reach",
+  () => {
+    const album = {
+      ref: "12",
+      route,
+      tracks: [track("71"), track("72"), track("73")],
+    };
+    /** Files going now, and whether DownloadManager has each. */
+    const going = () =>
+      fs.downloads
+        .filter((download) => !download.cancelled)
+        .map((download) => ({
+          name: download.destination.split("/").at(-1),
+          system: download.allowMetered !== undefined,
+        }));
+    /** Finishes Pocket's own downloads, which go one at a time. */
+    async function finishEach(count: number) {
+      for (let i = 0; i < count; i++) {
+        expect(going()).toHaveLength(1);
+        fs.downloads.splice(0).at(-1)!.finish(1_000);
+        await settle();
+      }
+    }
+    /** What the server says when Pocket asks for a file itself. */
+    function answer(status: number | "nothing") {
+      const { fetch } = require("expo/fetch");
+      const body = { cancel: jest.fn().mockResolvedValue(undefined) };
+      if (status === "nothing") fetch.mockRejectedValue(new Error("Timed out"));
+      else fetch.mockResolvedValue({ ok: status < 400, status, body });
+      return { fetch: fetch as jest.Mock, body };
+    }
+
+    it("saves the files itself, one at a time", async () => {
+      start();
+      systemDownloads.putServersOutOfReach();
+      lib.setSavedLibraryUser(1);
+      lib.saveAlbum(album);
+      await settle();
+
+      expect(going()).toEqual([{ name: "71.flac", system: false }]);
+      await finishEach(3);
+      expect(lib.savedFilePath("73")).toBe("/documents/saved-offline/73.flac");
+    });
+
+    it("takes over files DownloadManager only keeps retrying, once the server answers Pocket", async () => {
+      start();
+      const { fetch, body } = answer(200);
+      lib.setSavedLibraryUser(1);
+      lib.saveAlbum(album);
+      await settle();
+      expect(going().map((download) => download.system)).toEqual([
+        true,
+        true,
+        true,
+      ]);
+
+      systemDownloads.getStuck();
+      await settle();
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(body.cancel).toHaveBeenCalledTimes(1);
+      expect(await systemDownloads.listAsync()).toEqual([]);
+      expect(going()).toEqual([{ name: "71.flac", system: false }]);
+      await finishEach(3);
+      expect(lib.savedFilePath("73")).toBe("/documents/saved-offline/73.flac");
+
+      lib.saveAlbum({ ref: "13", route, tracks: [track("81")] });
+      await settle();
+      expect(going()).toEqual([{ name: "81.flac", system: false }]);
+    });
+
+    it.each(["nothing", 503] as const)(
+      "leaves DownloadManager to wait out a server that answers Pocket with %s",
+      async (status) => {
+        start();
+        answer(status);
+        lib.setSavedLibraryUser(1);
+        lib.saveAlbum(album);
+        await settle();
+
+        systemDownloads.getStuck();
+        await settle();
+
+        expect(going().map((download) => download.system)).toEqual([
+          true,
+          true,
+          true,
+        ]);
+      },
+    );
+
+    it("leaves a file that was coming to DownloadManager, unless the phone has moved out of its reach", async () => {
+      start();
+      answer(206);
+      lib.setSavedLibraryUser(1);
+      lib.saveAlbum({ ref: "12", route, tracks: [track("71")] });
+      await settle();
+
+      systemDownloads.getStuck(400);
+      await settle();
+      expect(going()).toEqual([{ name: "71.flac", system: true }]);
+
+      systemDownloads.putServersOutOfReach();
+      systemDownloads.getStuck(400);
+      await settle();
+      expect(going()).toEqual([{ name: "71.flac", system: false }]);
+    });
+
+    it("keeps what the last run finished, and saves again what it left stuck", async () => {
+      const files = Object.fromEntries(
+        ["71", "72", "73"].map((id) => [
+          id,
+          {
+            streamPath: `/library/stream/12/${id}`,
+            name: `${id}.flac`,
+            expectedBytes: 1_000,
+            bytes: null,
+            failed: false,
+          },
+        ]),
+      );
+      start({
+        record: {
+          version: 1,
+          items: [{ kind: "album", id: "12", userId: 1, savedAt: 1, ...album }],
+          files,
+        },
+      });
+      systemDownloads.putServersOutOfReach();
+      systemDownloads.leftover(`${DIRECTORY}/71.flac`, "paused");
+      systemDownloads.leftover(`${DIRECTORY}/72.flac`, "successful", {
+        bytes: 1_000,
+      });
+      systemDownloads.leftover(`${DIRECTORY}/73.flac`, "paused");
+      lib.setSavedLibraryUser(1);
+      await settle();
+
+      const left = await systemDownloads.listAsync();
+      expect(left.map((download) => download.destination)).toEqual([
+        `${DIRECTORY}/72.flac`,
+      ]);
+      await finishEach(2);
+      expect(lib.savedFilePath("72")).toBe("/documents/saved-offline/72.flac");
+      expect(lib.savedFilePath("73")).toBe("/documents/saved-offline/73.flac");
+      expect(await systemDownloads.listAsync()).toEqual([]);
+    });
+  },
+);
+
 // Android only: iOS has no SD card.
 (IS_ANDROID ? describe : describe.skip)("on an SD card", () => {
   function saveTo(volume: string | null) {

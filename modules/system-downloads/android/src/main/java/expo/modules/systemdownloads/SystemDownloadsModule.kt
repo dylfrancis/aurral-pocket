@@ -6,14 +6,24 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.database.Cursor
+import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
 
 /**
  * Saves through the system's download provider, which carries on after Pocket
@@ -37,6 +47,8 @@ class SystemDownloadsModule : Module() {
 
   private var receiver: BroadcastReceiver? = null
   private var receiverContext: Context? = null
+  private var observer: ContentObserver? = null
+  private var observerThread: HandlerThread? = null
 
   /** A sweep never runs between a download's enqueue and its record. */
   private val enqueueLock = Any()
@@ -45,7 +57,7 @@ class SystemDownloadsModule : Module() {
     ModuleDefinition {
       Name("SystemDownloads")
 
-      Events("onComplete")
+      Events("onComplete", "onRetrying")
 
       // The provider is a system app the user can turn off, and then it
       // answers nothing.
@@ -56,6 +68,11 @@ class SystemDownloadsModule : Module() {
         } catch (_: Exception) {
           false
         }
+      }
+
+      // Every module shares the default queue, which a slow lookup would hold.
+      AsyncFunction("canReachAsync") Coroutine { url: String ->
+        withContext(Dispatchers.IO) { canReach(url) }
       }
 
       AsyncFunction("enqueueAsync") {
@@ -160,6 +177,33 @@ class SystemDownloadsModule : Module() {
     }
 
   /**
+   * From Android 17 on, a network's own local addresses take a permission the
+   * provider doesn't have. True when there's no telling.
+   */
+  private fun canReach(url: String): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return true
+    val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val host = Uri.parse(url).host ?: return true
+    val addresses = runCatching { connectivity.activeNetwork?.getAllByName(host) }.getOrNull() ?: return true
+    // A VPN that carries only some addresses leaves the rest to the network
+    // under it, so the active network alone isn't enough.
+    @Suppress("DEPRECATION")
+    val local =
+      connectivity.allNetworks
+        .flatMap { connectivity.getLinkProperties(it)?.linkAddresses.orEmpty() }
+        .filter { it.address !is Inet4Address || isPrivate(it.address) }
+        .map { IpPrefix(it.address, it.prefixLength) }
+    return addresses.none { address -> local.any { it.contains(address) } }
+  }
+
+  /** The IPv4 ranges Android counts as local. It counts every IPv6 network. */
+  private fun isPrivate(address: InetAddress): Boolean {
+    val (first, second) = address.address.map { it.toInt() and 0xff }
+    // 100.64.0.0/10 is what Tailscale hands out.
+    return address.isSiteLocalAddress || address.isLinkLocalAddress || (first == 100 && second in 64..127)
+  }
+
+  /**
    * A file going to an SD card waits on the card, so it never takes room on
    * the phone and moves in without a copy. The rest wait in the phone's shared
    * storage.
@@ -212,6 +256,7 @@ class SystemDownloadsModule : Module() {
       "key" to record.optString("key"),
       "status" to statusName(cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))),
       "reason" to cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)),
+      "bytes" to cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
     )
 
   private fun statusName(status: Int): String =
@@ -248,9 +293,37 @@ class SystemDownloadsModule : Module() {
     }
     this.receiver = receiver
     receiverContext = context
+    observeRetries(context)
+  }
+
+  /** The provider broadcasts only an end, so a retry is read from its table. */
+  private fun observeRetries(context: Context) {
+    val thread = HandlerThread("system-downloads").apply { start() }
+    val observer =
+      object : ContentObserver(Handler(thread.looper)) {
+        override fun onChange(
+          selfChange: Boolean,
+          uri: Uri?,
+        ) {
+          val id = uri?.lastPathSegment?.toLongOrNull() ?: return
+          if (!records.contains(id.toString())) return
+          val row = runCatching { query(DownloadManager.Query().setFilterById(id)) }.getOrNull()?.firstOrNull() ?: return
+          if (row["status"] == "paused" && row["reason"] == DownloadManager.PAUSED_WAITING_TO_RETRY) {
+            sendEvent("onRetrying", mapOf("id" to id))
+          }
+        }
+      }
+    // Refused while the provider is turned off.
+    runCatching { context.contentResolver.registerContentObserver(DOWNLOADS, true, observer) }
+    this.observer = observer
+    observerThread = thread
   }
 
   private fun stopListening() {
+    observer?.let { receiverContext?.contentResolver?.unregisterContentObserver(it) }
+    observer = null
+    observerThread?.quitSafely()
+    observerThread = null
     receiver?.let { runCatching { receiverContext?.unregisterReceiver(it) } }
     receiver = null
     receiverContext = null
@@ -258,5 +331,6 @@ class SystemDownloadsModule : Module() {
 
   companion object {
     private const val INCOMING = "saved-offline-incoming"
+    private val DOWNLOADS = Uri.parse("content://downloads/my_downloads")
   }
 }
