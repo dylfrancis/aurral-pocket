@@ -727,10 +727,16 @@ describe("NowPlayingScreen", () => {
     await fireEvent.press(getByText("FLAC · 1042 kbps"));
     expect(await findByText("Audio Path")).toBeTruthy();
     expect(await findByText("Test DAC · USB")).toBeTruthy();
-    expect(getByText("Not bit-perfect")).toBeTruthy();
-    expect(
-      getByText("The sample rate changes from 44.1 to 48 kHz."),
-    ).toBeTruthy();
+    if (require("@/constants/platform").IS_IOS) {
+      expect(getByText(/The iOS mixer is excluded/)).toBeTruthy();
+      expect(getByText(/session runs at 48 kHz/)).toBeTruthy();
+      expect(getByText("Likely bit-perfect")).toBeTruthy();
+    } else {
+      expect(getByText("Not bit-perfect")).toBeTruthy();
+      expect(
+        getByText("The sample rate changes from 44.1 to 48 kHz."),
+      ).toBeTruthy();
+    }
     expect(getByText("System volume 75%")).toBeTruthy();
     await act(() => engine.stateChange("paused", undefined));
     expect(

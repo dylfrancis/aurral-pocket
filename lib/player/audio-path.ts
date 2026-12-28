@@ -7,6 +7,7 @@ export type OutputReading = NonNullable<
 >;
 
 type Path = {
+  ios: boolean;
   source: AudioQuality;
   stream: StreamFormat | null;
   output: OutputReading | null;
@@ -34,6 +35,7 @@ export function processingLabels(output: OutputReading): string[] {
 /** Compare the decoded source samples with the observable playback stages.
  * Matching formats cannot establish sample identity at the DAC. */
 export function assessPath({
+  ios,
   source,
   stream,
   output,
@@ -62,7 +64,9 @@ export function assessPath({
   ) {
     changes.push("The stream and source have different sample rates.");
   }
+  // iOS reports the shared session. Android reports the player’s AudioTrack.
   if (
+    !ios &&
     stream?.sampleRate &&
     output?.sampleRate &&
     stream.sampleRate !== output.sampleRate
@@ -75,7 +79,8 @@ export function assessPath({
     (source.bitsPerSample &&
       stream?.bitsPerSample &&
       source.bitsPerSample > stream.bitsPerSample) ||
-    (stream?.bitsPerSample &&
+    (!ios &&
+      stream?.bitsPerSample &&
       output?.bitsPerSample &&
       stream.bitsPerSample > output.bitsPerSample)
   ) {
@@ -96,20 +101,26 @@ export function assessPath({
       reason:
         "AirPlay receiver processing and the final signal are unavailable.",
     };
-  if (!stream?.sampleRate || !output?.sampleRate)
+  if (!stream?.sampleRate || !output || (!ios && !output.sampleRate))
     return {
       changed: false,
       reason: "The player could not measure every stage of this route.",
     };
-  if (output.systemVolume >= 0 && output.systemVolume < 1)
+  if (!ios && output.systemVolume >= 0 && output.systemVolume < 1)
     return {
       changed: false,
       reason:
         "Sample rates match. System volume is below maximum and may change the samples.",
     };
+  if (!source.sampleRate || !source.bitsPerSample || !stream.bitsPerSample)
+    return {
+      changed: false,
+      reason: "Source or stream quality is incomplete.",
+    };
   return {
     changed: false,
+    likely: true,
     reason:
-      "Sample rates match. The system mixer and DAC may still change the samples.",
+      "Source and stream rates match, bit depth is preserved, and no player processing was detected.",
   };
 }

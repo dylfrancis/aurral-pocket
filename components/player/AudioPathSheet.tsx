@@ -84,6 +84,7 @@ export function AudioPathSheet({
   const rate =
     file?.bitrateKbps ?? (original.transcoded ? null : original.bitrateKbps);
   const assessment = assessPath({
+    ios: IS_IOS,
     source: info,
     stream,
     output,
@@ -101,7 +102,9 @@ export function AudioPathSheet({
   const device = output?.device || route?.name || remote;
   const title = assessment.changed
     ? "Not bit-perfect"
-    : "Bit-perfect unverified";
+    : assessment.likely
+      ? "Likely bit-perfect"
+      : "Bit-perfect unverified";
   return (
     <AppSheet sheet={sheet}>
       <AppSheetScrollView contentContainerStyle={styles.body}>
@@ -183,9 +186,15 @@ export function AudioPathSheet({
           last
         />
         <Text variant="caption">
-          Bit-perfect playback requires unchanged audio samples from the decoded
-          source to the DAC. The final digital signal cannot be read back on
-          this route.
+          {IS_IOS && !remote && "The iOS mixer is excluded from this check. "}
+          {IS_IOS &&
+            !remote &&
+            !!stream?.sampleRate &&
+            !!output?.sampleRate &&
+            stream.sampleRate !== output.sampleRate &&
+            `The iOS session runs at ${output.sampleRate / 1000} kHz while the stream is ${stream.sampleRate / 1000} kHz. `}
+          External DAC processing is excluded. This check cannot prove sample
+          identity.
         </Text>
       </AppSheetScrollView>
     </AppSheet>

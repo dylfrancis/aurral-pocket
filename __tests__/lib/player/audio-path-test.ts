@@ -14,6 +14,7 @@ const output = {
   device: "DAC",
 };
 const path = {
+  ios: false,
   source: { sampleRate: 96000, bitsPerSample: 24 },
   stream: {
     entryId: "1",
@@ -28,11 +29,36 @@ const path = {
   playing: true,
 };
 
-it("does not certify bit-perfect playback from matching rates or a USB route", () => {
-  expect(assessPath(path)).toMatchObject({
-    changed: false,
-    reason: expect.stringContaining("may still change"),
-  });
+it("reports a likely match independently of the external DAC", () => {
+  expect(assessPath(path).likely).toBe(true);
+  expect(assessPath({ ...path, source: {} }).likely).toBeFalsy();
+});
+
+it("excludes the iOS mixer but checks player gain and stream quality", () => {
+  const ios = {
+    ...path,
+    ios: true,
+    output: {
+      ...output,
+      sampleRate: 48000,
+      bitsPerSample: 0,
+      systemVolume: 0.5,
+    },
+  };
+  expect(assessPath(ios).likely).toBe(true);
+  expect(
+    assessPath({ ...ios, output: { ...ios.output, playerVolume: 0.5 } })
+      .changed,
+  ).toBe(true);
+  expect(
+    assessPath({ ...ios, stream: { ...ios.stream, sampleRate: 48000 } })
+      .changed,
+  ).toBe(true);
+  expect(
+    assessPath({ ...ios, stream: { ...ios.stream, bitsPerSample: 16 } })
+      .changed,
+  ).toBe(true);
+  expect(assessPath({ ...ios, output: null }).likely).toBeFalsy();
 });
 
 it.each([
