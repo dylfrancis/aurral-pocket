@@ -1,7 +1,11 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { File } from "expo-file-system";
 import type { EventSubscription } from "expo-modules-core";
+import { fetch } from "expo/fetch";
 import { AppState } from "react-native";
+import { createListeners } from "@/lib/listeners";
+import { timeoutSignal } from "@/lib/timeout-signal";
+import { originOf } from "@/lib/url";
 import SystemDownloads, {
   type SystemDownload,
   type SystemDownloadsModule,
@@ -12,6 +16,11 @@ import SystemDownloads, {
  * Its downloads outlive Pocket, so one an earlier run started is taken back by
  * its destination. It keeps each URL, token included, until the download
  * ends; Pocket keeps only a digest of what each was asked with.
+ *
+ * It connects as itself rather than as Pocket, so there are servers Pocket
+ * plays from that it can't reach. From Android 17 on that's any on the same
+ * network as the phone. It doesn't say so, and retries for minutes before it
+ * fails. Those servers' files are left to Pocket's own downloader.
  */
 
 export type SystemDownloadTask = {
@@ -25,9 +34,20 @@ let listening: EventSubscription | null = null;
 let available: boolean | null = null;
 /** Downloads from an earlier run, by destination, until a save takes each. */
 const leftovers = new Map<string, SystemDownload>();
+/** The last `checkSystemDownloads` answer. */
+let reachesServer = true;
+/** Origins found out of its reach this run, which the check didn't foresee. */
+const outOfReach = new Set<string>();
+const outOfReachListeners = createListeners();
+/** By origin, so a batch that gets stuck together asks once. */
+const answersAsked = new Map<string, Promise<boolean>>();
+
+/** DownloadManager.PAUSED_WAITING_TO_RETRY: it couldn't connect, or was told to come back. */
+const PAUSED_WAITING_TO_RETRY = 1;
+const ANSWER_TIMEOUT_MS = 10_000;
 
 /** Checked once a run; a download the system turns away rules it out too. */
-export function systemDownloadsAvailable(): boolean {
+function systemDownloadsAvailable(): boolean {
   if (available === null) {
     try {
       available = SystemDownloads?.isAvailable() ?? false;
@@ -38,11 +58,79 @@ export function systemDownloadsAvailable(): boolean {
   return available;
 }
 
+/**
+ * Whether files go to DownloadManager, as `checkSystemDownloads` last found.
+ * A phone that moves between networks can get another answer.
+ */
+export function systemDownloadsUsable(): boolean {
+  return systemDownloadsAvailable() && reachesServer;
+}
+
+export async function checkSystemDownloads(url: string): Promise<void> {
+  if (!SystemDownloads || !systemDownloadsAvailable()) return;
+  reachesServer =
+    !outOfReach.has(originOf(url)) &&
+    (await SystemDownloads.canReachAsync(url).catch(() => true));
+}
+
+/**
+ * Hear that DownloadManager can't reach a server Pocket can, so what it was
+ * handed won't come. Returns unsubscribe.
+ */
+export function onSystemDownloadsOutOfReach(listener: () => void): () => void {
+  return outOfReachListeners.add(listener);
+}
+
+/** Whether the server has an answer for Pocket, other than to come back later. */
+function answersPocket(
+  url: string,
+  headers: Record<string, string>,
+): Promise<boolean> {
+  const origin = originOf(url);
+  const asked = answersAsked.get(origin);
+  if (asked) return asked;
+  const timeout = timeoutSignal(ANSWER_TIMEOUT_MS);
+  const answer = fetch(url, {
+    headers: { ...headers, Range: "bytes=0-0" },
+    signal: timeout.signal,
+  })
+    .then(async ({ body, status }) => {
+      // A server that ignores the range sends the whole file.
+      await body?.cancel().catch(() => {});
+      return status !== 429 && status < 500;
+    })
+    .catch(() => false)
+    .finally(() => {
+      timeout.clear();
+      answersAsked.delete(origin);
+    });
+  answersAsked.set(origin, answer);
+  return answer;
+}
+
+/**
+ * A download that will be tried again is waiting out a server that's down,
+ * which DownloadManager does well, or can't get to one that's up. One with
+ * some of its file did get there.
+ */
+async function checkReach(
+  url: string,
+  headers: Record<string, string>,
+  bytes: number,
+): Promise<void> {
+  await checkSystemDownloads(url);
+  if (reachesServer && bytes === 0 && (await answersPocket(url, headers))) {
+    outOfReach.add(originOf(url));
+    reachesServer = false;
+  }
+  if (!reachesServer) outOfReachListeners.emit();
+}
+
 function listen(native: SystemDownloadsModule): void {
   if (listening) return;
-  listening = native.addListener("onComplete", (event) =>
-    checks.get(event.id)?.(),
-  );
+  const recheck = (event: { id: number }) => checks.get(event.id)?.();
+  listening = native.addListener("onComplete", recheck);
+  native.addListener("onRetrying", recheck);
   // A missed broadcast would leave a save waiting, so coming back to the app
   // checks again.
   AppState.addEventListener("change", (state) => {
@@ -70,7 +158,7 @@ function failureOf(download: SystemDownload): string {
     : `DownloadManager error ${download.reason}`;
 }
 
-/** Callers check `systemDownloadsAvailable()` first. */
+/** Callers check `systemDownloadsUsable()` or `hasWholeSystemDownload()` first. */
 export function createSystemDownloadTask(
   url: string,
   destination: File,
@@ -146,6 +234,11 @@ export function createSystemDownloadTask(
             } else if (download.status === "failed") {
               void native.removeAsync([downloadId]);
               reject(new Error(failureOf(download)));
+            } else if (
+              download.status === "paused" &&
+              download.reason === PAUSED_WAITING_TO_RETRY
+            ) {
+              void checkReach(url, options.headers, download.bytes);
             }
           }, reject);
         };
@@ -204,9 +297,21 @@ export async function takeSystemDownloads(
   } catch {}
 }
 
+/** Whether an earlier run's download for this destination came whole. */
+export function hasWholeSystemDownload(destination: File): boolean {
+  return leftovers.get(destination.uri)?.status === "successful";
+}
+
 /** Deletes parts the system left on an SD card that was out. */
 export function sweepSystemDownloads(): void {
   SystemDownloads?.sweepIncomingAsync().catch(() => {});
+}
+
+/** Removes what an earlier run left unfinished, for Pocket to save itself. */
+export function forgetUnfinishedSystemDownloads(): void {
+  forgetSystemDownloads(
+    (destination) => leftovers.get(destination)?.status === "successful",
+  );
 }
 
 /** Removes the earlier run's downloads no save still wants. */

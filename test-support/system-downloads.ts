@@ -10,13 +10,15 @@ import type {
 } from "@/modules/system-downloads";
 import { downloads, writeFakeFile } from "@/test-support/expo-file-system";
 
-type Entry = SystemDownload & { bytes: number; onRemove: () => void };
+type Entry = SystemDownload & { onRemove: () => void };
 
 type SystemState = {
   entries: Map<number, Entry>;
   nextId: number;
-  emit: (id: number) => void;
+  emit: (id: number, event?: SystemEvent) => void;
 };
+
+type SystemEvent = "onComplete" | "onRetrying";
 
 /** A download an earlier run started, which a test settles by hand. */
 export type Leftover = {
@@ -31,6 +33,10 @@ export type FakeSystemDownloads = SystemDownloadsModule & {
     status: SystemDownload["status"],
     options?: { bytes?: number; key?: string },
   ) => Leftover;
+  /** Says no server can be reached, as for one at home on Android 17. */
+  putServersOutOfReach: () => void;
+  /** Every download going fails a try and waits for the next, with `bytes` so far. */
+  getStuck: (bytes?: number) => void;
 };
 
 const globals = globalThis as { fakeSystemDownloads?: SystemState };
@@ -50,9 +56,17 @@ export function resetFakeSystemDownloads(): void {
 
 export function createFakeSystemDownloads(): FakeSystemDownloads {
   const { entries } = systemState();
-  const listeners = new Set<(event: { id: number }) => void>();
-  systemState().emit = (id) =>
-    queueMicrotask(() => listeners.forEach((listener) => listener({ id })));
+  const listeners = new Map<
+    (event: { id: number }) => void,
+    Set<SystemEvent>
+  >();
+  let reachesServers = true;
+  systemState().emit = (id, event = "onComplete") =>
+    queueMicrotask(() =>
+      listeners.forEach((events, listener) => {
+        if (events.has(event)) listener({ id });
+      }),
+    );
 
   function add(
     destination: string,
@@ -90,10 +104,12 @@ export function createFakeSystemDownloads(): FakeSystemDownloads {
     key: entry.key,
     status: entry.status,
     reason: entry.reason,
+    bytes: entry.bytes,
   });
 
   return {
     isAvailable: () => true,
+    canReachAsync: async () => reachesServers,
     async enqueueAsync(url, headers, destination, _title, allowMetered, key) {
       const { entry, controls } = add(destination, "pending", key);
       const download = {
@@ -135,9 +151,22 @@ export function createFakeSystemDownloads(): FakeSystemDownloads {
       }
     },
     sweepIncomingAsync: async () => {},
-    addListener(_event, listener) {
-      listeners.add(listener);
-      return { remove: () => listeners.delete(listener) };
+    addListener(event, listener) {
+      const events = listeners.get(listener) ?? new Set();
+      listeners.set(listener, events.add(event));
+      return { remove: () => events.delete(event) };
+    },
+    putServersOutOfReach() {
+      reachesServers = false;
+    },
+    getStuck(bytes = 0) {
+      for (const entry of entries.values()) {
+        if (entry.status === "failed" || entry.status === "successful")
+          continue;
+        // DownloadManager.PAUSED_WAITING_TO_RETRY
+        Object.assign(entry, { status: "paused", reason: 1, bytes });
+        systemState().emit(entry.id, "onRetrying");
+      }
     },
     leftover(destination, status, { bytes = 0, key = "" } = {}) {
       const { entry, controls } = add(destination, status, key);
