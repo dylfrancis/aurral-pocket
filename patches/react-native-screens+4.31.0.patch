@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-screens/ios/RNSBarButtonItem.mm b/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
-index c435fdd..9b95899 100644
+index 47d7927..ae28fdc 100644
 --- a/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
 +++ b/node_modules/react-native-screens/ios/RNSBarButtonItem.mm
-@@ -130,7 +130,14 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
+@@ -143,7 +143,14 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
    if (@available(tvOS 17.0, *)) {
      NSDictionary *menu = dict[@"menu"];
      if (menu) {
@@ -18,7 +18,7 @@ index c435fdd..9b95899 100644
      }
    }
  #endif
-@@ -145,6 +152,19 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
+@@ -158,6 +165,19 @@ static UIMenuOptions RNSMakeUIMenuOptionsFromConfig(NSDictionary *config);
    return self;
  }
  
@@ -39,10 +39,10 @@ index c435fdd..9b95899 100644
                     imageLoader:(RCTImageLoader *)imageLoader
                 completionBlock:(void (^)(UIImage *_Nullable))completionBlock
 diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
-index 5da1196..6e4ea89 100644
+index 1f5bdf5..1581582 100644
 --- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
 +++ b/node_modules/react-native-screens/ios/RNSScreenStack.mm
-@@ -1469,6 +1469,11 @@ RNS_IGNORE_SUPER_CALL_END
+@@ -1497,6 +1497,11 @@ RNS_IGNORE_SUPER_CALL_END
  
    [_presentedModals removeAllObjects];
    [_controller willMoveToParentViewController:nil];
@@ -52,10 +52,10 @@ index 5da1196..6e4ea89 100644
 +  // https://github.com/software-mansion/react-native-screens/pull/4997
 +  [_controller.view removeFromSuperview];
    [_controller removeFromParentViewController];
-   [_controller setViewControllers:@[ [UIViewController new] ]];
- }
+ #if !TARGET_OS_TV
+   // UINavigationController hides its toolbar by default. Restore that state before reuse.
 diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
-index 84181aa..d0dc2ba 100644
+index 499413e..f95b08c 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
 @@ -142,6 +142,20 @@ namespace react = facebook::react;
@@ -140,10 +140,10 @@ index 84181aa..d0dc2ba 100644
  
  - (void)setLayoutDirection:(UITraitEnvironmentLayoutDirection)layoutDirection
 diff --git a/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx b/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
-index 509d6cd..1b868ae 100644
+index 9c0c209..82cb5b8 100644
 --- a/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
 +++ b/node_modules/react-native-screens/src/components/ScreenStackHeaderConfig.tsx
-@@ -119,7 +119,7 @@ export const ScreenStackHeaderConfig = React.forwardRef<
+@@ -133,7 +133,7 @@ export const ScreenStackHeaderConfig = React.forwardRef<
            ...(preparedHeaderRightBarButtonItems ?? []),
          ];
          for (const item of allItems) {
@@ -166,10 +166,10 @@ index 19ab7bc..d7eb1e2 100644
      }
      if (item.type === 'menu') {
 diff --git a/node_modules/react-native-screens/src/types.tsx b/node_modules/react-native-screens/src/types.tsx
-index 3ec38fa..e638372 100644
+index 7b2baf2..1cb4fe1 100644
 --- a/node_modules/react-native-screens/src/types.tsx
 +++ b/node_modules/react-native-screens/src/types.tsx
-@@ -1280,6 +1280,8 @@ export interface HeaderBarButtonItemWithAction
+@@ -1429,6 +1429,8 @@ export interface HeaderBarButtonItemWithAction
    extends SharedHeaderBarButtonItem {
    type: 'button';
    onPress: () => void;

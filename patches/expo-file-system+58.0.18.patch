@@ -49,7 +49,7 @@ index 2a1a22c..17c3d53 100644
  export type NativeFileSystemWatcherEvent = {
      type: WatchEventType;
 diff --git a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
-index 64bf9d8..9542d76 100644
+index fe0dafd..6cb6466 100644
 --- a/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
 +++ b/node_modules/expo-file-system/ios/FileSystemDownloadTask.swift
 @@ -118,7 +118,14 @@ final class NetworkTaskSessionDispatcher: NSObject, URLSessionDataDelegate, URLS
@@ -103,7 +103,7 @@ index 64bf9d8..9542d76 100644
      sessionType = options?.sessionType ?? sessionType
  
      guard let data = Data(base64Encoded: resumeData) else {
-@@ -459,6 +478,7 @@ private final class DownloadTaskDelegate: NSObject, NetworkTaskDelegate {
+@@ -463,6 +482,7 @@ private final class DownloadTaskDelegate: NSObject, NetworkTaskDelegate {
        return
      }
  
