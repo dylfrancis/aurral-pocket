@@ -168,6 +168,48 @@ describe("Library › Songs", () => {
     expect(context).toBe(LIBRARY_SONGS);
   });
 
+  it("names the list for shuffle while more of it is still to load", async () => {
+    mockGetCanonicalLibraryPage.mockResolvedValue({
+      ...PAGE,
+      total: 250,
+      hasMore: true,
+    });
+    await openSongs();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Kid A"));
+    });
+
+    const [, , context] = mockPlayQueueFrom.mock.calls[0];
+    expect(context).toEqual({
+      ...LIBRARY_SONGS,
+      songList: {
+        sort: "name",
+        direction: "asc",
+        favorite: false,
+        startId: "4",
+        nextOffset: 2,
+      },
+    });
+  });
+
+  it("names the list on screen, not the one still loading over it", async () => {
+    mockGetCanonicalLibraryPage.mockResolvedValue({ ...PAGE, hasMore: true });
+    await openSongs();
+    mockGetCanonicalLibraryPage.mockReturnValue(new Promise(() => {}));
+
+    await fireEvent.press(screen.getByLabelText("Favorites"));
+    expect(mockGetCanonicalLibraryPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ favorite: true }),
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByText("Kid A"));
+    });
+
+    const [, , context] = mockPlayQueueFrom.mock.calls[0];
+    expect(context.songList).toMatchObject({ favorite: false, startId: "4" });
+  });
+
   it.each([
     ["playing", { id: "6" }, "playing"],
     ["paused", { id: "6" }, "paused"],

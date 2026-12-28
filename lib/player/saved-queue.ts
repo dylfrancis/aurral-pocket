@@ -11,6 +11,7 @@ import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import type { RepeatMode } from "@/lib/player/player";
 import { parseQueuePage } from "@/lib/player/queue-page";
 import type { RadioStation } from "@/lib/player/radio";
+import { parseSongList } from "@/lib/player/song-list";
 import type {
   LibrarySongIds,
   PlayerAlbumContext,
@@ -261,6 +262,7 @@ function parseAlbum(raw: unknown): PlayerAlbumContext | null {
     artistMbid: isString(raw.artistMbid) ? raw.artistMbid : null,
     albumRef: isString(raw.albumRef) ? raw.albumRef : null,
     page: parseQueuePage(raw.page),
+    songList: parseSongList(raw.songList),
   };
 }
 

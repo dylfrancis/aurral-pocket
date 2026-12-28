@@ -22,6 +22,7 @@ import {
 } from "@/lib/player/queue-edits";
 import {
   libraryIdsOf,
+  libraryTrackIdsOf,
   queueEntryId,
   queueTrackToPlayerTrack,
   queueTracksToPlayerTracks,
@@ -104,6 +105,7 @@ import {
   sendCastUrls,
 } from "@/lib/player/cast-playback";
 import { remoteRoute } from "@/lib/player/remote-route";
+import { readLibraryQueue, type SongList } from "@/lib/player/song-list";
 import {
   followQueueToSleep,
   sleepTimerEnded,
@@ -522,6 +524,7 @@ function putQueueBack(
     } else {
       await restoreOriginalOrder();
     }
+    refillFromSongList();
   });
 }
 
@@ -1275,6 +1278,7 @@ export async function playQueueFrom(
     setShuffleFor(shuffle);
     return replaceAndPlay(playable, startId, context);
   });
+  if (player.shuffleOn) refillFromSongList();
   return true;
 }
 
@@ -1991,7 +1995,7 @@ export function removeFromQueue(entryIds: readonly string[]): Promise<void> {
 
 /**
  * Take a section's songs out by queue id, except one playing by then. Clearing
- * the source ends its station, which would only refill it.
+ * the source ends its station or song list, which would only refill it.
  */
 export function clearFromQueue(
   entryIds: readonly string[],
@@ -2007,7 +2011,15 @@ export function clearFromQueue(
       .slice(entryIndex(entryIdOf(player.displayedTrack)) + 1)
       .filter((item) => picked.has(queueEntryId(item)));
     if (cleared.length === 0) return;
-    if (section === "source") player.queueStation = null;
+    if (section === "source") {
+      player.queueStation = null;
+      if (player.queueAlbumContext?.songList) {
+        player.queueAlbumContext = {
+          ...player.queueAlbumContext,
+          songList: null,
+        };
+      }
+    }
     player.removedFromQueue = [
       ...player.removedFromQueue,
       ...cleared.map((item) => ({ ...item, cleared: true as const })),
@@ -3356,7 +3368,8 @@ function showSourceOf(engineTrack: TrackItem): void {
  * already played — and what is playing — where it is. Off restores the
  * original album order. Either way the listener's own queue keeps its order
  * and plays next. Reordering in place keeps the current track playing;
- * rebuilding the playlist would restart it.
+ * rebuilding the playlist would restart it. A list that had only partly loaded
+ * then sends other songs to come (see refillFromSongList).
  *
  * Chained on the play queue for the same reason plays are: reordering a
  * playlist that a pending play is about to delete would land on the wrong one.
@@ -3370,10 +3383,97 @@ export function setShuffle(on: boolean): Promise<void> {
 function setShuffleHere(on: boolean): Promise<void> {
   player.shuffleOn = on;
   notifyModesChanged();
-  return inTurn(function reorder(): Promise<void> {
+  const reordered = inTurn(function reorder(): Promise<void> {
     if (on) return shuffleUpcoming();
     return restoreOriginalOrder();
   });
+  refillFromSongList();
+  return reordered;
+}
+
+/** Counts the refills asked for, so only the latest lands. */
+let songListRefills = 0;
+
+/**
+ * Replace the songs still to come from a list that had only partly loaded when
+ * the queue started: under shuffle with songs drawn from the whole list, and
+ * without it with the ones after the song it started from. Until Aurral
+ * answers, and if it can't, the loaded songs play on.
+ */
+function refillFromSongList(): void {
+  const list = player.queueAlbumContext?.songList;
+  if (!list || isOffline()) return;
+  const refill = ++songListRefills;
+  readLibraryQueue(list, {
+    shuffle: player.shuffleOn,
+    exclude: libraryTrackIdsOf([
+      ...player.removedFromQueue,
+      ...heardSince(list.startId),
+    ]),
+  })
+    .then((tracks) =>
+      inTurn(async () => {
+        if (refill !== songListRefills) return;
+        if (player.queueAlbumContext?.songList !== list) return;
+        await replaceListedSongs(list, tracks);
+      }),
+    )
+    .catch(() => {});
+}
+
+async function replaceListedSongs(
+  list: SongList,
+  tracks: LibraryQueueTrack[],
+): Promise<void> {
+  const playlistId = player.currentPlaylistId;
+  const currentIndex = entryIndex(entryIdOf(player.displayedTrack));
+  if (!playlistId || currentIndex < 0) return;
+  const listed = new Set(
+    player.queueOrder
+      .slice(currentIndex + 1)
+      .filter((item) => !item.added && !item.autoplay)
+      .map(queueEntryId),
+  );
+  const kept = player.queueOrder.filter(
+    (item) => !listed.has(queueEntryId(item)),
+  );
+  const { queueLimit } = getPlaybackSettings();
+  const songs = asQueueEntries(
+    withoutQueuedIds(queueTracksToPlayerTracks(tracks), [
+      ...player.removedFromQueue,
+      ...heardSince(list.startId),
+      ...kept.slice(currentIndex + 1),
+    ]),
+    kept,
+  ).slice(0, queueLimit > 0 ? queueLimit - 1 : undefined);
+  if (songs.length === 0) return;
+
+  // `queueOrder` changes last: with nothing up next, Autoplay would step in.
+  if (listed.size > 0) {
+    await PlayerQueue.removeTracksFromPlaylist(playlistId, [...listed]);
+  }
+  const insertAt = addedEndIndex(kept, entryIdOf(player.displayedTrack));
+  await PlayerQueue.addTracksToPlaylist(
+    playlistId,
+    songs.map(toEngineTrack),
+    ...(insertAt < kept.length ? [insertAt] : []),
+  );
+  player.queueOrder = insertedAt(kept, songs, insertAt);
+  player.originalOrder = player.queueOrder;
+  refreshQueueSnapshot();
+}
+
+/**
+ * The queue from `startId` to the current song. Those above it in a list are
+ * behind it unheard.
+ */
+function heardSince(startId: string): PlayerTrack[] {
+  const current = entryIndex(entryIdOf(player.displayedTrack));
+  const start = player.queueOrder.findIndex((item) => item.id === startId);
+  return player.queueOrder.slice(
+    Math.max(0, Math.min(start, current)),
+    current + 1,
+  );
 }
 
 /** The mode alone, for a play that is about to build its queue in it. */

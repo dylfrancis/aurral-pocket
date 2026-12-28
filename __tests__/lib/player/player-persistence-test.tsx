@@ -648,6 +648,26 @@ describe("restoring the queue", () => {
     expect(mockPlayer.seek).toHaveBeenCalledWith(96);
   });
 
+  it("remembers the partly loaded Songs list a queue started from, for shuffle", async () => {
+    const songList = {
+      query: "love",
+      status: "monitored",
+      favorite: true,
+      sort: "artist",
+      direction: "desc",
+      startId: "71",
+      nextOffset: 1,
+    };
+    mockStorage.getItem.mockResolvedValue(
+      savedRecord({ album: { ...album, songList } }),
+    );
+    const player = await freshFacade();
+
+    await player.restoreSavedQueue();
+
+    expect(player.playerHere().album?.songList).toEqual(songList);
+  });
+
   it("brings back a queue saved before Aurral 3.0 on the renamed stream route, and saves it that way", async () => {
     mockStorage.getItem.mockResolvedValue(
       savedRecord().replace(

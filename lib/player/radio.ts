@@ -2,6 +2,7 @@ import type { RadioArtist, RadioSeed } from "@/lib/api/radio";
 import { stationPage } from "@/lib/player/queue-page";
 import {
   libraryIdsOf,
+  libraryTrackIdsOf,
   type PlayerAlbumContext,
   type PlayerTrack,
 } from "@/lib/player/track-item";
@@ -47,12 +48,7 @@ export function hasRadioSeed(seed: RadioSeed): boolean {
 
 /** The queued Library tracks a station's next batch must not repeat. */
 export function radioExclude(items: PlayerTrack[]): string[] {
-  const ids = new Set<string>();
-  for (const item of items) {
-    const libraryTrackId = libraryIdsOf(item.streamPath)?.libraryTrackId;
-    if (libraryTrackId) ids.add(libraryTrackId);
-  }
-  return [...ids].slice(-EXCLUDE_LIMIT);
+  return libraryTrackIdsOf(items).slice(-EXCLUDE_LIMIT);
 }
 
 /** Each track carries its own album, so the station's context names only it. */
