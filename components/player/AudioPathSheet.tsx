@@ -87,7 +87,7 @@ export function AudioPathSheet({
         <Text accessibilityRole="header" style={styles.title}>
           Audio Path
         </Text>
-        <Text variant="caption" numberOfLines={2}>
+        <Text variant="caption" numberOfLines={2} style={styles.song}>
           {line(track.title, track.artist)}
         </Text>
         <Stage
@@ -191,6 +191,7 @@ function Stage({
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 22 },
   title: { ...Fonts.bold, fontSize: 22, lineHeight: 30, marginBottom: 2 },
+  song: { marginBottom: 8 },
   strong: { ...Fonts.semiBold },
   stage: { flexDirection: "row", gap: 12 },
   rail: { alignItems: "center" },
