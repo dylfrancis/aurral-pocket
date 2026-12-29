@@ -515,6 +515,17 @@ extension TrackPlayerCore {
     return headers.isEmpty ? nil : headers
   }
 
+  /// Reads `extraPayload.pocketHead`, the stream's first bytes the app has on the phone.
+  private func trackHead(for track: TrackItem) -> TrackHead? {
+    guard let head = track.extraPayload?.toDictionary()["pocketHead"] as? [String: Any?],
+      let path = head["path"] as? String,
+      let bytes = head["bytes"] as? Double,
+      let totalBytes = head["totalBytes"] as? Double,
+      let since = head["since"] as? Double
+    else { return nil }
+    return TrackHead(path: path, bytes: Int64(bytes), totalBytes: Int64(totalBytes), since: since)
+  }
+
   /// Builds AVURLAsset options, attaching custom HTTP headers for remote (non-local) tracks.
   private func assetOptions(for track: TrackItem, isLocal: Bool) -> [String: Any] {
     // Without precise timing AVFoundation estimates a FLAC seek's offset and lands early.
@@ -539,11 +550,18 @@ extension TrackPlayerCore {
   /// `redirectResolver` so AVFoundation follows http→https redirects it would otherwise drop
   /// (issue #111). HTTPS and local URLs load natively, unchanged. So do converted streams: they
   /// have no byte ranges, and AVFoundation then asks for the wrapped URL again without the
-  /// resolver, which fails as an unsupported URL.
+  /// resolver, which fails as an unsupported URL. A stream whose first seconds are on the phone
+  /// goes through `headLoader`, whose own requests follow redirects.
   func makeAsset(for track: TrackItem, url: URL, isLocal: Bool) -> AVURLAsset {
     let options = assetOptions(for: track, isLocal: isLocal)
     if !isLocal, hasFragmentIndex(track) {
       return IndexedStreamLoader.asset(for: url, headers: httpHeaders(for: track), options: options)
+    }
+    if !isLocal,
+      let wrappedURL = headLoader.wrap(url, head: trackHead(for: track), headers: httpHeaders(for: track)) {
+      let asset = AVURLAsset(url: wrappedURL, options: options)
+      asset.resourceLoader.setDelegate(headLoader, queue: headLoader.queue)
+      return asset
     }
     guard !isLocal, !seeksByTimeOffset(track), let wrappedURL = TrackPlayerRedirectResolver.wrap(url)
     else {

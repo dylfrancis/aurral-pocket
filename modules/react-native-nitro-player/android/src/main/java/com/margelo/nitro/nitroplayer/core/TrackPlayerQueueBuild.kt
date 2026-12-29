@@ -371,7 +371,7 @@ internal fun TrackPlayerCore.updatePlayerQueue(tracks: List<TrackItem>) {
 /**
  * extraPayload.artworkHeaders are kept apart from the stream's headers because the artwork
  * can live on another host. An empty map replaces earlier headers, so ones the app removed
- * stop being sent.
+ * stop being sent. extraPayload.pocketHead, the stream's first bytes on the phone, goes the same way.
  */
 internal fun registerTrackHeaders(
     track: TrackItem,
@@ -395,6 +395,19 @@ internal fun registerTrackHeaders(
         com.margelo.nitro.nitroplayer.media.AuthAwareHttpDataSourceFactory
             .setHeadersForUrl(artworkUrl, stringHeaders(payload?.get("artworkHeaders")))
     }
+    com.margelo.nitro.nitroplayer.media.HeadDataSource
+        .setHeadForUrl(effectiveUrl, trackHead(payload?.get("pocketHead")))
+}
+
+private fun trackHead(raw: Any?): com.margelo.nitro.nitroplayer.media.TrackHead? {
+    val head = raw as? Map<*, *> ?: return null
+    fun number(key: String): Long? = (head[key] as? Number)?.toLong()
+    return com.margelo.nitro.nitroplayer.media.TrackHead(
+        path = head["path"] as? String ?: return null,
+        bytes = number("bytes") ?: return null,
+        totalBytes = number("totalBytes") ?: return null,
+        since = number("since") ?: return null,
+    )
 }
 
 internal fun TrackPlayerCore.makeMediaItem(

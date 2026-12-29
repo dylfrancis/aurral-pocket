@@ -12,6 +12,7 @@ import androidx.media3.common.util.StuckPlayerException
 import com.margelo.nitro.nitroplayer.Reason
 import com.margelo.nitro.nitroplayer.TrackItem
 import com.margelo.nitro.nitroplayer.TrackPlayerState
+import com.margelo.nitro.nitroplayer.media.StaleHeadException
 
 // Lost network waits for connectivity and retries the same item; bad sources skip, capped so an unplayable queue stops.
 // A server that's away never gets here until LoadErrorPolicy has waited for it.
@@ -20,6 +21,11 @@ internal const val MAX_CONSECUTIVE_SOURCE_ERRORS = 3
 
 internal fun TrackPlayerCore.handlePlayerError(error: PlaybackException) {
     NitroPlayerLogger.log("TrackPlayer") { "Player error: ${error.errorCodeName} - ${error.message}" }
+    // The song plays on from the server alone, which HeadDataSource now reads it from
+    if (error.cause is StaleHeadException) {
+        prepareAgain("head out of date")
+        return
+    }
     // Still waiting for its URL: updateTracks re-prepares it, skipping would cascade through the window
     val current = getCurrentTrack()
     if (current?.url?.isEmpty() == true) {

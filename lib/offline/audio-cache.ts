@@ -26,6 +26,26 @@ import {
   httpStatusOf,
   onDownloadHoldChange,
 } from "@/lib/offline/download";
+import {
+  allHeadBytes,
+  cutHead,
+  dropHeads,
+  fetchHead,
+  fitHeads,
+  forgetHeads,
+  headBytes,
+  headRecord,
+  headsCap,
+  headTracks,
+  holdsStream,
+  isHeadSource,
+  lostHeads,
+  restoreHeads,
+  storeHead,
+  touchHead,
+  type DatedHead,
+  type HeadSource,
+} from "@/lib/offline/head-cache";
 import { isOffline } from "@/lib/offline/network";
 import {
   getPlaybackSettings,
@@ -56,6 +76,10 @@ import {
  *
  * A fetch waits while the playing song's stream is short: on a weak
  * connection the two would share the bandwidth.
+ *
+ * The heads of the tracks up next come before whole files, so quick skips find
+ * the start of each on the phone (see lib/offline/head-cache.ts). A file that
+ * has to go leaves its head behind, to start at once when it plays again.
  */
 
 export type PrefetchTrack = {
@@ -64,7 +88,12 @@ export type PrefetchTrack = {
   /** As the player names it, such as "FLAC", for the file's extension. */
   audioFormat?: string | null;
   transcode?: TranscodeRequest;
+  /** What it streams as without its file. Absent for a conversion. */
+  head?: HeadSource;
 };
+
+/** A track to have the head of. */
+export type HeadTrack = { id: string; head: HeadSource };
 
 type CachedFile = {
   name: string;
@@ -73,6 +102,10 @@ type CachedFile = {
   usedAt: number;
   /** Absent on the server's original stream. */
   transcode?: TranscodeRequest;
+  /** On an original: what its head is made from once the file has to go. */
+  head?: HeadSource;
+  /** When its fetch began. */
+  fetchedAt?: number;
 };
 
 type Snapshot = { files: Record<string, CachedFile> };
@@ -90,6 +123,8 @@ const TRANSCODE_STALL_MS = 30_000;
  * before a fetch starts or goes on.
  */
 const BUFFER_TO_FETCH_S = 20;
+/** A head is small, so it waits only for the playing song to be under way. */
+const BUFFER_TO_FETCH_HEAD_S = 5;
 /** Below this many seconds ahead, a fetch of an original under way stops. */
 const BUFFER_TO_PAUSE_S = 10;
 const BUFFER_CHECK_MS = 2_000;
@@ -101,6 +136,8 @@ let loaded: Promise<void> | null = null;
 let lastWrite: Promise<void> = Promise.resolve();
 /** In play order. */
 let wanted: PrefetchTrack[] = [];
+/** The tracks to have the head of, further ahead than `wanted`. In play order. */
+let headsWanted: HeadTrack[] = [];
 /** Its file is never evicted. */
 let playingId: string | null = null;
 let isPlaying = false;
@@ -113,8 +150,18 @@ let inFlight: {
   trackId: string;
   quality?: string;
   cancel: () => void;
+  /** Stops an original for heads to come first. It goes on from there after. */
+  pause?: () => void;
   cancelled: boolean;
 } | null = null;
+/**
+ * Evicted tracks whose head has to come from the server, as the player streams
+ * another copy than the file they had.
+ */
+const headsLeft = new Map<string, HeadTrack & { usedAt: number }>();
+/** Evicted files, on the phone until their head is cut from them. */
+const leaving = new Map<string, CachedFile>();
+let lastCut: Promise<void> = Promise.resolve();
 /**
  * An original fetched part way, for the next try to go on from. Fetches go one
  * at a time, so there's at most one.
@@ -143,7 +190,11 @@ const attempts = new Map<string, number>();
  * holds. They aren't fetched again until the cache size changes.
  */
 const oversized = new Set<string>();
-/** The server refused or lost these files, or they wouldn't play. They stream instead. */
+/**
+ * The server refused or lost these files, or they wouldn't play. They stream
+ * instead. A head goes by its headKey, here and below, and is also one of these
+ * when it's no help.
+ */
 const failed = new Set<string>();
 /**
  * A lost connection or busy server outlasted the retries. Tried again when
@@ -184,6 +235,7 @@ function write(): void {
   const record = JSON.stringify({
     version: RECORD_VERSION,
     files: snapshot.files,
+    ...(headTracks().length > 0 ? { heads: headRecord() } : {}),
   });
   lastWrite = lastWrite
     .then(() => AppStorage.setAudioCache(record))
@@ -196,13 +248,24 @@ function announce(trackIds: string[]): void {
   changeListeners.emit(trackIds);
 }
 
+function headKey({ id, head }: HeadTrack): string {
+  return `head:${head.copy}:${id}`;
+}
+
+function hasOriginal(trackId: string): boolean {
+  const file = snapshot.files[trackId];
+  return file !== undefined && !file.transcode;
+}
+
 function load(): Promise<void> {
   loaded ??= (async () => {
-    const files = reconcile(parseRecord(await AppStorage.getAudioCache()));
+    const record = parseRecord(await AppStorage.getAudioCache());
+    const files = reconcile(record.files);
+    const heads = restoreHeads(record.heads);
     commit({ files }, { persist: false });
     write();
     // A queue built before the record was read streams these.
-    announce(Object.keys(files));
+    announce([...Object.keys(files), ...heads]);
     onDownloadHoldChange((hold) => {
       if (hold === null) {
         void fetchWanted();
@@ -317,6 +380,26 @@ function forgetLostFiles(): void {
   commit({ files });
   announce(lost);
   void fetchWanted();
+}
+
+/**
+ * Delete the heads of tracks whose file came while they played, and forget
+ * those the player deleted as out of date.
+ */
+function dropSpareHeads(): void {
+  const spare = headTracks().filter(
+    (id) => id !== playingId && hasOriginal(id),
+  );
+  const lost = lostHeads(headsWanted.map((track) => track.id));
+  const dropped = dropHeads([...new Set([...lost, ...spare])]);
+  if (dropped.length === 0) return;
+  commitHeads();
+  announce(dropped);
+}
+
+/** Has the record, and what shows the cache's size, follow a change of heads. */
+function commitHeads(): void {
+  commit({ files: { ...snapshot.files } });
 }
 
 /**
@@ -520,6 +603,9 @@ function storeFile(id: string, file: CachedFile): void {
     deleteQuietly(fileFor(previous.name));
   }
   lostFiles.delete(id);
+  headsLeft.delete(id);
+  // The playing track's may still be read, for a seek back.
+  if (!file.transcode && id !== playingId) dropHeads([id]);
   commit({ files: { ...snapshot.files, [id]: file } });
   fitInCap();
   if (snapshot.files[id]) announce([id]);
@@ -529,12 +615,13 @@ function storeFile(id: string, file: CachedFile): void {
  * The tracks the player wants on the phone, in play order, and the one it's
  * on. They're fetched one at a time while `playing` is true: a paused player
  * starts no fetch, and one under way finishes. While the playing song's stream
- * is short, they wait.
+ * is short, they wait. The heads of `headsAhead` come before them all.
  */
 export function setPrefetchWindow(
   upcoming: PrefetchTrack[],
   current: string | null,
   playing: boolean,
+  headsAhead: HeadTrack[] = [],
 ): void {
   const sameTracks =
     current === playingId &&
@@ -544,20 +631,31 @@ export function setPrefetchWindow(
         track.id === wanted[index].id &&
         track.transcode?.kbps === wanted[index].transcode?.kbps &&
         track.transcode?.format === wanted[index].transcode?.format,
+    ) &&
+    headsAhead.length === headsWanted.length &&
+    headsAhead.every(
+      (track, index) => headKey(track) === headKey(headsWanted[index]),
     );
   if (sameTracks && playing === isPlaying) return;
   isPlaying = playing;
   if (sameTracks) {
-    if (isPlaying) void fetchWanted();
+    if (isPlaying) {
+      pauseForHeads();
+      void fetchWanted();
+    }
     return;
   }
   wanted = upcoming;
+  headsWanted = headsAhead;
   const moved = current !== playingId;
   if (moved) waitForNextTrack = false;
   playingId = current;
   // On each new track, so the tracks ahead stream rather than fail on files
   // that went since the last.
-  if (moved) forgetLostFiles();
+  if (moved) {
+    forgetLostFiles();
+    dropSpareHeads();
+  }
   gaveUp.clear();
   if (
     partFetched &&
@@ -575,7 +673,8 @@ export function setPrefetchWindow(
         track.id === inFlight?.trackId &&
         (track.transcode ? transcodeKey(track.transcode) : undefined) ===
           inFlight.quality,
-    )
+    ) &&
+    !headsAhead.some((track) => headKey(track) === inFlight?.quality)
   ) {
     cancelInFlight();
   }
@@ -589,7 +688,17 @@ export function setPrefetchWindow(
   for (const key of transcodes.keys()) {
     if (!upcomingKeys.has(key)) cancelJob(key);
   }
+  pauseForHeads();
   void fetchWanted();
+}
+
+/**
+ * A whole file under way makes room for heads that aren't on the phone yet. The
+ * playing track's isn't wanted any more, so it couldn't go on after.
+ */
+function pauseForHeads(): void {
+  if (inFlight?.trackId === playingId || !mayFetch() || !nextHead()) return;
+  inFlight?.pause?.();
 }
 
 /**
@@ -618,6 +727,7 @@ async function streamAhead(): Promise<number> {
 
 /** Moves the track to the back of the eviction order. */
 export function markPlayed(trackId: string): void {
+  if (touchHead(trackId)) write();
   const file = snapshot.files[trackId];
   if (!file) return;
   commit({
@@ -675,8 +785,12 @@ export function clearAudioCache(): Promise<void> {
       deleteQuietly(fileFor(file.name));
       removed.push(id);
     }
+    for (const file of leaving.values()) deleteQuietly(fileFor(file.name));
+    leaving.clear();
+    headsLeft.clear();
+    const heads = dropHeads(headTracks().filter((id) => id !== playingId));
     commit({ files });
-    announce(removed);
+    announce([...removed, ...heads]);
   });
 }
 
@@ -691,6 +805,9 @@ export function forgetAudioCache(): Promise<void> {
       partFetched = null;
       unresumable.clear();
       wanted = [];
+      headsWanted = [];
+      headsLeft.clear();
+      leaving.clear();
       playingId = null;
       isPlaying = false;
       waitForNextTrack = false;
@@ -701,7 +818,7 @@ export function forgetAudioCache(): Promise<void> {
       knownBytes.clear();
       oversized.clear();
       lostFiles.clear();
-      const removed = Object.keys(snapshot.files);
+      const removed = [...Object.keys(snapshot.files), ...forgetHeads()];
       try {
         const directory = cacheDirectory();
         if (directory.exists) directory.delete();
@@ -722,11 +839,20 @@ function totalBytes(files: Record<string, CachedFile>): number {
 /**
  * Bring the cache under its size. The least recently played go first; then,
  * if what the player wants is too much on its own, the furthest ahead of it.
- * The track playing never goes: deleting it would break a seek.
+ * The track playing never goes: deleting it would break a seek. An original
+ * leaves its head behind.
  */
 function fitInCap(): void {
   const cap = getPlaybackSettings().cacheBytes;
-  let total = totalBytes(snapshot.files);
+  const headless = fitHeads(
+    headsWanted.map((track) => track.id),
+    playingId,
+  );
+  if (headless.length > 0) {
+    commitHeads();
+    announce(headless);
+  }
+  let total = totalBytes(snapshot.files) + allHeadBytes();
   if (total <= cap) return;
 
   const wantedOrder = new Map(wanted.map((track, index) => [track.id, index]));
@@ -747,7 +873,7 @@ function fitInCap(): void {
   const removed: string[] = [];
   for (const [id, file] of evictable) {
     if (total <= cap) break;
-    deleteQuietly(fileFor(file.name));
+    leaveHead(id, file);
     delete files[id];
     total -= file.bytes;
     removed.push(id);
@@ -757,12 +883,103 @@ function fitInCap(): void {
   announce(removed);
 }
 
+/** Deletes an evicted file, once its head is cut from it if it has one to give. */
+function leaveHead(id: string, file: CachedFile): void {
+  const { head, usedAt } = file;
+  if (head && holdsStream(head) && !failed.has(headKey({ id, head }))) {
+    leaving.set(id, file);
+    lastCut = lastCut.then(() => cutLeaving(id, file, head));
+    return;
+  }
+  deleteQuietly(fileFor(file.name));
+  if (head) headsLeft.set(id, { id, head, usedAt });
+}
+
+async function cutLeaving(
+  id: string,
+  file: CachedFile,
+  source: HeadSource,
+): Promise<void> {
+  // Cleared, or gone with the account, while it waited or was read.
+  const isLeaving = () => leaving.get(id) === file;
+  if (!isLeaving()) return;
+  const whole = fileFor(file.name);
+  try {
+    const head = await cutHead(
+      whole,
+      file.bytes,
+      source.duration,
+      file.fetchedAt ?? 0,
+    );
+    if (head) {
+      await keepHead({ id, head: source }, head, file.usedAt, isLeaving);
+    } else {
+      failed.add(headKey({ id, head: source }));
+    }
+  } catch {
+  } finally {
+    if (isLeaving()) {
+      leaving.delete(id);
+      deleteQuietly(whole);
+      // It can be wanted again already.
+      void fetchWanted();
+    }
+  }
+}
+
+async function keepHead(
+  track: HeadTrack,
+  head: DatedHead,
+  usedAt: number,
+  isWanted: () => boolean,
+): Promise<void> {
+  if (!isWanted()) return;
+  await storeHead(track.id, track.head, head, usedAt);
+  if (!isWanted()) {
+    dropHeads([track.id]);
+    return;
+  }
+  knownBytes.set(headKey(track), head.bytes.byteLength);
+  commitHeads();
+  fitInCap();
+  if (headBytes(track.id, track.head.copy) !== null) announce([track.id]);
+}
+
+/** The first track ahead without its file or head, if its head has room. */
+function nextHead(): HeadTrack | null {
+  // The playing track's is never evicted, so it takes room from the others.
+  let held =
+    playingId && !headsWanted.some((track) => track.id === playingId)
+      ? (headBytes(playingId) ?? 0)
+      : 0;
+  for (const track of headsWanted) {
+    if (hasOriginal(track.id)) continue;
+    const kept = headBytes(track.id, track.head.copy);
+    if (kept !== null) {
+      held += kept;
+      continue;
+    }
+    const key = headKey(track);
+    if (failed.has(key) || gaveUp.has(key) || leaving.has(track.id)) continue;
+    return held + (knownBytes.get(key) ?? 0) > headsCap() ? null : track;
+  }
+  return null;
+}
+
+function nextHeadLeft(): (HeadTrack & { usedAt: number }) | null {
+  for (const track of headsLeft.values()) {
+    const key = headKey(track);
+    if (!failed.has(key) && !gaveUp.has(key)) return track;
+  }
+  return null;
+}
+
 /**
  * The first wanted track that's neither on the phone nor refused. Null when
  * there's none, or when the next one wouldn't fit beside the ones before it.
  */
 function nextToFetch(): PrefetchTrack | null {
-  const cap = getPlaybackSettings().cacheBytes;
+  const cap = getPlaybackSettings().cacheBytes - allHeadBytes();
   const playingFile =
     playingId && !wanted.some((track) => track.id === playingId)
       ? snapshot.files[playingId]
@@ -776,6 +993,8 @@ function nextToFetch(): PrefetchTrack | null {
       continue;
     }
     if (failed.has(track.id) || gaveUp.has(track.id)) continue;
+    // Its last file is still there, under the name the next would take.
+    if (leaving.has(track.id)) return null;
     if (held + (knownBytes.get(track.id) ?? 0) > cap) return null;
     return track;
   }
@@ -787,8 +1006,32 @@ function mayFetch(): boolean {
 }
 
 /**
- * One file at a time, in the order the player will want them, each once the
- * playing song's stream has enough ahead of it.
+ * The next fetch, and the seconds the playing song's stream needs ahead first:
+ * the heads of the tracks up next, then whole files, then the heads of evicted
+ * tracks.
+ */
+function nextFetch(): { buffer: number; run: () => Promise<void> } | null {
+  const head = nextHead();
+  if (head) {
+    return {
+      buffer: BUFFER_TO_FETCH_HEAD_S,
+      run: () => fetchTrackHead(head, Date.now()),
+    };
+  }
+  const track = nextToFetch();
+  if (track) return { buffer: BUFFER_TO_FETCH_S, run: () => fetchFile(track) };
+  const left = nextHeadLeft();
+  return (
+    left && {
+      buffer: BUFFER_TO_FETCH_S,
+      run: () => fetchTrackHead(left, left.usedAt),
+    }
+  );
+}
+
+/**
+ * One at a time, in the order the player will want them, each once the playing
+ * song's stream has enough ahead of it.
  */
 async function fetchWanted(): Promise<void> {
   if (pumping) return;
@@ -796,15 +1039,16 @@ async function fetchWanted(): Promise<void> {
   try {
     await load();
     await downloadHoldKnown();
-    while (mayFetch() && nextToFetch()) {
-      if ((await streamAhead()) < BUFFER_TO_FETCH_S) {
+    while (mayFetch() && nextFetch()) {
+      const ahead = await streamAhead();
+      // Asked again: the window can change while the buffer is read.
+      const next = mayFetch() ? nextFetch() : null;
+      if (!next) break;
+      if (ahead < next.buffer) {
         await delay(BUFFER_CHECK_MS);
         continue;
       }
-      // Asked again: the window can change while the buffer is read.
-      const next = mayFetch() ? nextToFetch() : null;
-      if (!next) break;
-      await fetchFile(next);
+      await next.run();
     }
   } catch {
   } finally {
@@ -814,6 +1058,44 @@ async function fetchWanted(): Promise<void> {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchTrackHead(track: HeadTrack, usedAt: number): Promise<void> {
+  const key = headKey(track);
+  const controller = new AbortController();
+  const download = {
+    trackId: track.id,
+    quality: key,
+    cancel: () => controller.abort(),
+    cancelled: false,
+  };
+  inFlight = download;
+  try {
+    const head = await fetchHead(track.head, controller.signal, async () => {
+      while (
+        !download.cancelled &&
+        (await streamAhead()) < BUFFER_TO_FETCH_HEAD_S
+      ) {
+        await delay(BUFFER_CHECK_MS);
+      }
+    });
+    if (download.cancelled) return;
+    attempts.delete(key);
+    if (head) {
+      await keepHead(track, head, usedAt, () => !download.cancelled);
+    } else {
+      failed.add(key);
+    }
+    if (!download.cancelled) headsLeft.delete(track.id);
+  } catch (error) {
+    if (download.cancelled) return;
+    const status = httpStatusOf(error);
+    if (status === 401) await afterFailure(key, status);
+    // Not tried again before the player moves on: whole files are waiting.
+    else if (downloadHold() === null) gaveUp.add(key);
+  } finally {
+    if (inFlight === download) inFlight = null;
+  }
 }
 
 async function fetchFile(track: PrefetchTrack): Promise<void> {
@@ -879,6 +1161,13 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
   const keptBefore = earlier?.bytes ?? 0;
   let received = keptBefore;
   const checkStream = pauseWhenStreamRunsShort(track.id, () => task);
+  let headsWait = false;
+  const pause = () => {
+    headsWait = true;
+    // With nothing received yet there would be nothing to go on from.
+    if (received === 0 || unresumable.has(track.id)) return;
+    if (task.state === "active") void task.pauseAsync().catch(() => {});
+  };
   // Android resumes with a bare Range request, so If-Range has Aurral send the
   // whole file instead when it changed after the first try. iOS resumes as its
   // resume data says, validators included.
@@ -898,6 +1187,7 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
       // means the server sent it from its start.
       if (bytesWritten < keptBefore) unresumable.add(track.id);
       received = bytesWritten;
+      if (headsWait) pause();
       checkStream();
     },
   };
@@ -915,6 +1205,7 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
   const download = {
     trackId: track.id,
     cancel: () => task.cancel(),
+    pause,
     cancelled: false,
   };
   inFlight = download;
@@ -927,7 +1218,7 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
       return;
     }
     if (!downloaded) {
-      // Stopped for the stream: the loop waits for it, then goes on from here.
+      // Stopped for the stream or for heads: the loop goes on from here after.
       const kept = keepPartFetched(
         track.id,
         name,
@@ -946,7 +1237,12 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
       return;
     }
     knownBytes.set(track.id, bytes);
-    storeFile(track.id, { name: storedName, bytes, usedAt: Date.now() });
+    storeFile(track.id, {
+      name: storedName,
+      bytes,
+      usedAt: Date.now(),
+      ...(track.head ? { head: track.head, fetchedAt: firstTryAt } : {}),
+    });
   } catch (error) {
     if (download.cancelled) {
       deleteQuietly(destination);
@@ -1107,7 +1403,7 @@ const getSnapshot = () => snapshot;
 /** Bytes the fetched-ahead audio takes on the phone. */
 export function useCachedBytes(): number {
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  return useMemo(() => totalBytes(state.files), [state]);
+  return useMemo(() => totalBytes(state.files) + allHeadBytes(), [state]);
 }
 
 /** True while a track's fetched file is on the phone. */
@@ -1116,20 +1412,25 @@ export function useIsTrackCached(trackId: string): boolean {
   return useSyncExternalStore(subscribe, getCached, getCached);
 }
 
-function parseRecord(raw: string | null): Record<string, CachedFile> {
-  if (!raw) return {};
+function parseRecord(raw: string | null): {
+  files: Record<string, CachedFile>;
+  heads?: unknown;
+} {
+  if (!raw) return { files: {} };
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || parsed.version !== RECORD_VERSION) return {};
+    if (!isRecord(parsed) || parsed.version !== RECORD_VERSION) {
+      return { files: {} };
+    }
     const files: Record<string, CachedFile> = {};
     if (isRecord(parsed.files)) {
       for (const [id, file] of Object.entries(parsed.files)) {
         if (isCachedFile(file)) files[id] = file;
       }
     }
-    return files;
+    return { files, heads: parsed.heads };
   } catch {
-    return {};
+    return { files: {} };
   }
 }
 
@@ -1139,6 +1440,8 @@ function isCachedFile(value: unknown): value is CachedFile {
     typeof value.name === "string" &&
     typeof value.bytes === "number" &&
     typeof value.usedAt === "number" &&
+    (value.head === undefined || isHeadSource(value.head)) &&
+    (value.fetchedAt === undefined || typeof value.fetchedAt === "number") &&
     (value.transcode === undefined ||
       (isRecord(value.transcode) &&
         typeof value.transcode.format === "string" &&
