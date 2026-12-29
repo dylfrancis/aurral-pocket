@@ -337,9 +337,15 @@ extension TrackPlayerCore {
     // Sync currentTrackIndex to the track's actual position after a playlist mutation
     // (e.g. reorder). Without this, the remaining-tracks slice uses the stale index,
     // causing wrong tracks to play after skip/next.
+    var index = currentTrackIndex
     if currentTemporaryType == .none,
       let newIndex = currentTrackIndexOf(playingTrackId, from: currentTrackIndex) {
-      currentTrackIndex = newIndex
+      index = newIndex
+      // A song the player only just moved to is for currentItemDidChange: with the index already
+      // there, it wouldn't tell the app of the change.
+      if currentItem === lastHandledItem || playingTrackId == lastCurrentItemTrackId {
+        currentTrackIndex = newIndex
+      }
     }
 
     // Build the desired upcoming track list
@@ -368,12 +374,12 @@ extension TrackPlayerCore {
       newQueueTracks.append(contentsOf: upNextQueue)
     }
 
-    if currentTrackIndex + 1 < currentTracks.count {
-      newQueueTracks.append(contentsOf: currentTracks[(currentTrackIndex + 1)...])
+    if index + 1 < currentTracks.count {
+      newQueueTracks.append(contentsOf: currentTracks[(index + 1)...])
     }
 
-    if currentRepeatMode == .playlist, currentTrackIndex > 0, currentTrackIndex <= currentTracks.count {
-      newQueueTracks.append(contentsOf: currentTracks[0..<currentTrackIndex])
+    if currentRepeatMode == .playlist, index > 0, index <= currentTracks.count {
+      newQueueTracks.append(contentsOf: currentTracks[0..<index])
     }
 
     if currentRepeatMode == .track, !skipRepeatCopy {
@@ -618,7 +624,7 @@ extension TrackPlayerCore {
     // publishes assets into `preloadedAssets` once every key has finished loading, so a
     // reused preloaded asset has nothing in flight either.
     EqualizerCore.shared.applyAudioMix(to: item)
-    if isReplaceableFile(track) { watchWhileQueued(item) }
+    watchWhileQueued(item)
 
     return item
   }

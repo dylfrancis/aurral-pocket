@@ -32,9 +32,8 @@ class TrackPlayerCore: NSObject {
     static let queueWindowSize: Int = 4
     // Stall & failure recovery
     static let maxFailedItemRetries: Int = 3
+    static let maxFailedSongsInARow: Int = 3
     static let failedItemRetryDelay: TimeInterval = 2.0
-    /// How long iOS gets to move on from a finished song by itself.
-    static let endOfSongGrace: TimeInterval = 0.5
     /// How long a waiting item may go without receiving any media before it is recreated.
     /// Each window in which media arrives re-arms it, so a slow download is never cut off.
     static let stallWatchdogDelay: TimeInterval = 20.0
@@ -138,6 +137,10 @@ class TrackPlayerCore: NSObject {
   internal var flowingSince: Date?
   // Per-track retry budget for recreating AVPlayerItems that hit status == .failed.
   internal var failedItemRetryCounts: [String: Int] = [:]
+  /// Songs passed over since audio last played, see passOverFailedSong.
+  internal var failedSongsInARow = 0
+  /// The failed item last dealt with: its observer and its turn can both report it.
+  internal weak var handledFailedItem: AVPlayerItem?
   // Players replaced after failing since playback last actually ran (see replaceFailedPlayer).
   internal var failedPlayerReplacements = 0
   // A seek waiting for its item to reach .readyToPlay (see seekInternal).
@@ -449,7 +452,7 @@ extension AVPlayerItem {
     set { objc_setAssociatedObject(self, &trackIdKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
   }
 
-  /// Watches a queued file for as long as its item lives. See watchWhileQueued.
+  /// Lives as long as the item. See watchWhileQueued.
   var queuedFailureObserver: NSKeyValueObservation? {
     get { objc_getAssociatedObject(self, &queuedFailureObserverKey) as? NSKeyValueObservation }
     set { objc_setAssociatedObject(self, &queuedFailureObserverKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }

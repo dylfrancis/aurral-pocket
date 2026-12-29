@@ -213,10 +213,13 @@ extension TrackPlayerCore {
     // interruption flag so a missed AVAudioSession `.ended` can't permanently
     // wedge recovery off.
     self.isInterrupted = false
-    // A converted stream that failed comes back where it stopped, as a new stream.
-    let restartedFailedStream =
-      player?.currentItem?.status == .failed && restartStream(at: lastKnownPosition, reason: "play on failed item")
-    if restartedFailedStream || restartStreamAfterLongPause() {
+    failedSongsInARow = 0
+    // A song that failed comes back where it stopped, and a converted stream as a new one.
+    let restartedFailedSong =
+      player?.currentItem?.status == .failed
+      && (restartStream(at: lastKnownPosition, reason: "play on failed item")
+        || getCurrentTrack().map { reload($0, at: lastKnownPosition) } ?? false)
+    if restartedFailedSong || restartStreamAfterLongPause() {
       playerQueue.asyncAfter(deadline: .now() + Constants.stateChangeDelay) { [weak self] in
         self?.emitStateChange()
       }

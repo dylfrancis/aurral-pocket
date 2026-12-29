@@ -131,6 +131,7 @@ extension TrackPlayerCore {
     }
 
     refundRetriesOncePlayingOn(player, currentItem)
+    if audioFlows(player) { failedSongsInARow = 0 }
     updateActionAtItemEnd()
 
     let position = reportedPosition(of: currentItem)
@@ -257,27 +258,17 @@ extension TrackPlayerCore {
     // The player paused on the finished item; the next one waits at its start
     if sleeps, let player, player.currentItem === finishedItem { player.advanceToNextItem() }
 
-    // 3. Normal advance via actionAtItemEnd = .advance
-    passOverFailedNextSong(after: finishedItem)
+    // 3. Normal advance via actionAtItemEnd = .advance. A player held at the end moves on from here
+    // (updateActionAtItemEnd).
+    if intendedToPlay, let player, player.currentItem === finishedItem,
+      player.actionAtItemEnd == .pause, player.items().count > 1 {
+      player.advanceToNextItem()
+      player.rate = Float(currentPlaybackSpeed)
+    }
     if let player = player {
       NitroPlayerLogger.log("TrackPlayerCore", "📋 Remaining items in queue: \(player.items().count)")
     }
     checkUpcomingTracksForUrls(lookahead: lookaheadCount)
-  }
-
-  /// iOS moves on past a next song that failed, within milliseconds, but not when it failed while the
-  /// player was held (updateActionAtItemEnd). Moving on at once would race it and skip a good song.
-  private func passOverFailedNextSong(after finishedItem: AVPlayerItem) {
-    playerQueue.asyncAfter(deadline: .now() + Constants.endOfSongGrace) { [weak self] in
-      guard let self, let player = self.player, self.intendedToPlay, !self.isCasting,
-        player.currentItem === finishedItem, player.actionAtItemEnd == .advance
-      else { return }
-      let failed = player.items().dropFirst().prefix { $0.status == .failed }
-      guard !failed.isEmpty else { return }
-      NitroPlayerLogger.note("next song failed while held, passing over count=\(failed.count)")
-      failed.forEach(player.remove)
-      player.advanceToNextItem()
-    }
   }
 
   @objc func playerItemFailedToPlayToEndTime(_ notification: Notification) {
@@ -501,7 +492,10 @@ extension TrackPlayerCore {
     let isSelfInitiated = selfInitiatedItemChange
     selfInitiatedItemChange = false
 
-    if !isRecoveryReplace {
+    // Emptying the player for a new item can run this twice for that item.
+    let isSameItem = player?.currentItem != nil && player?.currentItem === lastHandledItem
+
+    if !isRecoveryReplace && !isSameItem {
       // The player can drop an item that fails partway through. Its track is still the current
       // one, so the rebuild that follows picks up from here, not from the top.
       if player?.currentItem == nil, let trackId = lastCurrentItemTrackId,
@@ -578,7 +572,6 @@ extension TrackPlayerCore {
       && currentItem.trackId == lastCurrentItemTrackId
     let previousItemTrackId = lastCurrentItemTrackId
     lastCurrentItemTrackId = currentItem.trackId
-    let isSameItem = currentItem === lastHandledItem
     lastHandledItem = currentItem
 
     #if DEBUG
@@ -747,6 +740,7 @@ extension TrackPlayerCore {
           // only on a genuine track change (currentItemDidChange) or a real network
           // restore (handleNetworkRestored).
           self?.setupBoundaryTimeObserver()
+          self?.updateActionAtItemEnd()
           if let position = self?.takePendingSeek(for: item) { self?.seekInternal(position: position) }
           // Update now playing info now that duration is available (captured on playerQueue)
           self?.refreshMediaSession()
@@ -761,10 +755,10 @@ extension TrackPlayerCore {
       }
     }
     currentItemObservers.append(statusObserver)
-    // The observer only sees changes. A file that failed while it waited its turn is left to the app
-    // once it has heard of the move to it.
-    if item.status == .failed, item.trackId.flatMap(findTrackById).map(isReplaceableFile) == true {
-      playerQueue.async { [weak self] in self?.recoverFailedItem(item) }
+    // The observer only sees changes. An item that failed while it waited its turn is dealt with once
+    // the app has heard of the move to it.
+    if item.status == .failed {
+      playerQueue.async { [weak self] in self?.recoverFailedItem(item, failedInQueue: true) }
     }
     // Likewise, a seek waiting for an item that is already ready runs now
     if item.status == .readyToPlay, let position = takePendingSeek(for: item) { seekInternal(position: position) }

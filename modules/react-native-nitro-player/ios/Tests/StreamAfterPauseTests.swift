@@ -54,7 +54,7 @@ final class StreamAfterPauseTests: XCTestCase {
 
   func testAnOriginalPlaysOnAfterALongPause() {
     onPlayerQueue {
-      let before = self.load(converted: false, at: 0)
+      let before = self.loadReadyStream(converted: false, at: 0)
       self.pausedLongAgo()
       self.core.playInternal()
 
@@ -251,10 +251,10 @@ final class StreamAfterPauseTests: XCTestCase {
     wait(for: [met], timeout: 10)
   }
 
-  /// Puts a paused converted stream on the player that says it has loaded, `position` seconds in.
+  /// Puts a paused stream on the player that says it has loaded, `position` seconds in.
   @discardableResult
-  private func loadReadyStream(at position: Double) -> AVPlayerItem {
-    let track = addTrack(converted: true)
+  private func loadReadyStream(converted: Bool = true, at position: Double) -> AVPlayerItem {
+    let track = addTrack(converted: converted)
     let asset = AVURLAsset(url: URL(string: "silent-server://song")!)
     asset.resourceLoader.setDelegate(silentServer, queue: .global())
     let item = LoadedItem(asset: asset)
