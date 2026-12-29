@@ -9,7 +9,7 @@ import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { NoHeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import { AppIcon } from "@/components/ui/AppIcon";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { IconButton } from "@/components/ui/IconButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
@@ -544,7 +544,8 @@ function FlowPage({
 
 function EditButton({ name, onPress }: { name: string; onPress: () => void }) {
   return (
-    <CircleButton
+    <IconButton
+      variant="tinted"
       icon="edit"
       size={PLAY_ROW_HEIGHT}
       accessibilityLabel={`Edit ${name}`}

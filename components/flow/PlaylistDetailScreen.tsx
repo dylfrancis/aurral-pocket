@@ -10,7 +10,7 @@ import {
   ARTWORK_SHADOW,
   usePlayerColors,
 } from "@/components/player/player-colors";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { IconButton } from "@/components/ui/IconButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
@@ -467,7 +467,8 @@ function PlaylistPage({
               onPlay={() => void playAll()}
               onShuffle={() => void shuffle()}
             >
-              <CircleButton
+              <IconButton
+                variant="tinted"
                 icon="edit"
                 size={PLAY_ROW_HEIGHT}
                 accessibilityLabel={`Edit ${playlist.name}`}

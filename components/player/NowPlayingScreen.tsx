@@ -66,6 +66,7 @@ import type {
   TrackMenuAction,
   TrackMenuActionId,
 } from "@/components/player/track-menu-types";
+import { IconButton } from "@/components/ui/IconButton";
 import { MarqueeText } from "@/components/ui/MarqueeText";
 import { PreviewTag } from "@/components/ui/PreviewTag";
 import { SongMarks } from "@/components/library/SongMarks";
@@ -78,7 +79,7 @@ import { useIsTrackSaved } from "@/lib/offline/saved-library";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
-import { Fonts, Radius } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { useLyricsOpen } from "@/contexts/now-playing-context";
 import { useAddTrackToLibrary } from "@/hooks/library/use-add-track-to-library";
 import { jobLibraryRequest } from "@/lib/library-downloads";
@@ -152,6 +153,8 @@ const SWAP_FADE = FadeIn.duration(200);
 const TINT_FADE_STOPS = [0.3, 0.72] as const;
 const PLAY_SIZE = 56;
 const SKIP_SIZE = 40;
+const MODE_SIZE = 28;
+// An SF Symbol carries its own padding, so iOS draws it smaller in the same box.
 const MODE_ICON_SIZE = IS_IOS ? 24 : 28;
 const PRESS_FEEDBACK_TRANSITION = {
   transitionProperty: ["opacity", "transform"],
@@ -657,19 +660,15 @@ export function NowPlayingScreen() {
                 </View>
                 <Scrubber />
                 <View style={styles.transport}>
-                  <Pressable
-                    onPress={() => setShuffle(!modes.shuffle)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: modes.shuffle }}
-                    accessibilityLabel="Shuffle"
-                    style={styles.modeButton}
-                  >
-                    <AppIcon
-                      name="shuffle"
-                      size={MODE_ICON_SIZE}
+                  <View>
+                    <IconButton
+                      icon="shuffle"
+                      size={MODE_SIZE}
+                      iconSize={MODE_ICON_SIZE}
                       color={modes.shuffle ? colors.brand : colors.subtle}
-                      style={styles.modeSymbol}
+                      accessibilityLabel="Shuffle"
+                      accessibilityState={{ selected: modes.shuffle }}
+                      onPress={() => setShuffle(!modes.shuffle)}
                     />
                     {modes.shuffle && (
                       <View
@@ -679,7 +678,7 @@ export function NowPlayingScreen() {
                         ]}
                       />
                     )}
-                  </Pressable>
+                  </View>
                   <TransportButton
                     icon="previous"
                     size={SKIP_SIZE}
@@ -698,24 +697,19 @@ export function NowPlayingScreen() {
                     label="Next track"
                     onPress={() => next()}
                   />
-                  <Pressable
+                  <IconButton
+                    icon={modes.repeat === "one" ? "repeatOne" : "repeat"}
+                    size={MODE_SIZE}
+                    iconSize={MODE_ICON_SIZE}
+                    color={
+                      modes.repeat === "off" ? colors.subtle : colors.brand
+                    }
+                    accessibilityLabel={`Repeat: ${modes.repeat}`}
+                    accessibilityState={{ selected: modes.repeat !== "off" }}
                     onPress={() =>
                       setRepeatMode(NEXT_REPEAT_MODE[modes.repeat])
                     }
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: modes.repeat !== "off" }}
-                    accessibilityLabel={`Repeat: ${modes.repeat}`}
-                  >
-                    <AppIcon
-                      name={modes.repeat === "one" ? "repeatOne" : "repeat"}
-                      size={MODE_ICON_SIZE}
-                      color={
-                        modes.repeat === "off" ? colors.subtle : colors.brand
-                      }
-                      style={styles.modeSymbol}
-                    />
-                  </Pressable>
+                  />
                 </View>
                 <View style={styles.toolbar}>
                   <OutputButton
@@ -739,56 +733,39 @@ export function NowPlayingScreen() {
                       fill={colors.separator}
                     />
                   )}
-                  <Pressable
+                  <IconButton
+                    icon="lyrics"
+                    size={44}
+                    iconSize={24}
+                    color={showLyrics ? tint : colors.text}
+                    accessibilityLabel="Lyrics"
+                    accessibilityState={{ selected: showLyrics }}
+                    disabled={!lyrics.available}
+                    hitSlop={4}
                     onPress={() => {
                       setShowQueue(false);
                       setLyricsOpen(!lyricsOpen);
                     }}
-                    disabled={!lyrics.available}
+                    style={
+                      showLyrics && { backgroundColor: colors.selectedFill }
+                    }
+                  />
+                  <IconButton
+                    icon="queue"
+                    size={44}
+                    iconSize={24}
+                    color={showQueue ? tint : colors.text}
+                    accessibilityLabel="Queue"
+                    accessibilityState={{ selected: showQueue }}
                     hitSlop={4}
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      selected: showLyrics,
-                      disabled: !lyrics.available,
-                    }}
-                    accessibilityLabel="Lyrics"
-                    style={[
-                      styles.toolbarButton,
-                      showLyrics && { backgroundColor: colors.selectedFill },
-                    ]}
-                  >
-                    <AppIcon
-                      name="lyrics"
-                      size={24}
-                      color={
-                        !lyrics.available
-                          ? colors.faint
-                          : showLyrics
-                            ? tint
-                            : colors.text
-                      }
-                    />
-                  </Pressable>
-                  <Pressable
                     onPress={() => {
                       setLyricsOpen(false);
                       setShowQueue((shown) => !shown);
                     }}
-                    hitSlop={4}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: showQueue }}
-                    accessibilityLabel="Queue"
-                    style={[
-                      styles.toolbarButton,
-                      showQueue && { backgroundColor: colors.selectedFill },
-                    ]}
-                  >
-                    <AppIcon
-                      name="queue"
-                      size={24}
-                      color={showQueue ? tint : colors.text}
-                    />
-                  </Pressable>
+                    style={
+                      showQueue && { backgroundColor: colors.selectedFill }
+                    }
+                  />
                 </View>
               </View>
             </GestureDetector>
@@ -1109,25 +1086,20 @@ function FavoriteButton({
     : isFavoriteOnServer;
 
   return (
-    <Pressable
-      onPress={() => {
-        if (isCheckingFavorite || toggleFavorite.isPending) return;
-        toggleFavorite.mutate({ ...favorite, starred: !isFavorite });
-      }}
-      hitSlop={8}
-      accessibilityRole="button"
+    <IconButton
+      icon={isFavorite ? "favorited" : "favorite"}
+      size={26}
+      color={colors.text}
       accessibilityLabel={
         isFavorite
           ? `Remove ${trackTitle} from favorites`
           : `Add ${trackTitle} to favorites`
       }
-    >
-      <AppIcon
-        name={isFavorite ? "favorited" : "favorite"}
-        size={26}
-        color={colors.text}
-      />
-    </Pressable>
+      onPress={() => {
+        if (isCheckingFavorite || toggleFavorite.isPending) return;
+        toggleFavorite.mutate({ ...favorite, starred: !isFavorite });
+      }}
+    />
   );
 }
 
@@ -1258,16 +1230,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 8,
   },
-  modeButton: {
-    alignItems: "center",
-  },
-  // An SF Symbol carries its own padding, so iOS draws it smaller in the
-  // same 28 pt box.
-  modeSymbol: IS_IOS ? { margin: 2 } : {},
   // Out of the flow, so the row doesn't shift when it appears.
   modeDot: {
     position: "absolute",
     bottom: -8,
+    alignSelf: "center",
+    pointerEvents: "none",
     width: 5,
     height: 5,
     borderRadius: 2.5,
@@ -1287,13 +1255,6 @@ const styles = StyleSheet.create({
   },
   toolbarSpacer: {
     flex: 1,
-  },
-  toolbarButton: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.round,
-    alignItems: "center",
-    justifyContent: "center",
   },
   art: {
     position: "absolute",

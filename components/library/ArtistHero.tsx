@@ -13,7 +13,7 @@ import Animated, {
 import { LinearGradient } from "expo-linear-gradient";
 import { PhotoStatusBar } from "@/components/artist/PhotoStatusBar";
 import { AppIcon } from "@/components/ui/AppIcon";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { IconButton } from "@/components/ui/IconButton";
 import {
   ActionPill,
   PLAY_ROW_HEIGHT,
@@ -234,7 +234,8 @@ export function ArtistHero({
               onShuffle={play.onShuffle}
             >
               {favorite ? (
-                <CircleButton
+                <IconButton
+                  variant="tinted"
                   icon={favorite.active ? "favorited" : "favorite"}
                   size={PLAY_ROW_HEIGHT}
                   accessibilityLabel={

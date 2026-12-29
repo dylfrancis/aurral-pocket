@@ -1,7 +1,7 @@
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import type { CloseThen } from "@/components/ui/AppSheet";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { IconButton } from "@/components/ui/IconButton";
 import { SheetAction } from "@/components/ui/SheetAction";
 import { useSongAdd } from "@/hooks/library/use-add-track-to-library";
 import { useColors } from "@/hooks/use-colors";
@@ -51,16 +51,14 @@ export const AddToLibraryButton = React.memo(function AddToLibraryButton({
     );
   }
   return (
-    <Pressable
-      onPress={add}
-      // Rows can be only 40pt tall, so the button borrows the space around it.
-      hitSlop={6}
-      accessibilityRole="button"
+    <IconButton
+      icon="addToLibrary"
+      size={TARGET_SIZE}
+      iconSize={ICON_SIZE}
+      color={colors.brand}
       accessibilityLabel={`Add ${title} to Library`}
-      style={({ pressed }) => [styles.target, { opacity: pressed ? 0.5 : 1 }]}
-    >
-      <AppIcon name="addToLibrary" size={ICON_SIZE} color={colors.brand} />
-    </Pressable>
+      onPress={add}
+    />
   );
 });
 

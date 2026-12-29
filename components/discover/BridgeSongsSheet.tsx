@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/AppSheet";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { MEDIA_ROW_PADDING, MediaRow } from "@/components/ui/MediaRow";
 import { NativeSlider } from "@/components/ui/NativeSlider";
 import { SearchField } from "@/components/ui/SearchField";
@@ -447,14 +448,15 @@ export function BridgeSongsSheet({ onDismiss }: { onDismiss: () => void }) {
           <ChooseRow end="start" onPress={() => setEditing("start")} />
         )}
         {start && end ? (
-          <Pressable
-            accessibilityRole="button"
+          <IconButton
+            icon="swapSongs"
+            size={32}
+            iconSize={20}
+            color={colors.brand}
             accessibilityLabel="Swap songs"
             onPress={() => build(end, start)}
             style={styles.swap}
-          >
-            <AppIcon name="swapSongs" size={20} color={colors.brand} />
-          </Pressable>
+          />
         ) : null}
         <Text
           variant="caption"
@@ -544,7 +546,6 @@ const styles = StyleSheet.create({
   },
   swap: {
     alignSelf: "center",
-    padding: 6,
   },
   status: {
     paddingVertical: 20,

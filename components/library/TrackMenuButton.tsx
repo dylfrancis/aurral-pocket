@@ -1,9 +1,5 @@
-import { Pressable, StyleSheet } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { IconButton } from "@/components/ui/IconButton";
 import { useColors } from "@/hooks/use-colors";
-
-const ICON_SIZE = 18;
-const LEADING_SPACE = 4;
 
 export function TrackMenuButton({
   trackName,
@@ -15,22 +11,13 @@ export function TrackMenuButton({
   const colors = useColors();
 
   return (
-    <Pressable
-      onPress={onPress}
-      // Track rows can be only 40pt tall, so the button borrows the space
-      // around it to reach a tappable size.
-      hitSlop={12}
-      accessibilityRole="button"
+    <IconButton
+      icon="more"
+      size={18}
+      color={colors.subtle}
       accessibilityLabel={`More actions for ${trackName}`}
-      style={({ pressed }) => [styles.button, { opacity: pressed ? 0.5 : 1 }]}
-    >
-      <AppIcon name="more" size={ICON_SIZE} color={colors.subtle} />
-    </Pressable>
+      onPress={onPress}
+      style={{ marginLeft: 4 }}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    paddingLeft: LEADING_SPACE,
-  },
-});

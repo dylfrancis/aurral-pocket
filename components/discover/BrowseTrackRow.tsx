@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { IconButton } from "@/components/ui/IconButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
@@ -150,23 +150,17 @@ function DownloadButton({
   }
   const queued = state === "queued";
   return (
-    <Pressable
-      accessibilityRole="button"
+    <IconButton
+      icon={queued ? "time" : "download"}
+      size={32}
+      iconSize={22}
+      color={queued ? undefined : colors.brand}
       accessibilityLabel={
         queued ? `${trackName} is downloading` : `Download ${trackName}`
       }
-      accessibilityState={{ disabled: queued }}
       disabled={queued}
-      hitSlop={8}
       onPress={onPress}
-      style={({ pressed }) => [styles.download, { opacity: pressed ? 0.5 : 1 }]}
-    >
-      <AppIcon
-        name={queued ? "time" : "download"}
-        size={22}
-        color={queued ? colors.subtle : colors.brand}
-      />
-    </Pressable>
+    />
   );
 }
 

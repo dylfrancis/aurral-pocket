@@ -11,7 +11,7 @@ import {
   TrackActionsSheet,
   useTrackActions,
 } from "@/components/library/TrackActionsSheet";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { IconButton } from "@/components/ui/IconButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
@@ -235,7 +235,8 @@ export function EditorialPlaylistScreen() {
               {/* Someone who can't save playlists gets Play and Shuffle
                   pills. */}
               {!hasPlaylistAccess ? null : libraryPlaylistId ? (
-                <CircleButton
+                <IconButton
+                  variant="tinted"
                   icon="openInLibrary"
                   size={PLAY_ROW_HEIGHT}
                   accessibilityLabel={`Open ${name} in your Library`}
@@ -244,7 +245,8 @@ export function EditorialPlaylistScreen() {
               ) : (
                 // Only a loaded playlist says whether this makes a second
                 // copy.
-                <CircleButton
+                <IconButton
+                  variant="tinted"
                   icon="addToLibrary"
                   size={PLAY_ROW_HEIGHT}
                   accessibilityLabel={`Add ${name} to your Library`}

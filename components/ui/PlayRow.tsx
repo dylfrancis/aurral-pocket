@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { IconButton } from "@/components/ui/IconButton";
 import { Text } from "@/components/ui/Text";
 import type { IconKey } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
@@ -27,7 +27,7 @@ export function PlayRow({
   wide = false,
   ...play
 }: PlayProps & {
-  /** The page's own action: a CircleButton the size of the row. */
+  /** The page's own action: a tinted IconButton the size of the row. */
   children?: ReactNode;
   /** Runs to the page's margins, for a page whose title starts at the left. */
   wide?: boolean;
@@ -56,7 +56,8 @@ export function PlayRow({
 
   return (
     <View style={[styles.row, styles.circles]}>
-      <CircleButton
+      <IconButton
+        variant="tinted"
         icon="shuffle"
         size={PLAY_ROW_HEIGHT}
         accessibilityLabel={`Shuffle ${title}`}

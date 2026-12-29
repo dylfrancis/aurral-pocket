@@ -21,7 +21,7 @@ import {
   ARTWORK_SHADOW,
   usePlayerColors,
 } from "@/components/player/player-colors";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { IconButton } from "@/components/ui/IconButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { Text } from "@/components/ui/Text";
@@ -931,7 +931,8 @@ export function AlbumDetailScreen() {
             {/* Shows while the album loads, so the heart doesn't pop in. An
                 album that can't be favorited gets Play and Shuffle pills. */}
             {albumLoading || album?.identityKey ? (
-              <CircleButton
+              <IconButton
+                variant="tinted"
                 icon={isFavorite ? "favorited" : "favorite"}
                 size={PLAY_ROW_HEIGHT}
                 accessibilityLabel={

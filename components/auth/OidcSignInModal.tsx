@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Pressable,
   StyleSheet,
   View,
 } from "react-native";
@@ -25,6 +24,7 @@ import type {
 } from "react-native-webview/lib/WebViewTypes";
 
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { Text } from "@/components/ui/Text";
 import { exchangeOidcCode } from "@/lib/api/auth";
 import {
@@ -401,15 +401,14 @@ function OidcSignInFlow({
     >
       <View style={[styles.header, { borderBottomColor: colors.separator }]}>
         <Text variant="body">Sign In</Text>
-        <Pressable
-          onPress={onClose}
-          hitSlop={12}
-          accessibilityRole="button"
+        <IconButton
+          icon="close"
+          size={24}
+          color={colors.icon}
           accessibilityLabel="Close sign-in"
+          onPress={onClose}
           testID="oidc-close"
-        >
-          <AppIcon name="close" size={24} color={colors.icon} />
-        </Pressable>
+        />
       </View>
 
       {error ? (
