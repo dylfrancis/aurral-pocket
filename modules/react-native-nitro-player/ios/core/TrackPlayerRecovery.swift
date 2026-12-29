@@ -18,6 +18,11 @@ extension TrackPlayerCore {
     (track.extraPayload?.toDictionary()["pocketFailsToApp"] as? Bool) == true
   }
 
+  /// A file the app has another source for, such as one it fetched ahead.
+  func isReplaceableFile(_ track: TrackItem) -> Bool {
+    track.url.hasPrefix("/") && failsToApp(track)
+  }
+
   /// A file that won't open fails while it waits in the queue, and iOS steps over it when its turn
   /// comes. Asked now, the app has time to put another source in its place.
   func watchWhileQueued(_ item: AVPlayerItem) {
@@ -61,10 +66,10 @@ extension TrackPlayerCore {
     // past the end of its audio, which no retry from here can tell from a bad connection. The app
     // can ask the server, so it hears now, not after the retries.
     // Nor does a retry help a track the app has another source for. A file has no connection to blame.
-    let isFile = track.url.hasPrefix("/")
-    let streamNeverStarted = !isFile && item.loadedTimeRanges.isEmpty && lastPathStatus == .satisfied
+    let isFile = isReplaceableFile(track)
+    let streamNeverStarted = item.loadedTimeRanges.isEmpty && lastPathStatus == .satisfied
     if countsAgainstRetryBudget,
-      (isFile && failsToApp(track))
+      isFile
         || (streamNeverStarted
           && ((item.streamOffset > 0 && seeksByTimeOffset(track)) || failsToApp(track))) {
       NitroPlayerLogger.note(

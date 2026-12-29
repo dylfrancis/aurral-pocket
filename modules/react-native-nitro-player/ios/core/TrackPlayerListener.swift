@@ -502,8 +502,11 @@ extension TrackPlayerCore {
       lastKnownPosition = 0
       // A new track is not a stall recovery — drop any stale flag from the old item.
       isRecoveringFromStall = false
-      // Fresh failure-retry and stall-watchdog budgets for the new track.
-      failedItemRetryCounts.removeAll()
+      // Fresh failure-retry and stall-watchdog budgets for the new track. The player drops a queue's
+      // last song when it fails, and the app's answer puts it back: that's still the same song.
+      if let trackId = player?.currentItem?.trackId {
+        failedItemRetryCounts = failedItemRetryCounts.filter { $0.key == trackId }
+      }
       stallWatchdogRecoveries = 0
     }
 
@@ -742,9 +745,11 @@ extension TrackPlayerCore {
       }
     }
     currentItemObservers.append(statusObserver)
-    // The observer only sees changes. An item that failed while it waited its turn is dealt with
-    // once the app has heard of the move to it.
-    if item.status == .failed { playerQueue.async { [weak self] in self?.recoverFailedItem(item) } }
+    // The observer only sees changes. A file that failed while it waited its turn is left to the app
+    // once it has heard of the move to it.
+    if item.status == .failed, item.trackId.flatMap(findTrackById).map(isReplaceableFile) == true {
+      playerQueue.async { [weak self] in self?.recoverFailedItem(item) }
+    }
     // Likewise, a seek waiting for an item that is already ready runs now
     if item.status == .readyToPlay, let position = takePendingSeek(for: item) { seekInternal(position: position) }
 
