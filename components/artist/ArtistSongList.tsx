@@ -8,7 +8,7 @@ import {
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useColors } from "@/hooks/use-colors";
 
-/** A whole numbered list of an artist's songs, opened from its Show All. */
+/** A whole list of an artist's songs, opened from its Show All. */
 export function ArtistSongList({
   songs,
   itemIds,
@@ -32,8 +32,6 @@ export function ArtistSongList({
       renderItem={({ item, index }) => (
         <ArtistSongRow
           song={item}
-          number={index + 1}
-          highestNumber={songs.length}
           playerId={itemIds[index]}
           onPress={() => {
             void Haptics.selectionAsync();

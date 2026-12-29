@@ -1,27 +1,28 @@
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import {
   AddToLibraryButton,
   type LibraryRequest,
 } from "@/components/library/AddToLibraryButton";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SwipeToQueue } from "@/components/library/SwipeToQueue";
-import { TrackIndexSlot } from "@/components/library/TrackIndexSlot";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { TrackTitle } from "@/components/ui/TrackTitle";
 import { PreviewTag } from "@/components/ui/PreviewTag";
+import { Separator } from "@/components/ui/Separator";
 import { Text } from "@/components/ui/Text";
 import { Fonts, UNPLAYABLE_OPACITY } from "@/constants/theme";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
 import { useNoPreview, type PreviewedRow } from "@/hooks/player/use-no-preview";
 import { useTrackPlayback } from "@/hooks/player/use-track-playback";
+import { useColors } from "@/hooks/use-colors";
 import { previewTrackRequest } from "@/lib/library-downloads";
 import type { TopTrack } from "@/lib/top-tracks";
 import type { AlbumTrack } from "@/lib/types/library";
 
 const COVER_SIZE = 44;
 
-/** What a numbered row on an artist's song lists shows. */
+/** What a row on an artist's song lists shows. */
 export type ArtistSong = {
   key: string;
   title: string;
@@ -74,9 +75,6 @@ export function librarySong(track: AlbumTrack): ArtistSong {
 
 type ArtistSongRowProps = {
   song: ArtistSong;
-  number: number;
-  /** The list's highest number, which sets how wide the number's slot is. */
-  highestNumber: number;
   /** The id the player knows the row's sound by. */
   playerId: string;
   onPress: () => void;
@@ -90,14 +88,13 @@ const LIST_MARGIN = 16;
 
 export const ArtistSongRow = React.memo(function ArtistSongRow({
   song,
-  number,
-  highestNumber,
   playerId,
   onPress,
   onOpenActions,
   onQueue,
 }: ArtistSongRowProps) {
-  const { isCurrent, isPlaying, isLoading } = useTrackPlayback(playerId);
+  const colors = useColors();
+  const { isCurrent, isLoading } = useTrackPlayback(playerId);
   const isPreview = song.previewOf !== null;
   const { noPreview, orExplain } = useNoPreview(song.previewOf);
 
@@ -118,13 +115,6 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
           pressed ? { opacity: 0.7 } : null,
         ]}
       >
-        <TrackIndexSlot
-          number={number}
-          highestNumber={highestNumber}
-          isCurrent={isCurrent}
-          isPlaying={isPlaying}
-          isLoading={isPreview && isLoading}
-        />
         <CoverArtImage
           type="album"
           mbid={song.albumMbid}
@@ -153,11 +143,15 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
             </View>
           ) : null}
         </View>
+        {isPreview && isLoading ? (
+          <ActivityIndicator size="small" color={colors.subtle} />
+        ) : null}
         {song.libraryRequest ? (
           <AddToLibraryButton song={song.libraryRequest} title={song.title} />
         ) : null}
         <TrackMenuButton trackName={song.title} onPress={onOpenActions} />
       </Pressable>
+      <Separator />
     </SwipeToQueue>
   );
 });
