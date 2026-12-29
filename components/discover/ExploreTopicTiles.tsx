@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { PixelRatio, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import {
   NearCovers,
@@ -16,6 +16,8 @@ import type { ExploreTopic } from "@/lib/types/explore";
 const COLUMNS = 2;
 const GAP = 8;
 const EDGE = 16;
+const COVER_SIZE = 36;
+const DECADE_COVER_SIZE = 54;
 
 type TilesProps = {
   topics: readonly ExploreTopic[];
@@ -35,7 +37,10 @@ function TopicTile({
 }) {
   const colors = useColors();
   const near = useCoversNear();
-  const source = near ? serverImageSource(topic.image) : null;
+  const coverSize = decades ? DECADE_COVER_SIZE : COVER_SIZE;
+  const source = near
+    ? serverImageSource(topic.image, coverSize * PixelRatio.get())
+    : null;
   return (
     <Pressable
       accessibilityRole="button"
@@ -155,8 +160,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 6,
     top: 10,
-    width: 36,
-    height: 36,
+    width: COVER_SIZE,
+    height: COVER_SIZE,
     borderRadius: 6,
     transform: [{ rotate: "8deg" }],
   },
@@ -164,8 +169,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 8,
     top: 8,
-    width: 54,
-    height: 54,
+    width: DECADE_COVER_SIZE,
+    height: DECADE_COVER_SIZE,
     borderRadius: 6,
     transform: [{ rotate: "8deg" }],
   },

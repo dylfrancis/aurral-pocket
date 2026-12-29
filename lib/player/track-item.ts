@@ -55,6 +55,8 @@ export type PlayerTrack = PlayerClip & {
   /** As the player names it, such as "FLAC". */
   audioFormat?: string | null;
   bitrateKbps?: number | null;
+  /** In LUFS, when Aurral had measured the file as it sent the track. */
+  lufs?: number;
   /**
    * On the track shown while it waits for its conversion, whose format isn't
    * known until the file arrives.
@@ -252,6 +254,7 @@ export function libraryTrackFields(
     albumRef: album.albumRef ?? null,
     audioFormat: audioFormatLabel(track.quality, track.streamFormat),
     bitrateKbps: track.bitrateKbps ?? null,
+    lufs: track.lufs,
   };
 }
 
@@ -287,6 +290,7 @@ export function queueTrackToPlayerTrack(
     albumRef:
       track.libraryAlbumId == null ? null : String(track.libraryAlbumId),
     audioFormat: audioFormatLabel(track.quality, track.streamFormat),
+    lufs: track.lufs,
   };
 }
 

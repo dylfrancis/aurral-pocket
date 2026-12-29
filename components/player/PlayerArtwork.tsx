@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Image } from "expo-image";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import { imageSource, serverImageSource } from "@/lib/api/client";
+import { anySizeImageUrls, sizedImageUrl } from "@/lib/image-sizes";
+import { useIsOffline } from "@/lib/offline/network";
 import { useColors } from "@/hooks/use-colors";
 
 type PlayerArtworkProps = {
@@ -25,14 +27,22 @@ export function PlayerArtwork({
   borderRadius = 8,
   onLoad,
 }: PlayerArtworkProps) {
-  const [failedUri, setFailedUri] = useState<string | null>(null);
-  const serverSource = serverImageSource(coverPath);
-  const source =
-    serverSource && serverSource.uri !== failedUri
-      ? serverSource
-      : url
-        ? imageSource(url)
-        : null;
+  const [failedUris, setFailedUris] = useState<string[]>([]);
+  const pixels = size === "fill" ? Infinity : size * PixelRatio.get();
+  const isOffline = useIsOffline();
+  const copiesOf = (image: string | null | undefined) =>
+    !image
+      ? []
+      : isOffline
+        ? anySizeImageUrls(image, pixels)
+        : [...new Set([sizedImageUrl(image, pixels), image])];
+  const serverSource = copiesOf(coverPath)
+    .map((copy) => serverImageSource(copy))
+    .find((copy) => copy && !failedUris.includes(copy.uri));
+  const urls = copiesOf(url);
+  // The last one shows even once it has failed: nothing comes after it.
+  const urlToLoad = urls.find((copy) => !failedUris.includes(copy)) ?? urls[0];
+  const source = serverSource ?? (urlToLoad ? imageSource(urlToLoad) : null);
   const colors = useColors();
   const sizeStyle =
     size === "fill"
@@ -64,9 +74,7 @@ export function PlayerArtwork({
       contentFit="cover"
       transition={150}
       onLoad={onLoad}
-      onError={() => {
-        if (source === serverSource) setFailedUri(serverSource.uri);
-      }}
+      onError={() => setFailedUris((failed) => [...failed, source.uri])}
     />
   );
 }

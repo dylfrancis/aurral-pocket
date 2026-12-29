@@ -606,7 +606,7 @@ describe("PlaylistDetailScreen", () => {
 
       expect(
         await screen.findByTestId(
-          "image:http://server/api/playlists/track-artwork/a?v=1",
+          "image:http://server/api/playlists/track-artwork/a?v=1&w=128",
         ),
       ).toBeTruthy();
       expect(mockGetAlbumCover).not.toHaveBeenCalled();

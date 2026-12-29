@@ -1,4 +1,10 @@
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  PixelRatio,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Image } from "expo-image";
 import { Text } from "@/components/ui/Text";
 import { Fonts, Radius } from "@/constants/theme";
@@ -6,6 +12,8 @@ import { useColors } from "@/hooks/use-colors";
 import { serverImageSource } from "@/lib/api/client";
 import { playlistHighlights } from "@/lib/discover/explore";
 import type { ExplorePage } from "@/lib/types/explore";
+
+const COVER_SIZE = 50;
 
 export type ExploreShortcut = {
   /** The Explore page it opens. */
@@ -100,7 +108,10 @@ function ShortcutCard({
     >
       <View style={styles.fan}>
         {covers.map((image, index) => {
-          const source = serverImageSource(image);
+          const source = serverImageSource(
+            image,
+            COVER_SIZE * PixelRatio.get(),
+          );
           const place = FAN[index];
           return source && place ? (
             <Image
@@ -170,8 +181,8 @@ const styles = StyleSheet.create({
   },
   cover: {
     position: "absolute",
-    width: 50,
-    height: 50,
+    width: COVER_SIZE,
+    height: COVER_SIZE,
     borderRadius: 6,
   },
   name: {

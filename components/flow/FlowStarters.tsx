@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  PixelRatio,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Image } from "expo-image";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/Button";
@@ -63,7 +69,10 @@ export function FlowStarters({
           }
           art={
             <Image
-              source={serverImageSource(template.artworkUrl)}
+              source={serverImageSource(
+                template.artworkUrl,
+                ART_SIZE * PixelRatio.get(),
+              )}
               style={[styles.art, { backgroundColor: colors.card }]}
               contentFit="cover"
               cachePolicy="memory-disk"

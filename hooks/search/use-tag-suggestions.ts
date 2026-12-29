@@ -8,7 +8,7 @@ export function useTagSuggestions(query: string) {
 
   return useQuery({
     queryKey: searchKeys.tagSuggestions(debouncedQuery),
-    queryFn: () => getTagSuggestions(debouncedQuery),
+    queryFn: ({ signal }) => getTagSuggestions(debouncedQuery, 10, signal),
     enabled: debouncedQuery.length >= 2,
     placeholderData: keepPreviousData,
     staleTime: 10 * 60 * 1000,

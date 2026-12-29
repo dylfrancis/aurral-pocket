@@ -44,7 +44,7 @@ export function levelFromTheTop(): void {
 /** Undefined while Aurral hasn't said; null when there's nothing to level. */
 function loudnessOf(item: PlayerTrack): number | null | undefined {
   if (!item.streamPath || item.isPreview) return null;
-  return savedLoudness(item.id) ?? knownLoudness(item.streamPath);
+  return savedLoudness(item.id) ?? item.lufs ?? knownLoudness(item.streamPath);
 }
 
 /** The share of full volume that levels the track. Over 1 turns it up. */

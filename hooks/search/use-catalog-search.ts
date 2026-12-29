@@ -11,7 +11,7 @@ export function useCatalogSearch(query: string) {
 
   return useQuery({
     queryKey: searchKeys.catalog(debouncedQuery),
-    queryFn: () => searchCatalog(debouncedQuery),
+    queryFn: ({ signal }) => searchCatalog(debouncedQuery, 30, signal),
     enabled: debouncedQuery.length >= 2,
     placeholderData: keepPreviousData,
     // An answer from an outage is asked again on the next look.
