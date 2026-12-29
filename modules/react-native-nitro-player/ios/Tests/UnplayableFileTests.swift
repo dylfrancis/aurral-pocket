@@ -63,7 +63,28 @@ final class UnplayableFileTests: XCTestCase {
     wait(for: [movedOn], timeout: 1)
   }
 
+  func testPlayMovesOnFromAFileWhenTheNextSongFailsInTheQueue() throws {
+    // Nothing answers at the song's address
+    addTrack("unreachable", url: "http://127.0.0.1:9/song")
+    try addSong("after", file: "after.wav")
+    play("last")
+    waitUntil("the next song failed") { self.core.player?.items().dropFirst().first?.status == .failed }
+    onPlayerQueue { self.core.seekInternal(position: 59) }
+
+    waitUntil("the song after it plays") {
+      let current = self.core.player?.currentItem
+      return current?.trackId == "after" && (current?.currentTime().seconds ?? 0) > 0
+    }
+  }
+
   // MARK: - Helpers
+
+  private func waitUntil(_ what: String, _ condition: @escaping () -> Bool) {
+    let met = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in self.core.playerQueue.sync(execute: condition) }, object: nil)
+    met.expectationDescription = what
+    wait(for: [met], timeout: 10)
+  }
 
   private var currentSong: String? {
     core.playerQueue.sync { core.player?.currentItem?.trackId }
@@ -96,9 +117,13 @@ final class UnplayableFileTests: XCTestCase {
     try AVAudioFile(forWriting: wav, settings: format.settings).write(from: silence)
     let url = folder.appendingPathComponent(file)
     try FileManager.default.moveItem(at: wav, to: url)
+    addTrack(id, url: url.path)
+  }
+
+  private func addTrack(_ id: String, url: String) {
     let track = TrackItem(
-      id: id, title: id, artist: "", album: "", duration: 60, url: url.path, artwork: nil,
-      extraPayload: AnyMap.fromJSON(["pocketFailsToApp": true]))
+      id: id, title: id, artist: "", album: "", duration: 60, url: url, artwork: nil,
+      extraPayload: AnyMap.fromJSON(["pocketFailsToApp": url.hasPrefix("/")]))
     _ = PlaylistManager.shared.addTrackToPlaylist(playlistId: playlistId, track: track)
   }
 }

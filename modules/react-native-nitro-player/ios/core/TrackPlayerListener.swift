@@ -258,10 +258,26 @@ extension TrackPlayerCore {
     if sleeps, let player, player.currentItem === finishedItem { player.advanceToNextItem() }
 
     // 3. Normal advance via actionAtItemEnd = .advance
+    passOverFailedNextSong(after: finishedItem)
     if let player = player {
       NitroPlayerLogger.log("TrackPlayerCore", "📋 Remaining items in queue: \(player.items().count)")
     }
     checkUpcomingTracksForUrls(lookahead: lookaheadCount)
+  }
+
+  /// iOS moves on past a next song that failed, within milliseconds, but not when it failed while the
+  /// player was held (updateActionAtItemEnd). Moving on at once would race it and skip a good song.
+  private func passOverFailedNextSong(after finishedItem: AVPlayerItem) {
+    playerQueue.asyncAfter(deadline: .now() + Constants.endOfSongGrace) { [weak self] in
+      guard let self, let player = self.player, self.intendedToPlay, !self.isCasting,
+        player.currentItem === finishedItem, player.actionAtItemEnd == .advance
+      else { return }
+      let failed = player.items().dropFirst().prefix { $0.status == .failed }
+      guard !failed.isEmpty else { return }
+      NitroPlayerLogger.note("next song failed while held, passing over count=\(failed.count)")
+      failed.forEach(player.remove)
+      player.advanceToNextItem()
+    }
   }
 
   @objc func playerItemFailedToPlayToEndTime(_ notification: Notification) {
