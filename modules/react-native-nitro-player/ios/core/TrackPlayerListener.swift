@@ -742,7 +742,10 @@ extension TrackPlayerCore {
       }
     }
     currentItemObservers.append(statusObserver)
-    // The observer only sees changes, so a seek waiting for an item that is already ready runs now
+    // The observer only sees changes. An item that failed while it waited its turn is dealt with
+    // once the app has heard of the move to it.
+    if item.status == .failed { playerQueue.async { [weak self] in self?.recoverFailedItem(item) } }
+    // Likewise, a seek waiting for an item that is already ready runs now
     if item.status == .readyToPlay, let position = takePendingSeek(for: item) { seekInternal(position: position) }
 
     let bufferEmptyObserver = item.observe(\.isPlaybackBufferEmpty, options: [.new]) { [weak self] item, _ in

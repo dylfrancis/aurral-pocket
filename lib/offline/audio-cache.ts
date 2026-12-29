@@ -17,6 +17,7 @@ import { createListeners } from "@/lib/listeners";
 import {
   MAX_ATTEMPTS,
   RETRY_DELAY_MS,
+  contentExtension,
   deleteQuietly,
   downloadHold,
   downloadHoldKnown,
@@ -142,7 +143,7 @@ const attempts = new Map<string, number>();
  * holds. They aren't fetched again until the cache size changes.
  */
 const oversized = new Set<string>();
-/** The server refused or lost these files. They stream instead. */
+/** The server refused or lost these files, or they wouldn't play. They stream instead. */
 const failed = new Set<string>();
 /**
  * A lost connection or busy server outlasted the retries. Tried again when
@@ -324,6 +325,23 @@ function forgetLostFiles(): void {
  */
 export function takeLostFile(trackId: string): boolean {
   return lostFiles.delete(trackId);
+}
+
+/**
+ * For a player that failed on a fetched file that's there: the file goes, and
+ * the track streams until the app restarts. False when `path` isn't the
+ * track's fetched file.
+ */
+export function dropUnplayableFile(trackId: string, path: string): boolean {
+  const { [trackId]: file, ...files } = snapshot.files;
+  if (!file || path !== enginePath(fileFor(file.name))) return false;
+  notePlayer(`cached file won't play, dropped: id=${trackId} ${file.name}`);
+  deleteQuietly(fileFor(file.name));
+  failed.add(trackId);
+  lostFiles.add(trackId);
+  commit({ files });
+  announce([trackId]);
+  return true;
 }
 
 export function cachedTranscode(
@@ -922,8 +940,13 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
     }
     attempts.delete(track.id);
     const bytes = downloaded.size;
+    const storedName = await nameByContent(track.id, name);
+    if (download.cancelled) {
+      deleteQuietly(fileFor(storedName));
+      return;
+    }
     knownBytes.set(track.id, bytes);
-    storeFile(track.id, { name, bytes, usedAt: Date.now() });
+    storeFile(track.id, { name: storedName, bytes, usedAt: Date.now() });
   } catch (error) {
     if (download.cancelled) {
       deleteQuietly(destination);
@@ -949,6 +972,20 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
     try {
       task.release();
     } catch {}
+  }
+}
+
+/** Renames a whole file whose extension isn't its content's. Returns its name. */
+async function nameByContent(trackId: string, name: string): Promise<string> {
+  const file = fileFor(name);
+  const extension = await contentExtension(file);
+  const storedName = extension ? fileName(trackId, extension, null) : name;
+  if (storedName === name) return name;
+  try {
+    await file.move(fileFor(storedName), { overwrite: true });
+    return storedName;
+  } catch {
+    return name;
   }
 }
 

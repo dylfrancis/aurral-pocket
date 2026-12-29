@@ -152,6 +152,8 @@ extension TrackPlayerCore {
       }
       #endif
     }
+    // The first item can fail, and iOS step over it, before currentItemDidChange runs
+    updateActionAtItemEnd()
 
     #if DEBUG
     let trackById = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
@@ -278,6 +280,8 @@ extension TrackPlayerCore {
       player.insert(item, after: lastItem)
       lastItem = item
     }
+    // The first item can fail, and iOS step over it, before currentItemDidChange runs
+    updateActionAtItemEnd()
 
     // Restore the full playlist reference (don't slice it!)
     self.currentTracks = fullPlaylist
@@ -614,6 +618,7 @@ extension TrackPlayerCore {
     // publishes assets into `preloadedAssets` once every key has finished loading, so a
     // reused preloaded asset has nothing in flight either.
     EqualizerCore.shared.applyAudioMix(to: item)
+    if track.url.hasPrefix("/"), failsToApp(track) { watchWhileQueued(item) }
 
     return item
   }

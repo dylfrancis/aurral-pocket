@@ -16,7 +16,8 @@ type Download = {
   allowMetered?: boolean;
   /** What a resumed download was picked up from. */
   resumeData?: string;
-  finish: (bytes: number) => void;
+  /** A task's file can start with `head`, for a reader of its first bytes. */
+  finish: (bytes: number, head?: Uint8Array) => void;
   fail: (message: string) => void;
   /** A task's only: bytes arrive, written to the destination as on Android. */
   receive?: (bytes: number) => void;
@@ -45,6 +46,8 @@ type DownloadPauseState = {
 const files = new Map<string, number>();
 /** What a file written as text holds. Downloaded files keep only a size. */
 const texts = new Map<string, string>();
+/** What a downloaded file starts with, when a test says. */
+const heads = new Map<string, Uint8Array>();
 /** The app's own folders, there from the start as on a phone. */
 const ROOTS = ["file:///documents", "file:///caches"];
 const directories = new Set<string>(ROOTS);
@@ -60,6 +63,10 @@ function join(parts: unknown[]): string {
 
 function parentOf(uri: string): string {
   return uri.slice(0, uri.lastIndexOf("/"));
+}
+
+export enum FileMode {
+  ReadOnly = "r",
 }
 
 export class File {
@@ -107,13 +114,21 @@ export class File {
     const text = texts.get(this.uri);
     if (text === undefined) texts.delete(destination.uri);
     else texts.set(destination.uri, text);
+    const head = heads.get(this.uri);
+    if (head) heads.set(destination.uri, head);
+    else heads.delete(destination.uri);
     files.delete(this.uri);
     texts.delete(this.uri);
+    heads.delete(this.uri);
     this.uri = destination.uri;
   }
   open() {
     return {
       close() {},
+      readBytes: async (length: number) =>
+        (
+          heads.get(this.uri) ?? new Uint8Array(Math.min(length, this.size))
+        ).slice(0, length),
       writeBytes: async (bytes: Uint8Array) => {
         files.set(this.uri, this.size + bytes.byteLength);
       },
@@ -122,6 +137,7 @@ export class File {
   delete(): void {
     if (!files.delete(this.uri)) throw new Error("No such file");
     texts.delete(this.uri);
+    heads.delete(this.uri);
   }
 
   static createDownloadTask(
@@ -181,8 +197,9 @@ export class DownloadTask {
       ...(resumeData !== undefined ? { resumeData } : {}),
       cancelled: false,
       paused: false,
-      finish(bytes) {
+      finish(bytes, head) {
         files.set(uri, bytes);
+        if (head) heads.set(uri, head);
         task.state = "completed";
         task.settle?.resolve(new File(uri));
       },
@@ -341,6 +358,7 @@ export function fakeFileText(uri: string): string | null {
 export function resetFileSystem(): void {
   files.clear();
   texts.clear();
+  heads.clear();
   directories.clear();
   ROOTS.forEach((root) => directories.add(root));
   downloads.length = 0;

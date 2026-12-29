@@ -22,5 +22,8 @@ export function useLibraryTracks(albumRef: string | undefined) {
   return useQuery({
     ...libraryTracksQueryOptions(albumRef!),
     enabled: !!albumRef,
+    // A scan can give a song a new id, and one that ends while the app is in
+    // the background isn't heard, however fresh the last read.
+    refetchOnWindowFocus: "always",
   });
 }

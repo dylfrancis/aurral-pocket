@@ -189,6 +189,78 @@ describe("fetching ahead", () => {
     ]);
   });
 
+  const MP4 = "\0\0\0\x1cftypM4A ";
+  it.each([
+    { was: "AAC", holds: "FLAC", head: "fLaC\0\0", name: "1.flac" },
+    { was: "FLAC", holds: "MPEG-4", head: MP4, name: "1.m4a" },
+    { was: null, holds: "MPEG-4", head: MP4, name: "1.m4a" },
+    { was: null, holds: "tagged MP3", head: "ID3\x04", name: "1.mp3" },
+    { was: "AAC", holds: "bare MP3", head: "\xff\xfb\x90", name: "1.mp3" },
+    { was: "AAC", holds: "bare AAC", head: "\xff\xf1\x50", name: "1.aac" },
+    { was: "AAC", holds: "WAV", head: "RIFF\0\0\0\0WAVE", name: "1.wav" },
+    { was: "AAC", holds: "AIFF", head: "FORM\0\0\0\0AIFF", name: "1.aiff" },
+    {
+      was: null,
+      holds: "Opus",
+      head: `OggS${"\0".repeat(24)}OpusHead`,
+      name: "1.opus",
+    },
+    {
+      was: null,
+      holds: "Vorbis",
+      head: `OggS${"\0".repeat(24)}\x01vorbis`,
+      name: "1.ogg",
+    },
+    { was: "AAC", holds: "something else", head: "????", name: "1.m4a" },
+  ])(
+    "names a file the queue took for $was as the $holds it holds",
+    async ({ was, head, name }) => {
+      start();
+      cache.setPrefetchWindow(
+        [{ ...track("1"), audioFormat: was }],
+        null,
+        true,
+      );
+      await settle();
+      fs.downloads[0].finish(
+        MB,
+        Uint8Array.from(head, (character) => character.charCodeAt(0)),
+      );
+      await settle();
+
+      expect(cache.cachedFilePath("1")).toBe(`/caches/prefetch/${name}`);
+      expect(await storage.getItem("audio_cache")).toContain(`"${name}"`);
+      const fetchedTo = fs.downloads[0].destination;
+      expect(fs.fakeFileExists(fetchedTo)).toBe(
+        fetchedTo === `${DIRECTORY}/${name}`,
+      );
+    },
+  );
+
+  it("drops a file that won't play, and streams its track until a restart", async () => {
+    start();
+    await want(["1", "2"]);
+    await finishAll(MB);
+    const changed = jest.fn();
+    cache.onCachedFilesChange(changed);
+    const path = cache.cachedFilePath("1")!;
+
+    // A saved copy's path isn't the cache's to drop.
+    expect(cache.dropUnplayableFile("1", "/files/1.flac")).toBe(false);
+    expect(onDisk()).toEqual(["1", "2"]);
+
+    expect(cache.dropUnplayableFile("1", path)).toBe(true);
+    expect(onDisk()).toEqual(["2"]);
+    expect(fs.fakeFileExists(`file://${path}`)).toBe(false);
+    expect(changed).toHaveBeenCalledWith(["1"]);
+    // Passed over with no connection, it says why once.
+    expect(cache.takeLostFile("1")).toBe(true);
+    expect(cache.takeLostFile("1")).toBe(false);
+
+    await want(["1", "2"], { playing: "3" });
+    expect(fs.downloads).toHaveLength(0);
+  });
+
   it("fetches an ALAC track as Aurral's FLAC copy on Android, which can't decode ALAC", async () => {
     start();
     cache.setPrefetchWindow(

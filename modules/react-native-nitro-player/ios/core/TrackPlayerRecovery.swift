@@ -18,6 +18,23 @@ extension TrackPlayerCore {
     (track.extraPayload?.toDictionary()["pocketFailsToApp"] as? Bool) == true
   }
 
+  /// A file that won't open fails while it waits in the queue, and iOS steps over it when its turn
+  /// comes. Asked now, the app has time to put another source in its place.
+  func watchWhileQueued(_ item: AVPlayerItem) {
+    item.queuedFailureObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+      guard item.status == .failed else { return }
+      self?.playerQueue.async {
+        // A current item is recoverFailedItem's
+        guard let self, let player = self.player, !self.isCasting, player.currentItem !== item,
+          player.items().contains(item), let trackId = item.trackId,
+          let track = self.findTrackById(trackId)
+        else { return }
+        NitroPlayerLogger.note("queued file failed track=\(trackId), asking for another source")
+        self.notifyTracksNeedUpdate(tracks: [track], lookahead: self.lookaheadCount)
+      }
+    }
+  }
+
   /// Recreates a current AVPlayerItem that reached `status == .failed`.
   /// A failed item cannot be revived, so we build a fresh one from the same
   /// track URL, seek back to the last known position and resume if intended.
@@ -43,11 +60,15 @@ extension TrackPlayerCore {
     // A stream asked for partway in that fails before any of it arrives may have been asked for
     // past the end of its audio, which no retry from here can tell from a bad connection. The app
     // can ask the server, so it hears now, not after the retries.
-    // Nor does a retry help a track the app has another source for.
-    if countsAgainstRetryBudget, item.loadedTimeRanges.isEmpty, lastPathStatus == .satisfied,
-      (item.streamOffset > 0 && seeksByTimeOffset(track)) || failsToApp(track) {
+    // Nor does a retry help a track the app has another source for. A file has no connection to blame.
+    let isFile = track.url.hasPrefix("/")
+    let streamNeverStarted = !isFile && item.loadedTimeRanges.isEmpty && lastPathStatus == .satisfied
+    if countsAgainstRetryBudget,
+      (isFile && failsToApp(track))
+        || (streamNeverStarted
+          && ((item.streamOffset > 0 && seeksByTimeOffset(track)) || failsToApp(track))) {
       NitroPlayerLogger.note(
-        "stream failed before it started track=\(trackId) offset=\(Int(item.streamOffset))s, left to the app")
+        "\(isFile ? "file" : "stream") failed before it started track=\(trackId) offset=\(Int(item.streamOffset))s, left to the app")
       isRecoveringFromStall = false
       intendedToPlay = false
       notifyPlaybackStateChange(.stopped, .error)
