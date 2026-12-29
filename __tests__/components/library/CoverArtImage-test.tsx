@@ -123,6 +123,16 @@ describe("CoverArtImage", () => {
     expect(shownUri()).toBe(`${cover}?w=128`);
   });
 
+  it("shows the full-size cover the phone holds with the server out of reach", async () => {
+    const coverUrl = "/api/library/albums/12/cover";
+    await renderCover({ mbid: "rg-1", coverUrl, size: 56 });
+
+    expect(shownUri()).toBe(`https://music.example${coverUrl}?w=256`);
+    await fireEvent(screen.getByTestId("cover-image"), "error");
+
+    expect(shownUri()).toBe(`https://music.example${coverUrl}`);
+  });
+
   it("falls back to the MBID lookup when the server has no artwork, then to the placeholder", async () => {
     mockGetAlbumCover.mockResolvedValue({
       images: [{ image: "https://covers.example/rg-1.jpg", front: true }],
@@ -133,6 +143,7 @@ describe("CoverArtImage", () => {
     });
 
     // The server answers 404 for an album it has no artwork for.
+    await fireEvent(screen.getByTestId("cover-image"), "error");
     await fireEvent(screen.getByTestId("cover-image"), "error");
 
     expect(mockGetAlbumCover).toHaveBeenCalledWith("rg-1", undefined);

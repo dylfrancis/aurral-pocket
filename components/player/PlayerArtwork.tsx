@@ -35,7 +35,7 @@ export function PlayerArtwork({
       ? []
       : isOffline
         ? anySizeImageUrls(image, pixels)
-        : [sizedImageUrl(image, pixels)];
+        : [...new Set([sizedImageUrl(image, pixels), image])];
   const serverSource = copiesOf(coverPath)
     .map((copy) => serverImageSource(copy))
     .find((copy) => copy && !failedUris.includes(copy.uri));

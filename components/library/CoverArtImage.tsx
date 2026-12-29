@@ -200,8 +200,8 @@ function pixelsFor(size: number | "fill"): number {
 }
 
 /**
- * The copy to load, then the full-size original of an archive thumbnail. With
- * no connection, every other copy the phone may still hold.
+ * The copy to load, then the full-size image, which the phone may hold with
+ * the server out of reach. With no connection, every copy it may still hold.
  */
 function copiesOf(
   url: string | null | undefined,
@@ -210,9 +210,7 @@ function copiesOf(
 ): string[] {
   if (!url) return [];
   if (isOffline) return anySizeImageUrls(url, pixels);
-  const sized = sizedImageUrl(url, pixels);
-  const original = fullSizeCoverUrl(url);
-  return original === url ? [sized] : [sized, original];
+  return [...new Set([sizedImageUrl(url, pixels), fullSizeCoverUrl(url)])];
 }
 
 const CIRCLE_RADIUS = 9999;

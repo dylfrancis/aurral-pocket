@@ -58,6 +58,9 @@ describe("PlayerArtwork", () => {
     );
 
     await fireEvent(screen.getByTestId("player-artwork"), "error");
+    // The phone may hold it at full size with the server out of reach.
+    expect(shownSource().uri).toBe(`https://music.example${COVER_PATH}`);
+    await fireEvent(screen.getByTestId("player-artwork"), "error");
 
     expect(shownSource()).toEqual({ uri: MBID_IMAGE });
   });
@@ -81,6 +84,7 @@ describe("PlayerArtwork", () => {
   it("shows the placeholder when the server has no cover and there is no image", async () => {
     await render(<PlayerArtwork url={null} coverPath={COVER_PATH} size={40} />);
 
+    await fireEvent(screen.getByTestId("player-artwork"), "error");
     await fireEvent(screen.getByTestId("player-artwork"), "error");
 
     expect(screen.queryByTestId("player-artwork")).toBeNull();
