@@ -46,7 +46,7 @@ import {
   editionTrackRequest,
   type RequestAlbum,
 } from "@/lib/library-downloads";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import type { AlbumStatus } from "@/lib/types/search";
 import { releaseYear } from "@/lib/date-time";
 import { useOpenArtist } from "@/hooks/use-open-artist";
@@ -528,7 +528,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     height: 44,
-    borderRadius: 22,
+    borderRadius: Radius.round,
   },
   actionLabel: {
     ...Fonts.semiBold,

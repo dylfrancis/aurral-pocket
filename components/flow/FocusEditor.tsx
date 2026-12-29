@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 type Props = {
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   addButton: {
     width: 50,
     height: 50,
-    borderRadius: 12,
+    borderRadius: Radius.round,
     alignItems: "center",
     justifyContent: "center",
   },

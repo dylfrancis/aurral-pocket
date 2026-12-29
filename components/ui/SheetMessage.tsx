@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import type { IconKey } from "@/constants/icons";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 type SheetMessageAction = { label: string; onPress: () => void };
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingVertical: 12,
     paddingHorizontal: 32,
-    borderRadius: 10,
+    borderRadius: Radius.round,
     alignItems: "center",
   },
   primaryButtonText: {
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingVertical: 12,
     paddingHorizontal: 40,
-    borderRadius: 10,
+    borderRadius: Radius.round,
     borderWidth: StyleSheet.hairlineWidth,
   },
 });

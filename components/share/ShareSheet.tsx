@@ -15,7 +15,7 @@ import { MenuPicker } from "@/components/ui/MenuPicker";
 import { Text } from "@/components/ui/Text";
 import { ThemedHost } from "@/components/ui/ThemedHost";
 import type { IconKey } from "@/constants/icons";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
   useCreateShareLink,
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     height: 44,
-    borderRadius: 22,
+    borderRadius: Radius.round,
     borderCurve: "continuous",
   },
   pairLabel: {

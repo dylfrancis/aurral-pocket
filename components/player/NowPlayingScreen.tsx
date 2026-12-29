@@ -78,7 +78,7 @@ import { useIsTrackSaved } from "@/lib/offline/saved-library";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import { useLyricsOpen } from "@/contexts/now-playing-context";
 import { useAddTrackToLibrary } from "@/hooks/library/use-add-track-to-library";
 import { jobLibraryRequest } from "@/lib/library-downloads";
@@ -1291,7 +1291,7 @@ const styles = StyleSheet.create({
   toolbarButton: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: Radius.round,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -12,7 +12,7 @@ import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { Chip } from "@/components/ui/Chip";
 import { Separator } from "@/components/ui/Separator";
 import { Text } from "@/components/ui/Text";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import type { IconKey } from "@/constants/icons";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useSongAdd } from "@/hooks/library/use-add-track-to-library";
@@ -603,8 +603,8 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: 40,
     paddingVertical: 8,
-    paddingHorizontal: 8,
-    borderRadius: 10,
+    paddingHorizontal: 12,
+    borderRadius: Radius.round,
   },
   // Larger text wraps inside its half of the row.
   songButtonText: {
@@ -681,7 +681,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: Radius.round,
   },
   addButtonText: {
     ...Fonts.semiBold,

@@ -9,6 +9,7 @@ import {
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Text } from "@/components/ui/Text";
 import { SectionLabel } from "@/components/ui/SectionLabel";
+import { Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 type ArtistBioSectionProps = {
@@ -110,6 +111,6 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: Radius.round,
   },
 });

@@ -118,7 +118,7 @@ import {
   libraryTrackItem,
   type PlayerAlbumContext,
 } from "@/lib/player/track-item";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
@@ -1058,7 +1058,7 @@ const styles = StyleSheet.create({
   },
   editionAction: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 999,
+    borderRadius: Radius.round,
     paddingHorizontal: 14,
     paddingVertical: 6,
   },

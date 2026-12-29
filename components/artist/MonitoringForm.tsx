@@ -5,7 +5,7 @@ import type { IconKey } from "@/constants/icons";
 import { MonitoringRulesFields } from "@/components/artist/MonitoringRulesFields";
 import { AppSheetScrollView } from "@/components/ui/AppSheet";
 import { Text } from "@/components/ui/Text";
-import { Fonts } from "@/constants/theme";
+import { Fonts, Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 import {
   describeMonitoringRules,
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: Radius.round,
   },
   submitText: {
     ...Fonts.semiBold,
