@@ -1,15 +1,7 @@
-import { MaterialSymbols_400Regular_Filled } from "@expo-google-fonts/material-symbols/400Regular_Filled";
 import { SymbolView } from "expo-symbols";
 import type { ColorValue, StyleProp, ViewProps, ViewStyle } from "react-native";
+import { FILLED_WEIGHT } from "@/constants/filled-weight";
 import { ICONS, type IconKey, type IconSpec } from "@/constants/icons";
-
-const FILLED = {
-  ios: "regular",
-  android: {
-    name: "MaterialSymbols_400Regular_Filled",
-    font: MaterialSymbols_400Regular_Filled,
-  },
-} as const;
 
 type AppIconProps = {
   name: IconKey;
@@ -38,7 +30,7 @@ export function AppIcon({
   return (
     <SymbolView
       name={{ ios: icon.ios, android: icon.android }}
-      weight={icon.filled ? FILLED : undefined}
+      weight={icon.filled ? FILLED_WEIGHT : undefined}
       size={size}
       tintColor={color}
       style={style}
