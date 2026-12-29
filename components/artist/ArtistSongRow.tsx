@@ -9,6 +9,7 @@ import { SwipeToQueue } from "@/components/library/SwipeToQueue";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { TrackTitle } from "@/components/ui/TrackTitle";
 import { PreviewTag } from "@/components/ui/PreviewTag";
+import { Separator } from "@/components/ui/Separator";
 import { Text } from "@/components/ui/Text";
 import { Fonts, UNPLAYABLE_OPACITY } from "@/constants/theme";
 import type { QueuePlace } from "@/hooks/library/use-queue-actions";
@@ -150,6 +151,7 @@ export const ArtistSongRow = React.memo(function ArtistSongRow({
         ) : null}
         <TrackMenuButton trackName={song.title} onPress={onOpenActions} />
       </Pressable>
+      <Separator />
     </SwipeToQueue>
   );
 });

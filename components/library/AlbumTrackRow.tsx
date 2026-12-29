@@ -6,6 +6,7 @@ import {
   type AccessibilityRole,
 } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { Separator } from "@/components/ui/Separator";
 import { Text } from "@/components/ui/Text";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
 import { TrackTitle } from "@/components/ui/TrackTitle";
@@ -41,6 +42,9 @@ type AlbumTrackRowProps = {
   accessibilityLabel?: string;
 };
 
+/** The row's side padding, which its line keeps to as well. */
+const ROW_INSET = 16;
+
 const POPULAR_LABEL = "Popular on this album";
 
 /**
@@ -67,55 +71,57 @@ export function AlbumTrackRow({
   const interactive = !!onPress || !!onLongPress;
 
   return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      disabled={!interactive}
-      // A row with nothing to press and nothing to announce leaves screen
-      // readers to reach the buttons inside it on their own.
-      accessible={interactive || accessibilityLabel !== undefined}
-      accessibilityRole={accessibilityRole}
-      accessibilityLabel={
-        accessibilityLabel && popular
-          ? `${accessibilityLabel}, ${POPULAR_LABEL}`
-          : accessibilityLabel
-      }
-      style={({ pressed }) => [
-        styles.row,
-        subtitle || subtitleLeading ? styles.twoLineRow : null,
-        { borderBottomColor: colors.separator },
-        dimmed ? styles.dimmed : null,
-        pressed && interactive ? { opacity: 0.6 } : null,
-      ]}
-    >
-      {leading}
-      <View style={styles.body}>
-        <View style={styles.titleLine}>
-          <TrackTitle title={title} isCurrent={active} style={styles.title} />
-          {popular ? (
-            <AppIcon
-              name="popular"
-              size={13}
-              color={colors.subtle}
-              accessibilityLabel={POPULAR_LABEL}
-            />
-          ) : null}
-          {titleAccessory}
-        </View>
-        {subtitle || subtitleLeading ? (
-          <View style={styles.subtitleLine}>
-            {subtitleLeading}
-            <Text variant="caption" numberOfLines={1} style={styles.subtitle}>
-              {subtitle}
-            </Text>
+    <>
+      <Pressable
+        onPress={onPress}
+        onLongPress={onLongPress}
+        disabled={!interactive}
+        // A row with nothing to press and nothing to announce leaves screen
+        // readers to reach the buttons inside it on their own.
+        accessible={interactive || accessibilityLabel !== undefined}
+        accessibilityRole={accessibilityRole}
+        accessibilityLabel={
+          accessibilityLabel && popular
+            ? `${accessibilityLabel}, ${POPULAR_LABEL}`
+            : accessibilityLabel
+        }
+        style={({ pressed }) => [
+          styles.row,
+          subtitle || subtitleLeading ? styles.twoLineRow : null,
+          dimmed ? styles.dimmed : null,
+          pressed && interactive ? { opacity: 0.6 } : null,
+        ]}
+      >
+        {leading}
+        <View style={styles.body}>
+          <View style={styles.titleLine}>
+            <TrackTitle title={title} isCurrent={active} style={styles.title} />
+            {popular ? (
+              <AppIcon
+                name="popular"
+                size={13}
+                color={colors.subtle}
+                accessibilityLabel={POPULAR_LABEL}
+              />
+            ) : null}
+            {titleAccessory}
           </View>
+          {subtitle || subtitleLeading ? (
+            <View style={styles.subtitleLine}>
+              {subtitleLeading}
+              <Text variant="caption" numberOfLines={1} style={styles.subtitle}>
+                {subtitle}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {trailing}
+        {onMenuPress ? (
+          <TrackMenuButton trackName={title} onPress={onMenuPress} />
         ) : null}
-      </View>
-      {trailing}
-      {onMenuPress ? (
-        <TrackMenuButton trackName={title} onPress={onMenuPress} />
-      ) : null}
-    </Pressable>
+      </Pressable>
+      <Separator style={styles.separator} />
+    </>
   );
 }
 
@@ -124,9 +130,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: ROW_INSET,
     gap: 8,
+  },
+  separator: {
+    marginHorizontal: ROW_INSET,
   },
   // Tighter, so a second line adds less height. Close to a playlist row's.
   twoLineRow: {
