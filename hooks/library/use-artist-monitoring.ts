@@ -58,7 +58,7 @@ export function useSetArtistMonitoring(mbid: string, artistName: string) {
         nextState(previous, change),
       );
       notifyDone(
-        // Short, so the iOS toast doesn't cut it off. The capsule shows which rules.
+        // Short, so the iOS toast doesn't cut it off. The menu shows which rules.
         change.monitored
           ? `Monitoring ${artistName}`
           : `Stopped monitoring ${artistName}`,

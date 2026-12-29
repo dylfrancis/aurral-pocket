@@ -60,6 +60,7 @@ jest.mock("react-native-reanimated", () => {
     default: { View: MockAnimatedView, ScrollView: MockAnimatedScrollView },
     useAnimatedReaction: jest.fn(),
     useAnimatedStyle: (fn: () => any) => fn(),
+    useReducedMotion: () => false,
     useSharedValue: (val: number) => ({ value: val }),
     useAnimatedScrollHandler: () => () => {},
     withRepeat: jest.fn(),
@@ -333,7 +334,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   deleteLibraryArtist,
   getArtistCover,
-  getArtistMonitoring,
   getArtistPreviewTracks,
   getArtistQueue,
   getCanonicalLibraryPage,
@@ -540,7 +540,6 @@ describe("ArtistDetailScreen", () => {
       const { unmount } = await renderScreen();
       expect(heroImages()).toEqual([
         "https://music.example/api/library/artists/7/cover?v=1",
-        "https://music.example/api/library/artists/7/cover?v=1",
       ]);
       await unmount();
 
@@ -550,7 +549,6 @@ describe("ArtistDetailScreen", () => {
       });
       await renderScreen();
       expect(heroImages()).toEqual([
-        "https://music.example/api/library/artists/7/cover?v=2",
         "https://music.example/api/library/artists/7/cover?v=2",
       ]);
     });
@@ -588,10 +586,7 @@ describe("ArtistDetailScreen", () => {
       });
       const unindexed = await renderScreen();
       await waitFor(() =>
-        expect(heroImages()).toEqual([
-          "https://fanart.example/poster.jpg",
-          "https://fanart.example/poster.jpg",
-        ]),
+        expect(heroImages()).toEqual(["https://fanart.example/poster.jpg"]),
       );
       await unindexed.unmount();
 
@@ -607,10 +602,7 @@ describe("ArtistDetailScreen", () => {
       });
       await renderScreen();
       await waitFor(() =>
-        expect(heroImages()).toEqual([
-          "https://fanart.example/poster.jpg",
-          "https://fanart.example/poster.jpg",
-        ]),
+        expect(heroImages()).toEqual(["https://fanart.example/poster.jpg"]),
       );
     });
 
@@ -646,9 +638,9 @@ describe("ArtistDetailScreen", () => {
       });
     });
 
-    it("offers neither Add to Library nor the badge until the lookup answers", async () => {
+    it("offers neither Add to Library nor Remove until the lookup answers", async () => {
       // Unanswered reads as "not in the library", which flashed Add to Library
-      // on a library artist before the badge replaced it.
+      // on a library artist before the Play row replaced it.
       mockUseLibraryLookup.mockReturnValue({
         isInLibrary: () => false,
         isLoading: true,
@@ -656,7 +648,7 @@ describe("ArtistDetailScreen", () => {
 
       await renderScreen();
       expect(screen.queryByText("Add to Library")).toBeNull();
-      expect(screen.queryByLabelText(/^In Library/)).toBeNull();
+      expect(screen.queryByText("Remove from Library")).toBeNull();
     });
 
     it("reads the artist's cover again once its first album is indexed", async () => {
@@ -1261,23 +1253,6 @@ describe("an artist's plugin actions", () => {
 
 describe("removing a Library artist", () => {
   it("says when the remove fails", async () => {
-    const rules = {
-      catalog: "all",
-      sinceYear: null,
-      latestCount: 1,
-      newReleases: true,
-      types: ["album"],
-      extraTypes: [],
-      edition: "standard",
-      topTracks: 0,
-    };
-    (getArtistMonitoring as jest.Mock).mockResolvedValue({
-      added: true,
-      monitored: true,
-      useDefault: true,
-      rules,
-      defaultRules: rules,
-    });
     (deleteLibraryArtist as jest.Mock).mockRejectedValue(
       new Error("Server unavailable"),
     );

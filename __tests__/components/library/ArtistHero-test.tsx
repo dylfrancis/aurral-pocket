@@ -11,6 +11,7 @@ jest.mock("react-native-reanimated", () => {
     __esModule: true,
     default: { View: MockAnimatedView, ScrollView: MockAnimatedView },
     useAnimatedStyle: (fn: () => any) => fn(),
+    useReducedMotion: () => false,
     useSharedValue: (val: number) => ({ value: val }),
     useAnimatedScrollHandler: () => () => {},
     withRepeat: jest.fn(),
@@ -24,6 +25,8 @@ jest.mock("react-native-reanimated", () => {
     },
   };
 });
+
+jest.mock("react-native-worklets", () => ({ scheduleOnRN: jest.fn() }));
 
 jest.mock("@/hooks/use-color-scheme", () => ({
   useColorScheme: jest.fn(() => "dark"),
@@ -46,7 +49,6 @@ jest.mock("expo-linear-gradient", () => {
   };
 });
 
-import { Text } from "react-native";
 import { render, fireEvent } from "@testing-library/react-native";
 import { ArtistHero } from "@/components/library/ArtistHero";
 import type { Artist } from "@/lib/types/library";
@@ -88,17 +90,15 @@ describe("ArtistHero", () => {
     expect(queryByText(/listeners?$/)).toBeNull();
   });
 
-  it("shows a library artist's capsule, then Play, Shuffle and the heart", async () => {
+  it("shows a library artist's Play, Shuffle and heart", async () => {
     const { getByText, getByLabelText } = await render(
       <ArtistHero
         artist={baseArtist}
         inLibrary
-        libraryControl={<Text>In Library · Monitored</Text>}
         play={{ disabled: false, onPlay: jest.fn(), onShuffle: jest.fn() }}
         favorite={{ active: false, onToggle: jest.fn() }}
       />,
     );
-    expect(getByText("In Library · Monitored")).toBeTruthy();
     expect(getByText("Play")).toBeTruthy();
     expect(getByLabelText("Shuffle Test Artist")).toBeTruthy();
     expect(getByLabelText("Add Test Artist to favorites")).toBeTruthy();

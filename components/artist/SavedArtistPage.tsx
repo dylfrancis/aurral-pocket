@@ -102,7 +102,7 @@ export function SavedArtistPage({
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ArtistPageScroll
         artistName={name}
-        hero={(scrollY) => (
+        hero={(place) => (
           <ArtistHero
             artist={{
               mbid: isValidMbid(artist.mbid) ? artist.mbid : "",
@@ -110,7 +110,7 @@ export function SavedArtistPage({
               coverUrl,
             }}
             note="Saved Offline"
-            scrollY={scrollY}
+            {...place}
             inLibrary
             play={{
               disabled: false,

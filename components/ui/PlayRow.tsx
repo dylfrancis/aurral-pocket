@@ -20,17 +20,31 @@ type PlayProps = {
  * Shuffle, Play and the page's own action as round buttons around a Play
  * pill. With no action, such as an album that can't be favorited, Play and
  * Shuffle are two equal pills instead, so Play never sits beside an empty
- * slot.
+ * slot. A `wide` row is always pills, with the action after them.
  */
 export function PlayRow({
   children,
+  wide = false,
   ...play
 }: PlayProps & {
   /** The page's own action: a CircleButton the size of the row. */
   children?: ReactNode;
+  /** Runs to the page's margins, for a page whose title starts at the left. */
+  wide?: boolean;
 }) {
   const colors = useColors();
   const { title, disabled, onPlay, onShuffle } = play;
+
+  if (wide) {
+    return (
+      <View style={wideRowStyles.row}>
+        <View style={wideRowStyles.fill}>
+          <PlayShufflePills {...play} />
+        </View>
+        {children}
+      </View>
+    );
+  }
 
   if (children == null || children === false) {
     return (
@@ -87,7 +101,7 @@ export function PlayShufflePills({
 }: PlayProps) {
   return (
     <View style={styles.pills}>
-      <Pill
+      <ActionPill
         icon="play"
         label="Play"
         accessibilityLabel={`Play ${title}`}
@@ -95,7 +109,7 @@ export function PlayShufflePills({
         disabled={disabled}
         onPress={onPlay}
       />
-      <Pill
+      <ActionPill
         icon="shuffle"
         label="Shuffle"
         accessibilityLabel={`Shuffle ${title}`}
@@ -106,17 +120,18 @@ export function PlayShufflePills({
   );
 }
 
-function Pill({
+/** A labelled pill the height of a PlayRow, as wide as its row leaves it. */
+export function ActionPill({
   icon,
   label,
-  accessibilityLabel,
+  accessibilityLabel = label,
   primary = false,
   disabled,
   onPress,
 }: {
   icon: IconKey;
   label: string;
-  accessibilityLabel: string;
+  accessibilityLabel?: string;
   primary?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -139,12 +154,34 @@ function Pill({
       ]}
     >
       <AppIcon name={icon} size={18} color={foreground} />
-      <Text variant="body" style={[styles.playLabel, { color: foreground }]}>
+      <Text
+        variant="body"
+        // The pill's size is fixed, so larger text would run out of it.
+        maxFontSizeMultiplier={1.3}
+        style={[styles.playLabel, { color: foreground }]}
+      >
         {label}
       </Text>
     </Pressable>
   );
 }
+
+/** Shared with the row's skeleton and with a button in the row's place. */
+export const wideRowStyles = StyleSheet.create({
+  row: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    // A Pro Max iPhone's width. An iPad would stretch the pills across it.
+    maxWidth: 440,
+  },
+  fill: {
+    flex: 1,
+  },
+});
 
 const styles = StyleSheet.create({
   row: {

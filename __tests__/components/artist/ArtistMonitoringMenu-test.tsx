@@ -20,6 +20,33 @@ jest.mock("@/components/settings/SettingsSwitch", () => ({
   SettingsSwitch: () => null,
 }));
 
+// The native menu renders nothing under Jest, so each item is a pressable that
+// says whether it is on.
+jest.mock("expo-router", () => {
+  const React = require("react");
+  const { Pressable, Text, View } = require("react-native");
+  const { isMenuActionOn } = require("@/test-support/menu-action");
+  return {
+    Stack: {
+      Toolbar: {
+        Menu: ({ title, children }: any) =>
+          React.createElement(View, { accessibilityLabel: title }, children),
+        MenuAction: ({ children, disabled, onPress, ...item }: any) =>
+          React.createElement(
+            Pressable,
+            {
+              accessibilityRole: "menuitem",
+              accessibilityState: { selected: isMenuActionOn(item) },
+              disabled,
+              onPress,
+            },
+            React.createElement(Text, null, children),
+          ),
+      },
+    },
+  };
+});
+
 jest.mock("@/components/ui/PillRow", () => ({ PillRow: () => null }));
 jest.mock("@/components/ui/Skeleton", () => ({ Skeleton: () => null }));
 
@@ -29,9 +56,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react-native";
 import * as Burnt from "burnt";
-import { ArtistLibraryControl } from "@/components/artist/ArtistLibraryControl";
+import { useArtistMonitoringMenu } from "@/components/artist/ArtistMonitoringMenu";
 import { getArtistMonitoring, setArtistMonitoring } from "@/lib/api/library";
 import type {
   ArtistMonitoringState,
@@ -75,7 +103,17 @@ const state = (
 
 const clients: QueryClient[] = [];
 
-async function renderControl(onRemove?: () => void) {
+function Page({ mbid }: { mbid?: string }) {
+  const { menu, sheet } = useArtistMonitoringMenu(mbid, "Radiohead");
+  return (
+    <>
+      {menu}
+      {sheet}
+    </>
+  );
+}
+
+async function renderMenu(mbid: string | undefined = MBID) {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -85,14 +123,12 @@ async function renderControl(onRemove?: () => void) {
   clients.push(client);
   await render(
     <QueryClientProvider client={client}>
-      <ArtistLibraryControl
-        mbid={MBID}
-        artistName="Radiohead"
-        onRemove={onRemove}
-      />
+      <Page mbid={mbid} />
     </QueryClientProvider>,
   );
 }
+
+const choice = (name: string) => screen.findByRole("menuitem", { name });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -105,23 +141,27 @@ afterEach(() => {
   clients.length = 0;
 });
 
-describe("ArtistLibraryControl", () => {
+describe("the artist's Monitoring menu", () => {
   it.each([
-    ["default rules", state({}), "Monitored"],
+    ["the default rules", state({}), "Default Rules"],
     [
       "its own rules",
       state({ useDefault: false, rules: OWN_RULES }),
-      "Custom Rules",
+      "Custom Rules…",
     ],
     [
       "no monitoring",
       state({ monitored: false, useDefault: true, rules: null }),
       "Not Monitored",
     ],
-  ])("shows an artist on %s", async (_case, monitoring, label) => {
-    mockGetMonitoring.mockResolvedValue(monitoring);
-    await renderControl();
-    expect(await screen.findByLabelText(`In Library, ${label}`)).toBeTruthy();
+  ])("checks only the choice of an artist on %s", async (_case, data, on) => {
+    mockGetMonitoring.mockResolvedValue(data);
+    await renderMenu();
+    await choice(on);
+
+    expect(screen.getAllByRole("menuitem", { selected: true })).toEqual([
+      await choice(on),
+    ]);
   });
 
   it.each([
@@ -131,11 +171,11 @@ describe("ArtistLibraryControl", () => {
       state({ useDefault: false, rules: OWN_RULES }),
       { monitored: true, useDefault: true },
     ],
-  ])("switches to %s from the menu", async (item, monitoring, sent) => {
+  ])("switches to %s", async (item, monitoring, sent) => {
     mockGetMonitoring.mockResolvedValue(monitoring);
     mockSetMonitoring.mockResolvedValue({ monitored: false });
-    await renderControl();
-    await fireEvent.press(await screen.findByLabelText(item));
+    await renderMenu();
+    await fireEvent.press(await choice(item));
 
     expect(mockSetMonitoring).toHaveBeenCalledWith(MBID, sent);
   });
@@ -155,8 +195,8 @@ describe("ArtistLibraryControl", () => {
         topTracks: [],
       },
     });
-    await renderControl();
-    await fireEvent.press(await screen.findByLabelText("Default Rules"));
+    await renderMenu();
+    await fireEvent.press(await choice("Default Rules"));
 
     expect(Burnt.toast).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -176,8 +216,8 @@ describe("ArtistLibraryControl", () => {
       rules: { ...OWN_RULES, topTracks: 11 },
       defaultRules: DEFAULT_RULES,
     });
-    await renderControl();
-    const customRules = await screen.findByLabelText("Custom Rules…");
+    await renderMenu();
+    const customRules = await choice("Custom Rules…");
     expect(screen.queryByText("Save")).toBeNull();
     await fireEvent.press(customRules);
 
@@ -197,27 +237,20 @@ describe("ArtistLibraryControl", () => {
       (permission) => permission !== "changeMonitoring",
     );
     mockGetMonitoring.mockResolvedValue(state({}));
-    await renderControl();
+    await renderMenu();
+    await fireEvent.press(await choice("Not Monitored"));
 
-    expect(await screen.findByLabelText("In Library, Monitored")).toBeTruthy();
-    expect(screen.queryByLabelText("Not Monitored")).toBeNull();
+    expect(
+      screen.getByRole("menuitem", { name: "Default Rules", selected: true }),
+    ).toBeTruthy();
+    expect(mockSetMonitoring).not.toHaveBeenCalled();
   });
 
-  it("removes the artist from its menu", async () => {
-    mockGetMonitoring.mockResolvedValue(state({}));
-    const onRemove = jest.fn();
-    await renderControl(onRemove);
-    await fireEvent.press(await screen.findByText("Remove from Library"));
-
-    expect(onRemove).toHaveBeenCalledTimes(1);
-  });
-
-  it("still says the artist is in the Library without monitoring", async () => {
+  it("isn't offered when Aurral has no monitoring for the artist", async () => {
     mockGetMonitoring.mockResolvedValue(state({ added: false }));
-    await renderControl(jest.fn());
+    await renderMenu();
+    await waitFor(() => expect(mockGetMonitoring).toHaveBeenCalled());
 
-    expect(await screen.findByLabelText("In Library")).toBeTruthy();
-    expect(screen.queryByLabelText("Default Rules")).toBeNull();
-    expect(screen.getByText("Remove from Library")).toBeTruthy();
+    expect(screen.queryByLabelText("Monitoring")).toBeNull();
   });
 });

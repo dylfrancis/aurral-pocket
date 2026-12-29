@@ -1,32 +1,77 @@
-import type { ReactNode } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
   useAnimatedStyle,
+  useReducedMotion,
   type SharedValue,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
+import { PhotoStatusBar } from "@/components/artist/PhotoStatusBar";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { CircleButton } from "@/components/ui/CircleButton";
-import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
+import {
+  ActionPill,
+  PLAY_ROW_HEIGHT,
+  PlayRow,
+  wideRowStyles,
+} from "@/components/ui/PlayRow";
 import { PlayRowSkeleton } from "@/components/ui/PlayRowSkeleton";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { CoverArtImage } from "./CoverArtImage";
-import { Fonts, Radius } from "@/constants/theme";
-import { IS_IOS } from "@/constants/platform";
+import { withAlpha, type HexColor } from "@/lib/color";
 import { formatCompactCount } from "@/lib/discover/trending-format";
 import type { Artist } from "@/lib/types/library";
 import { useArtistPhotoHeight } from "@/hooks/use-artist-photo-height";
 import { useColors } from "@/hooks/use-colors";
 import { useSidePadding } from "@/hooks/use-side-insets";
 
-const CAPSULE_PLACEHOLDER = { width: 196, height: 28 };
+/** Faces sit in a photo's upper half, so a cropped one keeps more of its top. */
+const PHOTO_POSITION = { left: "50%", top: "30%" } as const;
+
+/** How fast the photo scrolls away, next to the page. */
+const PHOTO_DRIFT = 0.6;
+
+/**
+ * The photo's fade into the page: how far down it, and how much of the page's
+ * color. Eased at both ends, as an even fade shows a line where it starts.
+ */
+const FADE = [
+  [0.42, 0],
+  [0.49, 0.05],
+  [0.57, 0.17],
+  [0.65, 0.38],
+  [0.74, 0.62],
+  [0.83, 0.82],
+  [0.91, 0.95],
+  [1, 1],
+] as const;
+
+type Stops<T> = [T, T, ...T[]];
+
+/** `raised` moves the fade up by that part of the photo, for a taller name. */
+const fadeLocations = (raised: number) =>
+  FADE.map(([at]) => (at === 1 ? 1 : at - raised)) as unknown as Stops<number>;
+const fadeColors = (page: HexColor) =>
+  FADE.map(([, alpha]) => withAlpha(page, alpha)) as unknown as Stops<HexColor>;
+
+/** Keeps the status bar readable over a white photo. */
+const TOP_SHADE = {
+  height: 130,
+  colors: ["rgba(0,0,0,0.6)", "rgba(0,0,0,0.36)", "rgba(0,0,0,0)"],
+  locations: [0, 0.45, 1],
+} as const;
+
+/** One large line for a short name, and smaller lines for a longer one. */
+function nameLines(name: string) {
+  const oneWord = !name.trim().includes(" ");
+  if (oneWord || name.length <= 15) return { size: 50, lines: 1 };
+  return { size: 42, lines: name.length <= 34 ? 2 : 3 };
+}
 
 type ArtistHeroProps = {
   artist: Pick<Artist, "mbid" | "artistName" | "coverUrl">;
@@ -37,11 +82,11 @@ type ArtistHeroProps = {
   /** Shown under the name in place of the listeners. */
   note?: string;
   scrollY?: SharedValue<number>;
+  /** The photo starts at the top of the screen, behind the header. */
+  underHeader?: boolean;
   refreshing?: boolean;
   inLibrary: boolean | undefined;
   onAddPress?: () => void;
-  /** Library artists only: the In Library capsule. */
-  libraryControl?: ReactNode;
   /** Library artists only: Play and Shuffle for all of the artist's tracks. */
   play?: { disabled: boolean; onPlay: () => void; onShuffle: () => void };
   /** Library artists only. Omit when the artist can't be favorited. */
@@ -54,10 +99,10 @@ export function ArtistHero({
   listeners,
   note,
   scrollY,
+  underHeader = false,
   refreshing,
   inLibrary,
   onAddPress,
-  libraryControl,
   play,
   favorite,
 }: ArtistHeroProps) {
@@ -67,142 +112,151 @@ export function ArtistHero({
   const { width } = useWindowDimensions();
   const photoHeight = useArtistPhotoHeight();
   const sidePadding = useSidePadding();
+  const reduceMotion = useReducedMotion();
+  const [photoShown, setPhotoShown] = useState(false);
   const caption =
     note ??
     (listeners
       ? `${formatCompactCount(listeners)} ${listeners === 1 ? "listener" : "listeners"}`
       : null);
+  const { size: nameSize, lines } = nameLines(artist.artistName);
+  const nameLineHeight = Math.round(nameSize * 1.08);
 
-  const backgroundStyle = useAnimatedStyle(() => {
-    const offset = scrollY?.value ?? 0;
-    if (offset >= 0) return {};
-    const scale = 1 + Math.abs(offset) / photoHeight;
+  // Pulled down, the photo grows to fill the gap above it.
+  const frameStyle = useAnimatedStyle(() => {
+    const pulled = Math.max(0, -(scrollY?.value ?? 0));
     return {
-      transform: [{ scale }, { translateY: offset / 2 }],
+      transform: [
+        { scale: 1 + pulled / photoHeight },
+        { translateY: -pulled / 2 },
+      ],
+    };
+  });
+  // Scrolled up, it drifts and fades inside its frame, so the fade into the
+  // page stays under the name.
+  const photoStyle = useAnimatedStyle(() => {
+    const scrolled = Math.max(0, scrollY?.value ?? 0);
+    const faded = (scrolled / photoHeight - 0.15) / 0.75;
+    return {
+      opacity: 1 - Math.min(1, Math.max(0, faded)),
+      transform: [
+        { translateY: reduceMotion ? 0 : scrolled * (1 - PHOTO_DRIFT) },
+      ],
     };
   });
 
   return (
-    <View style={[styles.container, { width, minHeight: photoHeight }]}>
-      <Animated.View style={[styles.background, backgroundStyle]}>
-        <CoverArtImage
-          type="artist"
-          mbid={artist.mbid}
-          coverUrl={artist.coverUrl}
-          coverPending={coverPending}
-          size={photoHeight}
-          style={{ width }}
-          borderRadius={0}
-          blurRadius={25}
-          // The round photo in front has the placeholder's icon.
-          fallback={
-            <View
-              style={{
-                width,
-                height: photoHeight,
-                backgroundColor: colors.card,
-              }}
-            />
-          }
+    <View style={{ width }}>
+      <Animated.View
+        style={[styles.frame, { width, height: photoHeight }, frameStyle]}
+      >
+        <Animated.View style={photoStyle}>
+          <CoverArtImage
+            type="artist"
+            mbid={artist.mbid}
+            coverUrl={artist.coverUrl}
+            coverPending={coverPending}
+            size={photoHeight}
+            style={{ width }}
+            borderRadius={0}
+            contentPosition={PHOTO_POSITION}
+            onLoad={() => setPhotoShown(true)}
+            fallback={
+              <View
+                style={[
+                  styles.noPhoto,
+                  { height: photoHeight, backgroundColor: colors.surfaceMid },
+                ]}
+              >
+                <AppIcon name="song" size={88} color={colors.tertiary} />
+              </View>
+            }
+          />
+        </Animated.View>
+        <LinearGradient
+          colors={fadeColors(colors.background)}
+          locations={fadeLocations(
+            lines > 2 ? nameLineHeight / photoHeight : 0,
+          )}
+          style={StyleSheet.absoluteFill}
         />
+        {underHeader && photoShown ? (
+          <LinearGradient
+            colors={TOP_SHADE.colors}
+            locations={TOP_SHADE.locations}
+            style={styles.topShade}
+          />
+        ) : null}
       </Animated.View>
+      {underHeader && photoShown && scrollY ? (
+        <PhotoStatusBar scrollY={scrollY} />
+      ) : null}
       {refreshing && (
         <View style={styles.refreshIndicator}>
           <ActivityIndicator size="small" color="#fff" />
         </View>
       )}
-      <LinearGradient
-        colors={["transparent", colors.background]}
-        style={[styles.gradient, { height: photoHeight }]}
-      />
-      <View
-        style={[
-          styles.foreground,
-          inLibrary !== false && styles.foregroundPlay,
-          sidePadding,
-        ]}
-      >
-        <View
-          style={IS_IOS ? { height: photoHeight - 300 } : styles.spacerAndroid}
-        />
-        <CoverArtImage
-          type="artist"
-          mbid={artist.mbid}
-          coverUrl={artist.coverUrl}
-          coverPending={coverPending}
-          size={200}
-        />
-        <View style={styles.nameBlock}>
-          <Text variant="title" style={styles.name}>
+      <View style={sidePadding}>
+        <View style={[styles.nameArea, { minHeight: photoHeight }]}>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={lines}
+            adjustsFontSizeToFit
+            minimumFontScale={0.5}
+            maxFontSizeMultiplier={1.2}
+            style={[
+              styles.name,
+              {
+                fontSize: nameSize,
+                lineHeight: nameLineHeight,
+                letterSpacing: nameSize * -0.022,
+              },
+            ]}
+          >
             {artist.artistName}
           </Text>
-          {caption ? (
-            <Text variant="caption" style={{ color: colors.subtle }}>
-              {caption}
-            </Text>
-          ) : null}
         </View>
+        {caption ? (
+          <Text style={[styles.caption, { color: colors.subtle }]}>
+            {caption}
+          </Text>
+        ) : null}
         {inLibrary === undefined ? (
-          // A Library artist's capsule and Play row, the likelier case.
-          <>
-            <Skeleton
-              width={CAPSULE_PLACEHOLDER.width}
-              height={CAPSULE_PLACEHOLDER.height}
-              borderRadius={Radius.round}
-            />
-            <PlayRowSkeleton />
-          </>
+          // A Library artist's Play row, the likelier case.
+          <PlayRowSkeleton />
         ) : inLibrary ? (
-          <>
-            {libraryControl}
-            {play && (
-              <PlayRow
-                title={artist.artistName}
-                disabled={play.disabled}
-                onPlay={play.onPlay}
-                onShuffle={play.onShuffle}
-              >
-                {/* An artist that can't be favorited gets Play and Shuffle
-                    pills. */}
-                {favorite ? (
-                  <CircleButton
-                    icon={favorite.active ? "favorited" : "favorite"}
-                    size={PLAY_ROW_HEIGHT}
-                    accessibilityLabel={
-                      favorite.active
-                        ? `Remove ${artist.artistName} from favorites`
-                        : `Add ${artist.artistName} to favorites`
-                    }
-                    onPress={favorite.onToggle}
-                  />
-                ) : null}
-              </PlayRow>
-            )}
-          </>
+          play && (
+            <PlayRow
+              wide
+              title={artist.artistName}
+              disabled={play.disabled}
+              onPlay={play.onPlay}
+              onShuffle={play.onShuffle}
+            >
+              {favorite ? (
+                <CircleButton
+                  icon={favorite.active ? "favorited" : "favorite"}
+                  size={PLAY_ROW_HEIGHT}
+                  accessibilityLabel={
+                    favorite.active
+                      ? `Remove ${artist.artistName} from favorites`
+                      : `Add ${artist.artistName} to favorites`
+                  }
+                  onPress={favorite.onToggle}
+                />
+              ) : null}
+            </PlayRow>
+          )
         ) : (
           onAddPress && (
-            <Pressable
-              onPress={onAddPress}
-              style={({ pressed }) => [
-                styles.addButton,
-                { backgroundColor: colors.brand, opacity: pressed ? 0.8 : 1 },
-              ]}
-            >
-              <AppIcon
-                name="addToLibrary"
-                size={18}
-                color={colors.buttonPrimaryText}
+            <View style={wideRowStyles.row}>
+              <ActionPill
+                icon="addToLibrary"
+                label="Add to Library"
+                primary
+                onPress={onAddPress}
               />
-              <Text
-                variant="body"
-                style={[
-                  styles.addButtonText,
-                  { color: colors.buttonPrimaryText },
-                ]}
-              >
-                Add to Library
-              </Text>
-            </Pressable>
+            </View>
           )
         )}
       </View>
@@ -211,31 +265,22 @@ export function ArtistHero({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    position: "relative",
-  },
-  background: {
+  frame: {
     position: "absolute",
     top: 0,
     left: 0,
+    overflow: "hidden",
   },
-  gradient: {
+  noPhoto: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  topShade: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-  },
-  foreground: {
-    alignItems: "center",
-    paddingBottom: 24,
-    gap: 8,
-  },
-  // The Play row brings its own padding.
-  foregroundPlay: {
-    paddingBottom: 0,
-  },
-  spacerAndroid: {
-    height: 16,
+    height: TOP_SHADE.height,
   },
   refreshIndicator: {
     position: "absolute",
@@ -245,24 +290,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     zIndex: 1,
   },
-  nameBlock: {
-    alignItems: "center",
-    gap: 2,
+  nameArea: {
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+    paddingBottom: 6,
   },
   name: {
-    textAlign: "center",
-    paddingHorizontal: 24,
+    fontWeight: "800",
   },
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 24,
-  },
-  addButtonText: {
-    ...Fonts.semiBold,
+  caption: {
+    paddingHorizontal: 16,
+    lineHeight: 20,
   },
 });
