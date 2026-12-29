@@ -438,12 +438,19 @@ extension Array {
   }
 }
 
-// Associated object for AVPlayerItem trackId
+// Associated objects for AVPlayerItem
 private var trackIdKey: UInt8 = 0
+private var queuedFailureObserverKey: UInt8 = 0
 extension AVPlayerItem {
   var trackId: String? {
     get { objc_getAssociatedObject(self, &trackIdKey) as? String }
     set { objc_setAssociatedObject(self, &trackIdKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+  }
+
+  /// Watches a queued file for as long as its item lives. See watchWhileQueued.
+  var queuedFailureObserver: NSKeyValueObservation? {
+    get { objc_getAssociatedObject(self, &queuedFailureObserverKey) as? NSKeyValueObservation }
+    set { objc_setAssociatedObject(self, &queuedFailureObserverKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
   }
 
   /// `duration` in seconds once the item is ready, NaN before. Reading `duration` while the item

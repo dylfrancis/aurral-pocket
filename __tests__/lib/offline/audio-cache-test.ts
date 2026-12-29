@@ -189,6 +189,30 @@ describe("fetching ahead", () => {
     ]);
   });
 
+  it("drops a file that won't play, and streams its track until a restart", async () => {
+    start();
+    await want(["1", "2"]);
+    await finishAll(MB);
+    const changed = jest.fn();
+    cache.onCachedFilesChange(changed);
+    const path = cache.cachedFilePath("1")!;
+
+    // A saved copy's path isn't the cache's to drop.
+    expect(cache.dropUnplayableFile("1", "/files/1.flac")).toBe(false);
+    expect(onDisk()).toEqual(["1", "2"]);
+
+    expect(cache.dropUnplayableFile("1", path)).toBe(true);
+    expect(onDisk()).toEqual(["2"]);
+    expect(fs.fakeFileExists(`file://${path}`)).toBe(false);
+    expect(changed).toHaveBeenCalledWith(["1"]);
+    // Passed over with no connection, it says why once.
+    expect(cache.takeLostFile("1")).toBe(true);
+    expect(cache.takeLostFile("1")).toBe(false);
+
+    await want(["1", "2"], { playing: "3" });
+    expect(fs.downloads).toHaveLength(0);
+  });
+
   it("fetches an ALAC track as Aurral's FLAC copy on Android, which can't decode ALAC", async () => {
     start();
     cache.setPrefetchWindow(

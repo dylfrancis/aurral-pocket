@@ -142,7 +142,7 @@ const attempts = new Map<string, number>();
  * holds. They aren't fetched again until the cache size changes.
  */
 const oversized = new Set<string>();
-/** The server refused or lost these files. They stream instead. */
+/** The server refused or lost these files, or they wouldn't play. They stream instead. */
 const failed = new Set<string>();
 /**
  * A lost connection or busy server outlasted the retries. Tried again when
@@ -324,6 +324,23 @@ function forgetLostFiles(): void {
  */
 export function takeLostFile(trackId: string): boolean {
   return lostFiles.delete(trackId);
+}
+
+/**
+ * For a player that failed on a fetched file that's there: the file goes, and
+ * the track streams until the app restarts. False when `path` isn't the
+ * track's fetched file.
+ */
+export function dropUnplayableFile(trackId: string, path: string): boolean {
+  const { [trackId]: file, ...files } = snapshot.files;
+  if (!file || path !== enginePath(fileFor(file.name))) return false;
+  notePlayer(`cached file won't play, dropped: id=${trackId} ${file.name}`);
+  deleteQuietly(fileFor(file.name));
+  failed.add(trackId);
+  lostFiles.add(trackId);
+  commit({ files });
+  announce([trackId]);
+  return true;
 }
 
 export function cachedTranscode(

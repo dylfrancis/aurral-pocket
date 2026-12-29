@@ -64,6 +64,13 @@ jest.mock("@/lib/offline/audio-cache", () => ({
   sessionRefused: () => mockSessionRefused,
   cachedFilePath: (id: string) => mockCachedFiles.get(id) ?? null,
   takeLostFile: (id: string) => mockLostFiles.delete(id),
+  dropUnplayableFile: (id: string, path: string) => {
+    if (mockCachedFiles.get(id) !== path) return false;
+    mockCachedFiles.delete(id);
+    mockLostFiles.add(id);
+    mockCacheListeners.forEach((listener) => listener([id]));
+    return true;
+  },
   conversionEndsBefore: (...args: unknown[]) =>
     mockConversionEndsBefore(...args),
   checkConversion: (streamPath: string, request: unknown) =>
@@ -1833,6 +1840,24 @@ describe("playback events", () => {
       }
     }
 
+    const stream72 = expect.objectContaining({
+      id: "72",
+      url: expect.stringContaining("/api/stream/12/72?"),
+    });
+
+    /** iOS never loads what's put in a failed track's place, so the queue is rebuilt. */
+    function expectStreamOf72() {
+      if (IS_IOS) {
+        expect(queue.addTracksToPlaylist).toHaveBeenCalledWith(
+          "playlist-1",
+          expect.arrayContaining([stream72]),
+        );
+        expect(queue.loadPlaylist).toHaveBeenCalledWith("playlist-1", 1);
+      } else {
+        expect(player.updateTracks).toHaveBeenCalledWith([stream72]);
+      }
+    }
+
     /**
      * 71 plays on into 72, whose file at `url` the engine fails to open, `at`
      * seconds in.
@@ -1894,12 +1919,7 @@ describe("playback events", () => {
         lose();
         await failsToOpen72(url);
 
-        expect(player.updateTracks).toHaveBeenCalledWith([
-          expect.objectContaining({
-            id: "72",
-            url: expect.stringContaining("/api/stream/12/72?"),
-          }),
-        ]);
+        expectStreamOf72();
         expect(player.play).toHaveBeenCalled();
         expect(player.skipToNext).not.toHaveBeenCalled();
         expect(missing).not.toHaveBeenCalled();
@@ -1913,10 +1933,88 @@ describe("playback events", () => {
       expect(player.seek).toHaveBeenLastCalledWith(110);
     });
 
-    it("leaves a file that's still there as it was", async () => {
-      mockCachedFiles.set("72", fetched);
-      writeFakeFile(`file://${fetched}`, 1);
-      await failsToOpen72(fetched);
+    describe("when a file that's there won't play", () => {
+      beforeEach(() => {
+        mockCachedFiles.set("72", fetched);
+        writeFakeFile(`file://${fetched}`, 1);
+      });
+
+      it("drops a fetched one and plays the song on from its stream", async () => {
+        await failsToOpen72(fetched);
+
+        expectStreamOf72();
+        expect(player.play).toHaveBeenCalled();
+        expect(mockCachedFiles.has("72")).toBe(false);
+      });
+
+      it("has the stream ready before its turn when a fetched one fails in the queue", async () => {
+        jest.clearAllMocks();
+        engineNeedsUrls([{ ...clip, id: "72", url: fetched }], 5);
+        await settle();
+
+        expect(player.updateTracks.mock.calls).toEqual([[[stream72]]]);
+        expect(mockCachedFiles.has("72")).toBe(false);
+      });
+
+      it("keeps the file of a song that only stalls", async () => {
+        engine.trackChange({ ...clip, id: "72", url: fetched }, "end");
+        engineNeedsUrls([{ ...clip, id: "72", url: fetched }], 5);
+        await settle();
+
+        expect(mockCachedFiles.has("72")).toBe(true);
+      });
+
+      it("plays the stream when its turn came before the stream did", async () => {
+        engineNeedsUrls([{ ...clip, id: "72", url: fetched }], 5);
+        await settle();
+        const stream = player.updateTracks.mock.lastCall![0][0].url;
+        await failsToOpen72(stream);
+
+        expectStreamOf72();
+        expect(player.play).toHaveBeenCalled();
+
+        // The stream's own failures are another matter.
+        await failsToOpen72(stream);
+        expect(player.play).not.toHaveBeenCalled();
+      });
+
+      it("leaves the song tapped as it failed to play", async () => {
+        await failsToOpen72(fetched, () => {
+          void playQueueItem("73");
+        });
+
+        expect(player.playSong).toHaveBeenLastCalledWith("73", "playlist-1");
+        expect(queue.loadPlaylist).not.toHaveBeenCalled();
+      });
+
+      it("offline, drops it and plays the next song on the phone", async () => {
+        mockOffline = true;
+        mockSavedFiles.set("73", "/files/73.flac");
+        await failsToOpen72(fetched);
+
+        expect(player.playSong).toHaveBeenCalledWith("73", "playlist-1");
+        expect(missing).toHaveBeenCalledWith({
+          track: expect.objectContaining({ id: "72" }),
+          paused: false,
+        });
+      });
+
+      it("has the engine leave a fetched one to the app, but not a saved one", async () => {
+        mockSavedFiles.set("73", "/files/73.flac");
+        await playAlbumFromTrack(albumTracks, albumTracks[0], album);
+
+        const added = queue.addTracksToPlaylist.mock.lastCall![1];
+        const leftToApp = added
+          .filter((item) => item.extraPayload?.pocketFailsToApp === true)
+          .map((item) => item.id);
+        expect(leftToApp).toEqual(["72"]);
+      });
+    });
+
+    it("leaves a saved file that's still there as it was", async () => {
+      mockSavedFiles.set("72", saved);
+      writeFakeFile(`file://${saved}`, 1);
+      await failsToOpen72(saved);
 
       expect(player.updateTracks).not.toHaveBeenCalled();
       expect(player.playSong).not.toHaveBeenCalled();

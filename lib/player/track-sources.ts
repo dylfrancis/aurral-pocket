@@ -238,10 +238,11 @@ export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
   // A conversion streams as Aurral makes it, with no byte ranges, so the
   // engine seeks past what has arrived by asking for it from there.
   const seeksByTimeOffset = conversionOfUrl(url) !== undefined;
-  // A whole song that won't play leaves its clip to try, which only the app
-  // knows, so the engine doesn't skip it.
-  const failsToApp =
-    item.isPreview === true && url !== "" && !url.startsWith("/");
+  // A whole song that won't play leaves its clip to try, and a fetched file
+  // its stream, which only the app knows, so the engine doesn't skip it.
+  const failsToApp = url.startsWith("/")
+    ? !isSavedFilePath(item.id, url)
+    : item.isPreview === true && url !== "";
   return {
     id: queueEntryId(item),
     title: item.title,
