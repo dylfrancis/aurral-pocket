@@ -1,4 +1,4 @@
-import { File } from "expo-file-system";
+import { File, FileMode } from "expo-file-system";
 import {
   isMetered,
   isOffline,
@@ -58,6 +58,46 @@ export function fileName(
       ? fromLabel
       : undefined;
   return ext ? `${safeId}.${ext}` : safeId;
+}
+
+/** Reaches the codec's name in an Ogg file's first page. */
+const HEAD_BYTES = 36;
+
+/**
+ * The extension for what a file holds, or null when its first bytes don't
+ * say. A song's format can be unknown, or change on the server after a queue
+ * noted it, and iOS won't open MPEG-4 audio under another format's extension,
+ * another format as .m4a, or a file with no extension.
+ */
+export async function contentExtension(file: File): Promise<string | null> {
+  try {
+    const handle = file.open(FileMode.ReadOnly);
+    try {
+      return extensionOfHead(await handle.readBytes(HEAD_BYTES));
+    } finally {
+      handle.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+function extensionOfHead(head: Uint8Array): string | null {
+  const textAt = (start: number, length: number) =>
+    String.fromCharCode(...head.subarray(start, start + length));
+  if (textAt(4, 4) === "ftyp") return "m4a";
+  if (textAt(0, 4) === "fLaC") return "flac";
+  if (textAt(0, 4) === "OggS") {
+    return textAt(28, 8) === "OpusHead" ? "opus" : "ogg";
+  }
+  if (textAt(0, 4) === "RIFF" && textAt(8, 4) === "WAVE") return "wav";
+  if (textAt(0, 4) === "FORM" && /^AIF[FC]$/.test(textAt(8, 4))) return "aiff";
+  if (textAt(0, 3) === "ID3") return "mp3";
+  // An MPEG audio frame. Its layer bits are zero only in an AAC stream.
+  if (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) {
+    return (head[1] & 0x06) === 0 ? "aac" : "mp3";
+  }
+  return null;
 }
 
 export function deleteQuietly(file: File): void {

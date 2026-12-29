@@ -17,6 +17,7 @@ import { createListeners } from "@/lib/listeners";
 import {
   MAX_ATTEMPTS,
   RETRY_DELAY_MS,
+  contentExtension,
   deleteQuietly,
   downloadHold,
   downloadHoldKnown,
@@ -939,8 +940,13 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
     }
     attempts.delete(track.id);
     const bytes = downloaded.size;
+    const storedName = await nameByContent(track.id, name);
+    if (download.cancelled) {
+      deleteQuietly(fileFor(storedName));
+      return;
+    }
     knownBytes.set(track.id, bytes);
-    storeFile(track.id, { name, bytes, usedAt: Date.now() });
+    storeFile(track.id, { name: storedName, bytes, usedAt: Date.now() });
   } catch (error) {
     if (download.cancelled) {
       deleteQuietly(destination);
@@ -966,6 +972,20 @@ async function fetchOriginal(track: PrefetchTrack): Promise<void> {
     try {
       task.release();
     } catch {}
+  }
+}
+
+/** Renames a whole file whose extension isn't its content's. Returns its name. */
+async function nameByContent(trackId: string, name: string): Promise<string> {
+  const file = fileFor(name);
+  const extension = await contentExtension(file);
+  const storedName = extension ? fileName(trackId, extension, null) : name;
+  if (storedName === name) return name;
+  try {
+    await file.move(fileFor(storedName), { overwrite: true });
+    return storedName;
+  } catch {
+    return name;
   }
 }
 
