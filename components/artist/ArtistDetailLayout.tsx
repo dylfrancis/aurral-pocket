@@ -1,6 +1,6 @@
 import { ArtistBioSection } from "@/components/artist/ArtistBioSection";
 import { ArtistFavoritesRow } from "@/components/artist/ArtistFavoritesRow";
-import { ArtistLibraryControl } from "@/components/artist/ArtistLibraryControl";
+import { useArtistMonitoringMenu } from "@/components/artist/ArtistMonitoringMenu";
 import { ArtistPageScroll } from "@/components/artist/ArtistPageScroll";
 import { DiscographySection } from "@/components/artist/DiscographySection";
 import {
@@ -213,6 +213,11 @@ export function ArtistDetailLayout({
       mbid: mbid ?? "",
       name: libraryArtist?.artistName || artistName,
     });
+
+  const monitoring = useArtistMonitoringMenu(
+    inLibrary ? mbid : undefined,
+    libraryArtist?.artistName || artistName,
+  );
 
   const canMatch =
     inLibrary && hasPermission("editArtistMetadata") && !!canonicalArtist;
@@ -600,6 +605,7 @@ export function ArtistDetailLayout({
               Start Radio
             </Stack.Toolbar.MenuAction>
           )}
+          {monitoring.menu}
           {inLibrary && canResearchMissing && mbid ? (
             <Stack.Toolbar.MenuAction
               icon={nativeIcon("search")}
@@ -628,18 +634,29 @@ export function ArtistDetailLayout({
             </Stack.Toolbar.MenuAction>
           ) : null}
           {pluginMenuSection(pluginActions)}
-          {/* The blocklist names artists by MBID. */}
+          {/* Removing and blocking both name the artist by MBID. */}
           {mbid ? (
-            <Stack.Toolbar.MenuAction
-              icon={nativeIcon(isBlocked ? "unblock" : "block")}
-              // Native menus only offer the platform destructive style, so red
-              // here is the system red rather than the theme's error token.
-              destructive={!isBlocked}
-              disabled={feedback.isPending}
-              onPress={() => feedback.toggle("block_artist")}
-            >
-              {isBlocked ? "Unblock Artist" : "Block Artist"}
-            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.Menu inline>
+              {inLibrary && libraryArtist ? (
+                <Stack.Toolbar.MenuAction
+                  icon={nativeIcon("delete")}
+                  destructive
+                  onPress={handleRemove}
+                >
+                  Remove from Library
+                </Stack.Toolbar.MenuAction>
+              ) : null}
+              <Stack.Toolbar.MenuAction
+                icon={nativeIcon(isBlocked ? "unblock" : "block")}
+                // Native menus only offer the platform destructive style, so red
+                // here is the system red rather than the theme's error token.
+                destructive={!isBlocked}
+                disabled={feedback.isPending}
+                onPress={() => feedback.toggle("block_artist")}
+              >
+                {isBlocked ? "Unblock Artist" : "Block Artist"}
+              </Stack.Toolbar.MenuAction>
+            </Stack.Toolbar.Menu>
           ) : null}
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
@@ -657,31 +674,21 @@ export function ArtistDetailLayout({
             tintColor="transparent"
           />
         }
-        hero={(scrollY) => (
+        hero={(place) => (
           <ArtistHero
             artist={{ mbid: mbid ?? "", artistName, coverUrl: artistCoverUrl }}
             coverPending={coverPending}
             listeners={details?.listeners}
-            scrollY={scrollY}
+            {...place}
             refreshing={refreshing}
             inLibrary={libraryStatusLoading ? undefined : inLibrary}
-            // The capsule's monitoring takes the MBID.
-            libraryControl={
-              mbid ? (
-                <ArtistLibraryControl
-                  mbid={mbid}
-                  artistName={libraryArtist?.artistName || artistName}
-                  onRemove={libraryArtist ? handleRemove : undefined}
-                />
-              ) : undefined
-            }
             play={{
               disabled: !playableCount,
               onPlay: () => playArtist(false),
               onShuffle: () => playArtist(true),
             }}
             // Shows while the artist loads, so the heart doesn't pop in and
-            // shift Play off center.
+            // narrow the pills.
             favorite={
               canonicalArtistLoading || canonicalArtist?.identityKey
                 ? { active: isFavorite, onToggle: handleToggleFavorite }
@@ -709,6 +716,8 @@ export function ArtistDetailLayout({
           sheet={addArtistSheet}
         />
       ) : null}
+
+      {monitoring.sheet}
 
       {matching && canonicalArtist ? (
         <MatchArtistSheet

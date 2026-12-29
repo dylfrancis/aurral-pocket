@@ -24,6 +24,7 @@ jest.mock("react-native-reanimated", () => {
     default: { View, ScrollView },
     useAnimatedReaction: jest.fn(),
     useAnimatedStyle: (style: () => unknown) => style(),
+    useReducedMotion: () => false,
     useSharedValue: (value: number) => ({ value }),
     useAnimatedScrollHandler: () => () => {},
   };

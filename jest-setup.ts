@@ -238,54 +238,6 @@ jest.mock("@/components/discover/NearbyLocationMenu", () => {
   };
 });
 
-// The artist's library capsule is a native menu too. It stands in as a group
-// labelled like the capsule, holding a plain button per monitoring choice
-// (when it can change) and one for Remove from Library.
-jest.mock("@/components/artist/ArtistLibraryCapsule", () => {
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const React = require("react");
-  const { Pressable, Text, View } = require("react-native");
-  const {
-    REMOVE_FROM_LIBRARY,
-    libraryCapsuleAccessibilityLabel,
-  } = require("@/components/artist/artist-library-capsule-types");
-  /* eslint-enable @typescript-eslint/no-require-imports */
-  const items = [
-    ["default", "Default Rules"],
-    ["custom", "Custom Rules…"],
-    ["off", "Not Monitored"],
-  ];
-  const button = (
-    key: string,
-    title: string,
-    onPress: () => void,
-    selected?: boolean,
-  ) =>
-    React.createElement(
-      Pressable,
-      {
-        key,
-        accessibilityLabel: title,
-        accessibilityState: selected === undefined ? undefined : { selected },
-        onPress,
-      },
-      React.createElement(Text, null, title),
-    );
-  return {
-    ArtistLibraryCapsule: ({ choice, onSelect, onRemove }: any) =>
-      React.createElement(
-        View,
-        { accessibilityLabel: libraryCapsuleAccessibilityLabel(choice) },
-        onSelect && choice
-          ? items.map(([value, title]) =>
-              button(value, title, () => onSelect(value), value === choice),
-            )
-          : null,
-        onRemove ? button("remove", REMOVE_FROM_LIBRARY, onRemove) : null,
-      ),
-  };
-});
-
 // The menu picker and stepper in a sheet's rows are SwiftUI or Compose. The
 // picker stands in as a group labelled like it, holding a button per option;
 // the stepper as a pair of buttons, "<label>, fewer" and "<label>, more".

@@ -18,6 +18,11 @@ import { useColors } from "@/hooks/use-colors";
 type ScrollHeaderTitleProps = {
   name: string;
   scrollY: SharedValue<number>;
+  /**
+   * The offset at which the hero's name has gone under the header. Defaults to
+   * where a centered hero's has.
+   */
+  nameGoneAt?: number;
 };
 
 /**
@@ -26,21 +31,24 @@ type ScrollHeaderTitleProps = {
  * playlist. It sets the screen's header title and draws nothing in the page
  * itself.
  */
-export function ScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
+export function ScrollHeaderTitle(props: ScrollHeaderTitleProps) {
   if (HAS_LIQUID_GLASS) {
-    return <NativeScrollHeaderTitle name={name} scrollY={scrollY} />;
+    return <NativeScrollHeaderTitle {...props} />;
   }
   return (
     <Stack.Screen
       options={{
-        headerTitle: () => <FadingHeaderTitle name={name} scrollY={scrollY} />,
+        headerTitle: () => <FadingHeaderTitle {...props} />,
       }}
     />
   );
 }
 
 /** The scroll offsets over which the header title comes in. */
-function headerTitleRange(photoHeight: number) {
+function headerTitleRange(photoHeight: number, nameGoneAt?: number) {
+  if (nameGoneAt !== undefined) {
+    return { start: nameGoneAt - 24, end: nameGoneAt };
+  }
   // Hero artist name sits at roughly photoHeight - 92px from top of scrollview.
   // Account for nav bar (~94px) so we trigger when it scrolls under the bar,
   // with extra vertical buffer so the hero title is clearly gone first.
@@ -54,9 +62,13 @@ function headerTitleRange(photoHeight: number) {
  * transparent until the hero name has gone. It shows in one step: a fade
  * would update the native header on every frame.
  */
-function NativeScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
+function NativeScrollHeaderTitle({
+  name,
+  scrollY,
+  nameGoneAt,
+}: ScrollHeaderTitleProps) {
   const colors = useColors();
-  const { end } = headerTitleRange(useArtistPhotoHeight());
+  const { end } = headerTitleRange(useArtistPhotoHeight(), nameGoneAt);
   const [shown, setShown] = useState(false);
 
   useAnimatedReaction(
@@ -77,9 +89,13 @@ function NativeScrollHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
 }
 
 /** The nav-bar title that fades in as the hero name scrolls under it. */
-function FadingHeaderTitle({ name, scrollY }: ScrollHeaderTitleProps) {
+function FadingHeaderTitle({
+  name,
+  scrollY,
+  nameGoneAt,
+}: ScrollHeaderTitleProps) {
   const colors = useColors();
-  const { start, end } = headerTitleRange(useArtistPhotoHeight());
+  const { start, end } = headerTitleRange(useArtistPhotoHeight(), nameGoneAt);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(

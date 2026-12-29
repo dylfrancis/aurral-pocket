@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { PixelRatio, StyleSheet, View } from "react-native";
-import { Image, type ImageStyle } from "expo-image";
+import { Image, type ImageContentPosition, type ImageStyle } from "expo-image";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { useCoversNear } from "@/components/ui/LazyCovers";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -24,7 +24,9 @@ type CoverArtImageProps = {
   style?: ImageStyle;
   /** Defaults to a circle for artists and to 8 for everything else. */
   borderRadius?: number;
-  blurRadius?: number;
+  /** Which part shows when the image is cropped. Defaults to its center. */
+  contentPosition?: ImageContentPosition;
+  onLoad?: () => void;
   /**
    * A server artwork path, such as an album's `coverUrl`, or a photo from the
    * metadata. Loaded first, and an archive thumbnail that fails gets its
@@ -53,7 +55,8 @@ export function CoverArtImage({
   size,
   style,
   borderRadius: borderRadiusProp,
-  blurRadius,
+  contentPosition,
+  onLoad,
   coverUrl,
   inLibrary,
   coverPending,
@@ -155,10 +158,13 @@ export function CoverArtImage({
           source={source}
           style={[StyleSheet.absoluteFill, { borderRadius }]}
           contentFit="cover"
+          contentPosition={contentPosition}
           transition={200}
-          blurRadius={blurRadius}
           recyclingKey={recyclingKey}
-          onLoad={() => setLoadedKey(recyclingKey)}
+          onLoad={() => {
+            setLoadedKey(recyclingKey);
+            onLoad?.();
+          }}
           onError={() =>
             setFailures({ recordKey, uris: [...failedUris, source.uri] })
           }
