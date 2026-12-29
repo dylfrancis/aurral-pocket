@@ -618,7 +618,7 @@ extension TrackPlayerCore {
     // publishes assets into `preloadedAssets` once every key has finished loading, so a
     // reused preloaded asset has nothing in flight either.
     EqualizerCore.shared.applyAudioMix(to: item)
-    if track.url.hasPrefix("/"), failsToApp(track) { watchWhileQueued(item) }
+    if isReplaceableFile(track) { watchWhileQueued(item) }
 
     return item
   }
