@@ -79,9 +79,9 @@ jest.mock("@/lib/player/player", () => ({
   playItemsNext: jest.fn(() => Promise.resolve(1)),
   addItemsToQueue: jest.fn(() => Promise.resolve(1)),
   setQueuedAlbumCovers: jest.fn(() => Promise.resolve()),
-  useCurrentTrack: () =>
-    mockCurrentTrackId ? { id: mockCurrentTrackId } : null,
-  usePlaybackState: () => "playing",
+  isPlayerOn: (id: string) => id === mockCurrentTrackId,
+  usePlaybackStateOf: (id: string) =>
+    id === mockCurrentTrackId ? "playing" : null,
 }));
 
 jest.mock("@/components/library/PlayingBars", () => ({

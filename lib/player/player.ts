@@ -200,6 +200,7 @@ export {
 export {
   controlledDevice,
   hasQueue,
+  isPlayerOn,
   onCastFailed,
   onPlayerHereChange,
   onShownProgress,
@@ -232,6 +233,7 @@ export {
   useHasQueue,
   useNextTrack,
   usePlaybackState,
+  usePlaybackStateOf,
   usePlayerModes,
   useProgress,
   useQueue,

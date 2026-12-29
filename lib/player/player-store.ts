@@ -15,6 +15,7 @@ import {
 } from "@/lib/player/player-state";
 import type { SavedQueue } from "@/lib/player/saved-queue";
 import {
+  isSongOf,
   queueEntryId,
   type PlayerAlbumContext,
   type PlayerTrack,
@@ -490,6 +491,29 @@ export function usePlaybackState(): PlaybackState {
     getPlaybackState,
     getPlaybackState,
   );
+}
+
+/** Whether the player is on the song a row names by `trackId`, for a tap. */
+export function isPlayerOn(trackId: string): boolean {
+  return isSongOf(getDisplayedTrack(), trackId);
+}
+
+/**
+ * What playback is doing on the song a row names by `trackId`, or null while
+ * the player is on another. A list has a row for every song, so only the rows
+ * this changes for re-render.
+ */
+export function usePlaybackStateOf(trackId: string): PlaybackState | null {
+  const getStateOf = () => (isPlayerOn(trackId) ? getPlaybackState() : null);
+  return useSyncExternalStore(subscribeTrackAndState, getStateOf, getStateOf);
+}
+
+function subscribeTrackAndState(listener: () => void): () => void {
+  const unsubscribers = [
+    subscribeDisplayedTrack(listener),
+    subscribePlaybackState(listener),
+  ];
+  return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
 }
 
 /** Position and duration, updated once a second. For progress displays only. */

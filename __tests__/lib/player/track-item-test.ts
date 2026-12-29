@@ -13,6 +13,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import { favoriteEntityId } from "@/lib/api/library";
 import {
+  isSongOf,
   jobToPlayerTrack,
   queueTrackToPlayerTrack,
   searchTrackContext,
@@ -287,5 +288,17 @@ describe("jobToPlayerTrack", () => {
     expect(
       jobToPlayerTrack({ ...job, status: "blocked" }, playlist),
     ).toBeNull();
+  });
+});
+
+describe("isSongOf", () => {
+  it("matches a Library row to the song a playlist plays under its job's id", () => {
+    const streamPath = "/library/playlist-stream/job-1";
+    const clip = { ...toPlayerTrack(track(), album)!, id: "job-1" };
+    const librarySong = { libraryAlbumId: "13", libraryTrackId: "6" };
+
+    expect(isSongOf({ ...clip, streamPath, librarySong }, "6")).toBe(true);
+    expect(isSongOf({ ...clip, streamPath, librarySong }, "13")).toBe(false);
+    expect(isSongOf({ ...clip, streamPath }, "6")).toBe(false);
   });
 });

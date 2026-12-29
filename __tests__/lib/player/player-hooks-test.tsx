@@ -23,6 +23,7 @@ import {
   useCurrentTrack,
   useHasQueue,
   usePlaybackState,
+  usePlaybackStateOf,
   usePlayerModes,
   useProgress,
   useQueue,
@@ -142,6 +143,45 @@ describe("usePlaybackState", () => {
       engine.stateChange("paused", undefined);
     });
     expect(result.current).toBe("paused");
+  });
+});
+
+describe("usePlaybackStateOf", () => {
+  function row(trackId: string) {
+    const renders = jest.fn();
+    return renderHook(() => {
+      renders();
+      return usePlaybackStateOf(trackId);
+    }).then(({ result }) => ({ result, renders }));
+  }
+
+  it("re-renders only the rows a skip or a pause changes", async () => {
+    await act(async () => {
+      engine.trackChange({ ...clip, id: "41" }, "user_action");
+      engine.stateChange("playing", undefined);
+    });
+    const left = await row("41");
+    const entered = await row("42");
+    const other = await row("43");
+    expect(left.result.current).toBe("playing");
+    [left, entered, other].forEach(({ renders }) => renders.mockClear());
+
+    await act(async () => {
+      engine.trackChange({ ...clip, id: "42" }, "skip");
+    });
+
+    expect(left.result.current).toBeNull();
+    expect(entered.result.current).toBe("playing");
+    left.renders.mockClear();
+
+    await act(async () => {
+      engine.stateChange("paused", undefined);
+    });
+
+    expect(entered.result.current).toBe("paused");
+    expect(entered.renders).toHaveBeenCalledTimes(2);
+    expect(left.renders).not.toHaveBeenCalled();
+    expect(other.renders).not.toHaveBeenCalled();
   });
 });
 

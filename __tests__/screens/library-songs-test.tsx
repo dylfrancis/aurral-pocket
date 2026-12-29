@@ -6,15 +6,11 @@ jest.mock("@/lib/api/library", () => ({
   ...jest.requireActual("@/lib/api/library"),
   getCanonicalLibraryPage: jest.fn(),
 }));
-let mockCurrentTrack: {
-  id: string;
-  librarySong?: { libraryAlbumId: string; libraryTrackId: string };
-} | null = null;
-let mockPlaybackState = "stopped";
+let mockPlaying: { id: string; state: string } | null = null;
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
-  useCurrentTrack: () => mockCurrentTrack,
-  usePlaybackState: () => mockPlaybackState,
+  usePlaybackStateOf: (id: string) =>
+    mockPlaying?.id === id ? mockPlaying.state : null,
 }));
 jest.mock("@/contexts/auth-context", () => ({
   useAuth: () => ({ serverUrl: "https://music.example", token: "token" }),
@@ -125,8 +121,7 @@ beforeEach(() => {
   mockGetCanonicalLibraryPage.mockReset();
   mockGetCanonicalLibraryPage.mockResolvedValue(PAGE);
   mockPlayQueueFrom.mockClear();
-  mockCurrentTrack = null;
-  mockPlaybackState = "stopped";
+  mockPlaying = null;
 });
 
 function titleColor(title: string) {
@@ -210,23 +205,10 @@ describe("Library › Songs", () => {
     expect(context.songList).toMatchObject({ favorite: false, startId: "4" });
   });
 
-  it.each([
-    ["playing", { id: "6" }, "playing"],
-    ["paused", { id: "6" }, "paused"],
-    // A playlist plays it under its job's id, with the Library's ids beside.
-    [
-      "playing from a playlist",
-      {
-        id: "job-1",
-        librarySong: { libraryAlbumId: "13", libraryTrackId: "6" },
-      },
-      "playing",
-    ],
-  ])(
+  it.each(["playing", "paused"])(
     "marks the song the player is on while %s",
-    async (_when, current, state) => {
-      mockCurrentTrack = current;
-      mockPlaybackState = state;
+    async (state) => {
+      mockPlaying = { id: "6", state };
       const { brandStrong, text } = pickLimeAccent("light");
 
       await openSongs();

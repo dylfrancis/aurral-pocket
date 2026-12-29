@@ -21,8 +21,8 @@ import {
   type EditorialTrackItem,
 } from "@/lib/discover/editorial-queue";
 import { editorialTrackRequest } from "@/lib/library-downloads";
-import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
-import { isSongOf, type PlayerAlbumContext } from "@/lib/player/track-item";
+import { isPlayerOn, togglePlayback } from "@/lib/player/player";
+import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import { songPageLinks, type SongPageLinks } from "@/lib/song-links";
 
 /**
@@ -34,7 +34,6 @@ export function useEditorialPlayback(
   context: PlayerAlbumContext,
 ) {
   const startQueue = useStartQueue();
-  const current = useCurrentTrack();
 
   const play = useCallback(
     (options: StartQueueOptions) => {
@@ -47,10 +46,10 @@ export function useEditorialPlayback(
     (row: EditorialTrackItem) => {
       void Haptics.selectionAsync();
       const startId = editorialPlayerId(row);
-      if (isSongOf(current, startId)) void togglePlayback();
+      if (isPlayerOn(startId)) void togglePlayback();
       else play({ startId });
     },
-    [current, play],
+    [play],
   );
 
   return { play, playRow };

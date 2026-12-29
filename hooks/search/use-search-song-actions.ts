@@ -7,13 +7,8 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { cachedAlbumCover } from "@/hooks/player/queue-covers";
+import { isPlayerOn, playQueueFrom, togglePlayback } from "@/lib/player/player";
 import {
-  playQueueFrom,
-  togglePlayback,
-  useCurrentTrack,
-} from "@/lib/player/player";
-import {
-  isSongOf,
   searchTrackContext,
   searchTrackToPlayerTrack,
 } from "@/lib/player/track-item";
@@ -54,24 +49,20 @@ export function useSearchSongActions() {
     [playerItem],
   );
 
-  const current = useCurrentTrack();
-  const playCatalog = useCallback(
-    (song: CatalogSong) => {
-      // The song already playing pauses or resumes instead.
-      if (isSongOf(current, catalogSongPreviewId(song))) {
-        void togglePlayback();
-        return;
-      }
-      void playOrExplain(async () => {
-        const item = catalogSongItem(song);
-        return (
-          item !== null &&
-          playQueueFrom([item], item.id, catalogSongContext(song))
-        );
-      });
-    },
-    [current],
-  );
+  const playCatalog = useCallback((song: CatalogSong) => {
+    // The song already playing pauses or resumes instead.
+    if (isPlayerOn(catalogSongPreviewId(song))) {
+      void togglePlayback();
+      return;
+    }
+    void playOrExplain(async () => {
+      const item = catalogSongItem(song);
+      return (
+        item !== null &&
+        playQueueFrom([item], item.id, catalogSongContext(song))
+      );
+    });
+  }, []);
 
   const openActions = useCallback(
     (track: LibrarySearchTrack) => {

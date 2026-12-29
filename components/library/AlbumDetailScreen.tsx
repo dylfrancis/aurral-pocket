@@ -112,9 +112,8 @@ import { managedAlbumId } from "@/lib/library-read";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { useColors } from "@/hooks/use-colors";
 import { libraryKeys } from "@/lib/query-keys";
-import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
+import { isPlayerOn, togglePlayback } from "@/lib/player/player";
 import {
-  isSongOf,
   libraryTrackItem,
   type PlayerAlbumContext,
 } from "@/lib/player/track-item";
@@ -235,7 +234,6 @@ export function AlbumDetailScreen() {
   );
 
   const startQueue = useStartQueue();
-  const currentTrack = useCurrentTrack();
   const { playItemsNext, addItemsToQueue, queueSong } = useQueueActions();
   useBackSwipeStrip();
   const startRadio = useStartRadio();
@@ -609,9 +607,7 @@ export function AlbumDetailScreen() {
     void startQueue(listItems(), playContext, options);
   /** A preview that's already playing pauses or resumes instead. */
   const playPreview = (startId: string) =>
-    isSongOf(currentTrack, startId)
-      ? void togglePlayback()
-      : playList({ startId });
+    isPlayerOn(startId) ? void togglePlayback() : playList({ startId });
 
   const canSwitchEdition = !!album && hasPermission("editAlbumMetadata");
   const switchEdition = useMutation({

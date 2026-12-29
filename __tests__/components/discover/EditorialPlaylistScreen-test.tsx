@@ -35,8 +35,8 @@ let mockCurrentId: string | null = null;
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   togglePlayback: jest.fn(() => Promise.resolve()),
-  useCurrentTrack: () => (mockCurrentId ? { id: mockCurrentId } : null),
-  usePlaybackState: () => (mockCurrentId ? "playing" : "stopped"),
+  isPlayerOn: (id: string) => id === mockCurrentId,
+  usePlaybackStateOf: (id: string) => (id === mockCurrentId ? "playing" : null),
 }));
 
 jest.mock("@/components/library/PlayingBars", () => ({

@@ -40,8 +40,8 @@ import { albumLookupQueryOptions } from "@/hooks/search/use-library-album-lookup
 import { discHeadings, discOf } from "@/lib/album-discs";
 import { editionPreviewId, editionPreviewItem } from "@/lib/editions";
 import { useIsOffline } from "@/lib/offline/network";
-import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
-import { isSongOf, type PlayerAlbumContext } from "@/lib/player/track-item";
+import { isPlayerOn, togglePlayback } from "@/lib/player/player";
+import type { PlayerAlbumContext } from "@/lib/player/track-item";
 import {
   editionTrackRequest,
   type RequestAlbum,
@@ -170,7 +170,6 @@ export function ReleaseDetailScreen() {
   );
   const offline = useIsOffline();
   const startQueue = useStartQueue();
-  const currentTrack = useCurrentTrack();
   // Built at the tap: each URL carries the session token.
   const playAlbum = (options: StartQueueOptions) =>
     void startQueue(
@@ -183,7 +182,7 @@ export function ReleaseDetailScreen() {
   /** The song already playing pauses or resumes instead. */
   const playFrom = (track: EditionTrack) => {
     const startId = editionPreviewId(track);
-    if (isSongOf(currentTrack, startId)) void togglePlayback();
+    if (isPlayerOn(startId)) void togglePlayback();
     else playAlbum({ startId });
   };
 

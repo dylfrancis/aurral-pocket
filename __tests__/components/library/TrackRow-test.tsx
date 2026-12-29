@@ -25,8 +25,7 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 }));
 
 jest.mock("@/lib/player/player", () => ({
-  useCurrentTrack: jest.fn(() => null),
-  usePlaybackState: jest.fn(() => "stopped"),
+  usePlaybackStateOf: jest.fn(() => null),
 }));
 
 jest.mock("@/lib/api/library", () => ({
@@ -42,11 +41,10 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TrackRow } from "@/components/library/TrackRow";
 import { getLibraryFavorites } from "@/lib/api/library";
-import { useCurrentTrack, usePlaybackState } from "@/lib/player/player";
+import { usePlaybackStateOf } from "@/lib/player/player";
 import type { LibraryFavorites, Track } from "@/lib/types/library";
 
-const mockCurrentTrack = useCurrentTrack as jest.Mock;
-const mockPlaybackState = usePlaybackState as jest.Mock;
+const mockPlaybackStateOf = usePlaybackStateOf as jest.Mock;
 const mockFavorites = getLibraryFavorites as jest.Mock;
 
 function favoriteSongs(identityKeys: string[]): LibraryFavorites {
@@ -69,8 +67,7 @@ function render(ui: React.ReactElement) {
 }
 
 beforeEach(() => {
-  mockCurrentTrack.mockReturnValue(null);
-  mockPlaybackState.mockReturnValue("stopped");
+  mockPlaybackStateOf.mockReturnValue(null);
   mockFavorites.mockReset().mockResolvedValue(favoriteSongs([]));
 });
 
@@ -180,9 +177,14 @@ describe("favorite mark", () => {
 });
 
 describe("playing indicator", () => {
+  function playerOn(trackId: string, state: string) {
+    mockPlaybackStateOf.mockImplementation((id: string) =>
+      id === trackId ? state : null,
+    );
+  }
+
   it("marks the track the player is on", async () => {
-    mockCurrentTrack.mockReturnValue({ id: "t-1" });
-    mockPlaybackState.mockReturnValue("playing");
+    playerOn("t-1", "playing");
 
     const { getByTestId } = await render(
       <TrackRow highestNumber={12} track={TRACK} />,
@@ -191,8 +193,7 @@ describe("playing indicator", () => {
   });
 
   it("takes the number's place rather than pushing the title across", async () => {
-    mockCurrentTrack.mockReturnValue({ id: "t-1" });
-    mockPlaybackState.mockReturnValue("playing");
+    playerOn("t-1", "playing");
 
     const { queryByText } = await render(
       <TrackRow highestNumber={12} track={TRACK} />,
@@ -201,8 +202,7 @@ describe("playing indicator", () => {
   });
 
   it("leaves every other track unmarked", async () => {
-    mockCurrentTrack.mockReturnValue({ id: "t-2" });
-    mockPlaybackState.mockReturnValue("playing");
+    playerOn("t-2", "playing");
 
     const { queryByTestId } = await render(
       <TrackRow highestNumber={12} track={TRACK} />,
@@ -211,8 +211,7 @@ describe("playing indicator", () => {
   });
 
   it("compares as strings, because the engine addresses tracks by string id", async () => {
-    mockCurrentTrack.mockReturnValue({ id: "7" });
-    mockPlaybackState.mockReturnValue("playing");
+    playerOn("7", "playing");
 
     const { getByTestId } = await render(
       <TrackRow
@@ -224,8 +223,7 @@ describe("playing indicator", () => {
   });
 
   it("keeps the indicator while paused, so the current track stays identifiable", async () => {
-    mockCurrentTrack.mockReturnValue({ id: "t-1" });
-    mockPlaybackState.mockReturnValue("paused");
+    playerOn("t-1", "paused");
 
     const { getByTestId } = await render(
       <TrackRow highestNumber={12} track={TRACK} />,
