@@ -48,8 +48,8 @@ jest.mock("@/lib/player/player", () => ({
   playItem: jest.fn(),
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
   resume: jest.fn(),
-  useCurrentTrack: () => null,
-  usePlaybackState: () => "stopped",
+  isPlayerOn: () => false,
+  usePlaybackStateOf: () => null,
 }));
 
 jest.mock("@/components/library/PlayingBars", () => ({

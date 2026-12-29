@@ -5,12 +5,8 @@ import {
   type QueuePlace,
 } from "@/hooks/library/use-queue-actions";
 import { useStartQueue } from "@/hooks/player/use-start-queue";
-import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
-import {
-  isSongOf,
-  type PlayerAlbumContext,
-  type PlayerTrack,
-} from "@/lib/player/track-item";
+import { isPlayerOn, togglePlayback } from "@/lib/player/player";
+import type { PlayerAlbumContext, PlayerTrack } from "@/lib/player/track-item";
 import { previewTrackRequest } from "@/lib/library-downloads";
 import {
   topTrackPreviewId,
@@ -28,19 +24,18 @@ export function useQueuePlayback(
   context: PlayerAlbumContext,
 ) {
   const startQueue = useStartQueue();
-  const currentTrack = useCurrentTrack();
 
   /** The row already playing pauses or resumes instead. */
   const playFrom = useCallback(
     (index: number) => {
       const id = itemIds[index];
-      if (isSongOf(currentTrack, id)) {
+      if (isPlayerOn(id)) {
         void togglePlayback();
         return;
       }
       void startQueue(items(), context, { startId: id });
     },
-    [itemIds, currentTrack, startQueue, items, context],
+    [itemIds, startQueue, items, context],
   );
 
   return { itemIds, playFrom };

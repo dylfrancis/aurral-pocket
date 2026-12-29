@@ -73,8 +73,8 @@ jest.mock("@/lib/api/flow", () => ({
 
 jest.mock("@/lib/player/player", () => ({
   playQueueFrom: jest.fn(() => Promise.resolve(true)),
-  useCurrentTrack: () => null,
-  usePlaybackState: () => "stopped",
+  isPlayerOn: () => false,
+  usePlaybackStateOf: () => null,
 }));
 
 const mockUser = { id: 1 };

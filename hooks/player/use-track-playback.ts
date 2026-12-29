@@ -1,14 +1,11 @@
-import { useCurrentTrack, usePlaybackState } from "@/lib/player/player";
-import { isSongOf } from "@/lib/player/track-item";
+import { usePlaybackStateOf } from "@/lib/player/player";
 
 /** Whether the player is on this track, and playing or loading it. */
 export function useTrackPlayback(trackId: string) {
-  const current = useCurrentTrack();
-  const playbackState = usePlaybackState();
-  const isCurrent = isSongOf(current, trackId);
+  const state = usePlaybackStateOf(trackId);
   return {
-    isCurrent,
-    isPlaying: isCurrent && playbackState === "playing",
-    isLoading: isCurrent && playbackState === "buffering",
+    isCurrent: state !== null,
+    isPlaying: state === "playing",
+    isLoading: state === "buffering",
   };
 }
