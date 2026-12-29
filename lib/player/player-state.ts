@@ -4,6 +4,7 @@ import {
   type PlayerTrack,
 } from "@/lib/player/track-item";
 import type { RadioStation } from "@/lib/player/radio";
+import type { SavedQueue } from "@/lib/player/saved-queue";
 import { createSerialQueue } from "@/lib/serial-queue";
 
 /** Repeat as the app speaks it. "all" repeats the queue, "one" the track. */
@@ -178,6 +179,8 @@ type PlayerState = {
   progressSnapshot: TrackProgress;
   pendingRestoreSeek: PendingSeek | null;
   lastSavedPosition: number;
+  /** The last whole save, and the queueOrder it was made from. */
+  lastSaved: { record: SavedQueue; order: PlayerTrack[] } | null;
   /** Writes run one at a time, so a burst of changes cannot land out of order. */
   lastSave: Promise<void>;
   restoringQueue: boolean;
@@ -225,6 +228,7 @@ export const player: PlayerState = {
   progressSnapshot: { position: 0, duration: 0 },
   pendingRestoreSeek: null,
   lastSavedPosition: 0,
+  lastSaved: null,
   lastSave: Promise.resolve(),
   restoringQueue: false,
   restoreAbort: new AbortController(),

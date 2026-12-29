@@ -69,6 +69,7 @@ const facade =
 type Facade = typeof facade;
 
 const QUEUE_KEY = "playback_queue";
+const POSITION_KEY = "playback_position";
 const STREAM_ROOT = "https://test.example/api";
 
 const album = {
@@ -162,10 +163,21 @@ function flush(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function savedQueues(): Record<string, unknown>[] {
+function savedUnder(wanted: string): Record<string, unknown>[] {
   return mockStorage.setItem.mock.calls
-    .filter(([key]: [string]) => key === QUEUE_KEY)
+    .filter(([key]: [string]) => key === wanted)
     .map(([, json]: [string, string]) => JSON.parse(json));
+}
+
+function savedQueues(): Record<string, unknown>[] {
+  return savedUnder(QUEUE_KEY);
+}
+
+/** What's on the phone at launch. */
+function store(records: Record<string, string>): void {
+  mockStorage.getItem.mockImplementation(
+    async (key: string) => records[key] ?? null,
+  );
 }
 
 function lastSavedQueue(): Record<string, unknown> {
@@ -428,10 +440,13 @@ describe("saving the queue", () => {
     expect(queuedTracks()[0].artwork).toBe(album.artworkUrl);
   });
 
-  it("writes the position every few seconds, not every tick", async () => {
+  it("writes the position alone every few seconds, not every tick", async () => {
+    const heard = jest.fn();
+    const stop = facade.onQueueSaved(heard);
     await facade.playAlbumFromTrack(albumTracks, albumTracks[0], album);
     await flush();
     const before = savedQueues().length;
+    heard.mockClear();
 
     engine.trackChange({
       id: "71",
@@ -446,9 +461,56 @@ describe("saving the queue", () => {
     }
     await flush();
 
-    const saved = savedQueues();
-    expect(saved.length).toBe(before + 1);
-    expect(saved[saved.length - 1]).toMatchObject({ positionSeconds: 5 });
+    stop();
+
+    expect(savedQueues().length).toBe(before);
+    expect(savedUnder(POSITION_KEY)).toEqual([
+      {
+        savedAt: lastSavedQueue().savedAt,
+        positionSeconds: 5,
+        durationSeconds: 300,
+      },
+    ]);
+    // The server's copy still hears the whole queue.
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard.mock.calls[0][0].queue).toMatchObject({
+      currentId: "71",
+      positionSeconds: 5,
+      items: [{ id: "71" }, { id: "72" }, { id: "73" }],
+    });
+  });
+
+  it("writes the whole queue on a tick when one that failed to load took its place", async () => {
+    await facade.playAlbumFromTrack(albumTracks, albumTracks[0], album);
+    const moved = {
+      ...facade.trackHere()!,
+      id: "90",
+      streamPath: "/library/stream/12/90",
+    };
+    mockQueue.loadPlaylist.mockRejectedValueOnce(new Error("engine"));
+    await facade
+      .loadMovedQueue({
+        items: [moved],
+        original: [moved],
+        currentIndex: 0,
+        position: 0,
+        shuffle: false,
+        repeat: "off",
+        album,
+        station: null,
+        play: false,
+      })
+      .catch(() => {});
+
+    engine.trackChange(engineTrack("90"));
+    engine.progress(30, 300);
+    await flush();
+
+    expect(lastSavedQueue()).toMatchObject({
+      items: [{ id: "90" }],
+      currentId: "90",
+      positionSeconds: 30,
+    });
   });
 
   it("writes the position when playback pauses", async () => {
@@ -736,6 +798,25 @@ describe("restoring the queue", () => {
     expect(mockPlayer.seek.mock.invocationCallOrder[0]).toBeLessThan(
       mockPlayer.play.mock.invocationCallOrder[0],
     );
+  });
+
+  it.each([
+    ["the position saved since", { savedAt: 7, positionSeconds: 145 }, 145],
+    ["its own, not another queue's", { savedAt: 6, positionSeconds: 145 }, 96],
+    ["its own when the later one can't be read", "{", 96],
+  ])("resumes from %s", async (_, position, expected) => {
+    store({
+      [QUEUE_KEY]: savedRecord({ savedAt: 7 }),
+      [POSITION_KEY]:
+        typeof position === "string" ? position : JSON.stringify(position),
+    });
+    const player = await freshFacade();
+    await player.restoreSavedQueue();
+    mockPlayer.seek.mockClear();
+
+    await player.togglePlayback();
+
+    expect(mockPlayer.seek).toHaveBeenCalledWith(expected);
   });
 
   it("asks for the position once, not on every later play", async () => {

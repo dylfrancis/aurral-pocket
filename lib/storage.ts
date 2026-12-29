@@ -57,6 +57,7 @@ const KEYS = {
   OIDC_SESSION: "oidc_session",
   OIDC_LOGOUT_URL: "oidc_logout_url",
   PLAYBACK_QUEUE: "playback_queue",
+  PLAYBACK_POSITION: "playback_position",
   QUEUE_SYNC: "queue_sync",
   PLAYER_DEVICE: "player_device",
   PLAY_EVENT_OUTBOX: "play_event_outbox",
@@ -101,6 +102,7 @@ const APP_SESSION_KEYS = [
   KEYS.OIDC_SESSION,
   KEYS.OIDC_LOGOUT_URL,
   KEYS.PLAYBACK_QUEUE,
+  KEYS.PLAYBACK_POSITION,
   KEYS.QUEUE_SYNC,
 ];
 
@@ -720,8 +722,24 @@ export const AppStorage = {
   },
 
   async deletePlaybackQueue(): Promise<void> {
+    await deleteAppKeys(
+      [KEYS.PLAYBACK_QUEUE, KEYS.PLAYBACK_POSITION],
+      activeAccountId(),
+    );
+  },
+
+  /** Where the saved queue has played to since it was saved. */
+  async getPlaybackPosition(): Promise<string | null> {
     try {
-      await AsyncStorage.removeItem(accountKey(KEYS.PLAYBACK_QUEUE));
+      return await AsyncStorage.getItem(accountKey(KEYS.PLAYBACK_POSITION));
+    } catch {
+      return null;
+    }
+  },
+
+  async setPlaybackPosition(json: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(accountKey(KEYS.PLAYBACK_POSITION), json);
     } catch {}
   },
 
