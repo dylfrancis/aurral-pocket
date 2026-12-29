@@ -78,6 +78,11 @@ export type SavedQueueTrack = Omit<SavedTrack, "streamPath"> & {
 };
 
 export type SavedQueue = {
+  /**
+   * Epoch ms. Ties a position saved on its own to this queue. Absent on a
+   * queue saved before positions were.
+   */
+  savedAt?: number;
   /** The queue in play order, shuffle included. */
   items: SavedQueueTrack[];
   /** The album's own order, so unshuffle still works after a restore. */
@@ -110,6 +115,21 @@ export async function saveQueue(queue: SavedQueue): Promise<void> {
   );
 }
 
+/** Where the queue saved at `savedAt` has played to since. */
+type SavedPosition = Pick<
+  SavedQueue,
+  "savedAt" | "positionSeconds" | "durationSeconds"
+>;
+
+export async function savePosition({
+  savedAt,
+  positionSeconds,
+  durationSeconds,
+}: SavedPosition): Promise<void> {
+  const position: SavedPosition = { savedAt, positionSeconds, durationSeconds };
+  await AppStorage.setPlaybackPosition(JSON.stringify(position));
+}
+
 export async function clearSavedQueue(): Promise<void> {
   await AppStorage.deletePlaybackQueue();
 }
@@ -118,7 +138,27 @@ export async function readSavedQueue(): Promise<SavedQueue | null> {
   const raw = await AppStorage.getPlaybackQueue();
   if (!raw) return null;
   try {
-    return parseSavedQueue(JSON.parse(raw));
+    const queue = parseSavedQueue(JSON.parse(raw));
+    return queue && { ...queue, ...(await readPositionSince(queue)) };
+  } catch {
+    return null;
+  }
+}
+
+/** Null for a position left by another queue, or one that can't be read. */
+async function readPositionSince(
+  queue: SavedQueue,
+): Promise<SavedPosition | null> {
+  const raw = await AppStorage.getPlaybackPosition();
+  if (!raw || !queue.savedAt) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || parsed.savedAt !== queue.savedAt) return null;
+    return {
+      savedAt: queue.savedAt,
+      positionSeconds: asSeconds(parsed.positionSeconds),
+      durationSeconds: asSeconds(parsed.durationSeconds),
+    };
   } catch {
     return null;
   }
@@ -135,6 +175,7 @@ function parseSavedQueue(parsed: unknown): SavedQueue | null {
   if (items.length === 0) return null;
 
   return {
+    savedAt: asSeconds(parsed.savedAt),
     items,
     originalIds: asArray(parsed.originalIds).filter(isString),
     currentId: isString(parsed.currentId) ? parsed.currentId : null,
