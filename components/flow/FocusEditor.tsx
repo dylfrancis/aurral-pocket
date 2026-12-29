@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
 import { Chip } from "@/components/ui/Chip";
+import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Fonts } from "@/constants/theme";
-import { useColors } from "@/hooks/use-colors";
 
 type Props = {
   /** Read aloud, and shown above the field unless `hideLabel`. */
@@ -24,7 +23,6 @@ export function FocusEditor({
   value,
   onChange,
 }: Props) {
-  const colors = useColors();
   const [draft, setDraft] = useState("");
 
   const submit = () => {
@@ -61,20 +59,14 @@ export function FocusEditor({
           accessibilityLabel={label}
           returnKeyType="done"
         />
-        <Pressable
-          onPress={submit}
-          disabled={!draft.trim()}
-          style={({ pressed }) => [
-            styles.addButton,
-            {
-              backgroundColor: colors.brand,
-              opacity: pressed || !draft.trim() ? 0.4 : 1,
-            },
-          ]}
+        <IconButton
+          icon="add"
+          variant="filled"
+          size={50}
           accessibilityLabel={`Add ${label}`}
-        >
-          <AppIcon name="add" size={20} color={colors.buttonPrimaryText} />
-        </Pressable>
+          disabled={!draft.trim()}
+          onPress={submit}
+        />
       </View>
       {value.length === 0 ? null : (
         <View style={styles.entries}>
@@ -103,13 +95,6 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-  },
-  addButton: {
-    width: 50,
-    height: 50,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
   },
   entries: {
     flexDirection: "row",

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { IconButton } from "@/components/ui/IconButton";
 import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
 import { SearchPreviewRow } from "@/components/search/SearchPreviewRow";
@@ -55,9 +55,13 @@ export function RecentSearches({
           label={entry.text}
           onPress={() => onSelect(entry)}
           trailing={
-            <Pressable onPress={() => onRemove(entry)} hitSlop={8}>
-              <AppIcon name="close" size={16} color={colors.subtle} />
-            </Pressable>
+            <IconButton
+              icon="close"
+              size={16}
+              color={colors.subtle}
+              accessibilityLabel={`Remove ${entry.text}`}
+              onPress={() => onRemove(entry)}
+            />
           }
         />
       ))}

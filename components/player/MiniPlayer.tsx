@@ -12,6 +12,7 @@ import {
 } from "@/components/player/mini-player-cover";
 import { deviceIcon } from "@/components/player/AurralDevices";
 import { PlayerArtwork } from "@/components/player/PlayerArtwork";
+import { IconButton } from "@/components/ui/IconButton";
 import { MarqueeText } from "@/components/ui/MarqueeText";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
@@ -33,6 +34,9 @@ type MiniPlayerProps = {
 
 /** The row's side padding, which the sliding part runs out to. */
 const ROW_PADDING = 12;
+
+/** A miss opens the player, so the controls reach past the usual tap area. */
+const CONTROL_SLOP = 10;
 
 /**
  * The react-native-screens patch sends a tap in the gap between the iOS tab
@@ -121,29 +125,23 @@ export function MiniPlayer({ compact = false }: MiniPlayerProps) {
             )}
           </Animated.View>
         </View>
-        <Pressable
-          onPress={() => togglePlayback()}
-          hitSlop={10}
-          accessibilityRole="button"
+        <IconButton
+          icon={isPlaying ? "pause" : "play"}
+          size={32}
+          iconSize={26}
           accessibilityLabel={isPlaying ? "Pause" : "Play"}
-          style={styles.control}
-        >
-          <AppIcon
-            name={isPlaying ? "pause" : "play"}
-            size={26}
-            color={colors.text}
-          />
-        </Pressable>
+          hitSlop={CONTROL_SLOP}
+          onPress={() => togglePlayback()}
+        />
         {!compact && (
-          <Pressable
-            onPress={() => next()}
-            hitSlop={10}
-            accessibilityRole="button"
+          <IconButton
+            icon="next"
+            size={32}
+            iconSize={22}
             accessibilityLabel="Next track"
-            style={styles.control}
-          >
-            <AppIcon name="next" size={22} color={colors.text} />
-          </Pressable>
+            hitSlop={CONTROL_SLOP}
+            onPress={() => next()}
+          />
         )}
       </Pressable>
     </GestureDetector>
@@ -248,11 +246,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: MINI_COVER_RADIUS,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  control: {
-    width: 32,
     alignItems: "center",
     justifyContent: "center",
   },

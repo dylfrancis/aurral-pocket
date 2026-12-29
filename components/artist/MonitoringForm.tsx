@@ -4,6 +4,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import type { IconKey } from "@/constants/icons";
 import { MonitoringRulesFields } from "@/components/artist/MonitoringRulesFields";
 import { AppSheetScrollView } from "@/components/ui/AppSheet";
+import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -177,37 +178,15 @@ export function MonitoringForm({
             {problem}
           </Text>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canSubmit }}
-          style={({ pressed }) => [
-            styles.submitButton,
-            {
-              backgroundColor: colors.brand,
-              opacity: !canSubmit && !submitting ? 0.5 : pressed ? 0.8 : 1,
-            },
-          ]}
-          onPress={() => {
-            if (canSubmit && request) onSubmit(request);
-          }}
+        <Button
+          title={submitted && submittedLabel ? submittedLabel : submitLabel}
+          icon={submitted ? "check" : submitIcon}
+          loading={submitting}
           disabled={!canSubmit}
-        >
-          {submitting ? (
-            <ActivityIndicator size={18} color={colors.buttonPrimaryText} />
-          ) : (
-            <AppIcon
-              name={submitted ? "check" : submitIcon}
-              size={18}
-              color={colors.buttonPrimaryText}
-            />
-          )}
-          <Text
-            variant="body"
-            style={[styles.submitText, { color: colors.buttonPrimaryText }]}
-          >
-            {submitted && submittedLabel ? submittedLabel : submitLabel}
-          </Text>
-        </Pressable>
+          onPress={() => {
+            if (request) onSubmit(request);
+          }}
+        />
       </View>
     </AppSheetScrollView>
   );
@@ -263,16 +242,5 @@ const styles = StyleSheet.create({
   },
   problem: {
     textAlign: "center",
-  },
-  submitButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  submitText: {
-    ...Fonts.semiBold,
   },
 });

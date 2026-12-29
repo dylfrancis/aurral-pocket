@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   ActionsSheet,
   ActionsSheetHeader,
@@ -9,12 +9,11 @@ import { EditorialArtwork } from "@/components/discover/EditorialArtwork";
 import { CollectionArtwork } from "@/components/flow/CollectionArtwork";
 import { CoverArtImage } from "@/components/library/CoverArtImage";
 import { SettingsSwitch } from "@/components/settings/SettingsSwitch";
-import { AppIcon } from "@/components/ui/AppIcon";
 import { useTargetSheet } from "@/components/ui/AppSheet";
+import { Button } from "@/components/ui/Button";
 import { MenuPicker } from "@/components/ui/MenuPicker";
 import { Text } from "@/components/ui/Text";
 import { ThemedHost } from "@/components/ui/ThemedHost";
-import type { IconKey } from "@/constants/icons";
 import { Fonts } from "@/constants/theme";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import {
@@ -184,20 +183,24 @@ function ShareSheetContent({
         </Hint>
       ) : null}
       <View style={styles.buttons}>
-        <PairButton
-          label="Copy Link"
+        <Button
+          title="Copy Link"
           icon="copyLink"
+          variant="secondary"
+          size="medium"
           disabled={busy}
           loading={busy && handoff === "copy"}
           onPress={() => makeLink("copy")}
+          fill
         />
-        <PairButton
-          label="Share…"
+        <Button
+          title="Share…"
           icon="share"
-          primary
+          size="medium"
           disabled={busy}
           loading={busy && handoff === "share"}
           onPress={() => makeLink("share")}
+          fill
         />
       </View>
     </ActionsSheet>
@@ -283,49 +286,6 @@ function Hint({
   );
 }
 
-function PairButton({
-  label,
-  icon,
-  primary,
-  disabled,
-  loading,
-  onPress,
-}: {
-  label: string;
-  icon: IconKey;
-  primary?: boolean;
-  disabled?: boolean;
-  loading?: boolean;
-  onPress: () => void;
-}) {
-  const colors = useColors();
-  const color = primary ? colors.buttonPrimaryText : colors.text;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.pairButton,
-        {
-          backgroundColor: primary ? colors.brand : colors.separator,
-          opacity: disabled && !loading ? 0.5 : pressed ? 0.7 : 1,
-        },
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator size="small" color={color} />
-      ) : (
-        <AppIcon name={icon} size={18} color={color} />
-      )}
-      <Text variant="body" style={[styles.pairLabel, { color }]}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
@@ -353,18 +313,5 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 12,
     paddingTop: 12,
-  },
-  pairButton: {
-    flex: 1,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    height: 44,
-    borderRadius: 22,
-    borderCurve: "continuous",
-  },
-  pairLabel: {
-    ...Fonts.semiBold,
   },
 });

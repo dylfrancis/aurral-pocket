@@ -7,6 +7,9 @@ export const Radius = {
   round: 9999,
 };
 
+/** The least a control's tap area may measure each way. */
+export const MIN_TAP_SIZE = 44;
+
 /** A song's row while it can't play. */
 export const UNPLAYABLE_OPACITY = 0.4;
 

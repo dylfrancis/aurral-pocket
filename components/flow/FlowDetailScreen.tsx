@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
@@ -9,7 +9,8 @@ import { TrackActionsSheet } from "@/components/library/TrackActionsSheet";
 import { NoHeaderSearchBar } from "@/components/navigation/HeaderSearchBar";
 import { pluginMenuSection } from "@/components/plugins/PluginMenuActions";
 import { AppIcon } from "@/components/ui/AppIcon";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { ScreenCenter } from "@/components/ui/ScreenCenter";
 import { Text } from "@/components/ui/Text";
@@ -33,7 +34,6 @@ import { usePlaylistPlayback } from "@/hooks/flow/use-playlist-playback";
 import { usePluginActions } from "@/hooks/plugins/use-plugin-actions";
 import { useAuth } from "@/contexts/auth-context";
 import { nativeIcon } from "@/constants/icons";
-import { Fonts } from "@/constants/theme";
 import { confirmDestructive } from "@/lib/feedback";
 import {
   countMissingTracks,
@@ -262,10 +262,8 @@ function FlowPage({
   }, [flow.id, flow.size, startMutate, requestRun]);
 
   const setEnabledMutate = setEnabled.mutate;
-  const handleTurnOn = () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  const handleTurnOn = () =>
     setEnabledMutate({ flowId: flow.id, enabled: true }, requestRun());
-  };
 
   const trackCount = jobs.length;
   const handleTurnOff = useCallback(() => {
@@ -505,29 +503,13 @@ function FlowPage({
               <View style={styles.turnOnRow}>
                 {/* Holds Shuffle's place, so Turn On sits where Play does. */}
                 <View style={styles.slot} />
-                <Pressable
-                  accessibilityRole="button"
+                <Button
+                  title="Turn On"
                   accessibilityLabel={`Turn on ${flow.name}`}
                   disabled={setEnabled.isPending}
                   onPress={handleTurnOn}
-                  style={({ pressed }) => [
-                    styles.turnOn,
-                    {
-                      backgroundColor: colors.brand,
-                      opacity: setEnabled.isPending ? 0.5 : pressed ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    variant="body"
-                    style={[
-                      styles.turnOnLabel,
-                      { color: colors.buttonPrimaryText },
-                    ]}
-                  >
-                    Turn On
-                  </Text>
-                </Pressable>
+                  style={styles.turnOn}
+                />
                 <EditButton name={flow.name} onPress={openEdit} />
               </View>
             )}
@@ -544,7 +526,8 @@ function FlowPage({
 
 function EditButton({ name, onPress }: { name: string; onPress: () => void }) {
   return (
-    <CircleButton
+    <IconButton
+      variant="tinted"
       icon="edit"
       size={PLAY_ROW_HEIGHT}
       accessibilityLabel={`Edit ${name}`}
@@ -579,14 +562,6 @@ const styles = StyleSheet.create({
     width: PLAY_ROW_HEIGHT,
   },
   turnOn: {
-    alignItems: "center",
-    justifyContent: "center",
     width: PLAY_ROW_HEIGHT * 3,
-    height: PLAY_ROW_HEIGHT,
-    borderRadius: PLAY_ROW_HEIGHT / 2,
-    borderCurve: "continuous",
-  },
-  turnOnLabel: {
-    ...Fonts.semiBold,
   },
 });

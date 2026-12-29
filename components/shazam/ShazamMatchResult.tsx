@@ -9,11 +9,11 @@ import {
   useTrackActions,
 } from "@/components/library/TrackActionsSheet";
 import { TrackMenuButton } from "@/components/library/TrackMenuButton";
+import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Separator } from "@/components/ui/Separator";
 import { Text } from "@/components/ui/Text";
 import { Fonts } from "@/constants/theme";
-import type { IconKey } from "@/constants/icons";
 import { useHasPermission } from "@/hooks/auth/use-has-permission";
 import { useSongAdd } from "@/hooks/library/use-add-track-to-library";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
@@ -35,7 +35,6 @@ import {
 } from "@/lib/types/search";
 import type { ShazamMatch } from "@/modules/shazam";
 import { AppIcon } from "@/components/ui/AppIcon";
-import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -113,7 +112,6 @@ export function ShazamMatchResult({
 
   const handleAdd = useCallback(
     (artist: SearchArtist) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       addArtist.mutate(
         {
           foreignArtistId: artist.id,
@@ -329,21 +327,26 @@ function SongActions({
   return (
     <View style={styles.songActions}>
       {onPlay && (
-        <SongButton
+        <Button
           icon="play"
-          label="Play"
+          title="Play"
+          size="medium"
           accessibilityLabel={`Play ${title}`}
           onPress={onPlay}
+          fill
+          style={styles.songButton}
         />
       )}
       {libraryAdd && (
-        <SongButton
+        <Button
           icon="addToLibrary"
-          label={
+          title={
             libraryAdd.state === "downloading"
               ? "Downloading…"
               : "Add to Library"
           }
+          size="medium"
+          variant={libraryAdd.state === "idle" ? "primary" : "secondary"}
           accessibilityLabel={
             libraryAdd.state === "downloading"
               ? `Downloading ${title}`
@@ -351,67 +354,27 @@ function SongActions({
                 ? `Adding ${title} to your Library`
                 : `Add ${title} to Library`
           }
-          busy={libraryAdd.state !== "idle"}
+          loading={libraryAdd.state !== "idle"}
+          // Adding plays its own.
+          haptic={false}
           onPress={libraryAdd.onPress}
+          fill
+          style={styles.songButton}
         />
       )}
       {onAddToPlaylist && (
-        <SongButton
+        <Button
           icon="addToPlaylist"
-          label="Add to Playlist"
+          title="Add to Playlist"
+          size="medium"
+          variant={onPlay || libraryAdd ? "secondary" : "primary"}
           accessibilityLabel={`Add ${title} to a playlist`}
-          secondary={!!onPlay || !!libraryAdd}
           onPress={onAddToPlaylist}
+          fill
+          style={styles.songButton}
         />
       )}
     </View>
-  );
-}
-
-function SongButton({
-  icon,
-  label,
-  accessibilityLabel,
-  secondary = false,
-  busy = false,
-  onPress,
-}: {
-  icon: IconKey;
-  label: string;
-  accessibilityLabel: string;
-  secondary?: boolean;
-  /** Shows a spinner for the icon, and takes no press. */
-  busy?: boolean;
-  onPress: () => void;
-}) {
-  const colors = useColors();
-  const muted = secondary || busy;
-  const color = muted ? colors.brandStrong : colors.buttonPrimaryText;
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: busy, busy }}
-      disabled={busy}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.songButton,
-        {
-          backgroundColor: muted ? colors.brandMuted : colors.brand,
-          opacity: pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      {busy ? (
-        <ActivityIndicator size={16} color={color} />
-      ) : (
-        <AppIcon name={icon} size={16} color={color} />
-      )}
-      <Text variant="caption" style={[styles.songButtonText, { color }]}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -473,37 +436,14 @@ function ArtistCandidateRow({
       {added ? (
         <Chip label="In Library" variant="brand" />
       ) : canAdd ? (
-        <Pressable
-          onPress={onAdd}
-          disabled={isAdding}
-          accessibilityRole="button"
+        <Button
+          title="Add"
+          icon="addToLibrary"
+          size="small"
           accessibilityLabel={`Add ${artist.name}`}
-          style={({ pressed }) => [
-            styles.addButton,
-            { backgroundColor: colors.brand, opacity: pressed ? 0.8 : 1 },
-          ]}
-        >
-          {isAdding ? (
-            <ActivityIndicator size={14} color={colors.buttonPrimaryText} />
-          ) : (
-            <>
-              <AppIcon
-                name="addToLibrary"
-                size={16}
-                color={colors.buttonPrimaryText}
-              />
-              <Text
-                variant="caption"
-                style={[
-                  styles.addButtonText,
-                  { color: colors.buttonPrimaryText },
-                ]}
-              >
-                Add
-              </Text>
-            </>
-          )}
-        </Pressable>
+          loading={isAdding}
+          onPress={onAdd}
+        />
       ) : (
         <AppIcon name="chevronForward" size={16} color={colors.subtle} />
       )}
@@ -596,21 +536,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   songButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    minHeight: 40,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-  },
-  // Larger text wraps inside its half of the row.
-  songButtonText: {
-    flexShrink: 1,
-    textAlign: "center",
-    ...Fonts.semiBold,
+    paddingHorizontal: 10,
   },
   divider: {
     marginBottom: 8,
@@ -674,16 +600,5 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 6,
-  },
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  addButtonText: {
-    ...Fonts.semiBold,
   },
 });

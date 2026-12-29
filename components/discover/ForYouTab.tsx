@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LibraryAlbumRail } from "@/components/library/LibraryAlbumRail";
 import { AppIcon } from "@/components/ui/AppIcon";
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
-import { Fonts, Radius } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { useMadeForYouResponse } from "@/hooks/discover/use-editorial-playlists";
 import { usePlaylistsForYou } from "@/hooks/discover/use-explore";
 import { useExploreArtists } from "@/hooks/discover/use-explore-artists";
@@ -71,25 +71,6 @@ function FindArtistsCard({ onRetry }: { onRetry?: () => void }) {
   );
 }
 
-function BridgeButton({ onPress }: { onPress: () => void }) {
-  const colors = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.bridge,
-        { backgroundColor: colors.card, opacity: pressed ? 0.6 : 1 },
-      ]}
-    >
-      <AppIcon name="bridge" size={14} color={colors.text} />
-      <Text style={[styles.bridgeText, { color: colors.text }]}>
-        Bridge Two Songs
-      </Text>
-    </Pressable>
-  );
-}
-
 function LibraryMixesSection() {
   const open = useOpenExplore();
   const { data, isError, refetch } = useMadeForYouResponse();
@@ -98,7 +79,13 @@ function LibraryMixesSection() {
   const canBridge = data?.canBridge ?? false;
 
   const bridge = canBridge ? (
-    <BridgeButton onPress={() => setBridging(true)} />
+    <Button
+      title="Bridge Two Songs"
+      icon="bridge"
+      variant="secondary"
+      size="small"
+      onPress={() => setBridging(true)}
+    />
   ) : undefined;
   let row = null;
   if (mixes.length > 0) {
@@ -300,18 +287,6 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    ...Fonts.semiBold,
-  },
-  bridge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.round,
-  },
-  bridgeText: {
-    fontSize: 13,
     ...Fonts.semiBold,
   },
 });

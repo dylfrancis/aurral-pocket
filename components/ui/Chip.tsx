@@ -6,6 +6,7 @@ import {
   type PressableProps,
 } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { IconButton } from "@/components/ui/IconButton";
 import type { IconKey } from "@/constants/icons";
 import { Text } from "@/components/ui/Text";
 import { Fonts, Radius } from "@/constants/theme";
@@ -74,16 +75,14 @@ export function Chip({
         {label}
       </Text>
       {onRemove ? (
-        <Pressable
-          onPress={onRemove}
-          hitSlop={8}
-          accessibilityRole="button"
+        <IconButton
+          icon="clear"
+          size={iconSize + 3}
+          color={colors.subtle}
           accessibilityLabel={`Remove ${label}`}
           disabled={inactive}
-          style={({ pressed }) => pressed && styles.removePressed}
-        >
-          <AppIcon name="clear" size={iconSize + 3} color={colors.subtle} />
-        </Pressable>
+          onPress={onRemove}
+        />
       ) : null}
     </>
   );
@@ -158,9 +157,6 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   disabled: {
-    opacity: 0.5,
-  },
-  removePressed: {
     opacity: 0.5,
   },
 });

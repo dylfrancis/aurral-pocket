@@ -13,9 +13,9 @@ import Animated, {
 import { LinearGradient } from "expo-linear-gradient";
 import { PhotoStatusBar } from "@/components/artist/PhotoStatusBar";
 import { AppIcon } from "@/components/ui/AppIcon";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import {
-  ActionPill,
   PLAY_ROW_HEIGHT,
   PlayRow,
   wideRowStyles,
@@ -234,7 +234,8 @@ export function ArtistHero({
               onShuffle={play.onShuffle}
             >
               {favorite ? (
-                <CircleButton
+                <IconButton
+                  variant="tinted"
                   icon={favorite.active ? "favorited" : "favorite"}
                   size={PLAY_ROW_HEIGHT}
                   accessibilityLabel={
@@ -250,10 +251,9 @@ export function ArtistHero({
         ) : (
           onAddPress && (
             <View style={wideRowStyles.row}>
-              <ActionPill
+              <Button
                 icon="addToLibrary"
-                label="Add to Library"
-                primary
+                title="Add to Library"
                 onPress={onAddPress}
               />
             </View>

@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
@@ -21,7 +21,8 @@ import {
   ARTWORK_SHADOW,
   usePlayerColors,
 } from "@/components/player/player-colors";
-import { CircleButton } from "@/components/ui/CircleButton";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { PLAY_ROW_HEIGHT, PlayRow } from "@/components/ui/PlayRow";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { Text } from "@/components/ui/Text";
@@ -118,7 +119,6 @@ import {
   libraryTrackItem,
   type PlayerAlbumContext,
 } from "@/lib/player/track-item";
-import { Fonts } from "@/constants/theme";
 import { IS_ANDROID, IS_IOS } from "@/constants/platform";
 import { nativeIcon } from "@/constants/icons";
 import { checkableMenuItem } from "@/components/ui/MenuOptions";
@@ -873,36 +873,20 @@ export function AlbumDetailScreen() {
                   {editionLabel(editions.libraryEdition.name)}.
                 </Text>
                 {canSwitchEdition ? (
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.impactAsync(
-                        Haptics.ImpactFeedbackStyle.Medium,
-                      );
-                      switchEdition.mutate(previewRelease);
-                    }}
-                    disabled={switchEdition.isPending}
-                    accessibilityRole="button"
-                    hitSlop={8}
-                    style={({ pressed }) => [
-                      styles.editionAction,
-                      {
-                        borderColor: heroColors.faint,
-                        opacity: pressed || switchEdition.isPending ? 0.6 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      variant="caption"
-                      style={[
-                        styles.editionActionLabel,
-                        { color: heroColors.text },
-                      ]}
-                    >
-                      {switchEdition.isPending
+                  <Button
+                    title={
+                      switchEdition.isPending
                         ? "Switching…"
-                        : "Use This Edition"}
-                    </Text>
-                  </Pressable>
+                        : "Use This Edition"
+                    }
+                    variant="outline"
+                    size="small"
+                    color={heroColors.text}
+                    haptic
+                    disabled={switchEdition.isPending}
+                    onPress={() => switchEdition.mutate(previewRelease)}
+                    style={{ borderColor: heroColors.faint }}
+                  />
                 ) : null}
               </View>
             ) : null}
@@ -931,7 +915,8 @@ export function AlbumDetailScreen() {
             {/* Shows while the album loads, so the heart doesn't pop in. An
                 album that can't be favorited gets Play and Shuffle pills. */}
             {albumLoading || album?.identityKey ? (
-              <CircleButton
+              <IconButton
+                variant="tinted"
                 icon={isFavorite ? "favorited" : "favorite"}
                 size={PLAY_ROW_HEIGHT}
                 accessibilityLabel={
@@ -1055,15 +1040,6 @@ const styles = StyleSheet.create({
   editionNote: {
     alignItems: "center",
     gap: 8,
-  },
-  editionAction: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  editionActionLabel: {
-    ...Fonts.semiBold,
   },
   groupTabs: {
     paddingBottom: 8,

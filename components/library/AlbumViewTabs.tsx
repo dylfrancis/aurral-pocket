@@ -1,12 +1,11 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Text } from "@/components/ui/Text";
-import { Fonts, Radius } from "@/constants/theme";
+import { Fonts, MIN_TAP_SIZE, Radius } from "@/constants/theme";
 import type { AlbumGroupsView } from "@/lib/album-groups";
 import { useColors } from "@/hooks/use-colors";
 
 const TAB_HEIGHT = 32;
-const MIN_TAP_SIZE = 44;
 
 /**
  * The album page's choice between a plugin's groups, such as "By work", and
