@@ -127,6 +127,7 @@ import {
   next,
   onConversionFailed,
   onMissingFile,
+  onSourceFailed,
   onPlaybackStateChange,
   onPreviewLoading,
   onPreviewMissing,
@@ -2009,6 +2010,20 @@ describe("playback events", () => {
           .map((item) => item.id);
         expect(leftToApp).toEqual(["72"]);
       });
+    });
+
+    it("tells of a stream that fails, but not of a song that only needs a source", async () => {
+      const failed = jest.fn();
+      const stop = onSourceFailed(failed);
+      engineNeedsUrls([{ ...clip, id: "72", url: "" }], 5);
+      expect(failed).not.toHaveBeenCalled();
+
+      engineNeedsUrls([{ ...clip, id: "72", url: "https://a/72" }], 5);
+      expect(failed).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "72", streamPath: "/stream/12/72" }),
+      );
+      await settle();
+      stop();
     });
 
     it("leaves a saved file that's still there as it was", async () => {

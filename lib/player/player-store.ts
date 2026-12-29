@@ -44,6 +44,7 @@ export const trackStartedListeners = createListeners<[PlayerTrack]>();
 export const progressListeners = createListeners<[PlaybackProgress]>();
 export const playbackStateChangeListeners = createListeners<[PlaybackState]>();
 export const playbackFailedListeners = createListeners();
+export const sourceFailedListeners = createListeners<[PlayerTrack]>();
 /** The listener paused the phone's player from the app's own controls. */
 export const listenerPauseListeners = createListeners();
 /** A track moved past, or paused on, because its conversion never came. */
@@ -105,6 +106,15 @@ export function onPlaybackStateChange(
 export function onPlaybackFailed(listener: () => void): () => void {
   wireEngineEvents();
   return playbackFailedListeners.add(listener);
+}
+
+/**
+ * Hear about each failure to play a track, also one the engine tries again or
+ * moves past. Returns unsubscribe.
+ */
+export function onSourceFailed(listener: Listener<PlayerTrack>): () => void {
+  wireEngineEvents();
+  return sourceFailedListeners.add(listener);
 }
 
 /** Hear about a preview the player found nothing to play for. Returns unsubscribe. */

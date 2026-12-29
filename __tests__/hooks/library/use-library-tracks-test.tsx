@@ -3,8 +3,12 @@ jest.mock("@/lib/api/library", () => ({
 }));
 
 import React from "react";
-import { renderHook, waitFor } from "@testing-library/react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { getCanonicalAlbumTracks } from "@/lib/api/library";
 import { useLibraryTracks } from "@/hooks/library/use-library-tracks";
 import type { Track } from "@/lib/types/library";
@@ -27,7 +31,15 @@ function makeTrack(overrides: Partial<Track> = {}): Track {
 
 function makeWrapper() {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    defaultOptions: {
+      queries: {
+        retry: false,
+        gcTime: 0,
+        // As the app's client has them.
+        staleTime: 5 * 60 * 1000,
+        refetchOnWindowFocus: false,
+      },
+    },
   });
   function Wrapper({ children }: { children: React.ReactNode }) {
     return (
@@ -63,6 +75,26 @@ describe("useLibraryTracks", () => {
     expect(mockGetCanonicalAlbumTracks).toHaveBeenCalledWith("12");
     // Wanted tracks stay in the list — the screen shows the missing marker.
     expect(result.current.data?.map((t) => t.id)).toEqual(["31", "32"]);
+  });
+
+  it("reads them again when the app comes back, as a scan can have given them new ids", async () => {
+    mockGetCanonicalAlbumTracks.mockResolvedValue([makeTrack({ id: "31" })]);
+    const { wrapper } = makeWrapper();
+    const { result, unmount } = await renderHook(
+      () => useLibraryTracks("12").data?.map((t) => t.id),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current).toEqual(["31"]));
+
+    mockGetCanonicalAlbumTracks.mockResolvedValue([makeTrack({ id: "1174" })]);
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+    await waitFor(() => expect(result.current).toEqual(["1174"]));
+    focusManager.setFocused(undefined);
+    await unmount();
   });
 
   it("does not fetch when the album reference is undefined", async () => {

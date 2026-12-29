@@ -54,6 +54,7 @@ import {
   listenerPauseListeners,
   missingFileListeners,
   playbackFailedListeners,
+  sourceFailedListeners,
   publishSeekHere,
   playbackStateChangeListeners,
   previewLoadingListeners,
@@ -225,6 +226,7 @@ export {
   onListenerPause,
   onMissingFile,
   onPlaybackFailed,
+  onSourceFailed,
   onPlaybackStateChange,
   onPreviewLoading,
   onPreviewMissing,
@@ -353,10 +355,15 @@ onEngineConfigured(() => {
   TrackPlayer.onTracksNeedUpdate((tracks) => {
     if (handOffCarPicks(tracks)) return;
     // The iPhone's engine asks about a track that has a source only once it
-    // failed, such as a file while it waits its turn.
+    // failed: a file while it waits its turn, and a stream that iOS can move
+    // past before the engine gives up.
     const toResolve = tracks.filter(({ id, url }) => {
       const item = player.queueOrder[entryIndex(id)];
-      if (!item || !url.startsWith("/")) return true;
+      if (!item || url === "") return true;
+      if (!url.startsWith("/")) {
+        sourceFailedListeners.emit(item);
+        return true;
+      }
       // It also asks about a current one that only stalls. Dropping a file
       // gives the engine its stream, as clearing the cache does.
       if (
@@ -3316,6 +3323,7 @@ function wireEngineEvents(): void {
           return;
         }
         playbackFailedListeners.emit();
+        if (failed) sourceFailedListeners.emit(failed);
         if (
           failed?.isPreview &&
           (player.casting || player.streamed?.entryId === queueEntryId(failed))
