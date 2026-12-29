@@ -1,4 +1,5 @@
 import { createListeners } from "@/lib/listeners";
+import { isOffline, onNetworkChange } from "@/lib/offline/network";
 import type {
   LiveChannel,
   LiveMessage,
@@ -43,6 +44,7 @@ let attempts = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 let answerTimer: ReturnType<typeof setTimeout> | null = null;
+let unsubNetwork: (() => void) | null = null;
 
 const channelListeners = new Map<string, Set<ChannelListener>>();
 const statusListeners = createListeners();
@@ -56,7 +58,18 @@ export function openLiveSocket(next: LiveSession): () => void {
   closeSession();
   session = next;
   attempts = 0;
-  connect();
+  unsubNetwork = onNetworkChange((offline) => {
+    if (session !== next) return;
+    if (offline) {
+      clearRetry();
+      return;
+    }
+    if (!socket && !connected) {
+      attempts = 0;
+      connect();
+    }
+  });
+  if (!isOffline()) connect();
   return function close(): void {
     if (session === next) closeSession();
   };
@@ -131,7 +144,7 @@ function socketUrl({ serverUrl, token }: LiveSession): string {
 
 function connect(): void {
   clearRetry();
-  if (!session) return;
+  if (!session || isOffline()) return;
 
   const current = new (WebSocket as NativeWebSocket)(
     socketUrl(session),
@@ -201,6 +214,7 @@ function drop(code?: number): void {
 
 function scheduleRetry(): void {
   clearRetry();
+  if (isOffline()) return;
   const delay = Math.min(RETRY_BASE_MS * 2 ** attempts, RETRY_MAX_MS);
   attempts += 1;
   retryTimer = setTimeout(connect, delay);
@@ -208,6 +222,8 @@ function scheduleRetry(): void {
 
 function closeSession(): void {
   session = null;
+  unsubNetwork?.();
+  unsubNetwork = null;
   clearRetry();
   retire();
 }

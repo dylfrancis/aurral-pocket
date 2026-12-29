@@ -36,9 +36,11 @@ import type {
 export async function searchArtists(
   query: string,
   limit = 24,
+  signal?: AbortSignal,
 ): Promise<SearchArtistsResponse> {
   const { items } = await api.get<SearchArtistsWire>("/search", {
     params: { q: query, scope: "artist", limit },
+    signal,
   });
   return {
     artists: items.map(({ id, name, disambiguation }) => ({
@@ -57,10 +59,11 @@ export async function searchArtists(
 export async function searchCatalog(
   query: string,
   limit = 30,
+  signal?: AbortSignal,
 ): Promise<CatalogSearchResponse> {
   const { status, artists, albums, tracks } = await api.get<CatalogSearchWire>(
     "/search/unified",
-    { params: { q: query, limit } },
+    { params: { q: query, limit }, signal },
   );
   return {
     status,
@@ -114,10 +117,15 @@ export async function searchLibraryTracks(query: string, limit = 30) {
  * that match `query`, up to `limit` of each, with the query they answer. The
  * server allows at most 30.
  */
-export async function searchLibrary(query: string, limit = 30) {
+export async function searchLibrary(
+  query: string,
+  limit = 30,
+  signal?: AbortSignal,
+) {
   const { artists, albums, tracks, playlists } =
     await api.get<LibrarySearchResponse>("/search/library", {
       params: { q: query, limit },
+      signal,
     });
   return { query, artists, albums, tracks, playlists };
 }
@@ -131,9 +139,14 @@ export async function addArtist(params: AddArtistRequest) {
   return api.post<AddArtistResponse>("/library/artists", params);
 }
 
-export async function getTagSuggestions(query: string, limit = 10) {
+export async function getTagSuggestions(
+  query: string,
+  limit = 10,
+  signal?: AbortSignal,
+) {
   const { tags } = await api.get<TagSuggestionsResponse>("/discover/tags", {
     params: { q: query, limit },
+    signal,
   });
   return tags;
 }

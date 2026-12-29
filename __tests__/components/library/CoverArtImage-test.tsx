@@ -75,7 +75,7 @@ describe("CoverArtImage", () => {
     });
 
     expect(screen.getByTestId("cover-image").props.accessibilityLabel).toBe(
-      "https://music.example/api/library/albums/12/cover?v=abc",
+      "https://music.example/api/library/albums/12/cover?v=abc&w=512",
     );
     expect(mockGetAlbumCover).not.toHaveBeenCalled();
   });
@@ -166,7 +166,7 @@ describe("an artist's photo", () => {
     [
       true,
       "/api/library/artists/7/cover?v=1",
-      "https://music.example/api/library/artists/7/cover?v=1",
+      "https://music.example/api/library/artists/7/cover?v=1&w=512",
     ],
   ])(
     "puts a Library artist's own copy first, unless the Library's cover came (in Library: %s, %s)",

@@ -23,15 +23,21 @@ export type CoverSources = {
 };
 
 /** In the order the artwork loads in: the server's cover, then the URL. */
-export function coverSources(cover: CoverSources | null): ServerImageSource[] {
+export function coverSources(
+  cover: CoverSources | null,
+  pixels?: number,
+): ServerImageSource[] {
   return [
-    serverImageSource(cover?.coverPath),
-    cover?.artwork ? imageSource(cover.artwork) : null,
+    serverImageSource(cover?.coverPath, pixels),
+    cover?.artwork ? imageSource(cover.artwork, pixels) : null,
   ].filter((source): source is ServerImageSource => source !== null);
 }
 
+/** Tiny thumbnail for palette extraction; full artwork isn't needed for color picking. */
+const COLOR_SAMPLE_PIXELS = 128;
+
 export function useCoverColorQuery(cover: CoverSources | null) {
-  const sources = coverSources(cover);
+  const sources = coverSources(cover, COLOR_SAMPLE_PIXELS);
   const key = sources[0]?.uri ?? null;
 
   return useQuery({
@@ -68,6 +74,7 @@ async function loadCoverColors(
         await getColors(source.uri, {
           headers: source.headers,
           quality: "low",
+          cache: true,
         }),
       );
     } catch {

@@ -57,6 +57,8 @@ const KEYS = {
   OIDC_SESSION: "oidc_session",
   OIDC_LOGOUT_URL: "oidc_logout_url",
   PLAYBACK_QUEUE: "playback_queue",
+  PLAYBACK_POSITION: "playback_position",
+  KEYCHAIN_MIGRATED: "keychain_migrated",
   QUEUE_SYNC: "queue_sync",
   PLAYER_DEVICE: "player_device",
   PLAY_EVENT_OUTBOX: "play_event_outbox",
@@ -101,6 +103,7 @@ const APP_SESSION_KEYS = [
   KEYS.OIDC_SESSION,
   KEYS.OIDC_LOGOUT_URL,
   KEYS.PLAYBACK_QUEUE,
+  KEYS.PLAYBACK_POSITION,
   KEYS.QUEUE_SYNC,
 ];
 
@@ -122,6 +125,7 @@ const APP_ACCOUNT_KEYS = [
   KEYS.TAILSCALE,
   KEYS.CLIENT_CERTIFICATE,
   KEYS.DATE_TIME_FORMAT,
+  KEYS.KEYCHAIN_MIGRATED,
 ];
 
 async function readTheme(key: string): Promise<ThemeSettings | null> {
@@ -722,6 +726,48 @@ export const AppStorage = {
   async deletePlaybackQueue(): Promise<void> {
     try {
       await AsyncStorage.removeItem(accountKey(KEYS.PLAYBACK_QUEUE));
+    } catch {}
+  },
+
+  /** Lightweight position checkpoint written during playback ticks. */
+  async getPlaybackPosition(): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(accountKey(KEYS.PLAYBACK_POSITION));
+    } catch {
+      return null;
+    }
+  },
+
+  async setPlaybackPosition(json: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(accountKey(KEYS.PLAYBACK_POSITION), json);
+    } catch {}
+  },
+
+  async deletePlaybackPosition(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(accountKey(KEYS.PLAYBACK_POSITION));
+    } catch {}
+  },
+
+  async getKeychainMigrated(account = activeAccountId()): Promise<boolean> {
+    try {
+      return (
+        (await AsyncStorage.getItem(
+          accountKey(KEYS.KEYCHAIN_MIGRATED, account),
+        )) === "1"
+      );
+    } catch {
+      return false;
+    }
+  },
+
+  async setKeychainMigrated(account = activeAccountId()): Promise<void> {
+    try {
+      await AsyncStorage.setItem(
+        accountKey(KEYS.KEYCHAIN_MIGRATED, account),
+        "1",
+      );
     } catch {}
   },
 

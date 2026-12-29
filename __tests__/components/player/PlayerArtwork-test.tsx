@@ -39,7 +39,7 @@ describe("PlayerArtwork", () => {
     );
 
     expect(shownSource()).toEqual({
-      uri: "https://music.example/api/library/albums/12/cover?v=abc",
+      uri: "https://music.example/api/library/albums/12/cover?v=abc&w=128",
       headers: { Authorization: "Bearer secret" },
     });
   });

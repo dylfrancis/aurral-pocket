@@ -223,8 +223,15 @@ export function heldEngineTrack(item: PlayerTrack): TrackItem {
  * cover needs a token in its URL. It is added here, on the way out, so the
  * queue and its saved copy never hold a token for artwork.
  */
+const LOCK_SCREEN_ARTWORK_PIXELS = 512;
+
 export function engineArtwork(item: PlayerTrack): string | null {
-  return authenticatedImageUrl(item.coverPath) ?? item.artwork;
+  return (
+    authenticatedImageUrl(item.coverPath, LOCK_SCREEN_ARTWORK_PIXELS) ??
+    (item.artwork
+      ? authenticatedImageUrl(item.artwork, LOCK_SCREEN_ARTWORK_PIXELS)
+      : null)
+  );
 }
 
 export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {

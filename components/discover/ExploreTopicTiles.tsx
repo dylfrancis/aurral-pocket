@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { PixelRatio, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import {
   NearCovers,
@@ -35,7 +35,9 @@ function TopicTile({
 }) {
   const colors = useColors();
   const near = useCoversNear();
-  const source = near ? serverImageSource(topic.image) : null;
+  const source = near
+    ? serverImageSource(topic.image, (decades ? 54 : 36) * PixelRatio.get())
+    : null;
   return (
     <Pressable
       accessibilityRole="button"

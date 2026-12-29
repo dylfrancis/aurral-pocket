@@ -71,6 +71,11 @@ export function useSwipeToQueue(
   // song, so a reused row doesn't carry another song's open state.
   const [openKey, setOpenKey] = useState<string | null>(null);
   const open = enabled && openKey === rowKey;
+  // Swipe actions stay unmounted until the listener starts swiping this row,
+  // avoiding two hidden Animated.Views + AppIcons + Text nodes per row in
+  // every track list.
+  const [engaged, setEngaged] = useState(false);
+  const markEngaged = useCallback(() => setEngaged(true), []);
 
   const latest = useRef({ onQueue, rowKey });
   useLayoutEffect(() => {
@@ -138,6 +143,7 @@ export function useSwipeToQueue(
         "worklet";
         // Mid-spring, the swipe starts from where the row is.
         dragStart.set(offset.get());
+        scheduleOnRN(markEngaged);
         scheduleOnRN(closeOtherRow);
       },
       onUpdate: (event) => {
@@ -189,6 +195,7 @@ export function useSwipeToQueue(
       dragStart,
       enabled,
       iconScale,
+      markEngaged,
       offset,
       queue,
       rowWidth,
@@ -234,6 +241,7 @@ export function useSwipeToQueue(
     nextIconStyle,
     lastIconStyle,
     open,
+    engaged,
     close,
     queueFromButton,
   };

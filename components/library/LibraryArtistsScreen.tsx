@@ -1,6 +1,12 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  RefreshControl,
+  StyleSheet,
+  View,
+  type NativeSyntheticEvent,
+} from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import type { SearchBarTextEventData } from "react-native-screens";
 import { Stack, useRouter } from "expo-router";
 import { useScrollHeaderHeight } from "@/hooks/use-scroll-header-height";
 import { useItemActions } from "@/components/actions/item-actions-context";
@@ -51,8 +57,9 @@ import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { useOpenArtist } from "@/hooks/use-open-artist";
 import { useColors } from "@/hooks/use-colors";
 
+const nameCollator = new Intl.Collator();
 const byName = (a: Artist, b: Artist) =>
-  stripArticle(a.artistName).localeCompare(stripArticle(b.artistName));
+  nameCollator.compare(stripArticle(a.artistName), stripArticle(b.artistName));
 
 /** Milliseconds since the epoch, or null when the server sent no usable date. */
 function addedTime(artist: Artist): number | null {
@@ -124,6 +131,17 @@ export function LibraryArtistsScreen({
     "grid",
   );
   const listRef = useRef<FlashListRef<Artist>>(null);
+  const previousSort = useRef(sortMode);
+  useEffect(() => {
+    if (previousSort.current === sortMode) return;
+    previousSort.current = sortMode;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [sortMode]);
+  const handleSearchChange = useCallback(
+    (event: NativeSyntheticEvent<SearchBarTextEventData>) =>
+      setSearchQuery(event.nativeEvent.text),
+    [],
+  );
 
   const searchMatches = useMemo(() => {
     if (!searchQuery) return artists;
@@ -276,9 +294,7 @@ export function LibraryArtistsScreen({
 
   return (
     <>
-      <HeaderSearchBar
-        onChangeText={(e) => setSearchQuery(e.nativeEvent.text)}
-      />
+      <HeaderSearchBar onChangeText={handleSearchChange} />
       <Stack.Toolbar placement="right">
         {favorites ? null : (
           <Stack.Toolbar.Button
@@ -303,7 +319,7 @@ export function LibraryArtistsScreen({
       </Stack.Toolbar>
       <View style={styles.listWrapper}>
         <FlashList
-          key={`${sortMode}-${isGrid}`}
+          key={isGrid ? "grid" : "list"}
           ref={listRef}
           data={sorted}
           renderItem={renderItem}

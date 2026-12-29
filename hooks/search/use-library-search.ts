@@ -13,7 +13,7 @@ export function useLibrarySearch(query: string) {
 
   return useQuery({
     queryKey: searchKeys.librarySearch(debouncedQuery),
-    queryFn: () => searchLibrary(debouncedQuery),
+    queryFn: ({ signal }) => searchLibrary(debouncedQuery, 30, signal),
     enabled: debouncedQuery.length >= 2,
     placeholderData: keepPreviousData,
     // Downloads add songs while the screen is open.

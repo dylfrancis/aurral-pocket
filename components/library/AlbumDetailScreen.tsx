@@ -112,7 +112,7 @@ import { managedAlbumId } from "@/lib/library-read";
 import { invalidateLibraryLists } from "@/hooks/library/library-lists";
 import { useColors } from "@/hooks/use-colors";
 import { libraryKeys } from "@/lib/query-keys";
-import { togglePlayback, useCurrentTrack } from "@/lib/player/player";
+import { displayedTrack, togglePlayback } from "@/lib/player/player";
 import {
   isSongOf,
   libraryTrackItem,
@@ -205,7 +205,7 @@ export function AlbumDetailScreen() {
   // For the player, when the server has no cover to give it.
   const { url: artworkUrl } = useCoverArtUrl({
     type: "album",
-    mbid: albumMbid || undefined,
+    mbid: !coverUrl && albumMbid ? albumMbid : undefined,
   });
   // The same two sources the hero cover loads from, in its order.
   const tint = useCoverTint({ coverPath: coverUrl, artwork: artworkUrl });
@@ -235,7 +235,6 @@ export function AlbumDetailScreen() {
   );
 
   const startQueue = useStartQueue();
-  const currentTrack = useCurrentTrack();
   const { playItemsNext, addItemsToQueue, queueSong } = useQueueActions();
   useBackSwipeStrip();
   const startRadio = useStartRadio();
@@ -609,7 +608,7 @@ export function AlbumDetailScreen() {
     void startQueue(listItems(), playContext, options);
   /** A preview that's already playing pauses or resumes instead. */
   const playPreview = (startId: string) =>
-    isSongOf(currentTrack, startId)
+    isSongOf(displayedTrack(), startId)
       ? void togglePlayback()
       : playList({ startId });
 

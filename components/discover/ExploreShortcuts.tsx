@@ -1,4 +1,10 @@
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  PixelRatio,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Image } from "expo-image";
 import { Text } from "@/components/ui/Text";
 import { Fonts, Radius } from "@/constants/theme";
@@ -100,7 +106,7 @@ function ShortcutCard({
     >
       <View style={styles.fan}>
         {covers.map((image, index) => {
-          const source = serverImageSource(image);
+          const source = serverImageSource(image, 50 * PixelRatio.get());
           const place = FAN[index];
           return source && place ? (
             <Image

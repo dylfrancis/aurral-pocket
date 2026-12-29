@@ -302,6 +302,9 @@ function forgetPlayback(): Promise<void> {
     .then(() => forgetAudioCache());
 }
 
+/** Refresh last-active timestamp at most once every 6 hours (vs 30-day expiry). */
+const LAST_ACTIVE_TOUCH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [serverUrl, setServerUrl] = useState<string | null>(null);
   const [tailscale, setTailscaleState] = useState<TailscaleSettings | null>(
@@ -326,7 +329,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [userRecoveryAttempted, setUserRecoveryAttempted] = useState(false);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
 
-  const restoreAccount = useCallback(async () => {
+  const restoreAccount = useCallback(async (lastActiveAt?: number | null) => {
     const [
       storedUrl,
       storedToken,
@@ -339,6 +342,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       storedHeaders,
       storedTailscale,
       storedCertificate,
+      keychainMigrated,
     ] = await Promise.all([
       AppStorage.getServerUrl(),
       SecureStorage.getToken(),
@@ -351,6 +355,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       SecureStorage.getCustomHeaders(),
       AppStorage.getTailscale(),
       AppStorage.getClientCertificate(),
+      AppStorage.getKeychainMigrated(),
     ]);
 
     // Render the first frame with the server's format instead of the
@@ -398,27 +403,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setToken(storedToken);
       setAuthToken(storedToken);
       // Opening the app is activity. Otherwise a session that renews itself
-      // is reset a month after its sign-in.
-      void SecureStorage.setLastActiveAt(Date.now());
-      // Saved before Siri, these kept the keychain's default, which a
-      // locked phone can't read. Saving them again lets Siri use them.
-      void SecureStorage.setToken(storedToken);
-      if (storedUserJson) void SecureStorage.setUser(storedUserJson);
-      if (Object.keys(storedHeaders).length > 0) {
-        void SecureStorage.setCustomHeaders(storedHeaders);
+      // is reset a month after its sign-in. Throttled to avoid a Keychain
+      // write on every launch.
+      const now = Date.now();
+      if (
+        !lastActiveAt ||
+        now - lastActiveAt >= LAST_ACTIVE_TOUCH_INTERVAL_MS
+      ) {
+        void SecureStorage.setLastActiveAt(now);
       }
-      // The same for what a 401 reads to sign in again silently, which a
-      // locked phone playing music must read too.
-      if (keptRemember) void SecureStorage.setRememberCredentials(true);
-      if (bio) void SecureStorage.setUseBiometrics(true);
-      if (keptRemember && keptCreds) {
-        void SecureStorage.setCredentials(
-          keptCreds.username,
-          keptCreds.password,
-          { whileLocked: true },
+      // Saved before Siri, these kept the keychain's default, which a
+      // locked phone can't read. Re-save once per account so Siri can read them.
+      if (!keychainMigrated) {
+        const migrations: Promise<void>[] = [
+          SecureStorage.setToken(storedToken),
+        ];
+        if (storedUserJson) {
+          migrations.push(SecureStorage.setUser(storedUserJson));
+        }
+        if (Object.keys(storedHeaders).length > 0) {
+          migrations.push(SecureStorage.setCustomHeaders(storedHeaders));
+        }
+        // The same for what a 401 reads to sign in again silently, which a
+        // locked phone playing music must read too.
+        if (keptRemember) {
+          migrations.push(SecureStorage.setRememberCredentials(true));
+        }
+        if (bio) migrations.push(SecureStorage.setUseBiometrics(true));
+        if (keptRemember && keptCreds) {
+          migrations.push(
+            SecureStorage.setCredentials(
+              keptCreds.username,
+              keptCreds.password,
+              { whileLocked: true },
+            ),
+          );
+        }
+        if (storedExpiry) {
+          migrations.push(SecureStorage.setExpiresAt(storedExpiry));
+        }
+        void Promise.all(migrations).then(() =>
+          AppStorage.setKeychainMigrated(),
         );
       }
-      if (storedExpiry) void SecureStorage.setExpiresAt(storedExpiry);
     }
 
     if (storedUserJson) {
@@ -448,7 +475,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await openAccountSettings();
           return;
         }
-        await Promise.all([openAccountSettings(), restoreAccount()]);
+        await Promise.all([openAccountSettings(), restoreAccount(lastActive)]);
         // Ones imported for a connect the app was closed during.
         void forgetUnusedCertificates().catch(() => {});
       } finally {

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { PixelRatio, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import {
@@ -32,7 +32,10 @@ function SongChip({
 }) {
   const colors = useColors();
   const startRadio = useStartRadio();
-  const source = serverImageSource(pick.image ?? pick.track.artworkUrl);
+  const source = serverImageSource(
+    pick.image ?? pick.track.artworkUrl,
+    COVER_SIZE * PixelRatio.get(),
+  );
   const start = () => {
     const [first] = queueTracksToPlayerTracks([pick.track]);
     if (!first) return;

@@ -120,7 +120,7 @@ import {
   useCurrentTrack,
   usePlaybackState,
   usePlayerModes,
-  useQueue,
+  useQueueAlbum,
   type RepeatMode,
 } from "@/lib/player/player";
 import {
@@ -306,7 +306,7 @@ export function NowPlayingScreen() {
   const albumHref = pages.album?.href ?? null;
   const artistHref = pages.artist?.href ?? null;
   // An Autoplay song comes after the queue's source, not from it.
-  const { album: queueSource } = useQueue();
+  const queueSource = useQueueAlbum();
   const sourceAction =
     queueSource?.page && !track?.autoplay
       ? sourceMenuAction(queueSource.page)

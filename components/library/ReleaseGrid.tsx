@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -7,7 +7,7 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import type { IconKey } from "@/constants/icons";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { SearchBarTextEventData } from "react-native-screens";
 import { Stack } from "expo-router";
 import {
@@ -124,6 +124,13 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
   const view = useGridListView(viewModeKey, "grid");
   const hasGrid = !!renderItem;
   const isGrid = hasGrid && view.isGrid;
+  const listRef = useRef<FlashListRef<T>>(null);
+  const previousSort = useRef(sortMode);
+  useEffect(() => {
+    if (previousSort.current === sortMode) return;
+    previousSort.current = sortMode;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [sortMode]);
 
   // Stack.SearchBar and Stack.Toolbar rebuild the native header when a prop's
   // identity changes, and a rebuild can drop the Android search icon. Stable
@@ -229,7 +236,8 @@ export function ReleaseGrid<T, SortKey extends string = AlbumSortMode>({
       />
       {toolbar}
       <FlashList
-        key={`${sortMode}-${isGrid}`}
+        key={isGrid ? "grid" : "list"}
+        ref={listRef}
         data={items}
         renderItem={({ item }) =>
           renderItem && isGrid ? (

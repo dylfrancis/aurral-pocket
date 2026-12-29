@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Image } from "expo-image";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import { imageSource, serverImageSource } from "@/lib/api/client";
 import { useColors } from "@/hooks/use-colors";
 
@@ -26,12 +26,13 @@ export function PlayerArtwork({
   onLoad,
 }: PlayerArtworkProps) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  const serverSource = serverImageSource(coverPath);
+  const pixels = size === "fill" ? 512 : size * PixelRatio.get();
+  const serverSource = serverImageSource(coverPath, pixels);
   const source =
     serverSource && serverSource.uri !== failedUri
       ? serverSource
       : url
-        ? imageSource(url)
+        ? imageSource(url, pixels)
         : null;
   const colors = useColors();
   const sizeStyle =
@@ -63,6 +64,7 @@ export function PlayerArtwork({
       style={[sizeStyle, { borderRadius }]}
       contentFit="cover"
       transition={150}
+      recyclingKey={source.uri}
       onLoad={onLoad}
       onError={() => {
         if (source === serverSource) setFailedUri(serverSource.uri);

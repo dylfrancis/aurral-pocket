@@ -153,7 +153,7 @@ it("passes songs and covers on through the phone when the device can't reach the
     headers: {},
     port: 47863,
   });
-  const cover = `${GATEWAY}/api/library/artwork/album/12?token=t`;
+  const cover = `${GATEWAY}/api/library/artwork/album/12?w=512&token=t`;
   expect(relayUrls).toHaveBeenCalledWith([
     `${GATEWAY}/api/library/stream/12/1?token=t`,
     cover,

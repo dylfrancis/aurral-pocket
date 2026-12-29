@@ -33,7 +33,7 @@ export function useFollowPlayingCover(): void {
   const upcoming = isLoading ? null : next;
   useCoverColorQuery(upcoming);
   useEffect(() => {
-    const [cover] = coverSources(upcoming);
+    const [cover] = coverSources(upcoming, 512);
     if (!cover) return;
     void Image.prefetch(cover.uri, { headers: cover.headers }).catch(() => {});
   }, [upcoming]);

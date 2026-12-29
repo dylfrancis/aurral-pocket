@@ -3,7 +3,6 @@ import { PixelRatio, StyleSheet, View } from "react-native";
 import { Image, type ImageContentPosition, type ImageStyle } from "expo-image";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { useCoversNear } from "@/components/ui/LazyCovers";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import {
   artistImageSource,
@@ -73,13 +72,16 @@ export function CoverArtImage({
   const [failures, setFailures] = useState({ recordKey, uris: [] as string[] });
   const failedUris = failures.recordKey === recordKey ? failures.uris : [];
 
+  const pixels = pixelsFor(size);
   const firstUnfailed = (first: ServerImageSource | null) =>
     withFullSize(first).find(({ uri }) => !failedUris.includes(uri)) ?? null;
 
-  const given = withFullSize(coverUrl ? serverImageSource(coverUrl) : null);
+  const given = withFullSize(
+    coverUrl ? serverImageSource(coverUrl, pixels) : null,
+  );
   const artistImage =
     type === "artist" && !coverPending && isValidMbid(mbid)
-      ? artistImageSource(mbid, pixelsFor(size))
+      ? artistImageSource(mbid, pixels)
       : null;
   const ownCopyFirst = inLibrary && !coverUrl?.startsWith("/");
   const listed =
@@ -98,13 +100,11 @@ export function CoverArtImage({
   });
   const source =
     listed ??
-    firstUnfailed(mbidLookup.url ? imageSource(mbidLookup.url) : null);
+    firstUnfailed(mbidLookup.url ? imageSource(mbidLookup.url, pixels) : null);
   const isLoading = !listed && (coverPending || mbidLookup.isLoading);
 
   const colors = useColors();
-  const recyclingKey = source?.uri ?? `${type}-${mbid}`;
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const loaded = loadedKey === recyclingKey;
+  const recyclingKey = source?.cacheKey ?? source?.uri ?? `${type}-${mbid}`;
 
   const sizeStyle =
     size === "fill"
@@ -144,15 +144,13 @@ export function CoverArtImage({
   }
 
   return (
-    <View style={[sizeStyle, { borderRadius, overflow: "hidden" }, style]}>
-      {!loaded && (
-        <Skeleton
-          width="100%"
-          height={0}
-          borderRadius={borderRadius}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
+    <View
+      style={[
+        sizeStyle,
+        { borderRadius, overflow: "hidden", backgroundColor: colors.card },
+        style,
+      ]}
+    >
       {source && (
         <Image
           source={source}
@@ -161,10 +159,7 @@ export function CoverArtImage({
           contentPosition={contentPosition}
           transition={200}
           recyclingKey={recyclingKey}
-          onLoad={() => {
-            setLoadedKey(recyclingKey);
-            onLoad?.();
-          }}
+          onLoad={onLoad}
           onError={() =>
             setFailures({ recordKey, uris: [...failedUris, source.uri] })
           }

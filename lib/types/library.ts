@@ -161,6 +161,8 @@ export type Track = {
    * the Library has no file for.
    */
   durationMs?: number | null;
+  /** Canonical read path only. Integrated loudness in LUFS, when measured. */
+  lufs?: number | null;
   /** Canonical read path only. The scanners that found this track. */
   sources?: LibrarySource[];
   /** Canonical read path only. True when a readable file exists. */
@@ -186,6 +188,8 @@ export type LibraryQueueTrack = {
   streamFormat: string | null;
   quality: string | null;
   durationMs: number | null;
+  /** Integrated loudness in LUFS, when the server already measured the file. */
+  lufs?: number | null;
   artistMbid: string | null;
   /** The release group's MBID when the album has one, else the release's. */
   albumMbid: string | null;
@@ -419,6 +423,7 @@ export type CanonicalTrackFile = {
   size?: number | null;
   mtimeMs?: number | null;
   durationMs?: number | null;
+  lufs?: number | null;
   quality?: CanonicalMediaQuality | null;
   available?: boolean;
 };

@@ -1,4 +1,5 @@
 import { AppStorage, SecureStorage } from "@/lib/storage";
+import { sizedImageUrl } from "@/lib/image-sizes";
 import { timeoutSignal } from "@/lib/timeout-signal";
 import type { LoginResponse } from "@/lib/types/auth";
 import { originOf } from "@/lib/url";
@@ -114,9 +115,30 @@ let resolveModalReAuth: ((success: boolean) => void) | null = null;
  */
 let sessionCount = 0;
 const defaultTimeoutMs = 60_000;
+const MAX_ETAG_ENTRIES = 128;
+const etagCache = new Map<string, { etag: string; data: unknown }>();
+
+function readEtagCache(key: string) {
+  const entry = etagCache.get(key);
+  if (!entry) return undefined;
+  etagCache.delete(key);
+  etagCache.set(key, entry);
+  return entry;
+}
+
+function writeEtagCache(key: string, etag: string, data: unknown) {
+  etagCache.delete(key);
+  etagCache.set(key, { etag, data });
+  if (etagCache.size > MAX_ETAG_ENTRIES) {
+    const oldest = etagCache.keys().next().value;
+    if (oldest !== undefined) etagCache.delete(oldest);
+  }
+}
 
 export function setBaseUrl(url: string) {
-  baseURL = url ? `${url}/api` : "";
+  const next = url ? `${url}/api` : "";
+  if (next !== baseURL) etagCache.clear();
+  baseURL = next;
 }
 
 /**
@@ -181,6 +203,7 @@ export function getServerUrl(): string {
  */
 export function setCustomHeaders(headers: Record<string, string>) {
   customHeaders = headers;
+  etagCache.clear();
 }
 
 /**
@@ -203,8 +226,9 @@ function toImageSource(
  * For an absolute URL that may be the server's own, such as an image-proxy
  * cover from the MBID lookup.
  */
-export function imageSource(uri: string): ServerImageSource {
-  return toImageSource(uri, customHeadersFor(uri));
+export function imageSource(uri: string, pixels?: number): ServerImageSource {
+  const sized = pixels ? sizedImageUrl(uri, pixels) : uri;
+  return toImageSource(sized, customHeadersFor(sized));
 }
 
 function absolutizeServerPath(urlOrPath: string): string {
@@ -223,6 +247,7 @@ export function absolutizeImageUrl(
 export type ServerImageSource = {
   uri: string;
   headers?: Record<string, string>;
+  cacheKey?: string;
 };
 
 /**
@@ -233,11 +258,15 @@ export type ServerImageSource = {
  */
 export function serverImageSource(
   raw: string | null | undefined,
+  pixels?: number,
 ): ServerImageSource | null {
   if (!raw) return null;
-  if (!raw.startsWith("/")) return imageSource(absolutizeImageUrl(raw)!);
+  if (!raw.startsWith("/")) {
+    return imageSource(absolutizeImageUrl(raw)!, pixels);
+  }
   if (!baseURL) return null;
-  const uri = absolutizeImageUrl(raw)!;
+  const resolved = absolutizeImageUrl(raw)!;
+  const uri = pixels ? sizedImageUrl(resolved, pixels) : resolved;
   const headers = customHeadersFor(uri);
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
   return toImageSource(uri, headers);
@@ -261,11 +290,12 @@ export function artistImageSource(
 ): ServerImageSource | null {
   if (Object.keys(customHeaders).length > 0) return null;
   const width = ARTWORK_WIDTHS.find((size) => size >= pixels);
-  const uri = buildAuthenticatedUrl(
-    `/artists/${encodeURIComponent(mbid)}/image`,
-    width ? { w: width } : undefined,
-  );
-  return uri ? { uri } : null;
+  const path = `/artists/${encodeURIComponent(mbid)}/image`;
+  const params = width ? { w: width } : undefined;
+  const uri = buildAuthenticatedUrl(path, params);
+  if (!uri) return null;
+  // Keep expo-image's cache valid across session token renewals.
+  return { uri, cacheKey: buildUrl(path, params) };
 }
 
 /**
@@ -277,11 +307,17 @@ export function artistImageSource(
  */
 export function authenticatedImageUrl(
   raw: string | null | undefined,
+  pixels?: number,
 ): string | null {
   if (!raw) return null;
-  if (!raw.startsWith("/")) return absolutizeImageUrl(raw);
+  if (!raw.startsWith("/")) {
+    const resolved = absolutizeImageUrl(raw)!;
+    return pixels ? sizedImageUrl(resolved, pixels) : resolved;
+  }
   if (!authToken || !baseURL) return null;
-  return buildUrl(absolutizeImageUrl(raw)!, { token: authToken });
+  const resolved = absolutizeImageUrl(raw)!;
+  const uri = pixels ? sizedImageUrl(resolved, pixels) : resolved;
+  return buildUrl(uri, { token: authToken });
 }
 
 /**
@@ -296,6 +332,7 @@ export function authenticatedClipUrl(raw: string): string | null {
 }
 
 export function setAuthToken(token: string | null) {
+  if (token !== authToken) etagCache.clear();
   authToken = token;
   if (token) return;
   sessionCount += 1;
@@ -484,11 +521,16 @@ async function request<T>(
 ): Promise<T> {
   const session = sessionCount;
   const url = buildUrl(path, config.params);
+  const cacheKey = method === "GET" ? `${session}:${url}` : null;
+  const cached = cacheKey ? readEtagCache(cacheKey) : undefined;
   const headers: Record<string, string> = {
     ...customHeadersFor(url),
     "Content-Type": config.contentType ?? "application/json",
   };
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  if (cached && !headers["If-None-Match"]) {
+    headers["If-None-Match"] = cached.etag;
+  }
 
   // The timeout runs until the body is read, which can stall after the headers.
   const timeout = timeoutSignal(
@@ -509,6 +551,9 @@ async function request<T>(
             : JSON.stringify(body),
       signal: timeout.signal,
     });
+    if (response.status === 304 && cached) {
+      return cached.data as T;
+    }
     text = await response.text();
   } catch {
     throw new ApiError(0, "Unable to reach server. Check your connection.");
@@ -570,6 +615,11 @@ async function request<T>(
       diagnoseUnexpectedResponse(text, response.headers),
       text,
     );
+  }
+
+  if (cacheKey && session === sessionCount) {
+    const etag = response.headers?.get?.("etag");
+    if (etag) writeEtagCache(cacheKey, etag, parsed);
   }
 
   return parsed as T;
