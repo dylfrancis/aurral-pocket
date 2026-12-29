@@ -12,7 +12,6 @@ export function TopTracksSkeleton({ count = 5 }: TopTracksSkeletonProps) {
     <View>
       {Array.from({ length: count }).map((_, i) => (
         <View key={i} style={styles.row}>
-          <View style={styles.indexSlot} />
           <Skeleton width={44} height={44} borderRadius={4} />
           <View style={styles.meta}>
             <Skeleton
@@ -34,10 +33,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingVertical: 6,
-  },
-  // Lines the covers up with the rows' track numbers.
-  indexSlot: {
-    width: 20,
   },
   meta: {
     flex: 1,

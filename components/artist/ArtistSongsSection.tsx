@@ -91,8 +91,6 @@ export function ArtistSongsSection<Id extends string>({
         <ArtistSongRow
           key={song.key}
           song={song}
-          number={index + 1}
-          highestNumber={shownSongs.length}
           playerId={itemIds[index]}
           onPress={() => {
             void Haptics.selectionAsync();
