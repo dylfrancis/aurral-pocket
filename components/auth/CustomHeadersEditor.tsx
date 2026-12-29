@@ -1,13 +1,15 @@
 import { Fragment } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { StyleSheet, View } from "react-native";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import type { FieldErrors } from "react-hook-form";
 import { Text } from "@/components/ui/Text";
 import { Separator } from "@/components/ui/Separator";
 import { Input } from "@/components/ui/Input";
-import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 import { newHeaderRow, type HeaderRow } from "@/lib/custom-headers";
+
+const REMOVE_SIZE = 22;
 
 type HeaderFieldErrors = FieldErrors<{ headers: HeaderRow[] }>["headers"];
 
@@ -68,19 +70,15 @@ export function CustomHeadersEditor({
                 }
               />
             </View>
-            <Pressable
-              onPress={() => onChange(rows.filter(({ id }) => id !== row.id))}
-              disabled={!editable}
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.remove,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
+            <IconButton
+              icon="removeFromList"
+              size={REMOVE_SIZE}
+              color={colors.subtle}
               accessibilityLabel={`Remove ${row.name.trim() || "header"}`}
-            >
-              <AppIcon name="removeFromList" size={22} color={colors.subtle} />
-            </Pressable>
+              disabled={!editable}
+              onPress={() => onChange(rows.filter(({ id }) => id !== row.id))}
+              style={styles.remove}
+            />
           </View>
           {errors[index] ? (
             <Text variant="error" style={styles.error}>
@@ -90,17 +88,14 @@ export function CustomHeadersEditor({
         </Fragment>
       ))}
 
-      <Pressable
-        onPress={() => onChange([...rows, newHeaderRow()])}
+      <Button
+        title="Add Header"
+        icon="add"
+        variant="inline"
         disabled={!editable}
-        style={({ pressed }) => [styles.add, pressed && styles.pressed]}
-        accessibilityRole="button"
-      >
-        <AppIcon name="add" size={18} color={colors.brand} />
-        <Text variant="body" style={{ color: colors.brand, ...Fonts.medium }}>
-          Add Header
-        </Text>
-      </Pressable>
+        onPress={() => onChange([...rows, newHeaderRow()])}
+        style={styles.add}
+      />
       <Text variant="caption" style={styles.hint}>
         Sent with every request to this server, never to other sites.
       </Text>
@@ -117,10 +112,9 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 8,
   },
-  // The name field's height, so the button sits level with it.
+  // Level with the name field, which is 50 tall.
   remove: {
-    height: 50,
-    justifyContent: "center",
+    marginTop: (50 - REMOVE_SIZE) / 2,
   },
   separator: {
     marginVertical: 12,
@@ -128,17 +122,12 @@ const styles = StyleSheet.create({
   error: {
     marginTop: 6,
   },
+  // The icon lines up with the fields' edge.
   add: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
     alignSelf: "flex-start",
-    paddingVertical: 10,
+    paddingHorizontal: 0,
   },
   hint: {
     marginTop: 2,
-  },
-  pressed: {
-    opacity: 0.6,
   },
 });

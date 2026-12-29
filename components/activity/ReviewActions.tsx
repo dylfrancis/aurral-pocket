@@ -1,12 +1,10 @@
-import { ActivityIndicator, StyleSheet, View, Pressable } from "react-native";
+import { StyleSheet, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { AppIcon } from "@/components/ui/AppIcon";
-import { Text } from "@/components/ui/Text";
+import { Button } from "@/components/ui/Button";
 import {
   useApproveBlockedJob,
   useDenyBlockedJob,
 } from "@/hooks/activity/use-review-job";
-import { Fonts, Radius } from "@/constants/theme";
 import { stopReviewPreview } from "@/lib/player/review-preview";
 import { useColors } from "@/hooks/use-colors";
 
@@ -23,65 +21,37 @@ export function ReviewActions({ jobId }: ReviewActionsProps) {
 
   return (
     <View style={styles.row}>
-      <Pressable
-        accessibilityRole="button"
+      <Button
+        title="Deny"
+        icon="close"
+        variant="outline"
+        size="small"
+        color={colors.error}
         accessibilityLabel="Deny download"
+        loading={deny.isPending}
         disabled={busy}
         onPress={() => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
           stopReviewPreview(jobId);
           deny.mutate(jobId);
         }}
-        style={[
-          styles.button,
-          { borderColor: colors.separator },
-          busy && styles.busy,
-        ]}
-      >
-        {deny.isPending ? (
-          <ActivityIndicator size="small" color={colors.subtle} />
-        ) : (
-          <>
-            <AppIcon name="close" size={16} color={colors.error} />
-            <Text
-              variant="caption"
-              style={[styles.label, { color: colors.error }]}
-            >
-              Deny
-            </Text>
-          </>
-        )}
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
+        style={styles.button}
+      />
+      <Button
+        title="Approve"
+        icon="check"
+        size="small"
         accessibilityLabel="Approve download"
+        loading={approve.isPending}
         disabled={busy}
+        haptic={false}
         onPress={() => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           stopReviewPreview(jobId);
           approve.mutate(jobId);
         }}
-        style={[
-          styles.button,
-          { backgroundColor: colors.brand, borderColor: colors.brand },
-          busy && styles.busy,
-        ]}
-      >
-        {approve.isPending ? (
-          <ActivityIndicator size="small" color={colors.buttonPrimaryText} />
-        ) : (
-          <>
-            <AppIcon name="check" size={16} color={colors.buttonPrimaryText} />
-            <Text
-              variant="caption"
-              style={[styles.label, { color: colors.buttonPrimaryText }]}
-            >
-              Approve
-            </Text>
-          </>
-        )}
-      </Pressable>
+        style={styles.button}
+      />
     </View>
   );
 }
@@ -93,21 +63,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   button: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: Radius.round,
-    borderWidth: StyleSheet.hairlineWidth,
     minWidth: 96,
-    minHeight: 32,
-  },
-  busy: {
-    opacity: 0.6,
-  },
-  label: {
-    ...Fonts.medium,
   },
 });

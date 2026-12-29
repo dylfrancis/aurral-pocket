@@ -27,7 +27,12 @@ export function EmptyState({
         {message}
       </Text>
       {actionLabel && onAction && (
-        <Button title={actionLabel} onPress={onAction} style={styles.button} />
+        <Button
+          title={actionLabel}
+          fill={false}
+          onPress={onAction}
+          style={styles.button}
+        />
       )}
     </View>
   );
@@ -47,7 +52,6 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 8,
-    width: "auto",
     paddingHorizontal: 24,
   },
 });

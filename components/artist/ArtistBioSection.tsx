@@ -6,10 +6,9 @@ import {
   type TextLayoutEvent,
   View,
 } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { SectionLabel } from "@/components/ui/SectionLabel";
-import { Radius } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 type ArtistBioSectionProps = {
@@ -55,36 +54,28 @@ export function ArtistBioSection({
       )}
 
       <View style={styles.links}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.linkButton,
-            { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
-          ]}
+        <Button
+          title="Last.fm"
+          icon="openExternal"
+          variant="secondary"
+          size="small"
+          accessibilityRole="link"
           onPress={() =>
             Linking.openURL(
               `https://www.last.fm/music/${encodeURIComponent(artistName)}`,
             )
           }
-        >
-          <AppIcon name="openExternal" size={18} color={colors.brand} />
-          <Text variant="caption" style={{ color: colors.text }}>
-            Last.fm
-          </Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.linkButton,
-            { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
-          ]}
+        />
+        <Button
+          title="MusicBrainz"
+          icon="openExternal"
+          variant="secondary"
+          size="small"
+          accessibilityRole="link"
           onPress={() =>
             Linking.openURL(`https://musicbrainz.org/artist/${mbid}`)
           }
-        >
-          <AppIcon name="openExternal" size={18} color={colors.brand} />
-          <Text variant="caption" style={{ color: colors.text }}>
-            MusicBrainz
-          </Text>
-        </Pressable>
+        />
       </View>
     </>
   );
@@ -104,13 +95,5 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
     paddingTop: 16,
-  },
-  linkButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: Radius.round,
   },
 });

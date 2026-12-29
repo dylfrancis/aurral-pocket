@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import {
 } from "@/components/flow/AddToPlaylistSheet";
 import { AlbumSearchStatusBadge } from "@/components/search/AlbumSearchStatusBadge";
 import { AppSheet, useSheet } from "@/components/ui/AppSheet";
+import { Button } from "@/components/ui/Button";
 import { PlayRow } from "@/components/ui/PlayRow";
 import { Text } from "@/components/ui/Text";
 import { AddToLibraryAction, type LibraryRequest } from "./AddToLibraryButton";
@@ -46,7 +47,6 @@ import {
   editionTrackRequest,
   type RequestAlbum,
 } from "@/lib/library-downloads";
-import { Fonts, Radius } from "@/constants/theme";
 import type { AlbumStatus } from "@/lib/types/search";
 import { releaseYear } from "@/lib/date-time";
 import { useOpenArtist } from "@/hooks/use-open-artist";
@@ -203,9 +203,9 @@ export function ReleaseDetailScreen() {
     isPending: addAlbum.isPending,
   });
 
+  const canAdd = action.kind === "add";
   const onActionPress = () => {
-    if (action.kind !== "add") return;
-    addAlbum.add();
+    if (canAdd) addAlbum.add();
   };
 
   const openArtistPage = useOpenArtist();
@@ -252,10 +252,6 @@ export function ReleaseDetailScreen() {
     0,
     ...(tracks ?? []).map((track) => track.trackNumber),
   );
-
-  const actionForeground = action.disabled
-    ? colors.subtle
-    : colors.buttonPrimaryText;
 
   const { scrollY, scrollProps } = useDetailScroll();
 
@@ -313,32 +309,21 @@ export function ReleaseDetailScreen() {
         />
 
         <View style={styles.actionWrap}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.actionButton,
-              {
-                backgroundColor: action.disabled
-                  ? colors.separator
-                  : colors.brand,
-                opacity: pressed && !action.disabled ? 0.85 : 1,
-              },
-            ]}
-            onPress={onActionPress}
+          <Button
+            title={action.label}
+            icon={action.icon}
+            size="medium"
+            variant={canAdd ? "primary" : "secondary"}
+            // Otherwise it says how the album stands, so it isn't dimmed.
+            color={canAdd ? undefined : colors.subtle}
+            style={!canAdd && styles.status}
+            loading={action.busy}
             disabled={action.disabled}
-          >
-            {action.busy ? (
-              <ActivityIndicator size={18} color={actionForeground} />
-            ) : (
-              <AppIcon name={action.icon} size={18} color={actionForeground} />
-            )}
-            <Text
-              variant="body"
-              style={[styles.actionLabel, { color: actionForeground }]}
-            >
-              {action.label}
-            </Text>
-          </Pressable>
-          {action.kind === "add" &&
+            // Adding plays its own.
+            haptic={false}
+            onPress={onActionPress}
+          />
+          {canAdd &&
             !addAlbum.libraryArtistId &&
             !addAlbum.artistIdLoading &&
             !!params.artistMbid && (
@@ -522,16 +507,8 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     gap: 8,
   },
-  actionButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 44,
-    borderRadius: Radius.round,
-  },
-  actionLabel: {
-    ...Fonts.semiBold,
+  status: {
+    opacity: 1,
   },
   callout: {
     textAlign: "center",

@@ -83,7 +83,6 @@ import type {
 import type { SimilarArtist } from "@/lib/types/search";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import {
   Fragment,
   useCallback,
@@ -694,10 +693,7 @@ export function ArtistDetailLayout({
                 ? { active: isFavorite, onToggle: handleToggleFavorite }
                 : undefined
             }
-            onAddPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              addArtistSheet.present();
-            }}
+            onAddPress={() => addArtistSheet.present()}
           />
         )}
       >

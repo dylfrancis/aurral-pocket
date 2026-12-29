@@ -7,7 +7,6 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
-import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import {
   AppSheet,
@@ -105,7 +104,6 @@ function ShazamSession({
   const dismiss = useCallback(() => close(), [close]);
 
   const handleRetry = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     reset();
     start();
   }, [reset, start]);

@@ -300,6 +300,7 @@ function StatePanel({
       {actionLabel && onAction ? (
         <Button
           title={actionLabel}
+          size="medium"
           onPress={onAction}
           style={styles.stateAction}
         />
@@ -369,9 +370,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   stateAction: {
-    width: "auto",
-    height: 44,
-    paddingHorizontal: 24,
     marginTop: 8,
   },
   skeleton: {

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { AppIcon } from "@/components/ui/AppIcon";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { Text } from "@/components/ui/Text";
-import { Fonts } from "@/constants/theme";
 import { IS_ANDROID } from "@/constants/platform";
 import { useColors } from "@/hooks/use-colors";
 import {
@@ -78,29 +78,24 @@ export function ClientCertificatePicker({
               {expiry?.expired ? "Expired" : "Expires"} {expiry?.date}
             </Text>
           </View>
-          <Pressable
-            onPress={() => onChange(null)}
-            disabled={!editable}
-            hitSlop={8}
-            style={({ pressed }) => pressed && styles.pressed}
-            accessibilityRole="button"
+          <IconButton
+            icon="removeFromList"
+            size={22}
+            color={colors.subtle}
             accessibilityLabel={`Remove ${value.name}`}
-          >
-            <AppIcon name="removeFromList" size={22} color={colors.subtle} />
-          </Pressable>
+            disabled={!editable}
+            onPress={() => onChange(null)}
+          />
         </View>
       ) : (
-        <Pressable
-          onPress={() => void pick()}
+        <Button
+          title={PICK_CERTIFICATE_LABEL}
+          icon="add"
+          variant="inline"
           disabled={!editable || picking}
-          style={({ pressed }) => [styles.add, pressed && styles.pressed]}
-          accessibilityRole="button"
-        >
-          <AppIcon name="add" size={18} color={colors.brand} />
-          <Text variant="body" style={{ color: colors.brand, ...Fonts.medium }}>
-            {PICK_CERTIFICATE_LABEL}
-          </Text>
-        </Pressable>
+          onPress={() => void pick()}
+          style={styles.add}
+        />
       )}
       <Text variant="caption" style={styles.hint}>
         {CERTIFICATE_NOTE}
@@ -120,17 +115,12 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  // The icon lines up with the fields' edge.
   add: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
     alignSelf: "flex-start",
-    paddingVertical: 10,
+    paddingHorizontal: 0,
   },
   hint: {
     marginTop: 2,
-  },
-  pressed: {
-    opacity: 0.6,
   },
 });

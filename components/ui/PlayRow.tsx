@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { AppIcon } from "@/components/ui/AppIcon";
+import { StyleSheet, View } from "react-native";
+import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
-import { Text } from "@/components/ui/Text";
-import type { IconKey } from "@/constants/icons";
-import { Fonts } from "@/constants/theme";
-import { useColors } from "@/hooks/use-colors";
 
 export const PLAY_ROW_HEIGHT = 50;
+
+/** The row's size is fixed, so much larger text would run out of a pill. */
+const MAX_TEXT_SCALE = 1.15;
 
 type PlayProps = {
   title: string;
@@ -32,7 +31,6 @@ export function PlayRow({
   /** Runs to the page's margins, for a page whose title starts at the left. */
   wide?: boolean;
 }) {
-  const colors = useColors();
   const { title, disabled, onPlay, onShuffle } = play;
 
   if (wide) {
@@ -57,34 +55,22 @@ export function PlayRow({
   return (
     <View style={[styles.row, styles.circles]}>
       <IconButton
-        variant="tinted"
         icon="shuffle"
+        variant="tinted"
         size={PLAY_ROW_HEIGHT}
         accessibilityLabel={`Shuffle ${title}`}
         onPress={onShuffle}
         disabled={disabled}
       />
-      <Pressable
-        accessibilityRole="button"
+      <Button
+        icon="play"
+        title="Play"
         accessibilityLabel={`Play ${title}`}
         onPress={onPlay}
         disabled={disabled}
-        style={({ pressed }) => [
-          styles.playButton,
-          {
-            backgroundColor: colors.brand,
-            opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
-          },
-        ]}
-      >
-        <AppIcon name="play" size={18} color={colors.buttonPrimaryText} />
-        <Text
-          variant="body"
-          style={[styles.playLabel, { color: colors.buttonPrimaryText }]}
-        >
-          Play
-        </Text>
-      </Pressable>
+        maxFontSizeMultiplier={MAX_TEXT_SCALE}
+        style={styles.playButton}
+      />
       {children}
     </View>
   );
@@ -102,68 +88,26 @@ export function PlayShufflePills({
 }: PlayProps) {
   return (
     <View style={styles.pills}>
-      <ActionPill
+      <Button
         icon="play"
-        label="Play"
+        title="Play"
         accessibilityLabel={`Play ${title}`}
-        primary
         disabled={disabled}
         onPress={onPlay}
+        maxFontSizeMultiplier={MAX_TEXT_SCALE}
+        style={styles.pill}
       />
-      <ActionPill
+      <Button
         icon="shuffle"
-        label="Shuffle"
+        title="Shuffle"
+        variant="secondary"
         accessibilityLabel={`Shuffle ${title}`}
         disabled={disabled}
         onPress={onShuffle}
+        maxFontSizeMultiplier={MAX_TEXT_SCALE}
+        style={styles.pill}
       />
     </View>
-  );
-}
-
-/** A labelled pill the height of a PlayRow, as wide as its row leaves it. */
-export function ActionPill({
-  icon,
-  label,
-  accessibilityLabel = label,
-  primary = false,
-  disabled,
-  onPress,
-}: {
-  icon: IconKey;
-  label: string;
-  accessibilityLabel?: string;
-  primary?: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  const colors = useColors();
-  const foreground = primary ? colors.buttonPrimaryText : colors.text;
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.pill,
-        {
-          backgroundColor: primary ? colors.brand : colors.surfaceMid,
-          opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
-        },
-      ]}
-    >
-      <AppIcon name={icon} size={18} color={foreground} />
-      <Text
-        variant="body"
-        // The pill's size is fixed, so larger text would run out of it.
-        maxFontSizeMultiplier={1.3}
-        style={[styles.playLabel, { color: foreground }]}
-      >
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -201,30 +145,13 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   playButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
     width: PLAY_ROW_HEIGHT * 3,
-    height: PLAY_ROW_HEIGHT,
-    borderRadius: PLAY_ROW_HEIGHT / 2,
-    borderCurve: "continuous",
-  },
-  playLabel: {
-    ...Fonts.semiBold,
   },
   pills: {
     flexDirection: "row",
     gap: 12,
   },
   pill: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: PLAY_ROW_HEIGHT,
-    borderRadius: PLAY_ROW_HEIGHT / 2,
-    borderCurve: "continuous",
+    paddingHorizontal: 8,
   },
 });

@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import type { IconKey } from "@/constants/icons";
-import { Fonts, Radius } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
 
 type SheetMessageAction = { label: string; onPress: () => void };
@@ -55,50 +56,28 @@ export function SheetMessage({
       </Text>
       {primary ? (
         <>
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            title={primary.label}
+            size="medium"
             onPress={primary.onPress}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              { backgroundColor: colors.brand, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            <Text
-              variant="body"
-              style={[
-                styles.primaryButtonText,
-                { color: colors.buttonPrimaryText },
-              ]}
-            >
-              {primary.label}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+            style={styles.primaryButton}
+          />
+          <Button
+            title={secondary.label}
+            variant="inline"
+            size="small"
+            color={colors.subtle}
             onPress={secondary.onPress}
-            style={({ pressed }) => [
-              styles.linkButton,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <Text variant="caption" style={{ color: colors.subtle }}>
-              {secondary.label}
-            </Text>
-          </Pressable>
+          />
         </>
       ) : (
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          title={secondary.label}
+          variant="outline"
+          size="medium"
           onPress={secondary.onPress}
-          style={({ pressed }) => [
-            styles.outlineButton,
-            { borderColor: colors.separator, opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <Text variant="body" style={{ color: colors.text }}>
-            {secondary.label}
-          </Text>
-        </Pressable>
+          style={styles.outlineButton}
+        />
       )}
     </View>
   );
@@ -127,23 +106,10 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     marginTop: 16,
-    paddingVertical: 12,
     paddingHorizontal: 32,
-    borderRadius: Radius.round,
-    alignItems: "center",
-  },
-  primaryButtonText: {
-    ...Fonts.semiBold,
-  },
-  linkButton: {
-    marginTop: 4,
-    paddingVertical: 8,
   },
   outlineButton: {
     marginTop: 16,
-    paddingVertical: 12,
     paddingHorizontal: 40,
-    borderRadius: Radius.round,
-    borderWidth: StyleSheet.hairlineWidth,
   },
 });

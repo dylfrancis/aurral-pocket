@@ -85,6 +85,7 @@ export function ShowLead({ show, onPress }: Props) {
         {hasLink ? (
           <Button
             title="Get Tickets"
+            size="medium"
             onPress={() => onPress(show)}
             accessibilityLabel={`Get tickets for ${title}`}
             style={styles.action}
@@ -117,9 +118,6 @@ const styles = StyleSheet.create({
     lineHeight: 27,
   },
   action: {
-    width: "auto",
-    height: 44,
-    paddingHorizontal: 24,
     marginTop: 10,
   },
 });
