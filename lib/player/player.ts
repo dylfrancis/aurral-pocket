@@ -2,9 +2,11 @@ import {
   clearSavedQueue,
   readSavedQueue,
   restorableTracks,
+  savePosition,
   saveQueue,
   streamAnswer,
   savedQueueTracks,
+  type SavedQueue,
 } from "@/lib/player/saved-queue";
 import { notePlayer } from "@/lib/player/player-log";
 import {
@@ -2417,7 +2419,8 @@ function persistQueue(position?: number, baseline = false): void {
   if (items.length === 0) return;
 
   player.lastSavedPosition = position ?? currentPosition();
-  const record = {
+  const record: SavedQueue = {
+    savedAt: Date.now(),
     items,
     originalIds: player.originalOrder.map(queueEntryId),
     currentId: entryIdOf(player.displayedTrack),
@@ -2428,11 +2431,43 @@ function persistQueue(position?: number, baseline = false): void {
     repeat: player.repeatMode,
     station: player.queueStation,
   };
+  player.lastSaved = { record, order: player.queueOrder };
   player.lastSave = player.lastSave
     .then(() => saveQueue(record))
     .catch(() => {});
   const saved = { queue: record, playing: isPlaybackActive(), baseline };
   queueSavedListeners.emit(saved);
+}
+
+/**
+ * The position alone, for a tick: a long queue runs to hundreds of kilobytes.
+ * A queue that isn't the one last saved is written whole.
+ */
+function persistPosition(position: number): void {
+  if (player.restoringQueue) return;
+  const last = player.lastSaved;
+  if (
+    last?.order !== player.queueOrder ||
+    last.record.currentId !== entryIdOf(player.displayedTrack)
+  ) {
+    persistQueue(position);
+    return;
+  }
+
+  player.lastSavedPosition = position;
+  const record: SavedQueue = {
+    ...last.record,
+    positionSeconds: position,
+    durationSeconds: player.progressSnapshot.duration,
+  };
+  player.lastSave = player.lastSave
+    .then(() => savePosition(record))
+    .catch(() => {});
+  queueSavedListeners.emit({
+    queue: record,
+    playing: isPlaybackActive(),
+    baseline: false,
+  });
 }
 
 /** A new play saves and shows its position before the engine reports one. */
@@ -3176,7 +3211,7 @@ function wireEngineEvents(): void {
       Math.abs(position - player.lastSavedPosition) >=
       POSITION_SAVE_INTERVAL_SECONDS
     ) {
-      persistQueue(position);
+      persistPosition(position);
     }
   }
   callbackManager.subscribeToPlaybackState(

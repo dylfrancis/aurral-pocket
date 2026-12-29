@@ -763,6 +763,9 @@ describe("AuthProvider — clearAuth", () => {
       expect(mockAsyncStorage.removeItem).toHaveBeenCalledWith(
         "playback_queue",
       );
+      expect(mockAsyncStorage.removeItem).toHaveBeenCalledWith(
+        "playback_position",
+      );
     });
     expect(TrackPlayer.pause).toHaveBeenCalled();
     // Saved albums wait on the phone for the account to sign back in.
