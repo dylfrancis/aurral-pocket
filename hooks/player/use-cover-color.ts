@@ -8,6 +8,7 @@ import {
   type ServerImageSource,
 } from "@/lib/api/client";
 import type { HexColor } from "@/lib/color";
+import { sizedImageUrl } from "@/lib/image-sizes";
 import {
   NO_COVER_COLORS,
   pickCoverColors,
@@ -25,19 +26,19 @@ export type CoverSources = {
 /** In the order the artwork loads in: the server's cover, then the URL. */
 export function coverSources(
   cover: CoverSources | null,
-  pixels?: number,
+  pixels = Infinity,
 ): ServerImageSource[] {
   return [
     serverImageSource(cover?.coverPath, pixels),
-    cover?.artwork ? imageSource(cover.artwork, pixels) : null,
+    cover?.artwork ? imageSource(sizedImageUrl(cover.artwork, pixels)) : null,
   ].filter((source): source is ServerImageSource => source !== null);
 }
 
-/** Tiny thumbnail for palette extraction; full artwork isn't needed for color picking. */
-const COLOR_SAMPLE_PIXELS = 128;
+/** Reading a cover's colors samples it down, so the smallest copy will do. */
+const COLOR_PIXELS = 128;
 
 export function useCoverColorQuery(cover: CoverSources | null) {
-  const sources = coverSources(cover, COLOR_SAMPLE_PIXELS);
+  const sources = coverSources(cover, COLOR_PIXELS);
   const key = sources[0]?.uri ?? null;
 
   return useQuery({
@@ -74,7 +75,6 @@ async function loadCoverColors(
         await getColors(source.uri, {
           headers: source.headers,
           quality: "low",
-          cache: true,
         }),
       );
     } catch {

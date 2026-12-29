@@ -274,7 +274,6 @@ let wired = false;
 /** The account named last, applied once the record is read. */
 let requestedUserId: number | null = null;
 let lastWrite: Promise<void> = Promise.resolve();
-let writePending = false;
 let pumping = false;
 /** By track id. */
 const inFlight = new Map<
@@ -445,31 +444,14 @@ function commit(next: Partial<Snapshot>, { persist = true } = {}): void {
 }
 
 function write(): void {
-  if (unreadable || writePending) return;
-  writePending = true;
+  if (unreadable) return;
+  const { items, files, favorites } = snapshot;
   const serverId = openServerId;
   lastWrite = lastWrite
-    .then(() => {
-      writePending = false;
-      if (unreadable || serverId !== openServerId) return;
-      const { items, files, favorites } = snapshot;
-      return writeSavedRecord(
-        serverId,
-        stringifyRecord({ items, files, favorites }),
-      );
-    })
-    .catch(() => {
-      writePending = false;
-    });
-}
-
-function sameSavedFiles(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
-): boolean {
-  const keys = Object.keys(before);
-  if (keys.length !== Object.keys(after).length) return false;
-  return keys.every((key) => before[key] === after[key]);
+    .then(() =>
+      writeSavedRecord(serverId, stringifyRecord({ items, files, favorites })),
+    )
+    .catch(() => {});
 }
 
 function load(): Promise<void> {
@@ -490,21 +472,20 @@ function load(): Promise<void> {
     const { items, files, favorites } = parseRecord(raw);
     // Reconcile looks in each card that's in.
     commit({ volumes: mountedVolumes() }, { persist: false });
-    const reconciledFiles = reconcileLyrics(
-      reconcile(withFlacCopies(withSources(items, files))),
-    );
     // The account can be named before the record is read, and a restored
     // queue needs to know its saves the moment this settles.
     commit(
       {
         items,
-        files: reconciledFiles,
+        files: reconcileLyrics(
+          reconcile(withFlacCopies(withSources(items, files))),
+        ),
         favorites,
         userId: requestedUserId,
       },
       { persist: false },
     );
-    if (!sameSavedFiles(files, reconciledFiles)) write();
+    write();
     wire();
     void sweepCards(snapshot.volumes);
     // The listener hears only changes, so the setting as read is followed once.
@@ -628,26 +609,21 @@ function reconcile(
       const directory = folderOn(volume);
       if (!directory) continue;
       directory.create({ intermediates: true, idempotent: true });
-      const entries = directory.list();
-      const present = new Map<string, File>();
-      for (const entry of entries) {
-        if (entry instanceof File) present.set(entry.name, entry);
-      }
       const knownNames = new Set<string>();
       for (const [id, file] of Object.entries(files)) {
         if (file.volume !== volume) continue;
         knownNames.add(file.name);
         if (inFlight.has(id)) continue;
-        const onDisk = present.get(file.name);
+        const onDisk = new File(directory, file.name);
         if (file.bytes !== null) {
-          result[id] = onDisk ? file : unsaved(file);
+          result[id] = onDisk.exists ? file : unsaved(file);
         } else if (
-          onDisk &&
+          onDisk.exists &&
           file.expectedBytes > 0 &&
           onDisk.size === file.expectedBytes
         ) {
           result[id] = { ...file, bytes: onDisk.size };
-        } else if (onDisk) {
+        } else {
           deleteQuietly(onDisk);
         }
       }
@@ -659,7 +635,7 @@ function reconcile(
       for (const old of retired.values()) {
         if (old.volume === volume) knownNames.add(old.name);
       }
-      for (const entry of entries) {
+      for (const entry of directory.list()) {
         if (entry instanceof File && !knownNames.has(entry.name)) {
           deleteQuietly(entry);
         }

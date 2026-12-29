@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { onlineManager } from "@tanstack/react-query";
 import * as Network from "expo-network";
 import { createListeners } from "@/lib/listeners";
 
@@ -41,10 +40,7 @@ function applyState(state: Network.NetworkState): void {
   // Both are read before anyone hears, so a listener never sees half a change.
   offline = nextOffline;
   metered = nextMetered;
-  if (offlineChanged) {
-    onlineManager.setOnline(!offline);
-    listeners.emit(offline);
-  }
+  if (offlineChanged) listeners.emit(offline);
   if (meteredChanged) meteredListeners.emit(metered);
 }
 

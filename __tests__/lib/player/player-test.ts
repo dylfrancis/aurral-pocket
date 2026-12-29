@@ -1511,6 +1511,20 @@ describe("playback events", () => {
       expect(askedIds()).toEqual(["71", "72", "73"]);
     });
 
+    it("levels a track by the loudness Aurral sent with it, without asking", async () => {
+      serveLoudness({});
+
+      await playAlbumFromTrack(
+        [{ ...albumTracks[0], lufs: Number(LOUD) }],
+        albumTracks[0],
+        album,
+      );
+      await settle();
+
+      expect(engineVolume).toBeCloseTo(HALF, 1);
+      expect(askedIds()).toEqual([]);
+    });
+
     it.each([
       { how: "from the queue", restart: () => playQueueItem("71") },
       {

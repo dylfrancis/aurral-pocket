@@ -17,7 +17,6 @@ jest.mock("expo/fetch", () => ({
 import {
   ApiError,
   api,
-  artistImageSource,
   authenticatedClipUrl,
   authenticatedImageUrl,
   buildAuthenticatedUrl,
@@ -892,59 +891,5 @@ describe("401 handling", () => {
       status: 401,
     });
     expect(buildAuthenticatedUrl("/ping")).toContain("other-account-token");
-  });
-});
-
-describe("ETag revalidation", () => {
-  it("sends If-None-Match and reuses cached JSON on 304 Not Modified", async () => {
-    setAuthToken("tok-1");
-    const payload = { items: [{ id: 1, title: "Track" }] };
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ body: payload, headers: { ETag: 'W/"abc123"' } }),
-    );
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({
-        ok: false,
-        status: 304,
-        statusText: "Not Modified",
-        body: "",
-      }),
-    );
-
-    const first = await api.get("/library", { params: { kind: "tracks" } });
-    const second = await api.get("/library", { params: { kind: "tracks" } });
-
-    expect(first).toEqual(payload);
-    expect(second).toBe(first);
-    const secondInit = mockFetch.mock.calls[1][1] as RequestInit | undefined;
-    expect(
-      (secondInit?.headers as Record<string, string>)["If-None-Match"],
-    ).toBe('W/"abc123"');
-  });
-
-  it("clears cached ETags when the session token changes", async () => {
-    setAuthToken("tok-1");
-    mockFetch.mockResolvedValueOnce(
-      mockResponse({ body: { user: "a" }, headers: { ETag: 'W/"v1"' } }),
-    );
-    await api.get("/library");
-
-    setAuthToken("tok-2");
-    mockFetch.mockResolvedValueOnce(mockResponse({ body: { user: "b" } }));
-    await api.get("/library");
-
-    const secondInit = mockFetch.mock.calls[1][1] as RequestInit | undefined;
-    expect(
-      (secondInit?.headers as Record<string, string>)["If-None-Match"],
-    ).toBeUndefined();
-  });
-
-  it("keeps artistImageSource cacheKey free of the session token", () => {
-    setAuthToken("secret-tok");
-    const source = artistImageSource("mbid-1", 200);
-    expect(source).toEqual({
-      uri: "https://test.example/api/artists/mbid-1/image?w=256&token=secret-tok",
-      cacheKey: "https://test.example/api/artists/mbid-1/image?w=256",
-    });
   });
 });

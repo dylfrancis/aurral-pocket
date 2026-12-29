@@ -191,12 +191,8 @@ export function openAccountPlayback(): Promise<void> {
           apply({ ...settings, discordTrackLinks: false });
         return writeAccountChoices(account);
       }
-      const before = JSON.stringify(settings);
       apply(own);
-      const after = JSON.stringify(settings);
-      if (after !== before) {
-        await AppStorage.setPlaybackSettings(after);
-      }
+      await AppStorage.setPlaybackSettings(JSON.stringify(settings));
     })
     .catch(() => {});
   return lastWrite;

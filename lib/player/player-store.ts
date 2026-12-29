@@ -15,7 +15,6 @@ import {
 } from "@/lib/player/player-state";
 import type { SavedQueue } from "@/lib/player/saved-queue";
 import {
-  isSongOf,
   queueEntryId,
   type PlayerAlbumContext,
   type PlayerTrack,
@@ -422,11 +421,6 @@ const getHasQueue = () => (remotePlayer ? true : hasQueue());
 const getModesSnapshot = () =>
   remotePlayer ? remotePlayer.modes : modesSnapshot;
 
-/** The track the player is on, for imperative checks outside hooks. */
-export function displayedTrack(): PlayerTrack | null {
-  return getDisplayedTrack();
-}
-
 /** The track the player is on. It stays visible after the queue runs out. */
 export function useCurrentTrack(): PlayerTrack | null {
   return useSyncExternalStore(
@@ -434,31 +428,6 @@ export function useCurrentTrack(): PlayerTrack | null {
     getDisplayedTrack,
     getDisplayedTrack,
   );
-}
-
-function subscribeTrackPlayback(listener: () => void): () => void {
-  const unsubTrack = subscribeDisplayedTrack(listener);
-  const unsubState = subscribePlaybackState(listener);
-  return () => {
-    unsubTrack();
-    unsubState();
-  };
-}
-
-/**
- * Primitive playback status for one track row:
- * 0 = not current, 1 = current (paused/stopped), 2 = playing, 3 = buffering.
- * Only the 1–2 rows whose status actually changes re-render on play/pause/skip.
- */
-export function useTrackPlaybackStatus(trackId: string): 0 | 1 | 2 | 3 {
-  const getSnapshot = (): 0 | 1 | 2 | 3 => {
-    if (!isSongOf(getDisplayedTrack(), trackId)) return 0;
-    const state = getPlaybackState();
-    if (state === "playing") return 2;
-    if (state === "buffering") return 3;
-    return 1;
-  };
-  return useSyncExternalStore(subscribeTrackPlayback, getSnapshot, getSnapshot);
 }
 
 /**
@@ -538,17 +507,6 @@ export function useQueue(): QueueSnapshot {
     subscribeQueueChanged,
     getQueueSnapshot,
     getQueueSnapshot,
-  );
-}
-
-const getQueueAlbum = () => getQueueSnapshot().album;
-
-/** Only the queue's source context; skips re-renders when track order changes. */
-export function useQueueAlbum(): PlayerAlbumContext | null {
-  return useSyncExternalStore(
-    subscribeQueueChanged,
-    getQueueAlbum,
-    getQueueAlbum,
   );
 }
 

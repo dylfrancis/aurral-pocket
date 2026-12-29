@@ -55,7 +55,6 @@ export type SavedTrack = {
   /** Written since the player shows the file's format and bitrate. */
   audioFormat?: string | null;
   bitrateKbps?: number | null;
-  lufs?: number | null;
   /**
    * Seconds. Written since a converted song streams with no length of its
    * own; a queue saved before reads back as 0, unknown.
@@ -105,77 +104,24 @@ const TRACK_FAVORITE_KINDS: readonly TrackFavorite["kind"][] = [
   "shared-song",
 ];
 
-export type SavedPlaybackPosition = {
-  currentId: string | null;
-  positionSeconds: number;
-  durationSeconds: number;
-};
-
 export async function saveQueue(queue: SavedQueue): Promise<void> {
-  await Promise.all([
-    AppStorage.setPlaybackQueue(
-      JSON.stringify({ version: SAVED_QUEUE_VERSION, ...queue }),
-    ),
-    AppStorage.deletePlaybackPosition(),
-  ]);
-}
-
-export async function savePlaybackPosition(
-  position: SavedPlaybackPosition,
-): Promise<void> {
-  await AppStorage.setPlaybackPosition(
-    JSON.stringify({ kind: "position", ...position }),
+  await AppStorage.setPlaybackQueue(
+    JSON.stringify({ version: SAVED_QUEUE_VERSION, ...queue }),
   );
 }
 
 export async function clearSavedQueue(): Promise<void> {
-  await Promise.all([
-    AppStorage.deletePlaybackQueue(),
-    AppStorage.deletePlaybackPosition(),
-  ]);
+  await AppStorage.deletePlaybackQueue();
 }
 
 export async function readSavedQueue(): Promise<SavedQueue | null> {
-  const [raw, rawPosition] = await Promise.all([
-    AppStorage.getPlaybackQueue(),
-    AppStorage.getPlaybackPosition(),
-  ]);
+  const raw = await AppStorage.getPlaybackQueue();
   if (!raw) return null;
   try {
-    const queue = parseSavedQueue(JSON.parse(raw));
-    if (!queue || !rawPosition) return queue;
-    const position = parseSavedPosition(JSON.parse(rawPosition));
-    if (!position) return queue;
-    if (
-      position.currentId === null ||
-      position.currentId === queue.currentId ||
-      queue.items.some(
-        (item) => (item.queueId ?? item.id) === position.currentId,
-      )
-    ) {
-      return {
-        ...queue,
-        currentId: position.currentId ?? queue.currentId,
-        positionSeconds: position.positionSeconds,
-        durationSeconds:
-          position.durationSeconds > 0
-            ? position.durationSeconds
-            : queue.durationSeconds,
-      };
-    }
-    return queue;
+    return parseSavedQueue(JSON.parse(raw));
   } catch {
     return null;
   }
-}
-
-function parseSavedPosition(raw: unknown): SavedPlaybackPosition | null {
-  if (!isRecord(raw) || raw.kind !== "position") return null;
-  return {
-    currentId: isString(raw.currentId) ? raw.currentId : null,
-    positionSeconds: asSeconds(raw.positionSeconds),
-    durationSeconds: asSeconds(raw.durationSeconds),
-  };
 }
 
 function parseSavedQueue(parsed: unknown): SavedQueue | null {
@@ -262,9 +208,6 @@ function parseTrack(raw: unknown): SavedQueueTrack | null {
       typeof raw.bitrateKbps === "number" && raw.bitrateKbps > 0
         ? raw.bitrateKbps
         : null,
-    ...(typeof raw.lufs === "number" && Number.isFinite(raw.lufs)
-      ? { lufs: raw.lufs }
-      : {}),
     ...(typeof raw.duration === "number" && raw.duration > 0
       ? { duration: raw.duration }
       : {}),
@@ -360,9 +303,6 @@ function savedFields(
     albumRef: item.albumRef,
     audioFormat: item.audioFormat,
     bitrateKbps: item.bitrateKbps,
-    ...(typeof item.lufs === "number" && Number.isFinite(item.lufs)
-      ? { lufs: item.lufs }
-      : {}),
     ...(item.duration > 0 ? { duration: item.duration } : {}),
     isPreview: item.isPreview,
     recordHistory: item.recordHistory,
@@ -411,9 +351,6 @@ export function toPlayableTrack(saved: SavedQueueTrack): PlayerTrack | null {
     albumRef: saved.albumRef ?? null,
     audioFormat: saved.audioFormat ?? null,
     bitrateKbps: saved.bitrateKbps ?? null,
-    ...(typeof saved.lufs === "number" && Number.isFinite(saved.lufs)
-      ? { lufs: saved.lufs }
-      : {}),
     ...(saved.queueId ? { queueId: saved.queueId } : {}),
   };
 }

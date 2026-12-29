@@ -86,20 +86,16 @@ export function themeSettingsWritten(): Promise<void> {
  */
 export async function openAccountTheme(): Promise<void> {
   const account = activeAccountId();
-  const [own, last] = await Promise.all([
-    AppStorage.getAccountTheme(account),
-    AppStorage.getLastTheme(),
-  ]);
+  const own = await AppStorage.getAccountTheme(account);
+  const last = own ? null : await AppStorage.getLastTheme();
   const opened =
     own ?? (last ? forAnotherAccount(last) : DEFAULT_THEME_SETTINGS);
   if (activeAccountId() !== account) return;
   settings = opened;
   applyAppearance(opened);
   redraw();
-  const lastUnchanged =
-    last !== null && JSON.stringify(opened) === JSON.stringify(last);
   await Promise.all([
-    lastUnchanged ? undefined : AppStorage.setLastTheme(opened),
+    AppStorage.setLastTheme(opened),
     own ? undefined : AppStorage.setAccountTheme(opened, account),
   ]);
 }

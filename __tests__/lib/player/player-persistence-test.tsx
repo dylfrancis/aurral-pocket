@@ -69,7 +69,6 @@ const facade =
 type Facade = typeof facade;
 
 const QUEUE_KEY = "playback_queue";
-const POSITION_KEY = "playback_position";
 const STREAM_ROOT = "https://test.example/api";
 
 const album = {
@@ -166,12 +165,6 @@ function flush(): Promise<void> {
 function savedQueues(): Record<string, unknown>[] {
   return mockStorage.setItem.mock.calls
     .filter(([key]: [string]) => key === QUEUE_KEY)
-    .map(([, json]: [string, string]) => JSON.parse(json));
-}
-
-function savedPositions(): Record<string, unknown>[] {
-  return mockStorage.setItem.mock.calls
-    .filter(([key]: [string]) => key === POSITION_KEY)
     .map(([, json]: [string, string]) => JSON.parse(json));
 }
 
@@ -420,7 +413,7 @@ describe("saving the queue", () => {
     await flush();
 
     expect(queuedTracks()[0].artwork).toBe(
-      "https://test.example/api/library/albums/12/cover?v=abc&w=512&token=test-token-123",
+      "https://test.example/api/library/albums/12/cover?v=abc&token=test-token-123",
     );
     const saved = savedQueues().at(-1)!;
     expect((saved.items as Record<string, unknown>[])[0].coverPath).toBe(
@@ -454,12 +447,8 @@ describe("saving the queue", () => {
     await flush();
 
     const saved = savedQueues();
-    const positions = savedPositions();
-    // Periodic ticks write only the lightweight position checkpoint, without
-    // re-serializing and rewriting the full playback queue.
-    expect(saved.length).toBe(before);
-    expect(positions.length).toBe(1);
-    expect(positions[0]).toMatchObject({ currentId: "71", positionSeconds: 5 });
+    expect(saved.length).toBe(before + 1);
+    expect(saved[saved.length - 1]).toMatchObject({ positionSeconds: 5 });
   });
 
   it("writes the position when playback pauses", async () => {
@@ -749,28 +738,6 @@ describe("restoring the queue", () => {
     );
   });
 
-  it("prefers the newer lightweight position checkpoint on restore", async () => {
-    mockStorage.getItem.mockImplementation(async (key: string) => {
-      if (key === QUEUE_KEY) return savedRecord({ positionSeconds: 10 });
-      if (key === POSITION_KEY) {
-        return JSON.stringify({
-          kind: "position",
-          currentId: "72",
-          positionSeconds: 145,
-          durationSeconds: 214,
-        });
-      }
-      return null;
-    });
-    const player = await freshFacade();
-    await player.restoreSavedQueue();
-    mockPlayer.seek.mockClear();
-
-    await player.togglePlayback();
-
-    expect(mockPlayer.seek).toHaveBeenCalledWith(145);
-  });
-
   it("asks for the position once, not on every later play", async () => {
     mockStorage.getItem.mockResolvedValue(savedRecord());
     const player = await freshFacade();
@@ -803,7 +770,7 @@ describe("restoring the queue", () => {
     await player.restoreSavedQueue();
 
     expect(queuedTracks()[0].artwork).toBe(
-      "https://test.example/api/library/albums/12/cover?v=abc&w=512&token=restored-token",
+      "https://test.example/api/library/albums/12/cover?v=abc&token=restored-token",
     );
   });
 

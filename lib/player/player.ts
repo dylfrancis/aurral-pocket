@@ -2,11 +2,9 @@ import {
   clearSavedQueue,
   readSavedQueue,
   restorableTracks,
-  savePlaybackPosition,
   saveQueue,
   streamAnswer,
   savedQueueTracks,
-  type SavedQueue,
 } from "@/lib/player/saved-queue";
 import { notePlayer } from "@/lib/player/player-log";
 import {
@@ -201,7 +199,6 @@ export {
 } from "@/lib/player/player-state";
 export {
   controlledDevice,
-  displayedTrack,
   hasQueue,
   onCastFailed,
   onPlayerHereChange,
@@ -238,8 +235,6 @@ export {
   usePlayerModes,
   useProgress,
   useQueue,
-  useQueueAlbum,
-  useTrackPlaybackStatus,
   type ConversionFailure,
   type MissingFile,
   type PlayerModes,
@@ -2138,7 +2133,6 @@ async function emptyQueue(playlistId: string): Promise<void> {
   } catch {}
   await PlayerQueue.deletePlaylist(playlistId).catch(() => {});
   player.currentPlaylistId = null;
-  lastSavedQueueRecord = null;
   player.lastSave = player.lastSave.then(clearSavedQueue).catch(() => {});
 }
 
@@ -2414,9 +2408,6 @@ function notifyModesChanged(): void {
 /** Seconds of playback between position writes. Ticks arrive far faster. */
 const POSITION_SAVE_INTERVAL_SECONDS = 5;
 
-/** Last full queue serialized to disk, reused by lightweight position ticks. */
-let lastSavedQueueRecord: SavedQueue | null = null;
-
 function persistQueue(position?: number, baseline = false): void {
   if (player.restoringQueue) return;
   const album = player.queueAlbumContext;
@@ -2426,7 +2417,7 @@ function persistQueue(position?: number, baseline = false): void {
   if (items.length === 0) return;
 
   player.lastSavedPosition = position ?? currentPosition();
-  const record: SavedQueue = {
+  const record = {
     items,
     originalIds: player.originalOrder.map(queueEntryId),
     currentId: entryIdOf(player.displayedTrack),
@@ -2437,46 +2428,11 @@ function persistQueue(position?: number, baseline = false): void {
     repeat: player.repeatMode,
     station: player.queueStation,
   };
-  lastSavedQueueRecord = record;
   player.lastSave = player.lastSave
     .then(() => saveQueue(record))
     .catch(() => {});
   const saved = { queue: record, playing: isPlaybackActive(), baseline };
   queueSavedListeners.emit(saved);
-}
-
-/**
- * Persists only the current track id and timestamps on periodic progress ticks
- * instead of re-serializing and rewriting the entire playback queue every 5 s.
- */
-function persistPosition(position: number): void {
-  if (player.restoringQueue) return;
-  if (!lastSavedQueueRecord) {
-    persistQueue(position);
-    return;
-  }
-  const album = player.queueAlbumContext;
-  if (!album || player.queueOrder.length === 0) return;
-
-  player.lastSavedPosition = position;
-  const currentId = entryIdOf(player.displayedTrack);
-  const durationSeconds = player.progressSnapshot.duration;
-  const checkpoint = { currentId, positionSeconds: position, durationSeconds };
-  player.lastSave = player.lastSave
-    .then(() => savePlaybackPosition(checkpoint))
-    .catch(() => {});
-  const updated: SavedQueue = {
-    ...lastSavedQueueRecord,
-    currentId,
-    positionSeconds: position,
-    durationSeconds,
-  };
-  lastSavedQueueRecord = updated;
-  queueSavedListeners.emit({
-    queue: updated,
-    playing: isPlaybackActive(),
-    baseline: false,
-  });
 }
 
 /** A new play saves and shows its position before the engine reports one. */
@@ -2915,7 +2871,6 @@ function clearQueueState(): void {
  */
 export function forgetQueue(): Promise<void> {
   return emptyPlayer(() => {
-    lastSavedQueueRecord = null;
     player.lastSave = player.lastSave.then(clearSavedQueue).catch(() => {});
   });
 }
@@ -3221,7 +3176,7 @@ function wireEngineEvents(): void {
       Math.abs(position - player.lastSavedPosition) >=
       POSITION_SAVE_INTERVAL_SECONDS
     ) {
-      persistPosition(position);
+      persistQueue(position);
     }
   }
   callbackManager.subscribeToPlaybackState(

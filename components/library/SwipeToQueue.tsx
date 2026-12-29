@@ -35,29 +35,10 @@ export function SwipeToQueue({
   bleed?: number;
   children: ReactNode;
 }) {
-  if (!onQueue) return <>{children}</>;
-  return (
-    <SwipeableRow onQueue={onQueue} rowKey={rowKey} bleed={bleed}>
-      {children}
-    </SwipeableRow>
-  );
-}
-
-function SwipeableRow({
-  onQueue,
-  rowKey,
-  bleed,
-  children,
-}: {
-  onQueue: (place: QueuePlace) => void;
-  rowKey: string;
-  bleed: number;
-  children: ReactNode;
-}) {
-  const swipe = useSwipeToQueue(onQueue, {
+  const swipe = useSwipeToQueue((place) => onQueue?.(place), {
     actionWidth: ACTION_WIDTH,
     rowKey,
-    enabled: true,
+    enabled: !!onQueue,
   });
   const pan = usePanGesture(swipe.panConfig);
 
@@ -70,12 +51,8 @@ function SwipeableRow({
           bleed ? { marginHorizontal: -bleed, paddingHorizontal: bleed } : null,
         ]}
       >
-        {swipe.engaged || swipe.open ? (
-          <>
-            <QueueAction place="next" swipe={swipe} />
-            <QueueAction place="last" swipe={swipe} />
-          </>
-        ) : null}
+        <QueueAction place="next" swipe={swipe} />
+        <QueueAction place="last" swipe={swipe} />
         <Animated.View style={swipe.contentStyle}>
           {children}
           {/* Open, a tap anywhere on the row closes it. */}

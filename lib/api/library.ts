@@ -194,9 +194,7 @@ function canonicalTrackToTrack(
     streamFormat: file?.format ?? null,
     bitrateKbps: bitrate > 0 ? Math.round(bitrate / 1000) : null,
     durationMs: file?.durationMs ?? item.metadata?.durationMs ?? null,
-    ...(typeof file?.lufs === "number" && Number.isFinite(file.lufs)
-      ? { lufs: file.lufs }
-      : {}),
+    lufs: file?.lufs,
     sources: item.sources,
     available: streamable,
     artistName: item.artistName,

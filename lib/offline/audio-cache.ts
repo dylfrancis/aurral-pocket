@@ -197,11 +197,9 @@ function announce(trackIds: string[]): void {
 
 function load(): Promise<void> {
   loaded ??= (async () => {
-    const raw = await AppStorage.getAudioCache();
-    const parsed = parseRecord(raw);
-    const { files, changed } = reconcile(parsed);
+    const files = reconcile(parseRecord(await AppStorage.getAudioCache()));
     commit({ files }, { persist: false });
-    if (changed || (raw !== null && Object.keys(files).length === 0)) write();
+    write();
     // A queue built before the record was read streams these.
     announce(Object.keys(files));
     onDownloadHoldChange((hold) => {
@@ -231,38 +229,28 @@ function load(): Promise<void> {
  * clear a cache. A file the record doesn't know, as from a fetch the app
  * didn't see finish, is deleted.
  */
-function reconcile(files: Record<string, CachedFile>): {
-  files: Record<string, CachedFile>;
-  changed: boolean;
-} {
+function reconcile(
+  files: Record<string, CachedFile>,
+): Record<string, CachedFile> {
   const result: Record<string, CachedFile> = {};
-  let changed = false;
   try {
     const directory = cacheDirectory();
     directory.create({ intermediates: true, idempotent: true });
-    const entries = directory.list();
-    const present = new Set<string>();
-    for (const entry of entries) {
-      if (entry instanceof File) present.add(entry.name);
-    }
     const knownNames = new Set<string>();
     for (const [id, file] of Object.entries(files)) {
-      if (!present.has(file.name)) {
-        changed = true;
-        continue;
-      }
+      if (!fileFor(file.name).exists) continue;
       result[id] = file;
       knownNames.add(file.name);
     }
-    for (const entry of entries) {
+    for (const entry of directory.list()) {
       if (entry instanceof File && !knownNames.has(entry.name)) {
         deleteQuietly(entry);
       }
     }
   } catch {
-    return { files, changed: false };
+    return files;
   }
-  return { files: result, changed };
+  return result;
 }
 
 export function audioCacheReady(): Promise<void> {

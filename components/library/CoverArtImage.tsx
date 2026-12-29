@@ -3,6 +3,7 @@ import { PixelRatio, StyleSheet, View } from "react-native";
 import { Image, type ImageContentPosition, type ImageStyle } from "expo-image";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { useCoversNear } from "@/components/ui/LazyCovers";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCoverArtUrl } from "@/hooks/library/use-cover-art-url";
 import {
   artistImageSource,
@@ -13,6 +14,8 @@ import {
 import type { AlbumCoverHints } from "@/lib/api/library";
 import { isValidMbid } from "@/lib/blocklist";
 import type { CoverArtType } from "@/lib/types/library";
+import { anySizeImageUrls, sizedImageUrl } from "@/lib/image-sizes";
+import { useIsOffline } from "@/lib/offline/network";
 import { fullSizeCoverUrl } from "@/lib/url";
 import { useColors } from "@/hooks/use-colors";
 
@@ -73,11 +76,9 @@ export function CoverArtImage({
   const failedUris = failures.recordKey === recordKey ? failures.uris : [];
 
   const pixels = pixelsFor(size);
-  const firstUnfailed = (first: ServerImageSource | null) =>
-    withFullSize(first).find(({ uri }) => !failedUris.includes(uri)) ?? null;
-
-  const given = withFullSize(
-    coverUrl ? serverImageSource(coverUrl, pixels) : null,
+  const isOffline = useIsOffline();
+  const given = copiesOf(coverUrl, pixels, isOffline).flatMap(
+    (copy) => serverImageSource(copy) ?? [],
   );
   const artistImage =
     type === "artist" && !coverPending && isValidMbid(mbid)
@@ -100,11 +101,16 @@ export function CoverArtImage({
   });
   const source =
     listed ??
-    firstUnfailed(mbidLookup.url ? imageSource(mbidLookup.url, pixels) : null);
+    copiesOf(mbidLookup.url, pixels, isOffline)
+      .map(imageSource)
+      .find(({ uri }) => !failedUris.includes(uri)) ??
+    null;
   const isLoading = !listed && (coverPending || mbidLookup.isLoading);
 
   const colors = useColors();
-  const recyclingKey = source?.cacheKey ?? source?.uri ?? `${type}-${mbid}`;
+  const recyclingKey = source?.uri ?? `${type}-${mbid}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loaded = loadedKey === recyclingKey;
 
   const sizeStyle =
     size === "fill"
@@ -144,22 +150,29 @@ export function CoverArtImage({
   }
 
   return (
-    <View
-      style={[
-        sizeStyle,
-        { borderRadius, overflow: "hidden", backgroundColor: colors.card },
-        style,
-      ]}
-    >
+    <View style={[sizeStyle, { borderRadius, overflow: "hidden" }, style]}>
+      {!loaded && (
+        <Skeleton
+          width="100%"
+          height={0}
+          borderRadius={borderRadius}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       {source && (
         <Image
           source={source}
+          placeholder={gridCopyOf(source)}
+          placeholderContentFit="cover"
           style={[StyleSheet.absoluteFill, { borderRadius }]}
           contentFit="cover"
           contentPosition={contentPosition}
           transition={200}
           recyclingKey={recyclingKey}
-          onLoad={onLoad}
+          onLoad={() => {
+            setLoadedKey(recyclingKey);
+            onLoad?.();
+          }}
           onError={() =>
             setFailures({ recordKey, uris: [...failedUris, source.uri] })
           }
@@ -169,16 +182,37 @@ export function CoverArtImage({
   );
 }
 
-/** The image's width on screen in pixels. A cell that fills its column gets 512. */
-function pixelsFor(size: number | "fill"): number {
-  return size === "fill" ? 512 : size * PixelRatio.get();
+/**
+ * What a cell that fills its column loads. A page's cover is bigger, so it
+ * shows this copy, on the phone since the grid, until its own arrives.
+ */
+const GRID_PIXELS = 512;
+
+/** Null when the image has no smaller copy, or is one. */
+function gridCopyOf(source: ServerImageSource): ServerImageSource | null {
+  const uri = sizedImageUrl(source.uri, GRID_PIXELS);
+  return uri === source.uri ? null : { ...source, uri };
 }
 
-/** A source, then its full-size original when it is a sized archive thumbnail. */
-function withFullSize(source: ServerImageSource | null): ServerImageSource[] {
-  if (!source) return [];
-  const original = fullSizeCoverUrl(source.uri);
-  return original === source.uri ? [source] : [source, imageSource(original)];
+/** The image's width on screen in pixels. */
+function pixelsFor(size: number | "fill"): number {
+  return size === "fill" ? GRID_PIXELS : size * PixelRatio.get();
+}
+
+/**
+ * The copy to load, then the full-size original of an archive thumbnail. With
+ * no connection, every other copy the phone may still hold.
+ */
+function copiesOf(
+  url: string | null | undefined,
+  pixels: number,
+  isOffline: boolean,
+): string[] {
+  if (!url) return [];
+  if (isOffline) return anySizeImageUrls(url, pixels);
+  const sized = sizedImageUrl(url, pixels);
+  const original = fullSizeCoverUrl(url);
+  return original === url ? [sized] : [sized, original];
 }
 
 const CIRCLE_RADIUS = 9999;

@@ -1,4 +1,4 @@
-import { memo, useEffect } from "react";
+import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { useReducedMotion } from "react-native-reanimated";
 import { ItemActionsProvider } from "@/components/actions/ItemActionsProvider";
@@ -31,7 +31,7 @@ import { startDiscordPresence } from "@/lib/discord";
 import { startPlayHistory } from "@/lib/player/play-history";
 import { lookForCastDevices, restoreSavedQueue } from "@/lib/player/player";
 
-const AppRuntimeEffects = memo(function AppRuntimeEffects() {
+export default function AppLayout() {
   // This layout mounts once the session is in place, and the restored stream
   // URLs need its token.
   useEffect(() => {
@@ -73,15 +73,10 @@ const AppRuntimeEffects = memo(function AppRuntimeEffects() {
   useActiveDownloadsPoll();
   useDiscoveryUpdates();
   useSiriVocabulary();
-  return null;
-});
-
-export default function AppLayout() {
   const reduceMotion = useReducedMotion();
 
   return (
     <NowPlayingProvider>
-      <AppRuntimeEffects />
       {/* Long-press sheets for album, artist and playlist tiles in every tab. */}
       <ItemActionsProvider>
         <SavesStayUpdated />
