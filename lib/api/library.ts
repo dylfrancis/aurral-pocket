@@ -194,6 +194,7 @@ function canonicalTrackToTrack(
     streamFormat: file?.format ?? null,
     bitrateKbps: bitrate > 0 ? Math.round(bitrate / 1000) : null,
     durationMs: file?.durationMs ?? item.metadata?.durationMs ?? null,
+    lufs: file?.lufs,
     sources: item.sources,
     available: streamable,
     artistName: item.artistName,
@@ -221,6 +222,7 @@ export async function getCanonicalLibraryPage(
     kind: params.kind,
     pageSize: String(params.pageSize ?? 100),
   };
+  if (params.kind !== "genres") query.compact = "true";
   if (params.source) query.source = params.source;
   if (params.availableOnly != null) {
     query.availableOnly = String(params.availableOnly);

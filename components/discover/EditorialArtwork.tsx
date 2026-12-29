@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { FlowArtwork } from "@/components/flow/FlowArtwork";
 import { useCoversNear } from "@/components/ui/LazyCovers";
@@ -28,7 +28,9 @@ export const EditorialArtwork = memo(function EditorialArtwork({
   const near = useCoversNear();
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const source =
-    failedCoverUrl === coverUrl ? null : serverImageSource(coverUrl);
+    failedCoverUrl === coverUrl
+      ? null
+      : serverImageSource(coverUrl, size * PixelRatio.get());
 
   return (
     <View

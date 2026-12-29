@@ -219,7 +219,7 @@ describe("getCanonicalLibraryPage", () => {
       favorite: false,
     });
     expect(mockApi.get).toHaveBeenCalledWith("/library", {
-      params: { kind: "albums", page: "2", pageSize: "50" },
+      params: { kind: "albums", page: "2", pageSize: "50", compact: "true" },
     });
   });
 
@@ -244,6 +244,7 @@ describe("getCanonicalLibraryPage", () => {
     expect(mockApi.get).toHaveBeenCalledWith("/library", {
       params: {
         kind: "tracks",
+        compact: "true",
         source: "readonly",
         availableOnly: "true",
         page: "1",
@@ -267,7 +268,12 @@ describe("getCanonicalLibraryPage", () => {
 
     await getCanonicalLibraryPage({ kind: "artists", availableOnly: false });
     expect(mockApi.get).toHaveBeenCalledWith("/library", {
-      params: { kind: "artists", availableOnly: "false", pageSize: "100" },
+      params: {
+        kind: "artists",
+        compact: "true",
+        availableOnly: "false",
+        pageSize: "100",
+      },
     });
   });
 
@@ -842,6 +848,7 @@ describe("getCanonicalArtist", () => {
     expect(mockApi.get).toHaveBeenLastCalledWith("/library", {
       params: {
         kind: "albums",
+        compact: "true",
         source: "all",
         availableOnly: "false",
         artistId: "7",
@@ -888,6 +895,7 @@ describe("getCanonicalArtistAlbums", () => {
     expect(mockApi.get).toHaveBeenNthCalledWith(2, "/library", {
       params: {
         kind: "albums",
+        compact: "true",
         pageSize: "100",
         source: "all",
         availableOnly: "false",
@@ -923,6 +931,7 @@ describe("getCanonicalArtistAlbums", () => {
     expect(mockApi.get).toHaveBeenCalledWith("/library", {
       params: {
         kind: "albums",
+        compact: "true",
         pageSize: "100",
         source: "all",
         availableOnly: "false",
@@ -972,6 +981,7 @@ describe("getCanonicalAlbumTracks", () => {
     expect(mockApi.get).toHaveBeenNthCalledWith(1, "/library", {
       params: {
         kind: "tracks",
+        compact: "true",
         pageSize: "100",
         source: "all",
         availableOnly: "false",
@@ -982,6 +992,7 @@ describe("getCanonicalAlbumTracks", () => {
     expect(mockApi.get).toHaveBeenNthCalledWith(2, "/library", {
       params: {
         kind: "tracks",
+        compact: "true",
         pageSize: "100",
         source: "all",
         availableOnly: "false",
@@ -1007,6 +1018,7 @@ describe("getCanonicalAlbum", () => {
     expect(mockApi.get).toHaveBeenCalledWith("/library", {
       params: {
         kind: "albums",
+        compact: "true",
         pageSize: "1",
         source: "all",
         availableOnly: "false",

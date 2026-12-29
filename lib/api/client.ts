@@ -1,4 +1,5 @@
 import { AppStorage, SecureStorage } from "@/lib/storage";
+import { sizedImageUrl } from "@/lib/image-sizes";
 import { timeoutSignal } from "@/lib/timeout-signal";
 import type { LoginResponse } from "@/lib/types/auth";
 import { originOf } from "@/lib/url";
@@ -223,21 +224,25 @@ export function absolutizeImageUrl(
 export type ServerImageSource = {
   uri: string;
   headers?: Record<string, string>;
+  /** What expo-image keeps the image under, when that isn't its URL. */
+  cacheKey?: string;
 };
 
 /**
  * An expo-image source for artwork the Aurral server serves, such as an
  * album's `coverUrl`. The token goes in a header, not the URL, because the
  * URL is expo-image's cache key. Only a server-relative path gets it, so the
- * token never reaches another host.
+ * token never reaches another host. With `pixels`, the smallest copy at least
+ * that wide.
  */
 export function serverImageSource(
   raw: string | null | undefined,
+  pixels = Infinity,
 ): ServerImageSource | null {
   if (!raw) return null;
-  if (!raw.startsWith("/")) return imageSource(absolutizeImageUrl(raw)!);
+  const uri = sizedImageUrl(absolutizeImageUrl(raw)!, pixels);
+  if (!raw.startsWith("/")) return imageSource(uri);
   if (!baseURL) return null;
-  const uri = absolutizeImageUrl(raw)!;
   const headers = customHeadersFor(uri);
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
   return toImageSource(uri, headers);
@@ -261,11 +266,11 @@ export function artistImageSource(
 ): ServerImageSource | null {
   if (Object.keys(customHeaders).length > 0) return null;
   const width = ARTWORK_WIDTHS.find((size) => size >= pixels);
-  const uri = buildAuthenticatedUrl(
-    `/artists/${encodeURIComponent(mbid)}/image`,
-    width ? { w: width } : undefined,
-  );
-  return uri ? { uri } : null;
+  const path = `/artists/${encodeURIComponent(mbid)}/image`;
+  const params = width ? { w: width } : undefined;
+  const uri = buildAuthenticatedUrl(path, params);
+  // Without the token, a photo already on the phone outlasts the session.
+  return uri ? { uri, cacheKey: buildUrl(path, params) } : null;
 }
 
 /**
