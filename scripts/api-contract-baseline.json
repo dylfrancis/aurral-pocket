@@ -276,10 +276,6 @@
         "role": "string",
         "username": "string"
       },
-      "wrapped": {
-        "preview": "boolean",
-        "year": "number"
-      },
       "ytdlpConfigured": "boolean"
     },
     "GET /health/live": {

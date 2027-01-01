@@ -80,6 +80,10 @@
  * `downloadMetrics`, `lastJobMetrics` and `operationWorker`
  * (backend/services/downloadJobs/downloadWorker.ts). A baseline recorded later
  * has those keys, and CI then fails them as gone.
+ *
+ * Aurral sends `wrapped` on GET /health/bootstrap only in its Wrapped season:
+ * December, or from November 28 on nightly. After recording in season, delete
+ * it from the baseline, or CI fails it as gone from January 1.
  */
 
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
