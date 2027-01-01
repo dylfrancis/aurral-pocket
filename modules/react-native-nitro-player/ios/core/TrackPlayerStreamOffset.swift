@@ -164,8 +164,7 @@ extension TrackPlayerCore {
     NitroPlayerLogger.note(
       "stream restart track=\(current.track.id) at=\(Int(target))s from=\(Int(current.item.trackTimeSeconds))s length=\(Int(current.track.duration))s reason=\(reason)")
     pendingSeekItem = nil
-    suppressTrackChangeEmit = true
-    player.replaceCurrentItem(with: item)
+    replaceCurrentSong(with: item, on: player)
     lastKnownPosition = target
     isManuallySeeked = true
     notifySeek(target, current.track.duration)
@@ -223,19 +222,18 @@ extension TrackPlayerCore {
     track.duration > 0 && item.trackTimeSeconds >= track.duration - streamEndSlack
   }
 
-  private func isOpeningForApp(_ item: AVPlayerItem) -> Bool {
-    item.status != .readyToPlay && item.trackId.flatMap(findTrackById).map(failsToApp) ?? false
-  }
-
   /// A dropped connection ends a converted stream like the end of its song, or with an error, and
   /// the player would move on or drop the item. So it pauses there instead, until the song is
-  /// nearly over and the next one has to follow without a gap. Likewise for a track the app finds
-  /// another source for, until it has opened. Must be called on playerQueue.
+  /// nearly over and the next one has to follow without a gap. Likewise until any song has opened:
+  /// one that fails to can be tried again, or the app can find it another source. And when the next
+  /// one failed in the queue: iOS would pass over it, and it's worth another try at its turn. Must be
+  /// called on playerQueue.
   func updateActionAtItemEnd() {
     guard let player else { return }
     let holds = sleepsAtEnd(of: player.currentItem)
       || currentStream().map { !isNearEnd($0.item, of: $0.track) } ?? false
-      || player.currentItem.map(isOpeningForApp) ?? false
+      || player.currentItem.map { $0.status != .readyToPlay } ?? false
+      || player.items().dropFirst().first?.status == .failed
     let action: AVPlayer.ActionAtItemEnd = holds ? .pause : .advance
     if player.actionAtItemEnd != action { player.actionAtItemEnd = action }
   }

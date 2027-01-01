@@ -23,8 +23,9 @@ extension TrackPlayerCore {
     track.url.hasPrefix("/") && failsToApp(track)
   }
 
-  /// A file that won't open fails while it waits in the queue, and iOS steps over it when its turn
-  /// comes. Asked now, the app has time to put another source in its place.
+  /// A song that won't open fails while it waits in the queue, and iOS passes over it when its turn
+  /// comes. The player holds before it instead. For a file, the app is asked now, so that it has time
+  /// to put another source in its place.
   func watchWhileQueued(_ item: AVPlayerItem) {
     item.queuedFailureObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
       guard item.status == .failed else { return }
@@ -34,6 +35,8 @@ extension TrackPlayerCore {
           player.items().contains(item), let trackId = item.trackId,
           let track = self.findTrackById(trackId)
         else { return }
+        self.updateActionAtItemEnd()
+        guard self.isReplaceableFile(track) else { return }
         NitroPlayerLogger.note("queued file failed track=\(trackId), asking for another source")
         self.notifyTracksNeedUpdate(tracks: [track], lookahead: self.lookaheadCount)
       }
@@ -46,7 +49,10 @@ extension TrackPlayerCore {
   /// The stall watchdog also uses it for an item whose connection went silent; it passes
   /// `countsAgainstRetryBudget: false` because it keeps its own budget.
   /// Must be called on `playerQueue`.
-  func recoverFailedItem(_ item: AVPlayerItem, countsAgainstRetryBudget: Bool = true) {
+  /// `failedInQueue` says it failed before its turn. That was a while ago, so it's tried again at once.
+  func recoverFailedItem(
+    _ item: AVPlayerItem, countsAgainstRetryBudget: Bool = true, failedInQueue: Bool = false
+  ) {
     guard let player else { return }
     guard player.currentItem === item else {
       NitroPlayerLogger.log("TrackPlayerCore", "⚠️ Failed item is not the current item — ignoring")
@@ -61,6 +67,13 @@ extension TrackPlayerCore {
       notifyPlaybackStateChange(.stopped, .error)
       return
     }
+
+    if item.status == .failed {
+      guard item !== handledFailedItem else { return }
+      handledFailedItem = item
+    }
+    // Only the first failure can be from before its turn
+    let failedInQueue = failedInQueue && failedItemRetryCounts[trackId] == nil
 
     // A stream asked for partway in that fails before any of it arrives may have been asked for
     // past the end of its audio, which no retry from here can tell from a bad connection. The app
@@ -82,16 +95,27 @@ extension TrackPlayerCore {
 
     let attempts = (failedItemRetryCounts[trackId] ?? 0) + 1
     if countsAgainstRetryBudget {
-      guard attempts <= Constants.maxFailedItemRetries else {
+      let retries = failedInQueue || seeksByTimeOffset(track) || mayComeBack(item)
+      guard retries, attempts <= Constants.maxFailedItemRetries else {
         NitroPlayerLogger.log("TrackPlayerCore",
-          "❌ '\(track.title)' failed \(attempts - 1)x — giving up")
+          "❌ '\(track.title)' failed \(attempts)x — giving up")
         NitroPlayerLogger.note("item recovery gave up track=\(trackId) after=\(attempts - 1)")
         failedItemRetryCounts.removeValue(forKey: trackId)
         isRecoveringFromStall = false
+        // The app hears of a song it isn't asked about otherwise
+        if !retries { notifyTracksNeedUpdate(tracks: [track], lookahead: lookaheadCount) }
+        if passOverFailedSong(track, item) { return }
         // Don't silently resurrect a track the user already saw fail: clear the play
         // intent so a later network-restore path doesn't auto-resume it.
         intendedToPlay = false
-        notifyPlaybackStateChange(.stopped, .error)
+        // The app tries a converted stream again, playing if this one was
+        guard !seeksByTimeOffset(track) else {
+          notifyPlaybackStateChange(.stopped, .error)
+          return
+        }
+        // Left on, the player reads as buffering. Queued so that `.stopped` comes after its pause.
+        player.pause()
+        playerQueue.async { [weak self] in self?.notifyPlaybackStateChange(.stopped, .error) }
         return
       }
       failedItemRetryCounts[trackId] = attempts
@@ -122,7 +146,8 @@ extension TrackPlayerCore {
     isRecoveringFromStall = true
     emitStateChange()
 
-    playerQueue.asyncAfter(deadline: .now() + Constants.failedItemRetryDelay) { [weak self] in
+    let delay = failedInQueue ? 0 : Constants.failedItemRetryDelay
+    playerQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
       guard let self, let player = self.player else { return }
       // Bail if the user moved to a different track — or updateTracks already
       // swapped in a fresh-URL item — while we waited.
@@ -143,30 +168,75 @@ extension TrackPlayerCore {
         return
       }
       // Re-resolve the track so we pick up any URL refreshed during the wait.
-      // A converted stream can't seek past what has arrived, so its new stream starts there.
-      let isStream = self.findTrackById(trackId).map(self.seeksByTimeOffset) ?? false
-      guard let track = self.findTrackById(trackId),
-        let newItem = isStream
-          ? self.makeStreamItem(for: track, startingAt: resumePosition)
-          : self.createGaplessPlayerItem(for: track, isPreload: false)
-      else {
+      guard let track = self.findTrackById(trackId), self.reload(track, at: resumePosition) else {
         NitroPlayerLogger.log("TrackPlayerCore", "❌ Could not rebuild item for track '\(trackId)'")
         self.isRecoveringFromStall = false
         self.intendedToPlay = false
         self.notifyPlaybackStateChange(.stopped, .error)
         return
       }
-      // Mark the imminent currentItem change as an in-place recovery so the
-      // resulting currentItemDidChange does not emit a spurious onChangeTrack
-      // or reset per-track state (resume position, retry budget).
-      self.suppressTrackChangeEmit = true
-      player.replaceCurrentItem(with: newItem)
-
-      if resumePosition > 1, !isStream { self.seekWhenReady(newItem, to: resumePosition) }
-      if self.intendedToPlay {
-        player.playImmediately(atRate: Float(self.currentPlaybackSpeed))
-      }
     }
+  }
+
+  /// Whether another try can help: the server or the connection failed, not the song.
+  private func mayComeBack(_ item: AVPlayerItem) -> Bool {
+    guard let error = item.error as NSError?, error.domain == NSURLErrorDomain else { return false }
+    return error.code != NSURLErrorFileDoesNotExist
+  }
+
+  /// Moves on from a song that won't play, as Android does. Several in a row say it isn't the songs,
+  /// so the queue stops there. The app moves on from a converted stream itself.
+  private func passOverFailedSong(_ track: TrackItem, _ item: AVPlayerItem) -> Bool {
+    guard let player, intendedToPlay, !isInterrupted, lastPathStatus == .satisfied,
+      !seeksByTimeOffset(track), currentRepeatMode != .track, !sleepsAtEnd(of: item),
+      hasUpcomingTrack() || currentRepeatMode == .playlist,
+      failedSongsInARow + 1 < Constants.maxFailedSongsInARow
+    else { return false }
+    // iOS moves on by itself from a song that had opened. Doing it too would skip a good one.
+    guard player.actionAtItemEnd == .pause else { return true }
+    failedSongsInARow += 1
+    // The next change is a real one, also when a reload's own hasn't been handled yet
+    suppressTrackChangeEmit = false
+    NitroPlayerLogger.note("passing over a failed song track=\(track.id) inARow=\(failedSongsInARow)")
+    skipToNextInternal()
+    // Not the listener's skip
+    selfInitiatedItemChange = false
+    player.rate = Float(currentPlaybackSpeed)
+    return true
+  }
+
+  /// Loads the current song again, from `position`. False when no item can be made for it.
+  func reload(_ track: TrackItem, at position: Double) -> Bool {
+    // A converted stream can't seek past what has arrived, so its new stream starts there.
+    let isStream = seeksByTimeOffset(track)
+    guard let player,
+      let item = isStream
+        ? makeStreamItem(for: track, startingAt: position) : createGaplessPlayerItem(for: track)
+    else { return false }
+    replaceCurrentSong(with: item, on: player)
+    if position > 1, !isStream { seekWhenReady(item, to: position) }
+    if intendedToPlay, !isInterrupted {
+      // The new item starts with an empty buffer: wait for it rather than stall at once.
+      player.automaticallyWaitsToMinimizeStalling = true
+      player.rate = Float(currentPlaybackSpeed)
+    }
+    return true
+  }
+
+  /// Puts a new item for the current song on the player. iOS lets go of an item that failed: it never
+  /// loads what replaces it, and can play the next song under its name. Then the queue starts over.
+  func replaceCurrentSong(with item: AVPlayerItem, on player: AVQueuePlayer) {
+    // The resulting currentItemDidChange must not emit a spurious onChangeTrack or reset per-track
+    // state (resume position, retry budget).
+    suppressTrackChangeEmit = true
+    guard player.currentItem?.status == .failed else {
+      player.replaceCurrentItem(with: item)
+      return
+    }
+    removeAllItemsCancellingLoads(player)
+    player.insert(item, after: nil)
+    updateActionAtItemEnd()
+    rebuildAVQueueFromCurrentPosition()
   }
 
   // MARK: - Failed-player recovery
@@ -312,6 +382,7 @@ extension TrackPlayerCore {
       // (only this track's count — not a blanket reset, which would let a flapping
       // network defeat `maxFailedItemRetries`).
       if let tid = currentItem.trackId { failedItemRetryCounts.removeValue(forKey: tid) }
+      handledFailedItem = nil
       recoverFailedItem(currentItem)
       return
     }
