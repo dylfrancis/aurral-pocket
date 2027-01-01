@@ -33,6 +33,8 @@ class TrackPlayerCore: NSObject {
     // Stall & failure recovery
     static let maxFailedItemRetries: Int = 3
     static let failedItemRetryDelay: TimeInterval = 2.0
+    /// How long iOS gets to move on from a finished song by itself.
+    static let endOfSongGrace: TimeInterval = 0.5
     /// How long a waiting item may go without receiving any media before it is recreated.
     /// Each window in which media arrives re-arms it, so a slow download is never cut off.
     static let stallWatchdogDelay: TimeInterval = 20.0
