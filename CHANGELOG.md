@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.21.0](https://github.com/dylfrancis/aurral-pocket/compare/v0.20.1...v0.21.0) (2027-01-02)
+
+
+### Features
+
+* **artist:** fill the artist page header with the photo ([#789](https://github.com/dylfrancis/aurral-pocket/issues/789)) ([@dylfrancis](https://github.com/dylfrancis)) ([97e2948](https://github.com/dylfrancis/aurral-pocket/commit/97e2948e48d6574838838eb695ff433edcfb7fd5))
+* **artist:** remove the numbers from the artist's song rows ([#791](https://github.com/dylfrancis/aurral-pocket/issues/791)) ([@dylfrancis](https://github.com/dylfrancis)) ([639e5b5](https://github.com/dylfrancis/aurral-pocket/commit/639e5b5e70e41d4d2b0222ed23dd51be1a396511))
+* **flows:** add Favorites as a flow source ([#820](https://github.com/dylfrancis/aurral-pocket/issues/820)) ([#821](https://github.com/dylfrancis/aurral-pocket/issues/821)) ([@dylfrancis](https://github.com/dylfrancis)) ([8d2e424](https://github.com/dylfrancis/aurral-pocket/commit/8d2e424ef2731752caf17e0aa0bcbdb31b079811))
+
+
+### Bug Fixes
+
+* **player:** cap the retries of a queue's last song on iPhone ([#804](https://github.com/dylfrancis/aurral-pocket/issues/804)) ([@dylfrancis](https://github.com/dylfrancis)) ([05582c6](https://github.com/dylfrancis/aurral-pocket/commit/05582c66d6c9b25f03705574aaf3a9dbce6ad21d))
+* **player:** move on from a cached song when the next one fails ([#806](https://github.com/dylfrancis/aurral-pocket/issues/806)) ([@dylfrancis](https://github.com/dylfrancis)) ([a4de4e3](https://github.com/dylfrancis/aurral-pocket/commit/a4de4e34c62e48010fb27aaeceb47e756d6d2afe))
+* **player:** play a song on iPhone once its stream comes back ([#807](https://github.com/dylfrancis/aurral-pocket/issues/807)) ([@dylfrancis](https://github.com/dylfrancis)) ([659bc84](https://github.com/dylfrancis/aurral-pocket/commit/659bc84629e23ecf5378dda433427ad02b0ff041))
+* **player:** stream a song whose cached file won't play ([#794](https://github.com/dylfrancis/aurral-pocket/issues/794)) ([#803](https://github.com/dylfrancis/aurral-pocket/issues/803)) ([@dylfrancis](https://github.com/dylfrancis)) ([00122be](https://github.com/dylfrancis/aurral-pocket/commit/00122be77ffdc186e39cda10224af4be734b0d61))
+* **previews:** wait for Aurral whole-song preparation ([#818](https://github.com/dylfrancis/aurral-pocket/issues/818)) ([@ftpotential](https://github.com/ftpotential)) ([467c369](https://github.com/dylfrancis/aurral-pocket/commit/467c369315066e0c98765a0ce0016512b9ead1a4)), refs [#817](https://github.com/dylfrancis/aurral-pocket/issues/817)
+* **ui:** align button styling across the app ([#795](https://github.com/dylfrancis/aurral-pocket/issues/795)) ([@dylfrancis](https://github.com/dylfrancis)) ([e8f06db](https://github.com/dylfrancis/aurral-pocket/commit/e8f06dbb6aa7592b6091ffb9f0aa7f6d846fcf12))
+
+
+### Performance Improvements
+
+* **ios:** stop bundling the Android icon font ([#802](https://github.com/dylfrancis/aurral-pocket/issues/802)) ([@lklynet](https://github.com/lklynet)) ([8f491f4](https://github.com/dylfrancis/aurral-pocket/commit/8f491f40af7c58e7f8585992b5ccf79d6d91dcfe))
+* **network:** load covers at the size they're shown ([#799](https://github.com/dylfrancis/aurral-pocket/issues/799)) ([@lklynet](https://github.com/lklynet)) ([b6259f9](https://github.com/dylfrancis/aurral-pocket/commit/b6259f925a94927f7631484d455028450c748456))
+* **player:** re-render only the song rows a skip or a pause changes ([#800](https://github.com/dylfrancis/aurral-pocket/issues/800)) ([@lklynet](https://github.com/lklynet)) ([e4ff52d](https://github.com/dylfrancis/aurral-pocket/commit/e4ff52d0a30625e7c09d1d07fa129478710e28d7))
+* **player:** save the position without rewriting the whole queue ([#801](https://github.com/dylfrancis/aurral-pocket/issues/801)) ([@lklynet](https://github.com/lklynet)) ([338a9cd](https://github.com/dylfrancis/aurral-pocket/commit/338a9cde462946d0e4e1f5b54593766d3bc03d6f))
+
 ## [0.20.1](https://github.com/dylfrancis/aurral-pocket/compare/v0.20.0...v0.20.1) (2026-12-28)
 
 
