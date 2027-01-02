@@ -123,12 +123,17 @@ export class File {
     this.uri = destination.uri;
   }
   open() {
+    let offset = 0;
     return {
       close() {},
-      readBytes: async (length: number) =>
-        (
-          heads.get(this.uri) ?? new Uint8Array(Math.min(length, this.size))
-        ).slice(0, length),
+      /** Zeros past the head a test gave, as only the size is kept. */
+      readBytes: async (length: number) => {
+        const from = offset;
+        offset = Math.min(from + length, this.size);
+        const bytes = new Uint8Array(offset - from);
+        bytes.set(heads.get(this.uri)?.subarray(from, offset) ?? []);
+        return bytes;
+      },
       writeBytes: async (bytes: Uint8Array) => {
         files.set(this.uri, this.size + bytes.byteLength);
       },

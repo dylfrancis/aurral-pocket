@@ -12,6 +12,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.margelo.nitro.nitroplayer.media.AuthAwareHttpDataSourceFactory
+import com.margelo.nitro.nitroplayer.media.StaleHeadException
 
 /**
  * Tries for a paused song whose server is away, 5 s apart: about 10 minutes. A song that should be playing has no limit
@@ -67,6 +68,8 @@ internal class LoadErrorPolicy(
     }
 
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        // Trying again would read the new file on from where the old one's head ends: handlePlayerError loads it anew
+        if (loadErrorInfo.exception is StaleHeadException) return C.TIME_UNSET
         val load = loadErrorInfo.loadEventInfo
         // Both ways of knowing a stream and what it delivered: either alone depends on how ExoPlayer fills these in
         val stream = load.dataSpec.key == STREAM_CACHE_KEY || AuthAwareHttpDataSourceFactory.isStream(load.dataSpec)

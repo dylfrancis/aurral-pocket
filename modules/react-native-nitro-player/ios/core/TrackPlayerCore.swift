@@ -98,6 +98,9 @@ class TrackPlayerCore: NSObject {
   // Attached as the resource-loader delegate for cleartext-http assets only.
   internal let redirectResolver = TrackPlayerRedirectResolver()
 
+  // Starts a song from its first seconds, when the app keeps them on the phone (extraPayload.pocketHead).
+  internal let headLoader = TrackPlayerHeadLoader()
+
   // MARK: - Stall & network recovery
   // Whether the user/app wants playback ongoing (true after play(), false after pause()).
   internal var intendedToPlay = false

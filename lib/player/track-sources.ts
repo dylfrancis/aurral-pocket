@@ -19,8 +19,14 @@ import {
   cachedTranscode,
   sessionRefused,
   setPrefetchWindow,
+  type HeadTrack,
   type PrefetchTrack,
 } from "@/lib/offline/audio-cache";
+import {
+  cachedHead,
+  type HeadSource,
+  type StreamCopy,
+} from "@/lib/offline/head-cache";
 import { isMetered, isOffline } from "@/lib/offline/network";
 import {
   isSavedFilePath,
@@ -118,6 +124,23 @@ function streamUrlOf(item: PlayerTrack): string {
     return flacCopyUrl(item.streamPath) ?? item.url;
   }
   return (queueStreamsMp4 && mp4CopyUrl(item.streamPath)) || item.url;
+}
+
+/** The kind of file streamUrlOf names, as the track's head has to be of it. */
+function streamCopyOf(item: PlayerTrack): StreamCopy {
+  if (needsFlacCopy(item.audioFormat)) return "flac";
+  return queueStreamsMp4 ? "mp4" : "original";
+}
+
+/** What a track's head is made from. A conversion or a preview has none. */
+function headSourceOf(item: PlayerTrack): HeadSource | null {
+  if (!item.streamPath || item.isPreview || transcodeFor(item)) return null;
+  return {
+    streamPath: item.streamPath,
+    copy: streamCopyOf(item),
+    audioFormat: item.audioFormat,
+    duration: item.duration,
+  };
 }
 
 function transcodeFor(item: PlayerTrack): PrefetchTrack["transcode"] {
@@ -238,6 +261,14 @@ export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
   // A conversion streams as Aurral makes it, with no byte ranges, so the
   // engine seeks past what has arrived by asking for it from there.
   const seeksByTimeOffset = conversionOfUrl(url) !== undefined;
+  // The engine starts from these first seconds while the rest streams.
+  const head =
+    item.streamPath &&
+    !item.isPreview &&
+    !seeksByTimeOffset &&
+    /^https?:/.test(url)
+      ? cachedHead(item.id, streamCopyOf(item))
+      : null;
   // A whole song that won't play leaves its clip to try, and a fetched file
   // its stream, which only the app knows, so the engine doesn't skip it.
   const failsToApp = url.startsWith("/")
@@ -251,7 +282,7 @@ export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
     duration: playsClip(item, url) ? 0 : item.duration,
     url,
     artwork,
-    ...(url === "" || hasHeaders || seeksByTimeOffset || failsToApp
+    ...(url === "" || hasHeaders || seeksByTimeOffset || failsToApp || head
       ? {
           extraPayload: {
             headers,
@@ -262,6 +293,7 @@ export function engineTrackWithUrl(item: PlayerTrack, url: string): TrackItem {
             // YouTube's file comes with an index, which the iPhone's engine
             // opens it by.
             ...(isFullPreviewUrl(url) ? { pocketHasFragmentIndex: true } : {}),
+            ...(head ? { pocketHead: head } : {}),
           },
         }
       : {}),
@@ -273,22 +305,27 @@ function playsClip(item: PlayerTrack, url: string): boolean {
   return item.isPreview === true && url !== "" && isClipUrl(url);
 }
 
+/** Skips can go further than Prefetch Ahead, and a head is small. */
+const HEADS_AHEAD = 10;
+
 /**
  * Name the tracks to fetch ahead: the next ones in the queue as it stands, not
  * the one playing. Repeat all wraps around to the top. A preview has
- * nothing to fetch.
+ * nothing to fetch. Further ahead, only the heads.
  */
 export function updatePrefetchWindow(): void {
   const current = player.queueAlbumContext ? player.displayedTrack : null;
-  const upcoming = current
-    ? currentAndNext(getPlaybackSettings().prefetchAhead).slice(1)
-    : [];
+  const { prefetchAhead } = getPlaybackSettings();
+  const upcoming = current ? currentAndNext(prefetchAhead).slice(1) : [];
+  const headsAhead =
+    current && prefetchAhead > 0 ? currentAndNext(HEADS_AHEAD).slice(1) : [];
   // Not while paused, while a stream is still buffering its start, or for a
   // Cast device, which fetches its own.
   setPrefetchWindow(
     upcoming.flatMap((item) => toPrefetchTrack(item) ?? []),
     current?.id ?? null,
     player.playbackState === "playing" && !player.casting,
+    headsAhead.flatMap((item) => toHeadTrack(item) ?? []),
   );
 }
 
@@ -311,12 +348,21 @@ export async function playingStreamAhead(): Promise<number> {
 function toPrefetchTrack(item: PlayerTrack): PrefetchTrack | null {
   const transcode = transcodeFor(item);
   if (!item.streamPath || savedCopyOf(item, transcode) !== null) return null;
+  const head = headSourceOf(item);
   return {
     id: item.id,
     streamPath: item.streamPath,
     audioFormat: item.audioFormat,
     transcode,
+    ...(head ? { head } : {}),
   };
+}
+
+function toHeadTrack(item: PlayerTrack): HeadTrack | null {
+  const head = headSourceOf(item);
+  return head && savedCopyOf(item, undefined) === null
+    ? { id: item.id, head }
+    : null;
 }
 
 /** Returns the same object when the URL already holds the current token. */

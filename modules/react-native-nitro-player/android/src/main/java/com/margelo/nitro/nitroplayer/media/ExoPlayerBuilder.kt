@@ -58,7 +58,8 @@ object ExoPlayerBuilder {
 
         // DefaultDataSource routes http/https through AuthAwareHttpDataSourceFactory (so custom
         // request headers can be injected) while handling file://, content:// and asset:// natively.
-        val dataSourceFactory = DefaultDataSource.Factory(context, AuthAwareHttpDataSourceFactory())
+        // HeadDataSource reads the first seconds of a song from the phone when the app keeps them.
+        val dataSourceFactory = DefaultDataSource.Factory(context, HeadDataSource.Factory(AuthAwareHttpDataSourceFactory()))
         val loadErrorPolicy = LoadErrorPolicy(context.applicationContext)
         val mediaSourceFactory =
             DefaultMediaSourceFactory(context)
