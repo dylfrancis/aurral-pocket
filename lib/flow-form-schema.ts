@@ -30,6 +30,7 @@ export const flowFormSchema = z
         trending: sourceCount,
         focus: sourceCount,
         newReleases: sourceCount,
+        favorites: sourceCount,
       })
       .refine((counts) => MIX_SOURCES.some((source) => counts[source] > 0), {
         message: "Add tracks from at least one source.",

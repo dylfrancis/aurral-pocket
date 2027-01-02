@@ -148,7 +148,14 @@ function hourOption(label: string) {
 const flow = flowFixture({
   name: "Morning Mix",
   size: 30,
-  mix: { discover: 50, mix: 30, trending: 20, focus: 0, newReleases: 0 },
+  mix: {
+    discover: 50,
+    mix: 30,
+    trending: 20,
+    focus: 0,
+    newReleases: 0,
+    favorites: 0,
+  },
   scheduleDays: [1, 3],
   scheduleTime: "09:00",
 });
@@ -487,10 +494,17 @@ describe("FlowEditScreen (editing)", () => {
   // back as 0. The Artists and Tags share here has only recent listening to
   // search from. Aurral sends shares; the web sends them back as counts, with
   // their total as the size.
-  it("keeps new releases, recent listening and excluded tags through an unrelated edit (#280)", async () => {
+  it("keeps new releases, favorites, recent listening and excluded tags through an unrelated edit (#280)", async () => {
     mockUpdateFlow.mockResolvedValue(flow);
     await renderScreen({
-      mix: { discover: 40, mix: 0, trending: 0, focus: 30, newReleases: 30 },
+      mix: {
+        discover: 20,
+        mix: 0,
+        trending: 0,
+        focus: 30,
+        newReleases: 30,
+        favorites: 20,
+      },
       recentListening: true,
       excludeTags: ["christmas"],
     });
@@ -504,7 +518,14 @@ describe("FlowEditScreen (editing)", () => {
         expect.objectContaining({
           scheduleTime: "14:00",
           size: 30,
-          mix: { discover: 12, mix: 0, trending: 0, focus: 9, newReleases: 9 },
+          mix: {
+            discover: 6,
+            mix: 0,
+            trending: 0,
+            focus: 9,
+            newReleases: 9,
+            favorites: 6,
+          },
           recentListening: true,
           excludeTags: ["christmas"],
         }),
@@ -544,6 +565,7 @@ describe("FlowEditScreen (creating)", () => {
     await renderScreen();
 
     await fireEvent.press(screen.getByLabelText("New Releases tracks, more"));
+    await fireEvent.press(screen.getByLabelText("Favorites tracks, more"));
     await fireEvent.press(
       screen.getByLabelText("Artists and Tags tracks, more"),
     );
@@ -554,8 +576,15 @@ describe("FlowEditScreen (creating)", () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalled());
     expect(mockCreateFlow.mock.calls[0][0]).toMatchObject({
       name: "Discover",
-      size: 40,
-      mix: { discover: 10, mix: 10, trending: 10, focus: 5, newReleases: 5 },
+      size: 45,
+      mix: {
+        discover: 10,
+        mix: 10,
+        trending: 10,
+        focus: 5,
+        newReleases: 5,
+        favorites: 5,
+      },
       recentListening: true,
       excludeTags: ["christmas"],
       autoDownload: true,

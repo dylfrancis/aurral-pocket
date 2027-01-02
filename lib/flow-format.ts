@@ -22,6 +22,7 @@ const NO_TRACKS: MixCounts = {
   trending: 0,
   focus: 0,
   newReleases: 0,
+  favorites: 0,
 };
 
 const DEFAULT_FLOW_MIX: MixPercent = {
@@ -30,6 +31,7 @@ const DEFAULT_FLOW_MIX: MixPercent = {
   trending: 33,
   focus: 0,
   newReleases: 0,
+  favorites: 0,
 };
 
 const DEFAULT_FLOW_SIZE = 30;
@@ -167,6 +169,7 @@ const SOURCE_ALONE: Record<Exclude<MixSource, "focus">, string> = {
   mix: "Artists in your Library",
   trending: "Trending this week",
   newReleases: "New releases you're missing",
+  favorites: "Your favorites",
 };
 
 const SOURCE_SHORT: Record<MixSource, string> = {
@@ -175,6 +178,7 @@ const SOURCE_SHORT: Record<MixSource, string> = {
   trending: "Trending",
   focus: "Similar artists",
   newReleases: "New releases",
+  favorites: "Favorites",
 };
 
 export type FlowRecipe = Pick<

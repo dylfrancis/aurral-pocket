@@ -1,5 +1,5 @@
 {
-  "aurralVersion": "3.5.2",
+  "aurralVersion": "3.6.0",
   "shapes": {
     "GET /auth/me": {
       "expiresAt": "number",
@@ -72,6 +72,7 @@
       "isEnriching": "boolean",
       "lastUpdated": "string",
       "provider": "string",
+      "recentPicks": [],
       "recommendationCount": "number",
       "recommendationQuality": "string",
       "recommendations": [],
@@ -236,7 +237,6 @@
       "authRequired": "boolean",
       "authUser": "string",
       "dateTimeFormat": "string",
-      "deemixConfigured": "boolean",
       "googleLoginEnabled": "boolean",
       "localNetworkBypass": {
         "active": "boolean",

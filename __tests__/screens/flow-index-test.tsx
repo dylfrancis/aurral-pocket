@@ -211,8 +211,28 @@ describe("FlowScreen list", () => {
           id: "flow-2",
           name: "Shared",
           ownerUsername: "alex",
-          mix: { discover: 0, mix: 50, trending: 50, focus: 0, newReleases: 0 },
+          mix: {
+            discover: 0,
+            mix: 50,
+            trending: 50,
+            focus: 0,
+            newReleases: 0,
+            favorites: 0,
+          },
           excludeTags: ["christmas"],
+        }),
+        flowFixture({
+          id: "flow-3",
+          name: "Old Loves",
+          ownerUsername: "me",
+          mix: {
+            discover: 0,
+            mix: 0,
+            trending: 0,
+            focus: 0,
+            newReleases: 0,
+            favorites: 100,
+          },
         }),
       ],
     });
@@ -223,6 +243,7 @@ describe("FlowScreen list", () => {
     expect(
       getByText("alex · Library and Trending · not christmas"),
     ).toBeTruthy();
+    expect(getByText("Your favorites")).toBeTruthy();
   });
 });
 
