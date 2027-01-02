@@ -78,6 +78,10 @@ const SOURCES: Record<MixSource, { label: string; help: string }> = {
     help: "From the artists below, your tags, or your recent listening",
   },
   newReleases: { label: "New Releases", help: "Recent albums you're missing" },
+  favorites: {
+    label: "Favorites",
+    help: "Songs you've favorited or play most",
+  },
 };
 
 /** A generated cover redraws its title, so it waits for typing to pause. */
@@ -482,6 +486,7 @@ function FlowEditForm({ existingFlow }: { existingFlow: Flow | null }) {
             </FlowFormNote>
           ) : null}
           {sourceRow("newReleases")}
+          {sourceRow("favorites")}
           {errors.counts?.message ? (
             <FlowFormNote tone="error">{errors.counts.message}</FlowFormNote>
           ) : null}

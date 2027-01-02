@@ -1,6 +1,6 @@
 import type { Flow, FlowStatusSnapshot, PlaylistStats } from "@/lib/types/flow";
 
-/** A flow as Aurral 3.4.0's status sends it, turned on. */
+/** A flow as Aurral 3.6.0's status sends it, turned on. */
 export function flowFixture(overrides: Partial<Flow> = {}): Flow {
   return {
     id: "flow-1",
@@ -9,7 +9,14 @@ export function flowFixture(overrides: Partial<Flow> = {}): Flow {
     ownerUsername: null,
     enabled: true,
     size: 30,
-    mix: { discover: 100, mix: 0, trending: 0, focus: 0, newReleases: 0 },
+    mix: {
+      discover: 100,
+      mix: 0,
+      trending: 0,
+      focus: 0,
+      newReleases: 0,
+      favorites: 0,
+    },
     deepDive: false,
     recentListening: false,
     recordHistory: true,

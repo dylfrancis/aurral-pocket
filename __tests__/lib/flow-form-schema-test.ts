@@ -9,6 +9,7 @@ const FOCUS_ONLY = {
   trending: 0,
   focus: 20,
   newReleases: 0,
+  favorites: 0,
 };
 
 function firstIssue(values: object) {

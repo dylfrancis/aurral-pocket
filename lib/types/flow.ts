@@ -8,6 +8,7 @@ export const MIX_SOURCES = [
   "trending",
   "focus",
   "newReleases",
+  "favorites",
 ] as const;
 
 export type MixSource = (typeof MIX_SOURCES)[number];
