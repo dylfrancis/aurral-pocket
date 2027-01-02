@@ -16,8 +16,12 @@ export type PreviewLookup = {
   trackMbid: string | null;
 };
 
-/** Aurral's own search ends after about 6 seconds, and then it fetches the start. */
-const PREPARE_TIMEOUT_MS = 10_000;
+/**
+ * Aurral's own search ends after about 6 seconds, and then it fetches the start.
+ * Apple players also wait for Aurral to fetch and repackage the whole song
+ * (server timeout 30s), so leave room beyond that before giving up.
+ */
+const PREPARE_TIMEOUT_MS = 35_000;
 
 const MBID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
