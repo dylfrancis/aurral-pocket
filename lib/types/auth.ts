@@ -55,6 +55,7 @@ export type ServerFeature =
   | "songBridgeLength"
   | "showLocation"
   | "userPermissions"
+  | "flowFavorites"
   // Reviewed, not adopted: pocket has no Friends, Blends, playlist
   // collaborator or device pairing screens, and no friends' Libraries.
   | "friends"
@@ -65,6 +66,7 @@ export type ServerFeature =
   | "profileListening"
   | "friendBlends"
   | "pairing"
+  | "pairPage"
   | "friendLibraries"
   // Reviewed, not adopted: pocket's artist page asks for mode=core, which still
   // lists every release, and Activity works out its own cancel, retry and review.
@@ -75,17 +77,24 @@ export type ServerFeature =
   // actions sheet and has no Retry All.
   | "historyRetryAll"
   // Reviewed, not adopted: Activity reads GET /requests/page, and shows no
-  // download percentage or way to stop a failed song's daily retries.
+  // download percentage or way to stop searches for a missing song.
   | "activityPanel"
   | "activityQueue"
   | "activityProgress"
   | "trackRetries"
-  // Reviewed, not adopted: pocket has no smart playlists, Smart Organize or
-  // playlist descriptions, and doesn't show when a song joined a playlist.
+  | "stopWatchingMissing"
+  // Reviewed, not adopted: pocket has no manual search for a download, and its
+  // rows read every active download at once.
+  | "manualSearchTools"
+  | "scopedDownloadState"
+  // Reviewed, not adopted: pocket has no smart playlists, Smart Organize,
+  // playlist folders or descriptions, and doesn't show when a song joined a
+  // playlist.
   | "smartPlaylists"
   | "smartPlaylistValues"
   | "smartPlaylistFacets"
   | "smartOrganize"
+  | "playlistFolders"
   | "playlistDetails"
   | "playlistTrackAddedAt"
   // Reviewed, not adopted: pocket runs a plugin's actions and shows their
@@ -103,9 +112,16 @@ export type ServerFeature =
   | "queueResolution"
   | "tasteProfile"
   | "listenBrainzPicks"
+  | "recentPicks"
+  | "playlistRadio"
+  | "radioNewSongs"
   | "musicbrainzSearchFallback"
   | "artistAppearsOnTracks"
   | "trackUsage"
+  // Reviewed, not adopted: only Library songs can be favorited in pocket, and a
+  // song with no iTunes clip has no second place to look for one.
+  | "songFavorites"
+  | "deezerClipFallback"
   // Reviewed, not adopted: offline saves fetch each song from its stream path,
   // which serves the same original file, and pocket has no album ZIP download.
   | "fileDownloads"
@@ -116,6 +132,10 @@ export type ServerFeature =
   | "logTriageKeys"
   | "supporterKeys"
   | "supporterLogo"
+  | "connectBackups"
+  | "ownShareOrigin"
+  // Reviewed, not adopted: only Aurral's hosted web player uses this.
+  | "guestCollectionImport"
   // Reviewed, not adopted: only Aurral Desktop uses these.
   | "desktopApp"
   | "desktopHubSignIn"

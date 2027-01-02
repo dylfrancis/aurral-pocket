@@ -190,6 +190,7 @@ const CONTRACT = new Map([
     "GET /discover",
     {
       recommendations: "array",
+      recentPicks: "array",
       globalTop: "array",
       basedOn: "array",
       topTags: "array",
