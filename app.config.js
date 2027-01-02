@@ -80,9 +80,24 @@ module.exports = ({ config }) => {
     config.android = { ...config.android, version: process.env.APP_VERSION };
   }
   applyBuildNumber(config);
+  const plist = config.ios.infoPlist;
+  plist.NSBonjourServices = [
+    ...new Set([
+      ...(plist.NSBonjourServices ?? []),
+      ...require("./modules/cast-devices/bonjour.json"),
+    ]),
+  ];
+  // Only enable SSDP in builds signed with Apple's multicast capability.
+  if (process.env.IOS_DLNA_DISCOVERY === "1") {
+    config.ios.entitlements = {
+      ...config.ios.entitlements,
+      "com.apple.developer.networking.multicast": true,
+    };
+  }
 
   config.extra = {
     ...(config.extra ?? {}),
+    iosDlnaDiscovery: process.env.IOS_DLNA_DISCOVERY === "1",
     fullVersion,
     aurralVersion: readPinnedAurralVersion(),
     shazamDeveloperToken: resolveShazamToken(),

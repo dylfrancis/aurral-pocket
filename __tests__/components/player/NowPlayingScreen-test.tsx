@@ -272,6 +272,11 @@ import { Alert, AppState, type AppStateStatus } from "react-native";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NowPlayingScreen } from "@/components/player/NowPlayingScreen";
+import { fetch } from "expo/fetch";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { receivers, RECEIVERS_KEY } from "@/lib/player/dlna-receivers";
+import { activeAccountId } from "@/lib/account-scope";
+import { connectDlna } from "@/lib/player/dlna-playback";
 import { IS_ANDROID } from "@/constants/platform";
 import { NowPlayingProvider } from "@/contexts/now-playing-context";
 import { setAuthToken, setBaseUrl } from "@/lib/api/client";
@@ -331,6 +336,11 @@ import { Cast, PlayerQueue, TrackPlayer } from "react-native-nitro-player";
 import { callbackManager } from "react-native-nitro-player/src/hooks/callbackManager";
 import {
   addCastListener,
+  discoverDlna,
+  discoverWifiDlna,
+  stopWifiDlna,
+  discoverBonjour,
+  stopBonjour,
   connectCastDevice,
   setCastVolume,
   startCastWatch,
@@ -2483,7 +2493,7 @@ describe("NowPlayingScreen controlling another player", () => {
     // The output button and the card name it; it has no row of its own.
     expect(screen.getAllByText("Chrome on Windows")).toHaveLength(2);
     expect(screen.getByText("Aurral on Mac")).toBeTruthy();
-    expect(screen.queryByText("Find Cast Devices")).toBeNull();
+    expect(screen.queryByText("Enable Google Cast")).toBeNull();
     expect(screen.queryByLabelText(/^Bluetooth & /)).toBeNull();
 
     await fireEvent.press(screen.getByText(/^This (iPhone|phone|tablet)$/));
@@ -2661,7 +2671,10 @@ describe("NowPlayingScreen Google Cast", () => {
     return act(async () => castListener("connected", device));
   }
 
-  beforeEach(() => setPlaybackSettings({ googleCast: true }));
+  beforeEach(async () => {
+    await receivers.update(activeAccountId(), () => []);
+    setPlaybackSettings({ googleCast: true });
+  });
   afterEach(async () => {
     await castOn(null);
     await act(async () => setPlaybackSettings({ googleCast: false }));
@@ -2675,6 +2688,174 @@ describe("NowPlayingScreen Google Cast", () => {
     return screen;
   }
 
+  async function castToDen() {
+    const response = { ok: true, text: async () => "" } as Awaited<
+      ReturnType<typeof fetch>
+    >;
+    jest
+      .mocked(fetch)
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(response);
+    await act(async () => {
+      expect(
+        await connectDlna({
+          name: "Den speaker",
+          endpoint: "http://192.168.1.5:1400/transport",
+          service: "urn:schemas-upnp-org:service:AVTransport:1",
+        }),
+      ).toBe(true);
+    });
+  }
+
+  it("automatically finds DLNA receivers with Google Cast off", async () => {
+    setPlaybackSettings({ googleCast: false });
+    mockOutput = { kind: "phone", name: "Phone" };
+    const { findByLabelText, getByText, findByText } = await renderPlaying();
+    jest
+      .mocked(IS_ANDROID ? discoverDlna : discoverWifiDlna)
+      .mockResolvedValueOnce(["http://192.168.1.5:1400/device.xml"]);
+    jest.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      text: async () =>
+        "<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>Den speaker</friendlyName><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/transport</controlURL></service></serviceList></device></root>",
+    } as Awaited<ReturnType<typeof fetch>>);
+    expect(discoverWifiDlna).not.toHaveBeenCalled();
+    expect(discoverBonjour).not.toHaveBeenCalled();
+    await fireEvent.press(await findByLabelText("Audio output"));
+    expect(discoverBonjour).toHaveBeenCalledTimes(1);
+    if (!IS_ANDROID) {
+      expect(discoverWifiDlna).toHaveBeenCalledWith();
+      expect(discoverDlna).not.toHaveBeenCalled();
+    }
+    expect(await findByText("Den speaker")).toBeTruthy();
+    expect(getByText("192.168.1.5:1400")).toBeTruthy();
+    expect(cast.configure).not.toHaveBeenCalled();
+
+    await castToDen();
+    await fireEvent.press(getByText(/^This /));
+    expect(await findByText("192.168.1.5:1400")).toBeTruthy();
+    expect(IS_ANDROID ? discoverDlna : discoverWifiDlna).toHaveBeenCalledTimes(
+      1,
+    );
+    jest.mocked(fetch).mockReset();
+  });
+
+  it("restores WiiM under DLNA without scanning, verifies it and connects in one tap", async () => {
+    mockOutput = { kind: "phone", name: "Phone" };
+    const screen = await renderPlaying();
+    const location = "http://192.168.1.25:49152/description.xml";
+    const xml =
+      "<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>WiiM</friendlyName><UDN>uuid:music</UDN><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/transport</controlURL></service></serviceList></device></root>";
+    const description = { ok: true, text: async () => xml } as Awaited<
+      ReturnType<typeof fetch>
+    >;
+    jest
+      .mocked(IS_ANDROID ? discoverDlna : discoverWifiDlna)
+      .mockResolvedValueOnce([location]);
+    jest.mocked(fetch).mockResolvedValueOnce(description);
+    await fireEvent.press(await screen.findByLabelText("Audio output"));
+    expect(await screen.findByText("WiiM")).toBeTruthy();
+    expect(screen.queryByLabelText("Looking for Cast devices")).toBeNull();
+    expect(screen.getByText("DLNA")).toBeTruthy();
+    expect(screen.queryByText("Google Cast")).toBeNull();
+    await report({ devices: [kitchen], volume: null });
+    expect(screen.getByText("Google Cast")).toBeTruthy();
+    expect(screen.getByText("DLNA")).toBeTruthy();
+    await report({ devices: [], volume: null });
+    expect(screen.queryByText("Google Cast")).toBeNull();
+    expect(screen.getByText("DLNA")).toBeTruthy();
+    await screen.closePlayer();
+    const stored = jest
+      .mocked(AsyncStorage.setItem)
+      .mock.calls.find(([key]) => key === RECEIVERS_KEY)?.[1];
+    expect(stored).toContain("uuid:music");
+    expect(stored).not.toContain("test-token");
+    receivers.forget(activeAccountId());
+    jest
+      .mocked(AsyncStorage.getItem)
+      .mockImplementation(async (key) =>
+        key === RECEIVERS_KEY ? (stored ?? null) : null,
+      );
+    await screen.reopenPlayer();
+    await fireEvent.press(await screen.findByLabelText("Audio output"));
+    expect(await screen.findByText("WiiM")).toBeTruthy();
+    expect(screen.queryByText("No devices found")).toBeNull();
+    expect(discoverBonjour).toHaveBeenCalledTimes(1);
+    const alert = jest.spyOn(Alert, "alert");
+    try {
+      jest
+        .mocked(fetch)
+        .mockClear()
+        .mockResolvedValueOnce({
+          ...description,
+          text: async () => xml.replace("uuid:music", "uuid:different"),
+        } as Awaited<ReturnType<typeof fetch>>);
+      await fireEvent.press(screen.getByText("WiiM"));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith(
+        location,
+        expect.objectContaining({ method: "GET" }),
+      );
+      expect(screen.getByText("Find Devices")).toBeTruthy();
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(description)
+        .mockResolvedValue({ ok: true, text: async () => "" } as Awaited<
+          ReturnType<typeof fetch>
+        >);
+      await fireEvent.press(screen.getByText("WiiM"));
+      expect(await screen.findByText(/^This /)).toBeTruthy();
+      expect(screen.queryByText("Find Devices")).toBeNull();
+      expect(alert).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledWith(
+        location,
+        expect.objectContaining({ method: "GET" }),
+      );
+      await fireEvent.press(screen.getByText(/^This /));
+      expect(await screen.findByText("Find Devices")).toBeTruthy();
+      expect(discoverBonjour).toHaveBeenCalledTimes(1);
+    } finally {
+      alert.mockRestore();
+      jest.mocked(AsyncStorage.getItem).mockReset();
+      jest.mocked(fetch).mockReset();
+    }
+  });
+
+  it("keeps the active DLNA receiver when returning to the phone and searches only on refresh", async () => {
+    mockOutput = { kind: "phone", name: "Phone" };
+    const { getByText, findByText, findByLabelText, queryByText } =
+      await renderPlaying();
+    await castToDen();
+    await fireEvent.press(await findByLabelText("Audio output"));
+    await fireEvent.press(getByText(/^This /));
+    expect(await findByText("192.168.1.5:1400")).toBeTruthy();
+    expect(getByText("Den speaker")).toBeTruthy();
+    expect(queryByText("Finding Devices…")).toBeNull();
+    expect(discoverWifiDlna).not.toHaveBeenCalled();
+    expect(discoverDlna).not.toHaveBeenCalled();
+    expect(discoverBonjour).not.toHaveBeenCalled();
+    await fireEvent.press(getByText("Find Devices"));
+    expect(discoverBonjour).toHaveBeenCalledTimes(1);
+    expect(IS_ANDROID ? discoverDlna : discoverWifiDlna).toHaveBeenCalledTimes(
+      1,
+    );
+    jest.mocked(fetch).mockReset();
+  });
+
+  if (!IS_ANDROID) {
+    it("cancels the Wi-Fi search when closing the player", async () => {
+      jest
+        .mocked(discoverWifiDlna)
+        .mockImplementationOnce(() => new Promise(() => {}));
+      const { getByText, closePlayer } = await openSheet();
+      expect(getByText("Finding Devices…")).toBeTruthy();
+      await closePlayer();
+      expect(stopWifiDlna).toHaveBeenCalled();
+      expect(stopBonjour).toHaveBeenCalled();
+    });
+  }
+
   it("leaves Google's SDK alone until asked to find Cast devices", async () => {
     setPlaybackSettings({ googleCast: false });
     mockOutput = { kind: "phone", name: "iPhone" };
@@ -2682,14 +2863,15 @@ describe("NowPlayingScreen Google Cast", () => {
       await renderPlaying();
     await fireEvent.press(await findByLabelText("Audio output"));
     expect(cast.configure).not.toHaveBeenCalled();
+    expect(queryByText("Add DLNA Device by IP or URL")).toBeNull();
     // On Android it starts the SDK too.
     expect(startCastWatch).not.toHaveBeenCalled();
 
-    await act(async () => fireEvent.press(getByText("Find Cast Devices")));
+    await act(async () => fireEvent.press(getByText("Enable Google Cast")));
 
     expect(cast.configure).toHaveBeenCalled();
     expect(startCastWatch).toHaveBeenCalledTimes(1);
-    expect(queryByText("Find Cast Devices")).toBeNull();
+    expect(queryByText("Enable Google Cast")).toBeNull();
     expect(getByLabelText("Looking for Cast devices")).toBeTruthy();
   });
 
@@ -2725,6 +2907,8 @@ describe("NowPlayingScreen Google Cast", () => {
     expect(found.getByLabelText(skeleton)).toBeTruthy();
     await report({ devices: [kitchen], volume: null });
     expect(found.queryByLabelText(skeleton)).toBeNull();
+    expect(found.getByText("Google Cast")).toBeTruthy();
+    expect(found.queryByText("DLNA")).toBeNull();
     await found.unmount();
 
     jest.useFakeTimers();
@@ -2734,7 +2918,9 @@ describe("NowPlayingScreen Google Cast", () => {
       expect(none.getByLabelText(skeleton)).toBeTruthy();
       await act(async () => jest.advanceTimersByTime(10_000));
       expect(none.queryByLabelText(skeleton)).toBeNull();
-      expect(none.getByText("No Cast devices found")).toBeTruthy();
+      expect(none.getByText("No devices found")).toBeTruthy();
+      expect(none.queryByText("Google Cast")).toBeNull();
+      expect(none.queryByText("DLNA")).toBeNull();
     } finally {
       jest.useRealTimers();
     }
@@ -2784,7 +2970,7 @@ describe("NowPlayingScreen Google Cast", () => {
           "Cast devices can’t reach Aurral through Tailscale or a client certificate, so Cast isn’t available on this connection.",
         ),
       ).toBeTruthy();
-      expect(queryByText("Find Cast Devices")).toBeNull();
+      expect(queryByText("Enable Google Cast")).toBeNull();
       expect(startCastWatch).not.toHaveBeenCalled();
     });
 

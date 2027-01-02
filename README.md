@@ -62,6 +62,14 @@ Each release targets one Aurral version, pinned in [`.aurral-version`](./.aurral
 - **Tailscale:** reach a server on your tailnet through the app's own Tailscale connection, without the Tailscale app or a VPN
 - **Client certificates:** reach a server that asks for one (mTLS), with a .p12 file on iPhone or a certificate installed on Android
 
+## DLNA playback
+
+Open **Audio output** on Now Playing. The first search runs automatically. Google Cast and DLNA each appear when there are devices to list. DLNA receivers are remembered for your account. Tap a receiver to connect, use **Find Devices** to refresh the list, or choose **Forget Device** in a receiver’s menu. Choose the phone again to bring playback back. The receiver needs direct access to Aurral and support for the stream format. Use a trusted device and network because the receiver gets links containing your session token. Keep the app active for automatic queue advancement.
+
+Both platforms also use Bonjour to find nearby audio devices, including WiiM receivers advertising LinkPlay. The picker only lists confirmed UPnP MediaRenderers with AVTransport. A speaker advertising AirPlay alone won’t appear as a DLNA receiver.
+
+Android uses multicast SSDP. By default iOS sends direct SSDP requests on the current private Wi-Fi subnet, limited to the phone’s /24. Allow Local Network access and retry if prompted. Receivers that only respond to multicast may be missed. For multicast discovery on iOS, obtain [Apple’s multicast entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.networking.multicast) and set `IOS_DLNA_DISCOVERY=1` when generating and building the native app with the approved provisioning profile.
+
 ## Development
 
 You need Node.js 26 or newer (`.nvmrc` pins it) and npm, Xcode for iOS, and Android Studio with JDK 17 for Android. Docker is only needed for the API contract check and the [test stack](./docs/test-stack/README.md).

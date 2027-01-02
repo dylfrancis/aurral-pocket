@@ -2962,6 +2962,7 @@ export function putAwayQueue(): Promise<void> {
 
 /** `forgetSaved` runs last. Without it, the queue is saved first. */
 function emptyPlayer(forgetSaved?: () => void): Promise<void> {
+  remoteRoute()?.disconnectOutput?.();
   cancelTranscodes();
   forgetLoudness();
   forgetPreviewSources();
@@ -3598,7 +3599,7 @@ async function restoreOriginalOrder(): Promise<void> {
 }
 
 /** A Fisher–Yates shuffled copy. */
-function shuffled(items: PlayerTrack[]): PlayerTrack[] {
+export function shuffled(items: PlayerTrack[]): PlayerTrack[] {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

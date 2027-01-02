@@ -9,6 +9,7 @@ import {
   CAST_LOCAL_ADDRESS_KEY,
   forgetCastLocalAddress,
 } from "@/lib/cast-local-address";
+import { receivers, RECEIVERS_KEY } from "@/lib/player/dlna-receivers";
 import { forgetPlaylistPlays, PLAYLIST_PLAYS_KEY } from "@/lib/playlist-plays";
 import { forgetShazamHistory, SHAZAM_HISTORY_KEY } from "@/lib/shazam/history";
 import { parseThemeSettings } from "@/lib/theme/document";
@@ -121,6 +122,7 @@ const APP_ACCOUNT_KEYS = [
   SHAZAM_HISTORY_KEY,
   KEYS.SERVER_URL,
   CAST_LOCAL_ADDRESS_KEY,
+  RECEIVERS_KEY,
   KEYS.TAILSCALE,
   KEYS.CLIENT_CERTIFICATE,
   KEYS.DATE_TIME_FORMAT,
@@ -479,6 +481,13 @@ export const SecureStorage = {
 };
 
 export const AppStorage = {
+  /** Earlier builds stored recently connected DLNA receivers per account. */
+  async clearLegacyDlnaAddresses(accounts: string[]): Promise<void> {
+    await Promise.all(
+      accounts.map((id) => deleteAppKeys(["dlna_addresses"], id)),
+    );
+  },
+
   /** The accounts on this phone. Their shape lives in lib/accounts.ts. */
   async getAccounts(): Promise<string | null> {
     try {
@@ -504,6 +513,7 @@ export const AppStorage = {
     forgetPlaylistPlays(account);
     forgetShazamHistory(account);
     forgetCastLocalAddress(account);
+    receivers.forget(account);
   },
 
   async getServerUrl(account = activeAccountId()): Promise<string | null> {

@@ -13,6 +13,7 @@ import {
   type RepeatMode,
   type TrackProgress,
 } from "@/lib/player/player-state";
+import type { Renderer } from "@/lib/player/dlna";
 import type { SavedQueue } from "@/lib/player/saved-queue";
 import {
   isSongOf,
@@ -280,6 +281,7 @@ export function hasQueue(): boolean {
 }
 
 export type ControlledDevice = {
+  dlna?: Renderer;
   /** The device's id on the socket. Null while it or this phone is away. */
   clientId: string | null;
   /** Lasts across the device's reconnects. */

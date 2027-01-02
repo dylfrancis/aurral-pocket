@@ -1,0 +1,9 @@
+[
+  "_dlna._tcp",
+  "_upnp._tcp",
+  "_linkplay._tcp",
+  "_airplay._tcp",
+  "_raop._tcp",
+  "_mpd._tcp",
+  "_sonos._tcp"
+]

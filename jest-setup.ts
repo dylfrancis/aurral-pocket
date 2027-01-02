@@ -399,6 +399,13 @@ jest.mock("@/modules/audio-output", () => ({
 
 // The native Cast module isn't linked under Jest either: no Cast devices.
 jest.mock("@/modules/cast-devices", () => ({
+  canSearchDlna: true,
+  discoverBonjour: jest.fn(() => Promise.resolve([])),
+  stopBonjour: jest.fn(),
+  canSearchWifiDlna: true,
+  discoverWifiDlna: jest.fn(() => Promise.resolve([])),
+  stopWifiDlna: jest.fn(),
+  discoverDlna: jest.fn(() => Promise.resolve([])),
   startCastWatch: jest.fn(() => Promise.resolve()),
   stopCastWatch: jest.fn(() => Promise.resolve()),
   stopCastDiscovery: jest.fn(() => Promise.resolve()),

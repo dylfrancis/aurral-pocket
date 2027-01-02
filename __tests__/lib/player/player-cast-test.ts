@@ -4,9 +4,12 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: jest.fn(),
 }));
 
-import { IS_ANDROID } from "@/constants/platform";
-import { setAuthToken, setBaseUrl } from "@/lib/api/client";
+import { fetch } from "expo/fetch";
+import { connectDlna, leaveDlna } from "@/lib/player/dlna-playback";
 import {
+  remotePlayerShown,
+  seekTo,
+  playerHere,
   addItemsToQueue,
   forgetQueue,
   leaveCastDevice,
@@ -21,6 +24,8 @@ import {
   setGoogleCast,
   setRepeatMode,
 } from "@/lib/player/player";
+import { IS_ANDROID } from "@/constants/platform";
+import { setAuthToken, setBaseUrl } from "@/lib/api/client";
 import type { PlayerTrack } from "@/lib/player/track-item";
 import { connectCastDevice } from "@/modules/cast-devices";
 import { Cast, TrackPlayer, type TrackItem } from "react-native-nitro-player";
@@ -289,4 +294,59 @@ it("starts Google's SDK only while Cast is on, and stops the device when it's tu
   expect(cast.endCastSession).toHaveBeenCalledTimes(1);
   await lookForCastDevices();
   expect(cast.configure).toHaveBeenCalledTimes(1);
+});
+
+describe("DLNA output", () => {
+  const device = {
+    name: "Living room",
+    endpoint: "http://192.168.1.2/control",
+    service: "urn:schemas-upnp-org:service:AVTransport:1",
+  };
+  let status = "PLAYING";
+  const actions: string[] = [];
+  beforeEach(() => {
+    actions.length = 0;
+    status = "PLAYING";
+    jest.mocked(fetch).mockImplementation(async (_url, init) => {
+      const action = String(init?.body).match(/<u:(\w+)/)?.[1];
+      if (action) actions.push(action);
+      return {
+        ok: true,
+        text: async () =>
+          `<response><CurrentTransportState>${status}</CurrentTransportState><RelTime>00:04:59</RelTime><TrackDuration>00:05:00</TrackDuration></response>`,
+      } as Awaited<ReturnType<typeof fetch>>;
+    });
+  });
+  afterEach(() => {
+    jest.mocked(fetch).mockReset();
+  });
+  it("moves a playing queue to a renderer, controls it and returns it to the phone", async () => {
+    expect(await connectDlna(device)).toBe(true);
+    expect(actions).toEqual(["SetAVTransportURI", "Play", "Seek"]);
+    expect(remotePlayerShown()?.anchor.position).toBe(100);
+    await pause();
+    await seekTo(45);
+    await resume();
+    await next();
+    expect(remotePlayerShown()?.track?.id).toBe("2");
+    await leaveDlna();
+    expect(actions).toContain("Pause");
+    expect(actions.at(-1)).toBe("Stop");
+    expect(remotePlayerShown()).toBeNull();
+    expect(playerHere().currentIndex).toBe(1);
+  });
+  it("advances once when the renderer finishes a song", async () => {
+    await connectDlna(device);
+    await jest.advanceTimersByTimeAsync(2000);
+    status = "STOPPED";
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(remotePlayerShown()?.track?.id).toBe("2");
+    expect(actions.filter((a) => a === "Play")).toHaveLength(2);
+  });
+  it("keeps local controls after a rejected transfer", async () => {
+    jest.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    expect(await connectDlna(device)).toBe(false);
+    expect(remotePlayerShown()).toBeNull();
+    expect(player.play).toHaveBeenCalled();
+  });
 });
