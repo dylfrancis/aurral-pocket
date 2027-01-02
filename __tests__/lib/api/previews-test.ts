@@ -81,6 +81,7 @@ describe("prepareFullPreview", () => {
           trackName: "Idioteque",
           prepare: "buffer",
         }),
+        timeout: 35_000,
       }),
     );
   });
